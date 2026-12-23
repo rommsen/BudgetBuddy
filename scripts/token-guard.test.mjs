@@ -278,39 +278,34 @@ test("offline.html: der Lauf scheitert mit Datei und Zeile", () => {
   assert.match(r.out, /src\/Client\/public\/offline\.html:4\s+\[offline-abgleich\]\s+--accent/);
 });
 
-// Review 88e6e9e3: die Flag-Farben waren als Rolle frei nutzbar. Erlaubt sind sie nur dort, wo das
-// Flag-Symbol gezeichnet wird (ADR 0087 Punkt 8).
-test("flag-farbe: in einer Budget-View gemeldet, in Badge.lenaMark nicht, in einer anderen Badge-Funktion schon", () => {
-  const budget = runGuard(makeFixture({ "Components/Budget/View.fs": 'module V\n\nlet v =\n    prop.className "text-flag-orange"\n' }));
+// Review 88e6e9e3 (damals die Flag-Farben), ledger-p2hd0: `question` ist keine frei nutzbare Rolle. Erlaubt ist sie nur am
+// Flag-Symbol und am Block „<Name> fragt dich“ (ADR 0087 Punkt 8).
+test("frage-farbe: in einer Budget-View gemeldet, am Symbol und im Block der Frage nicht, daneben schon", () => {
+  const budget = runGuard(makeFixture({ "Components/Budget/View.fs": 'module V\n\nlet v =\n    prop.className "text-question"\n' }));
   assert.equal(budget.code, 1, budget.out);
-  assert.match(budget.out, /src\/Client\/Components\/Budget\/View\.fs:4\s+\[flag-farbe\]\s+text-flag-orange/);
+  assert.match(budget.out, /src\/Client\/Components\/Budget\/View\.fs:4\s+\[frage-farbe\]\s+text-question/);
 
-  const badge = [
-    "module Badge",
+  const detail = [
+    "module Detail",
     "",
-    "let lenaMark (text: string) =",
-    '    Html.span [ prop.className "text-flag-purple bg-(--color-flag-red)" ]',
+    "let question (text: string) =",
+    '    Html.div [ prop.className "border-question/40 bg-question/10" ]',
     "",
-    "let warning text =",
-    '    Html.span [ prop.className "bg-flag-purple" ]',
+    "let notice text =",
+    '    Html.span [ prop.className "bg-question" ]',
   ].join("\n");
-  const ds = runGuard(makeFixture({ "DesignSystem/Badge.fs": badge }));
+  const icons = 'module Icons\n\nlet colorToClass = function\n    | Question -> "text-question"\n';
+  const ds = runGuard(makeFixture({ "DesignSystem/Detail.fs": detail, "DesignSystem/Icons.fs": icons }));
   assert.equal(ds.code, 1, ds.out);
-  assert.match(ds.out, /Badge\.fs:7\s+\[flag-farbe\]\s+bg-flag-purple/);
-  assert.doesNotMatch(ds.out, /Badge\.fs:4/);
+  assert.match(ds.out, /Detail\.fs:7\s+\[frage-farbe\]\s+bg-question/);
+  assert.doesNotMatch(ds.out, /Detail\.fs:4|Icons\.fs/);
 });
 
-test("flag-farbe: in styles.css nur in @theme und den Regeln für data-lena-flag und .lena-flag-icon", () => {
-  const css = [
-    "@theme { --color-flag-red: #ff6b6b; }",
-    '[data-lena-flag="red"] { --lena-flag: var(--color-flag-red); }',
-    ".lena-flag-icon { color: var(--color-flag-red); }",
-    ".budget-warn { color: var(--color-flag-red); }",
-    ".x { @apply text-flag-red; }",
-  ].join("\n");
+test("frage-farbe: in styles.css nur in @theme", () => {
+  const css = ["@theme { --color-question: #c9a7ff; }", ".budget-warn { color: var(--color-question); }", ".x { @apply text-question; }"].join("\n");
   assert.deepEqual(findCssColorLiterals(css).map((h) => [h.line, h.pattern, h.match]), [
-    [4, "flag-farbe", "--color-flag-red"],
-    [5, "flag-farbe", "text-flag-red"],
+    [2, "frage-farbe", "--color-question"],
+    [3, "frage-farbe", "text-question"],
   ]);
 });
 
@@ -398,9 +393,9 @@ test("Skizze: run meldet Treffer unter design/skizzen/ mit Pfad und Zeile, ohne 
   assert.match(out, /design\/skizzen\/t\/liste\.html:6\s+\[palette-farbe\]\s+text-red-500/);
 });
 
-// Review zu infrastructure-wva2t: die Flag-Farbe ist in Skizzen ohne die Ausnahme für Badge.lenaMark verboten.
-test("Skizze: eine Flag-Farbe in einer Klasse ist ein Treffer", () => {
-  assert.deepEqual(hitsOf(skizze('<p class="text-flag-orange">x</p>')), [[6, "flag-farbe"]]);
+// ledger-p2hd0: eine Skizze zeichnet die Rückfrage mit denselben Klassen wie BB.
+test("Skizze: die Farbe einer Rückfrage ist kein Treffer", () => {
+  assert.deepEqual(hitsOf(skizze('<p class="text-question bg-question/10">x</p>')), []);
 });
 
 // Review zu infrastructure-wva2t: der HTML-Leser darf Attribute in einfachen Anführungszeichen und Start-Tags über

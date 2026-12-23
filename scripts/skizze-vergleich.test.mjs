@@ -91,6 +91,29 @@ test("bei einer Zeile in der Skizze und zwei in BB wird das erste Vorkommen verg
   assert.deepEqual(diffs.map((d) => [d.testid, d.index, d.eigenschaft, d.skizze, d.bb]), [["zeile", 1, "fontSize", "14px", "16px"]]);
 });
 
+// ledger-p2hd0: eine Skizze mit eigener PC- und Handy-Fassung (`hidden lg:block`, `lg:hidden`) trägt jede Kennung zweimal,
+// an jeder Breite ist eine davon unsichtbar. BB hat nur die sichtbare: verglichen wird sie mit der sichtbaren.
+test("trägt die Skizze eine Kennung sichtbar und unsichtbar, zählt nur die sichtbare", () => {
+  const twice = [el("a", { visible: false }), el("a")];
+  assert.deepEqual(compareMeasurements(twice, [el("a")]), []);
+  assert.deepEqual(
+    compareMeasurements(twice, [el("a", { style: { height: "48px" } })]).map((d) => [d.art, d.eigenschaft]),
+    [["stil", "height"]],
+    "die sichtbare wird verglichen"
+  );
+  assert.deepEqual(compareMeasurements(twice, [el("a", { visible: false })]).map((d) => d.art), ["sichtbar"], "in BB unsichtbar");
+});
+
+test("eine an dieser Breite unsichtbare Kennung der Skizze darf in BB fehlen, eine sichtbare nicht", () => {
+  assert.deepEqual(compareMeasurements([el("a"), el("chip", { visible: false })], [el("a")]), []);
+  assert.deepEqual(compareMeasurements([el("a"), el("chip")], [el("a")]).map((d) => [d.testid, d.art]), [["chip", "nur-skizze"]]);
+  assert.deepEqual(
+    compareMeasurements([el("chip", { visible: false })], [el("chip")]).map((d) => d.art),
+    ["sichtbar"],
+    "in BB sichtbar bleibt ein Unterschied"
+  );
+});
+
 test("eine data-testid nur auf einer Seite ist ein Unterschied", () => {
   const diffs = compareMeasurements([el("a"), el("nur-skizze", { tag: "h1" })], [el("a"), el("nur-bb", { tag: "div" })]);
   assert.deepEqual(diffs, [

@@ -64,14 +64,10 @@ module ReadModel =
         | OrderIdMatch _
         | DepotFetch -> None
 
-    /// Deutet Farbe und Name eines rohen YNAB-Flags (ADR 0032): der Name "Lena" (nach
-    /// Trim, ohne Beachtung der Groß-/Kleinschreibung) ist *Rückfrage Lena*, jedes
-    /// andere gesetzte Flag (auch nur eine Farbe ohne Namen) ist *Markiert*, sonst
-    /// *kein Flag*. Rein, ohne I/O.
+    /// Deutet Farbe und Name eines rohen Flags (ADR 0032): jedes gesetzte Flag, auch nur eine Farbe ohne Namen, ist
+    /// *Markiert*, sonst *kein Flag*. Rein, ohne I/O.
     let flagOf (flagColor: string option) (flagName: string option) : LedgerFlag =
-        if isLenaFlagName flagName then AskLena
-        elif flagColor.IsSome || flagName.IsSome then Marked
-        else NoFlag
+        if flagColor.IsSome || flagName.IsSome then Marked else NoFlag
 
     let private accountKindOf (kind: AccountKind) : LedgerAccountKindView =
         match kind with
@@ -133,6 +129,7 @@ module ReadModel =
     /// Alte Fehlschläge der Rückschreibung und ein alter offener Ersatz bleiben im Zustand, die Sicht zeigt sie seit
     /// ledger-cmd1j nicht mehr (ADR 0119).
     let toEntryView
+        (userNames: UserNames)
         (categoryNames: Map<Guid, string>)
         (categoryGroups: Map<Guid, string>)
         (origin: LedgerOrigin)
@@ -180,6 +177,10 @@ module ReadModel =
             Reconciled = (entry.Cleared = Reconciled)
             NeedsReview = needsReview entry
             Flag = flagOf entry.FlagColor entry.FlagName
+            // Wie `openQuestionSqlClause`: an einer Buchung, die nicht zählt oder wartet, zeigt BB keine Frage.
+            OpenQuestion =
+                if entry.Removal.IsSome || isHeldAsPossibleDuplicate entry then None
+                else entry.OpenQuestion |> Option.map (questionViewOf userNames)
             IsTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
             // ADR 0118: die Sicht trägt das Ziel als Kassenbuch-Konto-Id (ledger-fb961), auch ein BB-eigenes.
             TransferAccountId = entry.TransferAccountId
@@ -350,18 +351,35 @@ module ReadModel =
         if p.NewApproved then "In YNAB genehmigt" else "Genehmigung in YNAB zurückgenommen"
 
     let private describeFlagChange (p: EntryFlagChangeObservedInYnabPayload) =
-        match flagOf p.NewFlagColor p.NewFlagName with
-        | AskLena -> "Flag „Lena“ in YNAB gesetzt"
-        | Marked -> "Flag in YNAB gesetzt"
-        | NoFlag -> "Flag in YNAB entfernt"
+        if isLenaFlagName p.NewFlagName then "Flag „Lena“ in YNAB gesetzt"
+        else
+            match flagOf p.NewFlagColor p.NewFlagName with
+            | Marked -> "Flag in YNAB gesetzt"
+            | NoFlag -> "Flag in YNAB entfernt"
 
-    /// Sätze für die Flag-Änderung aus BB (ADR 0056): Lena gefragt, Rückfrage zurückgenommen,
+    /// Sätze für die Flag-Änderung aus BB, geschrieben bis ledger-p2hd0 (ADR 0056): Lena gefragt, Rückfrage zurückgenommen,
     /// sonst ein anderes Flag (Rückgängig auf *Markiert*, Flag entfernt).
     let private describeFlagChangedInBb (p: EntryFlagChangedInBbPayload) =
-        match flagOf p.OldFlagColor p.OldFlagName, flagOf p.NewFlagColor p.NewFlagName with
-        | _, AskLena -> "Lena gefragt"
-        | AskLena, NoFlag -> "Rückfrage Lena zurückgenommen"
-        | _ -> "Flag in BB geändert"
+        if isLenaFlagName p.NewFlagName then "Lena gefragt"
+        elif isLenaFlagName p.OldFlagName && flagOf p.NewFlagColor p.NewFlagName = NoFlag then "Rückfrage Lena zurückgenommen"
+        else "Flag in BB geändert"
+
+    /// Der Satz eines Ereignisses zur Rückfrage mit dem heutigen Namen des Gefragten (ledger-p2hd0), `None` bei jedem
+    /// anderen. „Erledigt“ und „Zurücknehmen“ tragen nur die Id der Frage, der Gefragte steht in der offenen Frage davor
+    /// (`before`). Wer gehandelt hat, steht wie überall in der Marke der Zeile.
+    let private describeQuestion (names: UserNames) (before: Entry option) (body: LedgerEventBody) : string option =
+        let nameOf userId = Map.tryFind userId names |> Option.defaultValue "Unbekannt"
+        let askedBefore () =
+            before
+            |> Option.bind (fun e -> e.OpenQuestion)
+            |> Option.map (fun q -> $" an {nameOf q.AskedUserId}")
+            |> Option.defaultValue ""
+        match body with
+        | EntryQuestionAsked p -> Some $"{nameOf p.AskedUserId} gefragt"
+        | EntryQuestionWithdrawn _ -> Some $"Frage{askedBefore ()} zurückgenommen"
+        | EntryQuestionResolved _ -> Some $"Frage{askedBefore ()} erledigt"
+        | EntryQuestionReopened q -> Some $"Frage an {nameOf q.AskedUserId} wieder offen"
+        | _ -> None
 
     /// Sätze für die Memo-Änderung aus BB (ADR 0062): gesetzt, geändert, entfernt.
     let private describeMemoChangedInBb (p: EntryMemoChangedInBbPayload) =
@@ -379,9 +397,7 @@ module ReadModel =
     let private describeImportedFromComdirect (p: EntryImportedFromComdirectPayload) =
         let basis = $"Comdirect-Import angelegt: {payeeOr p.Payee}, {formatMoney p.Amount}"
         // Rückfrage Lena schon beim Import (ynab-sync-d9e51): die Herkunft steht im Satz.
-        match flagOf p.FlagColor p.FlagName with
-        | AskLena -> basis + ", Lena gefragt beim Import"
-        | _ -> basis
+        if isLenaFlagName p.FlagName then basis + ", Lena gefragt beim Import" else basis
 
     /// Keine Rückfrage Lena beim ING-Import, der Satz hat darum keinen Flag-Zusatz.
     let private describeImportedFromIng (p: EntryImportedFromIngPayload) =
@@ -539,6 +555,11 @@ module ReadModel =
         | EntryReviewMarkWrittenBackToYnab -> "Prüfvermerk in YNAB angekommen"
         | EntryCategorizationWriteBackFailed p -> $"Kategorie nicht in YNAB: {p.Reason}"
         | EntryCategorizationWrittenBackToYnab -> "Kategorie in YNAB angekommen"
+        // Den Namen des Gefragten kennt nur `historyLinesOf` (`describeQuestion`).
+        | EntryQuestionAsked _ -> "Frage gestellt"
+        | EntryQuestionWithdrawn _ -> "Frage zurückgenommen"
+        | EntryQuestionResolved _ -> "Frage erledigt"
+        | EntryQuestionReopened _ -> "Frage wieder offen"
         | EntryFlagChangedInBb p -> describeFlagChangedInBb p
         | EntryFlagWriteBackFailed p -> $"Flag nicht in YNAB: {p.Reason}"
         | EntryFlagWrittenBackToYnab -> "Flag in YNAB angekommen"
@@ -622,7 +643,7 @@ module ReadModel =
         Removes = removes
     }
 
-    /// Die Historie einer Buchung aus ihren Ereignissen, nach laufender Nummer. Faltet sie mit `apply` und markiert
+    /// Die Historie einer Buchung aus ihren Ereignissen, nach laufender Nummer. Sätze zur Rückfrage nennen den Gefragten. Faltet sie mit `apply` und markiert
     /// jedes Ereignis, nach dem die Buchung nicht mehr zählt und vorher noch zählte (`Removes`, ledger-k2p9w). Die
     /// Markierung hängt am Zustand, nicht am Satz, damit jede Ursache ihren Zeitpunkt findet. Rein.
     /// Seit ledger-k2p9w hängt die Historie damit an derselben Zusage wie der Zustand: das Log lässt sich mit `apply`
@@ -634,7 +655,8 @@ module ReadModel =
             (fun (state: Entry option) r ->
                 let next = apply state r.Event
                 let wasCounting = state |> Option.forall (fun e -> e.Removal.IsNone)
-                toHistoryLine names (wasCounting && next.Removal.IsSome) r, Some next)
+                let line = toHistoryLine names (wasCounting && next.Removal.IsSome) r
+                { line with Description = describeQuestion names state r.Event.Body |> Option.defaultValue line.Description }, Some next)
             None
         |> fst
 
@@ -689,7 +711,7 @@ let private entryViewsOf (entries: Entry list) : Async<LedgerEntryView list> =
                 let (EntryId entryGuid) = entry.Id
                 let actor = origins |> Map.tryFind entryGuid
                 let origin = actor |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
-                ReadModel.toEntryView categoryNames categoryGroups origin entry
+                ReadModel.toEntryView userNames categoryNames categoryGroups origin entry
                 |> ReadModel.withUserName userNames actor
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
@@ -855,7 +877,7 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
         let! totalAmounts = Ledger.Persistence.loadAmountsForQuery accountId filter
         let! deletedCount = Ledger.Persistence.countDeletedEntries accountId filter
         let! needsReviewCount = Ledger.Persistence.countNeedsReviewEntries accountId
-        let! askLenaCount = Ledger.Persistence.countAskLenaEntries filter.Scope accountId
+        let! questionCounts = Ledger.Persistence.countOpenQuestions filter.Scope accountId
         let! withoutCategoryCount = Ledger.Persistence.countWithoutCategoryEntries accountId
         let! views = entryViewsOf pageEntries
 
@@ -865,7 +887,7 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
             TotalAmount = sumMoney "EUR" totalAmounts
             DeletedCount = deletedCount
             NeedsReviewCount = needsReviewCount
-            AskLenaCount = askLenaCount
+            QuestionCounts = questionCounts
             WithoutCategoryCount = withoutCategoryCount
         }
     }
@@ -879,7 +901,7 @@ let getLedgerPayeeSuggestions (query: LedgerPayeeSuggestionQuery) : Async<Ledger
             Scope = LedgerAccountScope.orDefault query.Scope
             IncludeDeleted = query.IncludeDeleted
             OnlyNeedsReview = query.OnlyNeedsReview
-            OnlyAskLena = query.OnlyAskLena
+            QuestionFor = query.QuestionFor
             WithoutCategory = query.WithoutCategory
             CategoryIds = query.CategoryIds
             DateFrom = query.DateFrom
@@ -1088,17 +1110,6 @@ let getEntryHistory (entryId: Guid) : Async<LedgerHistoryLine list> =
         let! events = Ledger.Persistence.loadEventsForEntry (EntryId entryId)
         let! names = Server.UserStore.loadUserNames ()
         return ReadModel.historyLinesOf names events
-    }
-
-/// Die Einstellung "Lena fragen" (ADR 0056, Punkt 1): die gespeicherte Farbe und der Vorschlag
-/// (Farbe der jüngsten gespiegelten Buchung mit Flag-Name "Lena"). Eine gespeicherte Farbe,
-/// die keine YNAB-Farbe ist, zählt als nicht gesetzt.
-let getLenaFlagSettings () : Async<LenaFlagSettings> =
-    async {
-        let! stored = Core.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        let! suggested = Ledger.Persistence.latestLenaFlagColor ()
-        let valid (color: string option) = color |> Option.filter (fun c -> List.contains c ynabFlagColors)
-        return { SavedColor = valid stored; SuggestedColor = valid suggested }
     }
 
 /// Die angefragten Monate als Monatserste, entdoppelt und aufsteigend.

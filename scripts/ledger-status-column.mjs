@@ -20,6 +20,7 @@
 // keinen Server mehr; sie liefert nur noch die vorab geprüften JSON-Formen.
 
 import { randomUUID } from "node:crypto";
+import { openQuestion, USERS } from "./user-fixture.mjs";
 
 /// Eine feste, wiederholbare GUID je laufender Nummer, lesbarer als `randomUUID()`
 /// bei jedem Lauf, und stabil genug, um sie in Testerwartungen wiederzuerkennen.
@@ -73,6 +74,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     Reconciled: false,
     NeedsReview: false,
     Flag: "NoFlag",
+    OpenQuestion: null,
     IsTransfer: false,
     // ledger-w3r9d: die Fixturen zeigen den Fall mit YNAB-Ziel, eine nicht verknüpfte Buchung wartet auf YNAB.
     ExternalLinks: [],
@@ -88,7 +90,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
 ///  1. eine ganz gewöhnliche Zeile (Grundlinie: keine Status-Kennzeichen, kein
 ///     Herkunfts-Text in der Statusspalte, AC3).
 ///  2. nur "Zu prüfen" (AC4, `NeedsReview = true`).
-///  3. "Zu prüfen" + Flag "Rückfrage Lena" nebeneinander (AC5: die eigentlich
+///  3. "Zu prüfen" + Rückfrage an Lena nebeneinander (AC5: die eigentlich
 ///     überlaufgefährdete Kombination, die der Verifier von Iteration 1
 ///     bemängelt hat).
 ///  4. "Zu prüfen" + "in YNAB gelöscht" nebeneinander (AC5, die von Iteration 1
@@ -113,7 +115,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
 export const SIX_CASE_PAYEES = {
   baseline: "Fixture Baseline",
   needsReview: "Fixture NeedsReview",
-  needsReviewAskLena: "Fixture NeedsReview AskLena",
+  needsReviewQuestion: "Fixture NeedsReview Rückfrage",
   needsReviewDeleted: "Fixture NeedsReview Deleted",
   deletedOnly: "Fixture DeletedOnly",
   markedOnly: "Fixture MarkedOnly",
@@ -124,7 +126,7 @@ export function buildEntriesFixture(accountId, fillerCount = 40) {
   const entries = [
     buildEntryFixture(accountId, 1, { Payee: SIX_CASE_PAYEES.baseline }),
     buildEntryFixture(accountId, 2, { Payee: SIX_CASE_PAYEES.needsReview, NeedsReview: true }),
-    buildEntryFixture(accountId, 3, { Payee: SIX_CASE_PAYEES.needsReviewAskLena, NeedsReview: true, Flag: "AskLena" }),
+    buildEntryFixture(accountId, 3, { Payee: SIX_CASE_PAYEES.needsReviewQuestion, NeedsReview: true, OpenQuestion: openQuestion("6f1e0c2a-5b7d-4e3f-9a10-0000000000f1", USERS[0], USERS[1]) }),
     buildEntryFixture(accountId, 4, { Payee: SIX_CASE_PAYEES.needsReviewDeleted, NeedsReview: true, Removal: "RemovedInYnab" }),
     buildEntryFixture(accountId, 5, { Payee: SIX_CASE_PAYEES.deletedOnly, Removal: "RemovedInYnab" }),
     buildEntryFixture(accountId, 6, { Payee: SIX_CASE_PAYEES.markedOnly, Flag: "Marked" }),
@@ -139,7 +141,7 @@ export function buildEntriesFixture(accountId, fillerCount = 40) {
     TotalCount: entries.length,
     TotalAmount: { Amount: totalAmount, Currency: "EUR" },
     DeletedCount: deletedCount,
-    NeedsReviewCount: needsReviewCount, AskLenaCount: 0, WithoutCategoryCount: 0,
+    NeedsReviewCount: needsReviewCount, QuestionCounts: [], WithoutCategoryCount: 0,
   };
 }
 

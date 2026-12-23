@@ -30,7 +30,7 @@ let private modelWith (loaded: LedgerEntryView list) : Model =
         TotalCount = List.length loaded
         TotalAmount = eur (loaded |> List.sumBy (fun e -> e.Amount.Amount))
         HasMoreEntries = false
-        LenaFlagColor = Success (Some "purple") }
+        Users = withLena }
 
 /// Am PC steht das Detail im Panel (die Ansicht meldet es mit `DetailFormChanged`).
 let private asPanel (model: Model) = { model with DetailForm = DetailPanel }
@@ -46,10 +46,10 @@ let private picked (ns: int list) = Picked (ns |> List.map idOf |> Set.ofList)
 let keyTests =
     testList "Kassenbuch am PC: Tasten" [
 
-        testCase "L fragt Lena, „/“ springt in die Suche" <| fun () ->
+        testCase "L fragt den anderen Nutzer, „/“ springt in die Suche" <| fun () ->
             let key k = keyCommandFor "BODY" false false false false false k
-            Expect.equal (key "l") (Some LenaKeyPressed) "l"
-            Expect.equal (key "L") (Some LenaKeyPressed) "L"
+            Expect.equal (key "l") (Some AskKeyPressed) "l"
+            Expect.equal (key "L") (Some AskKeyPressed) "L"
             Expect.equal (key "/") (Some FocusSearch) "/"
             for tag in [ "INPUT"; "TEXTAREA" ] do
                 Expect.isNone (keyCommandFor tag false false false false false "l") $"l im Feld {tag}"
@@ -75,39 +75,51 @@ let keyTests =
 
         testCase "die Taste L fragt Lena für die markierte Zeile, mit Auswahl für die Auswahl" <| fun () ->
             let focused = { modelWith (rows 3) with FocusedRow = Some (idOf 2) }
-            let asked = step LenaKeyPressed focused
-            Expect.equal (asked.FlagRows |> Map.tryFind (idOf 2)) (Some FlagSending) "die markierte Zeile wird gefragt"
+            let asked = step AskKeyPressed focused
+            Expect.equal (asked.QuestionRows |> Map.tryFind (idOf 2)) (Some QuestionSending) "die markierte Zeile wird gefragt"
             let selecting = { focused with Selection = picked [ 1; 3 ] }
-            let batch = step LenaKeyPressed selecting
-            Expect.equal batch.BatchRunning (Some LenaBatchRun) "die Auswahl wird gefragt"
-            Expect.isTrue (Map.isEmpty batch.FlagRows) "nicht die markierte Zeile"
+            let batch = step AskKeyPressed selecting
+            Expect.equal batch.BatchRunning (Some QuestionBatchRun) "die Auswahl wird gefragt"
+            Expect.isTrue (Map.isEmpty batch.QuestionRows) "nicht die markierte Zeile"
 
-        testCase "L nimmt keine Rückfrage zurück und tut ohne Markierung nichts" <| fun () ->
-            let asked = { modelWith [ { entry 1 -10m with Flag = AskLena } ] with FocusedRow = Some (idOf 1) }
-            Expect.isTrue (Map.isEmpty (step LenaKeyPressed asked).FlagRows) "schon gefragt: nichts"
-            Expect.equal (step LenaKeyPressed (modelWith (rows 2))) (modelWith (rows 2)) "ohne Markierung nichts"
+        testCase "L nimmt keine Frage zurück und tut ohne Markierung nichts" <| fun () ->
+            let asked = { modelWith [ { entry 1 -10m with OpenQuestion = Some (toLena (idOf 1)) } ] with FocusedRow = Some (idOf 1) }
+            Expect.isTrue (Map.isEmpty (step AskKeyPressed asked).QuestionRows) "schon gefragt: nichts"
+            Expect.equal (step AskKeyPressed (modelWith (rows 2))) (modelWith (rows 2)) "ohne Markierung nichts"
+
+        // Ab drei Nutzern folgt die Taste dem Knopf „Fragen“: sie öffnet die Auswahl, statt jemanden zu fragen (ledger-p2hd0).
+        testCase "ab drei Nutzern öffnet L die Auswahl, für die markierte Zeile im Detail, mit Auswahl in der Leiste" <| fun () ->
+            let focused = { modelWith (rows 3) with Users = withLenaAndMax; FocusedRow = Some (idOf 2) } |> asPanel
+            let opened = step AskKeyPressed focused
+            Expect.equal (opened.DetailFor |> Option.map (fun e -> e.Id)) (Some (idOf 2)) "Detail der markierten Zeile"
+            Expect.equal opened.AskMenu (Some AskMenuInDetail) "Auswahl im Detail offen"
+            Expect.isTrue (Map.isEmpty opened.QuestionRows) "noch niemand gefragt"
+            Expect.isNone (step AskKeyPressed opened).AskMenu "L schließt sie wieder"
+            Expect.isNone (step (OpenDetail (entry 3 -30m)) opened).AskMenu "eine andere Buchung schließt sie"
+            Expect.isNone (step CloseDetail opened).AskMenu "das Schließen des Details auch"
+            let selecting = step AskKeyPressed { focused with Selection = picked [ 1; 3 ] }
+            Expect.equal (selecting.AskMenu, selecting.BatchRunning) (Some AskMenuInSelection, None) "Auswahl der Leiste offen"
+            Expect.isNone (step ClearSelection selecting).AskMenu "ohne Auswahl der Buchungen ist sie zu"
+            let asked = step (StartQuestionBatch (BatchAsk maxUser)) selecting
+            Expect.equal (asked.AskMenu, asked.BatchRunning) (None, Some QuestionBatchRun) "die Wahl fragt und schließt"
 
         // Bug aus dem Review zu ledger-cnaz3: ohne Lena-Farbe oder auf einer gesperrten Zeile verwarf L still. Der Knopf
         // nennt den Grund, die Taste jetzt auch, als Rückmeldung.
-        testCase "L meldet den Grund, wenn „Lena fragen“ gesperrt ist" <| fun () ->
+        testCase "L meldet den Grund, wenn „fragen“ gesperrt ist" <| fun () ->
             let reasonOf (model: Model) =
-                let model', _, external = Components.Ledger.State.update LenaKeyPressed model
-                Expect.isTrue (Map.isEmpty model'.FlagRows) "nichts gesendet"
+                let model', _, external = Components.Ledger.State.update AskKeyPressed model
+                Expect.isTrue (Map.isEmpty model'.QuestionRows) "nichts gesendet"
                 Expect.isNone model'.BatchRunning "kein Sammelaufruf"
                 match external with
                 | ShowToast (text, _) -> Some text
                 | _ -> None
-            let noColor = { modelWith (rows 2) with LenaFlagColor = Success None; FocusedRow = Some (idOf 1) }
-            Expect.equal (reasonOf noColor) (selectionLenaDisabledReason noColor.LenaFlagColor) "Zeile ohne Farbe"
-            Expect.isSome (reasonOf noColor) "ein Grund steht da"
-            Expect.equal
-                (reasonOf { noColor with Selection = picked [ 1; 2 ] })
-                (selectionLenaDisabledReason noColor.LenaFlagColor)
-                "Auswahl ohne Farbe"
+            let noUsers = { modelWith (rows 2) with Users = noQuestionUsers; FocusedRow = Some (idOf 1) }
+            Expect.equal (reasonOf noUsers) (Some questionUsersMissingReason) "Zeile ohne Nutzer"
+            Expect.equal (reasonOf { noUsers with Selection = picked [ 1; 2 ] }) (Some questionUsersMissingReason) "Auswahl ohne Nutzer"
             let deleted = modelWith [ { entry 1 -10m with Removal = Some RemovedInYnab } ]
-            Expect.equal (reasonOf { deleted with FocusedRow = Some (idOf 1) }) (Some (lenaRemovedReason RemovedInYnab)) "in YNAB gelöscht"
-            let _, _, fine = Components.Ledger.State.update LenaKeyPressed { modelWith (rows 2) with FocusedRow = Some (idOf 1) }
-            Expect.equal fine NoOp "mit Farbe keine Meldung"
+            Expect.equal (reasonOf { deleted with FocusedRow = Some (idOf 1) }) (Some (questionRemovedReason RemovedInYnab)) "in YNAB gelöscht"
+            let _, _, fine = Components.Ledger.State.update AskKeyPressed { modelWith (rows 2) with FocusedRow = Some (idOf 1) }
+            Expect.equal fine NoOp "frei keine Meldung"
 
         // Den Fokus in die Suche setzt ein DOM-Effekt, den .NET nicht ausführen kann; hier nur die Sperre (§7.8 Punkt 6).
         testCase "„/“ bei offenem Popover setzt keinen Befehl ab" <| fun () ->
@@ -328,17 +340,17 @@ let summaryTests =
             Expect.isNone (selectionPartialNote 3 3) "alle geladen"
             Expect.equal (selectionPartialNote 34 12) (Some "Ausgaben, Einnahmen und Kategorien aus den 12 geladenen Buchungen.") "nur die geladenen"
 
-        testCase "„Rückfrage zurücknehmen“ nur, wenn eine gewählte Buchung gefragt ist" <| fun () ->
-            let model = modelWith [ entry 1 -1m; { entry 2 -1m with Flag = AskLena }; entry 3 -1m ]
-            Expect.isFalse (selectionOffersWithdraw { model with Selection = picked [ 1; 3 ] }) "keine gefragt"
+        testCase "„Frage zurücknehmen“ nur, wenn an einer gewählten Buchung eine Frage an jemand anderen offen ist" <| fun () ->
+            let model = modelWith [ entry 1 -1m; { entry 2 -1m with OpenQuestion = Some (toLena (idOf 2)) }; { entry 3 -1m with OpenQuestion = Some (toMe (idOf 3)) } ]
+            Expect.isFalse (selectionOffersWithdraw { model with Selection = picked [ 1; 3 ] }) "keine oder an mich"
             Expect.isTrue (selectionOffersWithdraw { model with Selection = picked [ 1; 2 ] }) "eine gefragt"
 
         // Bug aus dem Review zu ledger-cnaz3: unter „alle“ sah die Zusammenfassung nur die geladenen Buchungen. War die
         // gefragte noch nicht geladen, fehlte „Rückfrage zurücknehmen“, obwohl der Zähler sie kennt.
-        testCase "„Rückfrage zurücknehmen“ unter „alle“ auch für eine gefragte, die noch nicht geladen ist" <| fun () ->
+        testCase "„Frage zurücknehmen“ unter „alle“ auch für eine gefragte, die noch nicht geladen ist" <| fun () ->
             let all = { modelWith (rows 2) with Selection = AllExcept Set.empty; TotalCount = 40 }
-            Expect.isTrue (selectionOffersWithdraw { all with AskLenaCount = 1 }) "der Zähler kennt eine gefragte"
-            Expect.isFalse (selectionOffersWithdraw { all with AskLenaCount = 0 }) "keine gefragt"
+            Expect.isTrue (selectionOffersWithdraw { all with QuestionCounts = countsOf [ lenaUser.Id, 1 ] }) "der Zähler kennt eine gefragte"
+            Expect.isFalse (selectionOffersWithdraw { all with QuestionCounts = countsOf [ withLena.Me.Value, 2 ] }) "nur Fragen an mich"
 
         // Bug aus dem Review zu ledger-cnaz3: unter „alle“ lieferte `singleSelectedEntry` nie eine Buchung. Blieb nach
         // dem Abwählen genau eine übrig, zeigte die Leiste eine Buchung, das Panel aber weder Detail noch Zusammenfassung.
@@ -423,9 +435,13 @@ let filterBarTests =
     testList "Kassenbuch am PC: Filterleiste" [
 
         testCase "Umschalter mit Zahl, Kategorie mit Namen" <| fun () ->
-            let model = { modelWith (rows 1) with NeedsReviewCount = 4; AskLenaCount = 2; WithoutCategoryCount = 1 }
+            let model = { modelWith (rows 1) with NeedsReviewCount = 4; QuestionCounts = countsOf [ withLena.Me.Value, 2; lenaUser.Id, 1 ]; WithoutCategoryCount = 1 }
             Expect.equal (pcChipLabel model [] NeedsReviewChip, pcChipCount model NeedsReviewChip) ("Zu prüfen", Some 4) "Zu prüfen 4"
-            Expect.equal (pcChipLabel model [] AskLenaChip, pcChipCount model AskLenaChip) ("Lena", Some 2) "Lena 2"
+            let questionChips = chipOrder model.Users |> List.filter (function QuestionChip _ -> true | _ -> false)
+            Expect.equal
+                (questionChips |> List.map (fun chip -> pcChipLabel model [] chip, pcChipCount model chip))
+                [ "An dich", Some 2; "An Lena", Some 1 ]
+                "An dich 2, An Lena 1"
             Expect.equal (pcChipLabel model [] WithoutCategoryChip, pcChipCount model WithoutCategoryChip) ("Ohne Kategorie", Some 1) "Ohne Kategorie 1"
             Expect.equal (pcChipLabel model [] CategoryChip) "Kategorie" "ohne Auswahl"
             Expect.equal (pcChipLabel model [ "Strom" ] CategoryChip) "Kategorie: Strom" "eine"
@@ -434,9 +450,9 @@ let filterBarTests =
 
         // ledger-gssdy: Roman 2026-12-14, die Zahl am Chip steht nur über 0.
         testCase "Umschalter zeigen ihre Zahl nur über 0" <| fun () ->
-            let zero = { modelWith (rows 1) with NeedsReviewCount = 0; AskLenaCount = 0; WithoutCategoryCount = 0 }
-            let one = { zero with NeedsReviewCount = 1; AskLenaCount = 1; WithoutCategoryCount = 1 }
-            for chip in [ NeedsReviewChip; AskLenaChip; WithoutCategoryChip ] do
+            let zero = { modelWith (rows 1) with NeedsReviewCount = 0; QuestionCounts = Map.empty; WithoutCategoryCount = 0 }
+            let one = { zero with NeedsReviewCount = 1; QuestionCounts = countsOf [ lenaUser.Id, 1 ]; WithoutCategoryCount = 1 }
+            for chip in [ NeedsReviewChip; QuestionChip lenaUser.Id; WithoutCategoryChip ] do
                 Expect.isNone (pcChipCount zero chip) $"{chip} bei 0 ohne Zahl"
                 Expect.equal (pcChipCount one chip) (Some 1) $"{chip} bei 1 mit Zahl"
 
@@ -444,7 +460,7 @@ let filterBarTests =
             let none = noFilters
             Expect.isFalse (clearFiltersChipVisible false none) "nichts gesetzt"
             Expect.isTrue (clearFiltersChipVisible true none) "Zu prüfen"
-            Expect.isTrue (clearFiltersChipVisible false { none with OnlyAskLena = true }) "Lena"
+            Expect.isTrue (clearFiltersChipVisible false { none with QuestionFor = Some lenaUser.Id }) "An Lena"
             Expect.isTrue (clearFiltersChipVisible false { none with WithoutCategory = true }) "Ohne Kategorie"
             Expect.isTrue (clearFiltersChipVisible false { none with Search = Some "rewe" }) "Suche"
             Expect.isTrue (clearFiltersChipVisible false { none with AmountDirection = OnlyOutflows }) "Richtung"
@@ -468,11 +484,10 @@ let private categorySet (n: int) : Msg =
         { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
     EntryCategorySet (idOf n, Some (YnabCategoryId (Guid.Parse "0195c100-0000-7000-8000-000000000002")), Ok outcome)
 
-/// „Rückfrage zurücknehmen“ im Detail: bei aktivem Chip „Lena“ fällt die Buchung aus dem Filter.
+/// „Frage zurücknehmen“ im Detail: bei aktivem Chip „An Lena“ fällt die Buchung aus dem Filter.
 let private lenaWithdrawn (n: int) : Msg =
-    let outcome : FlagOutcome =
-        { Previous = { Color = Some "purple"; Name = Some "Lena" }; Change = FlagChanged }
-    LenaFlagSet (idOf n, WithdrawLena, Ok outcome)
+    let question = toLena (idOf n)
+    QuestionAnswered (idOf n, WithdrawQuestion question.QuestionId, Ok (questionOutcome (idOf n) (Some question) None))
 
 /// Vier Buchungen ohne Kategorie bei aktivem Chip „Ohne Kategorie“, Buchung 1 im Panel offen und dort mit einer
 /// Kategorie versehen: sie steht ausgegraut, das Detail bleibt offen.
@@ -569,7 +584,7 @@ type private SelectionStart = {
     EditOut: (int -> Msg) option
 }
 
-let private lenaRows () = rows 4 |> List.map (fun e -> { e with Flag = AskLena })
+let private lenaRows () = rows 4 |> List.map (fun e -> { e with OpenQuestion = Some (toLena e.Id) })
 
 let private selectionStarts : SelectionStart list =
     let routed = entry 9 -90m
@@ -586,12 +601,12 @@ let private selectionStarts : SelectionStart list =
         Model = fun () -> modelWith (rows 4) |> withoutCategory |> asPanel |> step (ClickRowCheckbox (idOf 1, false))
         Greyed = Set.empty
         EditOut = Some categorySet }
-      { Name = "Chip Lena, offene Buchung"
+      { Name = "Chip An Lena, offene Buchung"
         Model =
           fun () ->
-              { modelWith (lenaRows ()) with Filters = { noFilters with OnlyAskLena = true } }
+              { modelWith (lenaRows ()) with Filters = { noFilters with QuestionFor = Some lenaUser.Id } }
               |> asPanel
-              |> step (OpenDetail (entry 1 -10m))
+              |> step (OpenDetail (lenaRows ()).Head)
         Greyed = Set.empty
         EditOut = Some lenaWithdrawn } ]
 

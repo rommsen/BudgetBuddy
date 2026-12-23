@@ -205,7 +205,7 @@ let sortTests =
                   TotalAmount = { Amount = -400m; Currency = "EUR" }
                   DeletedCount = 0
                   NeedsReviewCount = 2
-                  AskLenaCount = 0; WithoutCategoryCount = 0 }
+                  QuestionCounts = Map.empty; WithoutCategoryCount = 0 }
             let model = opened |> step (SetSort SortByAmount) |> (fun m -> m |> step (EntriesPageLoaded (m.EntriesGeneration, 0, Ok page)))
             Expect.equal (model.DetailFor |> Option.map (fun e -> e.Id)) (Some (idOf 2)) "Panel zeigt weiter seine Buchung"
             Expect.isNone model.FocusedRow "keine Zeile markiert"
@@ -218,7 +218,7 @@ let sortTests =
                   TotalAmount = { Amount = -60m; Currency = "EUR" }
                   DeletedCount = 0
                   NeedsReviewCount = 3
-                  AskLenaCount = 0; WithoutCategoryCount = 0 }
+                  QuestionCounts = Map.empty; WithoutCategoryCount = 0 }
             let model = opened |> step (SetSort SortByAmount) |> (fun m -> m |> step (EntriesPageLoaded (m.EntriesGeneration, 0, Ok page)))
             Expect.equal model.FocusedRow (Some (idOf 2)) "die Markierung ist die Buchung im Panel"
 
@@ -766,8 +766,6 @@ let historyWalkTests =
 let private categoryOk : CategoryChangeOutcome =
     { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
-let private flagOk : FlagOutcome =
-    { Previous = { Color = None; Name = None }; Change = FlagChanged }
 
 let private memoOk : MemoOutcome =
     { PreviousMemo = None; CurrentMemo = Some "Wocheneinkauf"; MemoChange = MemoChanged }
@@ -789,8 +787,8 @@ let private changeAnswers : (string * (Guid -> Msg)) list =
     [ "EntryCategorySet", fun id -> EntryCategorySet (id, Some (YnabCategoryId (Guid.Parse "0195d8c0-0000-7000-8000-000000000001")), Ok categoryOk)
       "EntryCategoryRestored", fun id -> EntryCategoryRestored (id, None, Ok categoryOk)
       "EntryTransferSet", fun id -> EntryTransferSet (id, LedgerAccountId (Guid.Parse "0195e8c0-0000-7000-8000-0000000000bb"), false, Ok categoryOk)
-      "LenaFlagSet", fun id -> LenaFlagSet (id, AssignLena, Ok flagOk)
-      "FlagRestored", fun id -> FlagRestored (id, { Color = None; Name = None }, Ok flagOk)
+      "QuestionAnswered", fun id -> QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id))
+      "QuestionUndone", fun id -> QuestionUndone (undoLenaAsked id, Ok (questionOutcome id (Some (toLena id)) None))
       "ReviewMarkSet", fun id -> ReviewMarkSet (id, Reviewed, Ok okOutcome)
       "ReviewMarkRestored", fun id -> ReviewMarkRestored (id, okOutcome.Previous, Ok okOutcome)
       "SwipeReviewedDone", fun id -> SwipeReviewedDone (id, Some "Geprüft", Ok okOutcome)

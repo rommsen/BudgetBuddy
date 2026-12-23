@@ -4,7 +4,7 @@
 /// kennen weder Zeilen noch Modell, der Aufrufer reicht Zahlen, Texte und Rückrufe herein.
 ///
 /// Die Leiste trägt die Sammelaktionen, die je eine eigene Aufgabe eingeführt hat: "Geprüft"
-/// (primär), "Kategorie setzen" und die Rückfrage an Lena (beide sekundär).
+/// (primär), "Kategorie setzen" und die Rückfrage (beide sekundär).
 module Client.DesignSystem.MultiSelect
 
 open Feliz
@@ -134,7 +134,7 @@ let private countAndSum (countText: string) (amount: Shared.Domain.Money) : Reac
 /// `IsBusy`: der Aufruf läuft, der Knopf zeigt den Spinner. `IsLocked`: irgendein Sammelaufruf
 /// läuft, beide Aktionen der Leiste sind gesperrt. `Popover`: der Picker am PC (steht in einem
 /// Wrapper am Knopf und öffnet über der Leiste), `Html.none` am Handy. `Sheet`: der Picker am
-/// Handy (portalt in den Body), `Html.none` am PC. `Reason` wie bei `LenaAction`: der Grund, aus dem keine der
+/// Handy (portalt in den Body), `Html.none` am PC. `Reason` wie bei `AskAction`: der Grund, aus dem keine der
 /// gewählten Buchungen eine Kategorie haben kann.
 type CategoryAction = {
     Label: string
@@ -146,17 +146,18 @@ type CategoryAction = {
     Sheet: ReactElement
 }
 
-/// Eine der beiden Lena-Aktionen der Leiste (ledger-y54gr): "Lena fragen" oder "Rückfrage
-/// zurücknehmen", sekundär. `Label` trägt die Zahl der gewählten Buchungen. `IsBusy`: der Aufruf
-/// läuft, der Knopf zeigt den Spinner. `IsLocked`: irgendein Sammelaufruf läuft. `Reason`: der
-/// Grund, aus dem die Aktion nicht wirkt (z. B. fehlende Farbe in den Settings); der Knopf ist
-/// dann gesperrt und nennt ihn als Tooltip, am Handy zusätzlich als Zeile unter den Knöpfen.
-type LenaAction = {
+/// Eine der beiden Aktionen der Leiste zur Rückfrage (ledger-y54gr, ledger-p2hd0): „<Name> fragen“ bzw. „Fragen“ oder
+/// „Frage zurücknehmen“, sekundär. `Label` trägt am Handy die Zahl der gewählten Buchungen. `IsBusy`: der Aufruf läuft, der
+/// Knopf zeigt den Spinner. `IsLocked`: irgendein Sammelaufruf läuft. `Reason`: der Grund, aus dem die Aktion nicht wirkt;
+/// der Knopf ist dann gesperrt und nennt ihn als Tooltip, am Handy zusätzlich als Zeile unter den Knöpfen. `Menu`: die offene
+/// Auswahl „Fragen“ ab drei Nutzern (`Detail.AskMenu`, in der Leiste am PC im Popover darüber), sonst `Html.none`.
+type AskAction = {
     Label: string
     IsBusy: bool
     IsLocked: bool
     Reason: string option
     OnClick: unit -> unit
+    Menu: ReactElement
 }
 
 /// Die primäre Aktion der Leiste (Akzent): setzt "Geprüft" für die Auswahl.
@@ -196,14 +197,13 @@ let private categoryButton (action: CategoryAction) (size: Button.ButtonSize) (c
             ClassName = Some className
     }
 
-/// Ein sekundärer Lena-Knopf. Ein Grund sperrt ihn und steht im Tooltip. `withFlag`: das Flag-Symbol in der
-/// Lena-Farbe vor dem Text (Prototyp Version 17 `.flag`, „Lena fragen“ am PC); die Farbe kommt von einem
-/// Vorfahren mit `data-lena-flag` (`Badge.lenaFlagScope`).
-let private lenaButtonWith (withFlag: bool) (action: LenaAction) (size: Button.ButtonSize) (className: string) : ReactElement =
+/// Ein sekundärer Knopf zur Rückfrage. Ein Grund sperrt ihn und steht im Tooltip. `withFlag`: das Flag-Symbol vor dem Text
+/// (Prototyp Version 17 `.flag`, „Lena fragen“ am PC).
+let private askButtonWith (withFlag: bool) (action: AskAction) (size: Button.ButtonSize) (className: string) : ReactElement =
     Button.view {
         Button.defaultProps with
             Text = action.Label
-            Icon = (if withFlag then Some (Icons.flag Icons.SM Icons.LenaFlag) else None)
+            Icon = (if withFlag then Some (Icons.flag Icons.SM Icons.Question) else None)
             Size = size
             OnClick = action.OnClick
             Variant = Button.Secondary
@@ -213,13 +213,13 @@ let private lenaButtonWith (withFlag: bool) (action: LenaAction) (size: Button.B
             ClassName = Some className
     }
 
-let private lenaButton (action: LenaAction) (size: Button.ButtonSize) (className: string) : ReactElement =
-    lenaButtonWith false action size className
+let private askButton (action: AskAction) (size: Button.ButtonSize) (className: string) : ReactElement =
+    askButtonWith false action size className
 
 /// Die Auswahl-Leiste am Handy: ersetzt die Tab-Bar. Reihe 1 "n ausgewählt" und Summe,
 /// Reihe 2 "Alle" (Akzent, wenn der ganze Treffer gewählt ist), "Geprüft" (primär),
-/// "Kategorie setzen" (sekundär) und "Auswahl aufheben", Reihe 3 die beiden Lena-Aktionen
-/// (sekundär), darunter die Gründe gesperrter Aktionen („Kategorie setzen“, „Lena fragen“). `locked`: ein Sammelaufruf
+/// "Kategorie setzen" (sekundär) und "Auswahl aufheben", Reihe 3 die beiden Aktionen zur
+/// Rückfrage (sekundär), darunter die offene Auswahl „Fragen“ und die Gründe gesperrter Aktionen. `locked`: ein Sammelaufruf
 /// läuft.
 let barMobile
     (countText: string)
@@ -232,8 +232,8 @@ let barMobile
     (locked: bool)
     (onReviewed: unit -> unit)
     (category: CategoryAction)
-    (lena: LenaAction)
-    (withdraw: LenaAction)
+    (ask: AskAction)
+    (withdraw: AskAction)
     (clearLabel: string)
     (onClear: unit -> unit)
     : ReactElement =
@@ -261,11 +261,13 @@ let barMobile
             Html.div [
                 prop.className "flex items-center gap-2"
                 prop.children [
-                    lenaButton lena Button.Small "flex-1 whitespace-nowrap"
-                    lenaButton withdraw Button.Small "flex-1 whitespace-nowrap"
+                    // Ein langer Name bricht um, statt über den Rand zu laufen.
+                    askButton ask Button.Small "flex-1 min-w-0"
+                    askButton withdraw Button.Small "flex-1 min-w-0"
                 ]
             ]
-            for testId, reason in [ "selection-category-reason", category.Reason; "selection-lena-reason", lena.Reason ] do
+            ask.Menu
+            for testId, reason in [ "selection-category-reason", category.Reason; "selection-ask-reason", ask.Reason ] do
                 match reason with
                 | Some text ->
                     Html.p [
@@ -295,7 +297,7 @@ let private clearKeyHintView (clearKeyHint: string) : ReactElement =
 
 /// Die Auswahl-Leiste am PC bei genau einer gewählten Buchung (ledger-cnaz3, Prototyp Version 17 `dselbar`): links
 /// „1 ausgewählt“ und die Summe, rechts „Geprüft“ (primär), „Kategorie setzen“ (mit dem Picker als Popover über der
-/// Leiste), „Lena fragen“ mit Flag, „Rückfrage zurücknehmen“ und zuletzt „Auswahl aufheben“ mit der Taste daneben.
+/// Leiste), „<Name> fragen“ mit Flag (ab drei Nutzern „Fragen“ mit Popover), „Frage zurücknehmen“ und zuletzt „Auswahl aufheben“ mit der Taste daneben.
 /// Kein „Alle“, das Kopfzeilen-Kästchen erledigt es.
 let barDesktop
     (rightInset: string)
@@ -306,8 +308,8 @@ let barDesktop
     (locked: bool)
     (onReviewed: unit -> unit)
     (category: CategoryAction)
-    (lena: LenaAction)
-    (withdraw: LenaAction)
+    (ask: AskAction)
+    (withdraw: AskAction)
     (clearLabel: string)
     (clearKeyHint: string)
     (onClear: unit -> unit)
@@ -329,8 +331,15 @@ let barDesktop
                         prop.onMouseDown (fun e -> e.stopPropagation ())
                         prop.children [ categoryButton category Button.Medium ""; category.Popover ]
                     ]
-                    lenaButtonWith true lena Button.Medium ""
-                    lenaButton withdraw Button.Medium ""
+                    Html.div [
+                        prop.className "relative"
+                        prop.onMouseDown (fun e -> e.stopPropagation ())
+                        prop.children [
+                            askButtonWith true ask Button.Medium ""
+                            ask.Menu
+                        ]
+                    ]
+                    askButton withdraw Button.Medium ""
                     clearKeyHintView clearKeyHint
                     clearButton clearLabel onClear false
                 ]
@@ -387,7 +396,7 @@ type SummaryLine = {
 }
 
 /// Was die Zusammenfassung zeigt. `Note`: ein Satz unter der Karte, etwa wenn nicht alle gewählten Buchungen
-/// geladen sind. `Withdraw`: „Rückfrage zurücknehmen“, nur wenn eine gewählte Buchung gefragt ist.
+/// geladen sind. `Withdraw`: „Frage zurücknehmen“, nur wenn an einer gewählten Buchung eine Frage offen ist.
 type SummaryPanelProps = {
     Title: string
     Hint: string
@@ -402,8 +411,8 @@ type SummaryPanelProps = {
     Locked: bool
     OnReviewed: unit -> unit
     Category: CategoryAction
-    Lena: LenaAction
-    Withdraw: LenaAction option
+    Ask: AskAction
+    Withdraw: AskAction option
     ClearLabel: string
     OnClear: unit -> unit
 }
@@ -492,14 +501,15 @@ let summaryPanel (props: SummaryPanelProps) : ReactElement list =
                                   prop.onMouseDown (fun e -> e.stopPropagation ())
                                   prop.children [ categoryButton props.Category Button.Small "w-full" ]
                               ]
-                              lenaButtonWith true props.Lena Button.Small "flex-1"
+                              askButtonWith true props.Ask Button.Small "flex-1"
                           ]
                       ]
                       props.Category.Popover
                   ]
               ]
+              props.Ask.Menu
               match props.Withdraw with
-              | Some withdraw -> lenaButton withdraw Button.Small "w-full"
+              | Some withdraw -> askButton withdraw Button.Small "w-full"
               | None -> ()
           ]
       ] ]

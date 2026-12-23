@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 03:25 -- Task verified and completed: ledger-p2hd0 - "„<Nutzer> fragen“ löst „Lena fragen“ ab"
+
+**Type:** Work / Task completion
+**Task:** ledger-p2hd0 - "„<Nutzer> fragen“ löst „Lena fragen“ ab"
+**Summary:** „<Name> fragen“ löst „Lena fragen“ ab: Jeder Nutzer fragt einen anderen zu einer Buchung, der Gefragte erledigt, alle anderen nehmen zurück, einzeln und für eine Auswahl; alte Lena-Flags gelten nach dem ersten Start als Fragen von Roman an Lena
+**Duration:** 1h 30m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 144
+**Tests added:** 63
+**ADRs written:** 0122
+
+---
+
 ## 2026-12-23 02:03 -- Batch started: [ledger-p2hd0]
 
 **Type:** Work / Batch start

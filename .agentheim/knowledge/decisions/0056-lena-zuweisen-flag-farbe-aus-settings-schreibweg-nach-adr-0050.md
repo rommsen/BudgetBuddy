@@ -2,10 +2,10 @@
 id: ADR-0056
 title: Lena zuweisen: die Flag-Farbe steht in den Settings, der Schreibweg folgt ADR 0050 mit eigenem Zustand
 scope: ledger
-status: accepted
+status: superseded
 date: 2026-10-24
 supersedes: []
-superseded_by: []
+superseded_by: [0122]
 related_tasks: [ledger-xfjcp]
 related_adrs: [0028, 0032, 0050, 0053]
 related_research: []

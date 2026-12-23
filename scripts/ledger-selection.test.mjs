@@ -19,6 +19,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
+import { mockUsers } from "./user-fixture.mjs";
 import {
   buildAccountsFixture,
   buildBalancesFixture,
@@ -84,11 +85,12 @@ async function openLedger(viewport, hasTouch, setup) {
         TotalCount: TOTAL,
         TotalAmount: { Amount: -2140, Currency: "EUR" },
         DeletedCount: 0,
-        NeedsReviewCount: 0, AskLenaCount: 0, WithoutCategoryCount: 0,
+        NeedsReviewCount: 0, QuestionCounts: [], WithoutCategoryCount: 0,
       }),
     });
   });
 
+  await mockUsers(page);
   if (setup) await setup(page);
 
   await page.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
@@ -191,8 +193,6 @@ async function mobileSelectionFlow() {
     assert.ok(barText.includes("-10,00"), `Reihe 1: Summe der Zeile, war: ${barText}`);
     assert.ok(barText.includes("Alle") && barText.includes("Auswahl aufheben"), "Reihe 2: Alle und Auswahl aufheben");
     // Geprüft ist die primäre Aktion (ledger-nhwrt), daneben Alle und Auswahl aufheben.
-    // Die Lena-Aktionen (ledger-y54gr): ohne Farbe nennt die Leiste den Grund
-    // (mit dem Wort Flag), deshalb steht 'Flag' hier nicht mehr in der Verbotsliste.
     for (const word of ["Kategorie ändern", "Ungeprüft"]) {
       assert.ok(!barText.includes(word), `keine weitere schreibende Aktion '${word}' in der Leiste`);
     }

@@ -105,6 +105,7 @@ let private routedEntry : LedgerEntryView =
       Removal = None
       NeedsReview = false
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None

@@ -119,8 +119,6 @@ let pureTests =
                     Memo = Some "Einkauf Beispiel"
                     PushedAt = at 11
                     ReviewSteps = [ ruleStep; userStep ]
-                    // Eine Rückfrage Lena gibt es beim ING-Import nicht, auch wenn eine Farbe käme.
-                    LenaFlagColor = Some "purple"
                 }
             Expect.equal
                 (events |> List.map (fun e -> eventTypeName e.Body, e.Actor))

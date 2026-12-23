@@ -39,6 +39,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Removal = None
       NeedsReview = true
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -74,7 +75,7 @@ let private ledgerWith (rows: LedgerEntryView list) : Model =
         HasMoreEntries = false
         Categories = Success categories
         CategoriesLoadedAt = Some DateTime.Now
-        LenaFlagColor = Success (Some "purple")
+        Users = withLena
         DetailFor = rows |> List.tryHead
         DetailForm = DetailPanel }
 
@@ -248,24 +249,23 @@ let private reviewMarkGroup : LockGroup =
             Some { Entry = id; Ok = ReviewConfirmed (id, Ok reviewMarkOutcome); Error = ReviewConfirmed (id, Error "weg") }
         | _ -> None }
 
-let private noFlag : FlagState = { Color = None; Name = None }
-let private flagOutcome : FlagOutcome = { Previous = noFlag; Change = FlagChanged }
 
 let private lenaGroup : LockGroup =
-    { Name = "Lena"
+    { Name = "Rückfrage"
       Base = reviewingBoth ()
       Starts =
-        [ on a "Lena fragen" (StartSetLenaFlag (a, AssignLena))
-          on a "Lena zurück" (StartUndoFlag (a, noFlag))
-          onCard "Lena auf der Karte" ReviewLena
-          on b "Zweite Buchung" (StartSetLenaFlag (b, AssignLena))
-          on b "Zweite Buchung zurück" (StartUndoFlag (b, noFlag)) ]
+        [ on a "Lena fragen" (StartQuestion (a, AskUser lenaUser))
+          on a "Lena zurück" (StartUndoQuestion (undoLenaAsked a))
+          onCard "Lena auf der Karte" ReviewAsk
+          on b "Zweite Buchung" (StartQuestion (b, AskUser lenaUser))
+          on b "Zweite Buchung zurück" (StartUndoQuestion (undoLenaAsked b)) ]
       CallOf =
         function
-        | RunSetLenaFlag (id, target) ->
-            Some { Entry = id; Ok = LenaFlagSet (id, target, Ok flagOutcome); Error = LenaFlagSet (id, target, Error "weg") }
-        | RunUndoFlag (id, previous) ->
-            Some { Entry = id; Ok = FlagRestored (id, previous, Ok flagOutcome); Error = FlagRestored (id, previous, Error "weg") }
+        | RunQuestion (id, command) ->
+            Some { Entry = id; Ok = QuestionAnswered (id, command, Ok (lenaAsked id)); Error = QuestionAnswered (id, command, Error (QuestionRejected "weg")) }
+        | RunUndoQuestion undo ->
+            let withdrawn = questionOutcome undo.EntryId (Some (toLena undo.EntryId)) None
+            Some { Entry = undo.EntryId; Ok = QuestionUndone (undo, Ok withdrawn); Error = QuestionUndone (undo, Error (QuestionRejected "weg")) }
         | _ -> None }
 
 let private memoOutcome : MemoOutcome =
@@ -320,7 +320,7 @@ let rowLockWays =
         testList "Kategorie und Split" [ walkTest categoryGroup 8 ]
         testList "Kategorie und Split im Durchgehen" [ walkTest categoryReviewGroup 8 ]
         testList "Prüfvermerk" [ walkTest reviewMarkGroup 8 ]
-        testList "Lena" [ walkTest lenaGroup 8 ]
+        testList "Rückfrage" [ walkTest lenaGroup 8 ]
         testList "Memo" [ walkTest memoGroup 8 ]
         testList "Betrag" [ walkTest amountGroup 8 ]
     ]

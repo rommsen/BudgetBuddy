@@ -122,40 +122,21 @@ let neutralSmall text =
     view { defaultProps with Text = text; Variant = Neutral; Size = Small }
 
 // ============================================
-// Lena (ADR 0087 Punkt 8)
+// Rückfrage (ledger-p2hd0)
 // ============================================
 
-/// Die Flag-Farben, die styles.css über `data-lena-flag` kennt (YNABs Flag-Farben).
-let private lenaFlagColors = set [ "red"; "orange"; "yellow"; "green"; "blue"; "purple" ]
-
-/// Wert für `data-lena-flag` aus der gespeicherten `lena_flag_color`: klein geschrieben, wenn styles.css
-/// die Farbe kennt, sonst `None` (dann bleibt das Flag-Symbol gedämpft).
-let lenaFlagAttr (color: string option) : string option =
-    color
-    |> Option.map (fun c -> c.Trim().ToLowerInvariant())
-    |> Option.filter lenaFlagColors.Contains
-
-/// Setzt `data-lena-flag` auf einem Vorfahren von `lenaMark`, ohne bekannte Farbe nichts.
-let lenaFlagScope (color: string option) : IReactProperty list =
-    match lenaFlagAttr color with
-    | Some value -> [ prop.custom ("data-lena-flag", value) ]
-    | None -> []
-
-/// Das Kennzeichen *Rückfrage Lena*: Flag-Symbol und Name, ohne farbiges Badge. Die Farbe aus
-/// `lena_flag_color` steht nur im Symbol (`Icons.LenaFlag`, `data-lena-flag` in styles.css), der
-/// Text bleibt neutral. `text` enthält immer den Namen "Lena".
-/// Die Farbe kommt von einem Vorfahren mit `data-lena-flag` (`lenaFlagScope`). In einem Portal
-/// (Modal, BottomSheet) fehlt dieser Vorfahr, dort bleibt das Symbol gedämpft.
-let lenaMark (text: string) =
+/// Das Kennzeichen einer offenen Rückfrage in der Zeile: Flag-Symbol in `question` und an wen sie geht („an Lena“, „an
+/// dich“), ohne farbiges Badge. Die Farbe steht nur im Symbol, der Text bleibt neutral (ADR 0087 Punkt 8).
+let questionMark (text: string) =
     Html.span [
         prop.className $"inline-flex items-center gap-0.5 {FontSizes.micro} {Colors.textSecondary} whitespace-nowrap"
-        prop.custom ("data-testid", "lena-mark")
+        prop.custom ("data-testid", "question-mark")
         prop.children [
             Html.span [
                 prop.role "img"
                 prop.ariaLabel "Flag"
                 prop.className "inline-flex"
-                prop.children [ Icons.flag Icons.XS Icons.LenaFlag ]
+                prop.children [ Icons.flag Icons.XS Icons.Question ]
             ]
             Html.span [ prop.text text ]
         ]

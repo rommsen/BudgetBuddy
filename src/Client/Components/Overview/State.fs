@@ -37,7 +37,7 @@ let private loadAccountsCmd (answers: AccountsAnswers) : Cmd<Msg> =
             (fun ex -> answers.Balances (Error ex.Message))
     ]
 
-/// Die neuesten Buchungen samt den Zählern „zu prüfen“ und „Lena“ über alle Konten, als Anfrage `request`.
+/// Die neuesten Buchungen samt den Zählern „zu prüfen“ und Rückfragen über alle Konten, als Anfrage `request`.
 let private recentCmd (request: int) : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun query -> async { return! Retry.reading Api.ledger.getLedgerEntriesPage query })
@@ -45,8 +45,8 @@ let private recentCmd (request: int) : Cmd<Msg> =
         (fun page -> RecentLoaded (request, Ok page))
         (fun ex -> RecentLoaded (request, Error ex.Message))
 
-/// Was „Zu tun“ außer Monat und Zählern braucht: den Stand des Imports, die Lena-Farbe (ledger-s1weh) und die Sperre
-/// der ING aus den Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen. Alle drei tragen die Nummer der
+/// Was „Zu tun“ außer Monat und Zählern braucht: den Stand des Imports und die Sperre der ING aus den
+/// Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen. Beide tragen die Nummer der
 /// Anfrage: eine späte Antwort eines älteren Ladens überschreibt keinen neueren Stand.
 let private todoSourcesCmd (todoSourcesRequest: int) : Cmd<Msg> =
     Cmd.batch [
@@ -55,11 +55,6 @@ let private todoSourcesCmd (todoSourcesRequest: int) : Cmd<Msg> =
             10
             (fun sessions -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Ok sessions))
             (fun ex -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Error ex.Message))
-        Cmd.OfAsync.either
-            (fun () -> async { return! Retry.reading Api.settings.getLenaFlagSettings () })
-            ()
-            (fun settings -> LenaFlagLoaded (todoSourcesRequest, Ok settings))
-            (fun ex -> LenaFlagLoaded (todoSourcesRequest, Error ex.Message))
         // Die Sperre der ING (banking-import-kxjj1): nach jedem Abruf neu, weil eine Ablehnung sie dort setzt.
         Cmd.OfAsync.either
             (fun () -> async { return! Retry.reading Api.settings.getSettings () })
@@ -139,14 +134,13 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | MonthLoaded (request, _) when request <> model.MonthRequest -> model
     | AccountsLoaded (request, _) when request <> model.AccountsRequest -> model
     | BalancesLoaded (request, _) when request <> model.BalancesRequest -> model
-    | LenaFlagLoaded (request, _) when request <> model.TodoSourcesRequest -> model
     | MonthLoaded (_, Ok month) -> { model with Month = Success month; MonthLoadedAt = Some DateTime.Now }
     | MonthLoaded (_, Error message) -> { model with Month = RemoteData.lateFailure message model.Month }
     | RecentLoaded (_, Ok page) ->
         { model with
             Recent = Success page.Entries
             NeedsReviewCount = page.NeedsReviewCount
-            AskLenaCount = page.AskLenaCount }
+            QuestionCounts = page.QuestionCounts }
     | RecentLoaded (_, Error message) -> { model with Recent = RemoteData.lateFailure message model.Recent }
     | AccountsLoaded (_, Ok accounts) -> { model with Accounts = Success accounts }
     | AccountsLoaded (_, Error message) -> { model with Accounts = RemoteData.lateFailure message model.Accounts }
@@ -158,8 +152,6 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
             ImportStands = lastImportByBank sessions |> List.map (fun (bank, at) -> bank, importStandText now at) }
     // Ohne Historie fehlt nur der Stand in Zeile 2 von Eintrag 1.
     | SyncHistoryLoaded (_, _, Error _) -> model
-    | LenaFlagLoaded (_, Ok settings) -> { model with LenaFlagColor = settings.SavedColor }
-    | LenaFlagLoaded (_, Error _) -> model
     | IngSettingsLoaded (_, Ok settings) ->
         { model with IngLoginBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock) }
     // Ohne Einstellungen bleibt der letzte Stand der Sperre: kein Eintrag verschwindet wegen eines Lesefehlers.

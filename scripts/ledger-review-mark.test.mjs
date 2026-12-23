@@ -47,7 +47,7 @@ function buildEntries(accountId) {
     TotalCount: entries.length,
     TotalAmount: { Amount: entries.reduce((s, e) => s + e.Amount.Amount, 0), Currency: "EUR" },
     DeletedCount: entries.filter((e) => e.Removal != null).length,
-    NeedsReviewCount: entries.filter((e) => e.NeedsReview).length, AskLenaCount: 0, WithoutCategoryCount: 0,
+    NeedsReviewCount: entries.filter((e) => e.NeedsReview).length, QuestionCounts: [], WithoutCategoryCount: 0,
   };
 }
 

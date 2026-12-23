@@ -7,7 +7,7 @@
 //   - Fläche nur für `text-primary` (eine Fläche, auf der nur Text in text-primary steht): mindestens 4,5:1,
 //   - Text/Rolle (`--color-text-*` und die Rollenfarben): mindestens 4,5:1 gegen jede Fläche,
 //   - Rand (border-strong, Rand eines Bedienelements): mindestens 3:1 gegen jede Fläche,
-//   - Flag (`--color-flag-*`, nur im Flag-Symbol, ADR 0087 Punkt 8): mindestens 3:1 wie ein Bedienelement,
+//   - Rückfrage (`--color-question`, Flag-Symbol und Block der offenen Frage, ADR 0087 Punkt 8): mindestens 3:1 wie ein Bedienelement,
 //   - Balken im Report „Vermögen“ (`--color-wealth-*`): mindestens 3:1 gegen die Karte und die Spalte des gewählten
 //     Balkens, also die Flächen, auf denen ihre Segmente stehen (WCAG 1.4.11),
 //   - bewusst ausgenommen, je Token mit Grund.
@@ -168,7 +168,7 @@ const CLASSES = {
     tokens: { "--color-distribute-fill": "Fläche nur für success-soft: Knopf „Verteilen“ getönt (budgeting-hv4t8)" },
   },
   rand: { tokens: { "--color-border-strong": "Rand eines Bedienelements (WCAG 1.4.11)" } },
-  flag: { prefix: "--color-flag-" },
+  frage: { tokens: { "--color-question": "Flag-Symbol einer Rückfrage und Tönung des Blocks, nie Schrift (ledger-p2hd0)" } },
   // ledger-xk67j: Segmente der Balken und Farbfelder der Kacheln, nie Schrift.
   balkenVermoegen: { prefix: "--color-wealth-" },
   ausgenommen: {
@@ -194,7 +194,7 @@ test("Jeder --color-* aus @theme steht in genau einer Klasse", () => {
   assert.deepEqual(ambiguous, [], `in mehr als einer Klasse: ${ambiguous.join(", ")}`);
   const stale = Object.values(CLASSES).flatMap((c) => Object.keys(c.tokens ?? {})).filter((t) => !themeTokens.includes(t));
   assert.deepEqual(stale, [], "in CLASSES, aber nicht in @theme");
-  for (const k of ["flaeche", "flaecheTextPrimary", "flaecheAusreisser", "flaechePilleGruen", "flaechePilleRot", "flaecheVerteilen", "textRolle", "rand", "flag", "balkenVermoegen"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
+  for (const k of ["flaeche", "flaecheTextPrimary", "flaecheAusreisser", "flaechePilleGruen", "flaechePilleRot", "flaecheVerteilen", "textRolle", "rand", "frage", "balkenVermoegen"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
 });
 
 test("Jeder geprüfte Farbwert ist in styles.css genau einmal deklariert", () => {
@@ -251,8 +251,8 @@ test("Text auf dem Grün (on-accent) hat mindestens 4,5:1", () => {
   assert.deepEqual(bad, [], show(bad));
 });
 
-test("Die Flag-Farben haben im Flag-Symbol mindestens 3:1 gegen jede Fläche", () => {
-  const bad = failures(props, byClass.get("flag"), SURFACES, 3);
+test("Die Farbe einer Rückfrage hat im Flag-Symbol mindestens 3:1 gegen jede Fläche", () => {
+  const bad = failures(props, byClass.get("frage"), SURFACES, 3);
   assert.deepEqual(bad, [], show(bad));
 });
 

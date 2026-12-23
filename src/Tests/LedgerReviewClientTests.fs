@@ -36,6 +36,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Removal = None
       NeedsReview = true
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -79,7 +80,7 @@ let private step (msg: Msg) (model: Model) : Model =
 /// Das Durchgehen mit geladener Schlange, wie `ReviewOpened` und die Antwort es hinterlassen.
 let private reviewing (queue: LedgerEntryView list) : Model =
     let model, _ = Components.Ledger.State.init ()
-    { model with LenaFlagColor = Success (Some "purple"); Categories = Success categories; DetailForm = DetailSheet }
+    { model with Users = withLena; Categories = Success categories; DetailForm = DetailSheet }
     |> step ReviewOpened
     |> fun opened -> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok queue)) opened
 
@@ -206,18 +207,18 @@ let pureTests =
             Expect.equal (surface false -40.0 0.0) (Client.DesignSystem.ReviewCard.SurfaceSkip false) "links unter der Grenze"
             Expect.equal (surface true -91.0 0.0) (Client.DesignSystem.ReviewCard.SurfaceSkip true) "links eingerastet"
 
-        // ledger-s2cg3: Tasten und Knöpfe bewegen die Karte wie ein Wisch; „Rückfrage zurücknehmen“ lässt sie stehen.
+        // ledger-s2cg3: Tasten und Knöpfe bewegen die Karte wie ein Wisch; „Frage zurücknehmen“ lässt sie stehen.
         testCase "S fliegt nach links mit Fläche, L nur beim Fragen ohne Fläche, Enter und Zurücknehmen nicht" <| fun () ->
             let leaveOf = Components.Ledger.View.reviewLeaveOf
             let model = reviewing [ entryOf 1 ]
             Expect.equal (leaveOf model KeySkip) (Some Client.DesignSystem.ReviewCard.LeaveSkip) "S"
-            Expect.equal (leaveOf model KeyLena) (Some Client.DesignSystem.ReviewCard.LeaveQuiet) "L fragt Lena"
+            Expect.equal (leaveOf model KeyAsk) (Some Client.DesignSystem.ReviewCard.LeaveQuiet) "L fragt Lena"
             Expect.equal (leaveOf model KeyConfirm) None "Enter fliegt über Confirming"
             Expect.equal (leaveOf model KeyOpenCategory) None "K"
-            let asked = reviewing [ { entryOf 1 with Flag = AskLena } ]
-            Expect.equal (leaveOf asked KeyLena) None "Rückfrage zurücknehmen: Karte bleibt"
-            let noColor = { model with LenaFlagColor = Success None }
-            Expect.equal (leaveOf noColor KeyLena) None "gesperrt: Karte bleibt"
+            let asked = reviewing [ { entryOf 1 with OpenQuestion = Some (toLena (idOf (entryOf 1))) } ]
+            Expect.equal (leaveOf asked KeyAsk) None "Frage zurücknehmen: Karte bleibt"
+            Expect.equal (leaveOf { model with Users = noQuestionUsers } KeyAsk) None "gesperrt: Karte bleibt"
+            Expect.equal (leaveOf { model with Users = withLenaAndMax } KeyAsk) None "ab drei Nutzern öffnet L die Auswahl: Karte bleibt"
             Expect.equal (leaveOf (reviewing []) KeySkip) None "ohne Karte nichts"
 
         testCase "Tasten je Kartenart: Enter nur mit Ziel und nicht auf der Duplikat-Karte, K und L nicht auf ihr" <| fun () ->
@@ -233,7 +234,7 @@ let pureTests =
                   "k", normal, Some KeyOpenCategory
                   "K", noTarget, Some KeyOpenCategory
                   "k", dup, None
-                  "l", normal, Some KeyLena
+                  "l", normal, Some KeyAsk
                   "L", dup, None
                   "Escape", normal, Some KeyLeave
                   "Escape", dup, Some KeyLeave
@@ -404,7 +405,7 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
           "Später", always [ ReviewSkip ], { moveTo (w.Index + 1) w with LastUndo = Some (WSkip id) }
           if not (w.FlagSending.Contains id) then
               "Lena",
-              always [ ReviewLena ],
+              always [ ReviewAsk ],
               { moveTo (w.Index + 1) w with LenaAsked = id :: w.LenaAsked; FlagSending = w.FlagSending.Add id; LastUndo = None }
           if not (w.Targets.Contains id) then
               "Kategorie", always (categorySet id), { w with Targets = w.Targets.Add id }
@@ -434,9 +435,8 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
               "Ist-neu-Antwort", always [ ReviewConfirmedNew (id, Ok ()) ], { answered with DupHeld = false; LastUndo = None }
               "Ist-neu-Fehler", always [ ReviewConfirmedNew (id, Error "Netz") ], { answered with LastUndo = None }
       for id in w.LenaAsked do
-          let noFlag = { Color = None; Name = None }
           $"Lena-Antwort {id}",
-          always [ LenaFlagSet (id, AssignLena, Ok { Previous = noFlag; Change = FlagChanged }) ],
+          always [ QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id)) ],
           { w with LenaAsked = w.LenaAsked |> List.filter ((<>) id); LastUndo = Some (WLena id) }
       match w.LastUndo with
       | Some (WSkip id) -> "Später-Rückgängig", always [ ReviewUndoLast ], { backTo id w with LastUndo = None }
@@ -478,7 +478,7 @@ let private offeredUndo (model: Model) : WalkUndo option =
     |> Option.map (function
         | UndoConfirmed (id, _) -> WConfirm id
         | UndoSkipped id -> WSkip id
-        | UndoLenaAsked (id, _) -> WLena id
+        | UndoQuestionChange undo -> WLena undo.EntryId
         | UndoDiscarded _ -> WDiscard
         | UndoPayeeChanged _ -> failwith "kein Payee im Orakel")
 
@@ -887,7 +887,7 @@ let caseTests =
 let private lenaA = entryOf 5
 let private lenaB = entryOf 6
 let private lenaIds = [ idOf lenaA; idOf lenaB ]
-let private lenaFailed (entryId: Guid) : Msg = LenaFlagSet (entryId, AssignLena, Error "Netz")
+let private lenaFailed (entryId: Guid) : Msg = QuestionAnswered (entryId, AskUser lenaUser, Error (QuestionRejected "Grund"))
 
 [<Tests>]
 let lenaFailureTests =
@@ -895,49 +895,51 @@ let lenaFailureTests =
 
         // ledger-pz5wv: der Fehler steht rot in der Zeile mit „Erneut“ statt als Toast.
         testCase "der Fehler holt Karte A zurück, Fehlerzeile an A und rot in der Zeile" <| fun () ->
-            let asked = reviewing [ lenaA; lenaB ] |> step ReviewLena
+            let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
             Expect.equal (cardId asked) (Some (idOf lenaB)) "nach „Lena fragen“ steht B"
             let failed, _, external = run (lenaFailed (idOf lenaA)) asked
             Expect.equal (cardId failed) (Some (idOf lenaA)) "Karte A ist wieder sichtbar"
-            Expect.equal (failed.FlagRows |> Map.tryFind (idOf lenaA)) (Some (FlagCommandFailed "Netz")) "Fehler an A"
+            Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (QuestionRejected "Grund"))) "Fehler an A"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (lineOf failed) (Some (FeedbackError, "Flag nicht geändert", "Netz", Some "Erneut")) "Zeile"
+            Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", Some "Erneut")) "Zeile"
 
         // Regression Review a3f7eb1d..982bdf79 (ledger-nc708): der Sprung zurück lief über `closeDetail` und
         // verwarf das offene Memo auf Karte B samt Entwurf. Seit ledger-wg42w öffnet das Memo nur über „Details“.
         testCase "steht auf Karte B eine Eingabe offen, bleibt B samt Entwurf, Fehlerzeile und Zeile wie sonst" <| fun () ->
             let editing =
                 reviewing [ lenaA; lenaB ]
-                |> step ReviewLena
+                |> step ReviewAsk
                 |> step ReviewShowDetails
                 |> step (StartMemoEdit (idOf lenaB))
                 |> step (MemoEditChanged "Entwurf")
             let failed, msgs, external = run (lenaFailed (idOf lenaA)) editing
             Expect.equal (cardId failed) (Some (idOf lenaB)) "Karte B bleibt"
             Expect.equal failed.MemoEdit (Some { MemoEntryId = idOf lenaB; MemoDraft = "Entwurf" }) "der Entwurf bleibt offen"
-            Expect.equal (failed.FlagRows |> Map.tryFind (idOf lenaA)) (Some (FlagCommandFailed "Netz")) "Fehler an A"
-            Expect.isEmpty msgs "kein Neulesen einer Karte"
+            Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (QuestionRejected "Grund"))) "Fehler an A"
+            Expect.isFalse (msgs |> List.exists (function RunReviewRefresh _ -> true | _ -> false)) "kein Sprung zu Karte A"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (lineOf failed) (Some (FeedbackError, "Flag nicht geändert", "Netz", Some "Erneut")) "rot in der Zeile"
+            Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", Some "Erneut")) "rot in der Zeile"
 
         testCase "außerhalb des Durchgehens ändert der Fehler nur Zeile und Toast" <| fun () ->
             let model, _ = Components.Ledger.State.init ()
-            let ledger = { model with Entries = Success [ lenaA; lenaB ]; LenaFlagColor = Success (Some "purple") }
-            let sending = ledger |> step (StartSetLenaFlag (idOf lenaA, AssignLena))
+            let ledger = { model with Entries = Success [ lenaA; lenaB ]; Users = withLena }
+            let sending = ledger |> step (StartQuestion (idOf lenaA, AskUser lenaUser))
             let failed, msgs, external = run (lenaFailed (idOf lenaA)) sending
-            Expect.equal failed { sending with FlagRows = sending.FlagRows |> Map.add (idOf lenaA) (FlagCommandFailed "Netz") } "nur die Zeile"
-            Expect.isEmpty msgs "keine Folgenachricht"
-            Expect.equal external (ShowToast ("Flag nicht geändert: Netz", ToastError)) "Toast"
+            Expect.equal failed { sending with QuestionRows = sending.QuestionRows |> Map.add (idOf lenaA) (QuestionFailed (QuestionRejected "Grund")) } "nur die Zeile"
+            Expect.contains msgs (RunRefreshEntry (idOf lenaA)) "die Buchung liest neu"
+            match external with
+            | PostFeedback note -> Expect.equal (note.Tone, note.Action, note.Detail) (FeedbackError, "Frage nicht geändert", Some "Grund") "Meldung"
+            | other -> failtestf "Meldung erwartet: %A" other
 
         testCase "nach dem Verlassen passiert am Durchgehen nichts" <| fun () ->
-            let left = reviewing [ lenaA; lenaB ] |> step ReviewLena |> step ReviewLeft
+            let left = reviewing [ lenaA; lenaB ] |> step ReviewAsk |> step ReviewLeft
             let failed = left |> step (lenaFailed (idOf lenaA))
             Expect.isNone failed.Review "kein Durchgehen"
             Expect.isNone failed.DetailFor "kein Detail"
 
         testCase "nach Erfolg bleibt B sichtbar" <| fun () ->
-            let asked = reviewing [ lenaA; lenaB ] |> step ReviewLena
-            let ok = LenaFlagSet (idOf lenaA, AssignLena, Ok { Previous = { Color = None; Name = None }; Change = FlagChanged })
+            let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
+            let ok = QuestionAnswered (idOf lenaA, AskUser lenaUser, Ok (lenaAsked (idOf lenaA)))
             Expect.equal (cardId (asked |> step ok)) (Some (idOf lenaB)) "B bleibt"
     ]
 
@@ -951,7 +953,7 @@ let private lenaEvents (w: LenaWalk) : (string * Msg list * LenaWalk) list =
     [ match lenaCurrent w with
       | Some id ->
           if id = idOf lenaA && not w.LenaSent then
-              "Lena A", [ ReviewLena ], { w with At = w.At + 1; LenaSent = true }
+              "Lena A", [ ReviewAsk ], { w with At = w.At + 1; LenaSent = true }
           if id = idOf lenaB && not w.ConfirmSent then
               "Passt B", [ ReviewConfirm ], { w with ConfirmSent = true }
           if id = idOf lenaB && not w.MemoOpen then
@@ -1015,9 +1017,7 @@ let answerResultTests =
 // ============================================
 
 let private reviewMark (approved: bool) : ReviewMarkState = { IsApproved = approved; ClearedState = ReviewUncleared }
-let private noFlag : FlagState = { Color = None; Name = None }
-let private lenaSet (entryId: Guid) : Msg =
-    LenaFlagSet (entryId, AssignLena, Ok { Previous = noFlag; Change = FlagChanged })
+let private lenaSet (entryId: Guid) : Msg = QuestionAnswered (entryId, AskUser lenaUser, Ok (lenaAsked entryId))
 let private hasMsg (pick: Msg -> bool) (msgs: Msg list) = msgs |> List.exists pick
 
 [<Tests>]
@@ -1032,14 +1032,17 @@ let lastLineTests =
             let cases =
                 [ line LastConfirmed LastDone undo, (FeedbackOk, "Passt", "REWE", Some "Rückgängig")
                   line LastSkipped LastDone undo, (FeedbackOk, "Später", "REWE", Some "Rückgängig")
-                  line LastLenaAsked LastDone undo, (FeedbackOk, "Lena gefragt", "REWE", Some "Rückgängig")
+                  line (LastQuestion (AskUser lenaUser)) LastDone undo, (FeedbackOk, "Lena gefragt", "REWE", Some "Rückgängig")
                   line LastDiscarded LastDone undo, (FeedbackOk, "Verworfen", "REWE", Some "Rückgängig")
                   line LastConfirmedNew LastDone None, (FeedbackOk, "Als neu übernommen", "REWE", None)
                   line LastPayeeChanged LastDone undo, (FeedbackOk, "Payee geändert", "REWE", Some "Rückgängig")
                   line LastConfirmed (LastFailed "Netz") retry, (FeedbackError, "Nicht geprüft", "Netz", Some "Erneut")
                   line LastConfirmedNew (LastFailed "Netz") retry, (FeedbackError, "Nicht übernommen", "Netz", Some "Erneut")
                   line LastDiscarded (LastFailed "Netz") retry, (FeedbackError, "Nicht verworfen", "Netz", Some "Erneut")
-                  line LastLenaAsked (LastFailed "Netz") retry, (FeedbackError, "Flag nicht geändert", "Netz", Some "Erneut")
+                  line (LastQuestion (ResolveQuestion id)) LastDone undo, (FeedbackOk, "Frage erledigt", "REWE", Some "Rückgängig")
+                  line (LastQuestion (WithdrawQuestion id)) LastDone undo, (FeedbackOk, "Frage zurückgenommen", "REWE", Some "Rückgängig")
+                  line (LastQuestion (AskUser lenaUser)) (LastFailed "Netz") retry, (FeedbackError, "Frage nicht geändert", "Netz", Some "Erneut")
+                  line (LastQuestion (AskUser lenaUser)) (LastAnswerLost "offen") retry, (FeedbackWarning, "Keine Antwort vom Server", "offen", Some "Erneut")
                   line LastPayeeChanged (LastFailed "Netz") retry, (FeedbackError, "Payee nicht geändert", "Netz", Some "Erneut")
                   line LastUndone (LastFailed "Netz") retry, (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut") ]
             for actual, (tone, action, detail, button) in cases do
@@ -1140,7 +1143,7 @@ let lastLineTests =
             Expect.equal (indexOf back) 0 "i von n"
             Expect.equal back.Review.Value.ReturnFrom (Some ReturnFromLeft) "von links"
             Expect.isNone (lineOf back) "Hinweis"
-            Expect.isFalse (msgs |> hasMsg (function RunUndoReviewMark _ | RunUndoFlag _ -> true | _ -> false)) "kein Aufruf"
+            Expect.isFalse (msgs |> hasMsg (function RunUndoReviewMark _ | RunUndoQuestion _ -> true | _ -> false)) "kein Aufruf"
             let _, again, _ = run ReviewUndoLast back
             Expect.isEmpty again "nur eine Stufe"
             Expect.equal (cardId (step ReviewUndoLast back)) (Some (idOf cardA)) "ein zweites Rückgängig tut nichts"
@@ -1157,41 +1160,63 @@ let lastLineTests =
             Expect.isEmpty msgs "nichts geschickt"
             Expect.isSome (lineOf after) "die Zeile bleibt"
 
-        testCase "Lena fragen meldet sich in der Zeile, Rückgängig holt die Karte und schickt das Flag zurück, ohne Toast" <| fun () ->
-            let asked = reviewing [ lenaA; lenaB ] |> step ReviewLena
+        testCase "Lena fragen meldet sich in der Zeile, Rückgängig holt die Karte und nimmt die Frage zurück, ohne Toast" <| fun () ->
+            let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
             let answered, _, external = run (lenaSet (idOf lenaA)) asked
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf answered) (Some (FeedbackOk, "Lena gefragt", "Payee v6s7c 5", Some "Rückgängig")) "Zeile"
             let undone, msgs, _ = run ReviewUndoLast answered
             Expect.equal (cardId undone) (Some (idOf lenaA)) "A ist zurück"
             Expect.equal undone.Review.Value.ReturnFrom (Some ReturnFromLeft) "von links"
-            Expect.contains msgs (RunUndoFlag (idOf lenaA, noFlag)) "Flag zurück"
-            let restored, _, external = run (FlagRestored (idOf lenaA, noFlag, Ok { Previous = noFlag; Change = FlagChanged })) undone
+            Expect.contains msgs (RunUndoQuestion (undoLenaAsked (idOf lenaA))) "Frage zurück"
+            let restored, _, external = run (QuestionUndone (undoLenaAsked (idOf lenaA), Ok (questionOutcome (idOf lenaA) (Some (toLena (idOf lenaA))) None))) undone
             Expect.equal external NoOp "kein Toast"
             Expect.isNone (lineOf restored) "Hinweis"
-            let failed, _, external = run (FlagRestored (idOf lenaA, noFlag, Error "Netz")) undone
+            let failed, _, external = run (QuestionUndone (undoLenaAsked (idOf lenaA), Error (QuestionRejected "Netz"))) undone
             Expect.equal external NoOp "Fehler ohne Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot"
             let _, again, _ = run ReviewRetryLast failed
-            Expect.contains again (RunUndoFlag (idOf lenaA, noFlag)) "Erneut"
+            Expect.contains again (RunUndoQuestion (undoLenaAsked (idOf lenaA))) "Erneut"
 
-        testCase "Erneut nach gescheitertem Lena fragen schickt das Flag für dieselbe Karte noch einmal" <| fun () ->
-            let failed = reviewing [ lenaA; lenaB ] |> step ReviewLena |> step (lenaFailed (idOf lenaA))
+        testCase "Erneut nach gescheitertem Lena fragen fragt für dieselbe Karte noch einmal" <| fun () ->
+            let failed = reviewing [ lenaA; lenaB ] |> step ReviewAsk |> step (lenaFailed (idOf lenaA))
             let retried, msgs, _ = run ReviewRetryLast failed
-            Expect.contains msgs (RunSetLenaFlag (idOf lenaA, AssignLena)) "dasselbe Flag"
+            Expect.contains msgs (RunQuestion (idOf lenaA, AskUser lenaUser)) "dieselbe Frage"
             Expect.equal (cardId retried) (Some (idOf lenaB)) "die Karte geht wieder weiter"
 
-        testCase "Rückfrage zurücknehmen schreibt keine Zeile und meldet keinen Toast, die vorige Zeile bleibt" <| fun () ->
-            let flagged = { lenaB with Flag = AskLena }
-            let skipped = reviewing [ lenaA; flagged ] |> step ReviewSkip
-            let before = lineOf skipped
-            let withdrawing, msgs, _ = run ReviewLena skipped
-            Expect.contains msgs (RunSetLenaFlag (idOf flagged, WithdrawLena)) "Rücknahme"
-            Expect.equal (cardId withdrawing) (Some (idOf flagged)) "Karte bleibt"
-            let answer = LenaFlagSet (idOf flagged, WithdrawLena, Ok { Previous = { Color = Some "purple"; Name = Some "Lena" }; Change = FlagChanged })
-            let answered, _, external = run answer withdrawing
+        // ledger-p2hd0: „Erledigt“ und „Frage zurücknehmen“ haben beide ein Rückgängig, auf der Karte in dieser Zeile.
+        for name, question, command, text in
+            [ "Frage zurücknehmen", toLena, WithdrawQuestion, "Frage zurückgenommen"
+              "Erledigt", toMe, ResolveQuestion, "Frage erledigt" ] do
+            testCase $"{name} lässt die Karte stehen und meldet sich in der Zeile mit Rückgängig, ohne Toast" <| fun () ->
+                let id = idOf lenaB
+                let open' = question id
+                let command = command open'.QuestionId
+                let skipped = reviewing [ lenaA; { lenaB with OpenQuestion = Some open' } ] |> step ReviewSkip
+                let sending, msgs, _ = run (ReviewQuestion command) skipped
+                Expect.contains msgs (RunQuestion (id, command)) "Befehl"
+                Expect.equal (cardId sending) (Some id) "Karte bleibt"
+                let answered, _, external = run (QuestionAnswered (id, command, Ok (questionOutcome id (Some open') None))) sending
+                Expect.equal external NoOp "kein Toast"
+                Expect.equal (lineOf answered) (Some (FeedbackOk, text, "Payee v6s7c 6", Some "Rückgängig")) "Zeile"
+                Expect.isNone (reviewCardOf answered |> Option.bind (fun e -> e.OpenQuestion)) "die Frage ist zu"
+                let undone, msgs, _ = run ReviewUndoLast answered
+                Expect.equal (cardId undone) (Some id) "die Karte steht weiter da"
+                Expect.contains
+                    msgs
+                    (RunUndoQuestion { EntryId = id; ExpectedQuestionId = None; PreviousQuestionId = Some open'.QuestionId })
+                    "die frühere Frage"
+
+        // Unsicherer Ausgang steht gelb, und die Karte liest neu (ledger-p2hd0).
+        testCase "fehlt die Antwort auf Lena fragen, steht es gelb in der Zeile und die Buchung liest neu" <| fun () ->
+            let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
+            let lost, msgs, external = run (QuestionAnswered (idOf lenaA, AskUser lenaUser, Error QuestionAnswerLost)) asked
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (lineOf answered) before "die Zeile von „Später“ bleibt"
+            Expect.equal
+                (lineOf lost)
+                (Some (FeedbackWarning, "Keine Antwort vom Server", questionAnswerLostReason, Some "Erneut"))
+                "gelb"
+            Expect.contains msgs (RunRefreshEntry (idOf lenaA)) "liest neu"
 
         testCase "Verwerfen und Ist neu scheitern rot in der Zeile, Erneut schickt dieselbe Entscheidung" <| fun () ->
             let discardFailed = reviewing [ dupD; cardA ] |> step ReviewDiscard |> step (ReviewDiscarded (idOf dupD, Error "Netz"))
@@ -1241,13 +1266,13 @@ let lastLineTests =
             Expect.equal external NoOp "kein Toast"
             Expect.equal (saved.DetailNote |> Option.map (fun n -> n.Field, n.Text)) (Some (AtPayee, "Geändert")) "am Feld im Detail"
 
-        testCase "außerhalb des Durchgehens bleibt der Toast nach Lena fragen (Gegentest Flag)" <| fun () ->
+        testCase "außerhalb des Durchgehens bleibt der Toast nach Lena fragen" <| fun () ->
             let model, _ = Components.Ledger.State.init ()
-            let ledger = { model with Entries = Success [ lenaA ]; LenaFlagColor = Success (Some "purple") }
-            let sending = ledger |> step (StartSetLenaFlag (idOf lenaA, AssignLena))
+            let ledger = { model with Entries = Success [ lenaA ]; Users = withLena }
+            let sending = ledger |> step (StartQuestion (idOf lenaA, AskUser lenaUser))
             let _, _, external = run (lenaSet (idOf lenaA)) sending
             match external with
-            | ShowToastWithAction (_, ToastSuccess, { Kind = UndoFlag (id, _) }) -> Expect.equal id (idOf lenaA) "Toast mit Rückgängig"
+            | ShowToastWithAction (_, ToastSuccess, { Kind = UndoQuestion undo }) -> Expect.equal undo (undoLenaAsked (idOf lenaA)) "Toast mit Rückgängig"
             | other -> failtestf "Toast erwartet: %A" other
 
         testCase "nach „Ist neu“ bietet die Zeile kein Rückgängig an" <| fun () ->

@@ -1,0 +1,335 @@
+module LedgerQuestionClientTests
+
+// Rückfrage an einen Nutzer im Kassenbuch (ledger-p2hd0): Bausteine von Detail, Zeile und Leiste, Reducer für eine
+// Buchung und für die Auswahl. Der Proxy-Aufruf steckt hinter `Run...` und läuft unter .NET nicht.
+
+open System
+open Expecto
+open Shared.Domain
+open Server.Users
+open Types
+open Components.Ledger.Types
+open Components.Ledger.View
+
+let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
+let private account = Guid.Parse "0195e900-0000-7000-8000-00000000f2a6"
+let private idOf (n: int) = Guid.Parse $"0195f2a6-0000-7000-8000-{n:D12}"
+
+let private entryOf (n: int) : LedgerEntryView =
+    { UserName = None; Id = idOf n; AccountId = account; Date = DateTime(2026, 12, n); Amount = eur -10m; Payee = Some $"Payee {n}"
+      Memo = None; CategoryName = None; CategoryId = None; CategoryGroupName = None; Reconciled = false
+      SplitCategoryGroupNames = Map.empty; Splits = []; Origin = MirroredFromYnab; Removal = None; NeedsReview = false
+      Flag = NoFlag; OpenQuestion = None; IsTransfer = false; TransferAccountId = None; AmountLockReason = None
+      SplitLockReason = None; ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
+
+let private asking (question: Guid -> OpenQuestionView) (n: int) = { entryOf n with OpenQuestion = Some (question (idOf n)) }
+let private lenaQuestion (n: int) = asking toLena n
+let private myQuestion (n: int) = asking toMe n
+
+let private modelWith (rows: LedgerEntryView list) : Model =
+    let model, _ = Components.Ledger.State.init ()
+    { model with
+        Entries = Success rows
+        NextPage = 1
+        TotalCount = List.length rows
+        TotalAmount = eur (rows |> List.sumBy (fun e -> e.Amount.Amount))
+        HasMoreEntries = false
+        Users = withLena
+        QuestionCounts =
+            rows
+            |> List.choose (fun e -> e.OpenQuestion)
+            |> List.countBy (fun q -> q.AskedUserId)
+            |> countsOf
+        DetailFor = List.tryHead rows
+        DetailForm = DetailPanel }
+
+let private closed (model: Model) = { model with DetailFor = None }
+let private selecting (ids: int list) (model: Model) : Model =
+    { closed model with Selection = Picked (ids |> List.map idOf |> Set.ofList); SelectionMode = true }
+
+let private run (msg: Msg) (model: Model) : Model * Msg list * ExternalMsg =
+    let model', cmd, external = Components.Ledger.State.update msg model
+    let sent = ResizeArray<Msg>()
+    for sub in cmd do
+        sub sent.Add
+    model', List.ofSeq sent, external
+
+let private step (msg: Msg) (model: Model) : Model =
+    let model', _, _ = run msg model
+    model'
+
+let private rowOf (n: int) (model: Model) =
+    model.Entries |> RemoteData.withDefault [] |> List.find (fun e -> e.Id = idOf n)
+
+let private rejected = Error (QuestionRejected "Inzwischen steht an der Buchung eine andere Frage.")
+
+[<Tests>]
+let actionTests =
+    testList "Rückfrage: Bausteine im Detail und in der Zeile" [
+
+        testCase "der Knopf: zwei Nutzer mit Namen, ab drei Auswahl, bei einer Frage an andere Zurücknehmen" <| fun () ->
+            let action users entry =
+                let a = questionActionFor users entry
+                a.Label, a.Target, a.DisabledReason
+            Expect.equal (action withLena (entryOf 1)) ("Lena fragen", TargetAsk (AskOne lenaUser), None) "zwei Nutzer"
+            Expect.equal (action withLenaAndMax (entryOf 1)) ("Fragen", TargetAsk (AskFromMenu [ lenaUser; maxUser ]), None) "drei Nutzer"
+            for users in [ withLena; withLenaAndMax ] do
+                Expect.equal
+                    (action users (lenaQuestion 1))
+                    ("Frage zurücknehmen", TargetWithdraw (toLena (idOf 1)).QuestionId, None)
+                    "Frage an Lena"
+            Expect.equal (action withLena (myQuestion 1)) ("Lena fragen", TargetAsk (AskOne lenaUser), None) "wer gefragt ist, kann zurückfragen"
+            Expect.equal (action withLena { entryOf 1 with Flag = Marked }) ("Lena fragen", TargetAsk (AskOne lenaUser), None) "Markiert ändert nichts"
+
+        testCase "gesperrt ohne geladene Nutzer und an einer gelöschten Buchung, Zurücknehmen braucht die Nutzer nicht" <| fun () ->
+            let me = { noQuestionUsers with Me = withLena.Me }
+            Expect.equal (questionActionFor me (entryOf 1)).DisabledReason (Some questionUsersMissingReason) "Nutzer laden"
+            Expect.isNone (questionActionFor me (lenaQuestion 1)).DisabledReason "Zurücknehmen"
+            let gone = { lenaQuestion 1 with Removal = Some RemovedDeleted }
+            Expect.equal (questionActionFor withLena gone).DisabledReason (Some (questionRemovedReason RemovedDeleted)) "gelöscht"
+            let model = modelWith [ entryOf 1 ]
+            Expect.equal (askActionMsg model (entryOf 1)) (Some (StartQuestion (idOf 1, AskUser lenaUser))) "frei"
+            Expect.equal (askActionMsg { model with Users = withLenaAndMax } (entryOf 1)) (Some (ToggleAskMenu AskMenuInDetail)) "Auswahl"
+            Expect.isNone (askActionMsg { model with Users = me } (entryOf 1)) "ohne Nutzer"
+            Expect.isNone (askActionMsg { model with QuestionRows = Map.ofList [ idOf 1, QuestionSending ] } (entryOf 1)) "Aufruf läuft"
+
+        testCase "Satz und Marke sagen, wer wen fragt" <| fun () ->
+            let text users question = questionText users question, questionMarkText users question
+            Expect.equal (text withLena (toMe (idOf 1))) ("Lena fragt dich", "an dich") "an mich"
+            Expect.equal (text withLena (toLena (idOf 1))) ("Du hast Lena gefragt", "an Lena") "von mir"
+            Expect.equal (text withLenaAndMax (questionBetween maxUser lenaUser (idOf 1))) ("Max hat Lena gefragt", "an Lena") "unter anderen"
+
+        testCase "Hinweisleiste nach einem gescheiterten Befehl: die Kategorie hat Vorrang vor der Rückfrage" <| fun () ->
+            let failed = Some (QuestionFailed (QuestionRejected "abgelehnt"))
+            match detailNoticeWithQuestion None None failed NotAsked (entryOf 1) with
+            | Some (QuestionNotice hint) -> Expect.equal (hint.Title, hint.Reason) ("Frage nicht geändert", "abgelehnt") "Hinweis"
+            | other -> failtest $"QuestionNotice erwartet, war {other}"
+            match detailNoticeWithQuestion None (Some (CategoryCommandFailed "weg")) failed NotAsked (entryOf 1) with
+            | Some (CategoryNotice _) -> ()
+            | other -> failtest $"Kategorie zuerst, war {other}"
+
+        testCase "Filter: ein Chip je Nutzer, der eigene zuerst, ohne geladene Nutzer keiner" <| fun () ->
+            let labels users = questionFilterUsers users |> List.map (questionFilterLabel users)
+            Expect.equal (labels withLena) [ "An dich"; "An Lena" ] "zwei"
+            Expect.equal (labels withLenaAndMax) [ "An dich"; "An Lena"; "An Max" ] "drei"
+            Expect.isEmpty (labels { noQuestionUsers with Me = withLena.Me }) "Nutzer laden"
+    ]
+
+[<Tests>]
+let reducerTests =
+    testList "Rückfrage: Reducer für eine Buchung" [
+
+        testCase "Fragen sperrt die Zeile, schließt die Auswahl und stößt den Aufruf an" <| fun () ->
+            let model = { modelWith [ entryOf 1 ] with Users = withLenaAndMax; AskMenu = Some AskMenuInDetail }
+            let sending, msgs, _ = run (StartQuestion (idOf 1, AskUser maxUser)) model
+            Expect.equal (sending.QuestionRows |> Map.tryFind (idOf 1)) (Some QuestionSending) "läuft"
+            Expect.isNone sending.AskMenu "Auswahl zu"
+            Expect.equal msgs [ RunQuestion (idOf 1, AskUser maxUser) ] "Aufruf"
+            let again, msgs, _ = run (StartQuestion (idOf 1, AskUser lenaUser)) sending
+            Expect.equal (again, msgs) (sending, []) "ein zweiter Aufruf wartet nicht, er fällt weg"
+
+        testCase "was am Server abgelehnt würde, startet nicht" <| fun () ->
+            let question (e: LedgerEntryView) = e.OpenQuestion.Value.QuestionId
+            let me : User = { Id = withLena.Me.Value; Name = "Roman" }
+            for name, row, command in
+                [ "denselben fragen", lenaQuestion 1, AskUser lenaUser
+                  "sich selbst fragen", entryOf 1, AskUser me
+                  "eine Frage an andere erledigen", lenaQuestion 1, ResolveQuestion (question (lenaQuestion 1))
+                  "die eigene zurücknehmen", myQuestion 1, WithdrawQuestion (question (myQuestion 1))
+                  "eine andere Frage als die offene", lenaQuestion 1, WithdrawQuestion (Guid.NewGuid())
+                  "an einer gelöschten Buchung", { entryOf 1 with Removal = Some RemovedDeleted }, AskUser lenaUser ] do
+                let after, msgs, _ = run (StartQuestion (idOf 1, command)) (modelWith [ row ])
+                Expect.isTrue (Map.isEmpty after.QuestionRows && List.isEmpty msgs) name
+
+        testCase "gefragt: Zeile, Detail und Zähler folgen, im Detail leuchtet nur der Knopf, sonst meldet der Toast mit Rückgängig" <| fun () ->
+            let answer = QuestionAnswered (idOf 1, AskUser lenaUser, Ok (lenaAsked (idOf 1)))
+            let asked, _, external = run answer (modelWith [ entryOf 1; entryOf 2 ])
+            Expect.equal (rowOf 1 asked).OpenQuestion (Some (toLena (idOf 1))) "Zeile"
+            Expect.equal asked.DetailFor.Value.OpenQuestion (Some (toLena (idOf 1))) "Detail"
+            Expect.equal asked.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) "Zähler"
+            Expect.equal external NoOp "kein Toast"
+            Expect.equal
+                (asked.DetailNote |> Option.map (fun n -> n.Field, n.Text, n.Undo, n.Flashing))
+                (Some (AtAsk, "", None, true))
+                "der Knopf ist das Rückgängig"
+            match run answer (closed (modelWith [ entryOf 1 ])) with
+            | _, _, ShowToastWithAction ("Lena gefragt", ToastSuccess, { Kind = UndoQuestion undo }) ->
+                Expect.equal undo (undoLenaAsked (idOf 1)) "Rückgängig"
+            | _, _, other -> failtestf "Toast erwartet: %A" other
+
+        testCase "hat die Frage eine andere ersetzt, steht unter dem Knopf der Satz mit Rückgängig, beim Schließen in der Leiste" <| fun () ->
+            let before, after = toMe (idOf 1), toLena (idOf 1)
+            let outcome = questionOutcome (idOf 1) (Some before) (Some after)
+            let asked = modelWith [ myQuestion 1 ] |> step (QuestionAnswered (idOf 1, AskUser lenaUser, Ok outcome))
+            let note = asked.DetailNote.Value
+            Expect.equal (note.Field, note.Text, note.Undo) (AtAsk, "Lena gefragt", Some (UndoQuestion outcome.Undo.Value)) "Satz und Rückgängig"
+            Expect.equal asked.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) "die Zahl wandert von mir zu Lena"
+            match run CloseDetail asked with
+            | _, _, PostFeedback note -> Expect.equal (note.Action, note.Act.IsSome) ("Lena gefragt", true) "Leiste"
+            | _, _, other -> failtestf "Leiste erwartet: %A" other
+
+        testCase "Erledigt und Zurücknehmen: die Frage ist zu, im Detail steht der Satz mit Rückgängig an ihrem Platz" <| fun () ->
+            for row, command, field, text in
+                [ myQuestion 1, ResolveQuestion, AtQuestion, "Frage erledigt"
+                  lenaQuestion 1, WithdrawQuestion, AtAsk, "Frage zurückgenommen" ] do
+                let command = command row.OpenQuestion.Value.QuestionId
+                let model = modelWith [ row ]
+                let outcome = questionOutcome (idOf 1) row.OpenQuestion None
+                let done', _, external = run (QuestionAnswered (idOf 1, command, Ok outcome)) (step (StartQuestion (idOf 1, command)) model)
+                Expect.isNone (rowOf 1 done').OpenQuestion text
+                Expect.equal (done'.QuestionCounts, external) (Map.empty, NoOp) "Zähler, kein Toast"
+                let note = done'.DetailNote.Value
+                Expect.equal (note.Field, note.Tone, note.Text) (field, FeedbackOk, text) "Bestätigung"
+                let undo = note.Undo |> Option.bind detailNoteUndoMsg |> Option.get
+                Expect.equal undo (StartUndoQuestion outcome.Undo.Value) "Rückgängig"
+                Expect.equal (note.Undo |> Option.map State.toastActionMsg) (Some (State.LedgerMsg undo)) "dieselbe Nachricht aus der Leiste"
+                let undoing, msgs, _ = run undo done'
+                Expect.equal msgs [ RunUndoQuestion outcome.Undo.Value ] "Aufruf"
+                let back, _, external = run (QuestionUndone (outcome.Undo.Value, Ok (questionOutcome (idOf 1) None row.OpenQuestion))) undoing
+                Expect.equal (rowOf 1 back).OpenQuestion row.OpenQuestion "dieselbe Frage"
+                Expect.equal (back.QuestionCounts, back.DetailNote, external) (model.QuestionCounts, None, NoOp) "Zähler, ohne Meldung"
+
+        testCase "nichts geändert: die Zeile zeigt den Stand der Antwort, ohne Meldung" <| fun () ->
+            let unchanged : QuestionOutcome = { Question = Some (toLena (idOf 1)); Undo = None }
+            let after, _, external = run (QuestionAnswered (idOf 1, AskUser lenaUser, Ok unchanged)) (modelWith [ entryOf 1 ])
+            Expect.equal (rowOf 1 after).OpenQuestion unchanged.Question "Stand"
+            Expect.equal (after.DetailNote, external) (None, NoOp) "keine Meldung"
+
+        // Hat ein anderes Gerät umgefragt, lehnt der Server ab: die Zeile muss danach die neue Frage zeigen.
+        testCase "abgelehnt: rot am Platz der Aktion, und das Neulesen trägt die neue Frage samt Zähler ein" <| fun () ->
+            let command = ResolveQuestion (toMe (idOf 1)).QuestionId
+            let sending = modelWith [ myQuestion 1 ] |> step (StartQuestion (idOf 1, command))
+            let failed, msgs, external = run (QuestionAnswered (idOf 1, command, rejected)) sending
+            Expect.equal external NoOp "kein Toast"
+            let note = failed.DetailNote.Value
+            Expect.equal (note.Field, note.Tone) (AtQuestion, FeedbackError) "rot am Block"
+            Expect.stringContains note.Text "Inzwischen steht an der Buchung eine andere Frage." "Grund"
+            Expect.isTrue (Map.isEmpty failed.QuestionRows) "Sperre frei"
+            Expect.containsAll msgs [ RunRefreshEntry (idOf 1); RunRefreshTotals ] "liest Buchung und Zähler neu"
+            let reread = Components.Ledger.State.entryRefreshAnswer failed (idOf 1) (Ok (Some (lenaQuestion 1)))
+            let fresh = failed |> step reread
+            Expect.equal (rowOf 1 fresh).OpenQuestion (Some (toLena (idOf 1))) "die neue Frage"
+            Expect.equal fresh.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) "Zähler"
+
+        // Unsicherer Ausgang steht gelb: die Frage kann gespeichert sein.
+        testCase "ohne Antwort: gelb im Detail, sonst in der Leiste, und die Buchung liest neu" <| fun () ->
+            let lost = QuestionAnswered (idOf 1, AskUser lenaUser, Error QuestionAnswerLost)
+            let inDetail, msgs, external = run lost (modelWith [ entryOf 1 ])
+            Expect.equal (inDetail.DetailNote |> Option.map (fun n -> n.Tone), external) (Some FeedbackWarning, NoOp) "gelb im Detail"
+            Expect.contains msgs (RunRefreshEntry (idOf 1)) "liest neu"
+            match run lost (closed (modelWith [ entryOf 1 ])) with
+            | model, _, PostFeedback note ->
+                Expect.equal (note.Tone, note.Action) (FeedbackWarning, "Keine Antwort vom Server") "gelb in der Leiste"
+                Expect.equal (model.QuestionRows |> Map.tryFind (idOf 1)) (Some (QuestionFailed QuestionAnswerLost)) "Hinweis an der Buchung"
+            | _, _, other -> failtestf "Meldung erwartet: %A" other
+            let undoLost = run (QuestionUndone (undoLenaAsked (idOf 1), Error QuestionAnswerLost)) (modelWith [ lenaQuestion 1 ])
+            let model, msgs, _ = undoLost
+            Expect.equal model.DetailNote.Value.Tone FeedbackWarning "auch beim Rückgängig"
+            Expect.contains msgs (RunRefreshEntry (idOf 1)) "liest neu"
+
+        testCase "Rückgängig abgelehnt steht rot im Detail, eine neue Aktion nimmt die Meldung weg" <| fun () ->
+            let failed, _, external = run (QuestionUndone (undoLenaAsked (idOf 1), rejected)) (modelWith [ lenaQuestion 1 ])
+            Expect.equal external NoOp "kein Toast"
+            Expect.equal failed.DetailNote.Value.Tone FeedbackError "rot"
+            Expect.stringStarts failed.DetailNote.Value.Text "Rückgängig nicht möglich" "Text"
+            let started = failed |> step (StartQuestion (idOf 1, WithdrawQuestion (toLena (idOf 1)).QuestionId))
+            Expect.isNone started.DetailNote "weg"
+
+        testCase "der Filter gilt für höchstens einen Nutzer, lädt ab Seite 0 neu und steht in der Anfrage" <| fun () ->
+            let model = { modelWith [ entryOf 1 ] with SelectedFilter = Some AllAccounts }
+            let mine, msgs, _ = run (ToggleQuestionFilter withLena.Me.Value) model
+            Expect.equal mine.Filters.QuestionFor withLena.Me "An dich"
+            Expect.isNonEmpty msgs "lädt neu"
+            let (UserId lenaId) = lenaUser.Id
+            let hers = mine |> step (ToggleQuestionFilter lenaUser.Id)
+            Expect.equal hers.Filters.QuestionFor (Some lenaUser.Id) "An Lena statt An dich"
+            Expect.equal (Components.Ledger.State.buildPageQuery hers AllAccounts 0).QuestionFor (Some lenaId) "Anfrage"
+            Expect.isNone (hers |> step (ToggleQuestionFilter lenaUser.Id)).Filters.QuestionFor "aus"
+            Expect.equal (hers |> step ClearAllFilters).Filters noFilters "Filter löschen nimmt ihn mit"
+
+        testCase "bei aktivem Filter bleibt eine zurückgenommene Buchung ausgegraut stehen, Rückgängig macht sie wieder zum Treffer" <| fun () ->
+            let model = { modelWith [ lenaQuestion 1; lenaQuestion 2 ] with Filters = { noFilters with QuestionFor = Some lenaUser.Id } }
+            let outcome = questionOutcome (idOf 1) (Some (toLena (idOf 1))) None
+            let withdrawn = model |> step (QuestionAnswered (idOf 1, WithdrawQuestion (toLena (idOf 1)).QuestionId, Ok outcome))
+            Expect.equal (withdrawn.FilteredOut, withdrawn.TotalCount) (Set.singleton (idOf 1), 1) "ausgegraut"
+            let back = withdrawn |> step (QuestionUndone (outcome.Undo.Value, Ok (questionOutcome (idOf 1) None (Some (toLena (idOf 1))))))
+            Expect.equal (back.FilteredOut, back.TotalCount) (Set.empty, 2) "wieder Treffer"
+
+        testCase "die Nutzer der Einstellungen kommen im Kassenbuch und in der Übersicht an" <| fun () ->
+            let root = RootModelFixture.rootModel Ledger
+            let users : User list = [ { Id = withLena.Me.Value; Name = "Roman" }; lenaUser; maxUser ]
+            let settings = root.Settings
+            let onDevice = { root with Settings = { settings with Users = { settings.Users with Device = withLena.Me } } }
+            let loaded = Components.Settings.Users.Loaded (onDevice.Settings.Users.ReadVersion, Ok users)
+            let after, _ = State.update (State.SettingsMsg (Components.Settings.Types.UsersMsg loaded)) onDevice
+            Expect.equal (after.Ledger.Users, after.Overview.Users) (withLenaAndMax, withLenaAndMax) "beide"
+    ]
+
+[<Tests>]
+let batchTests =
+    let answer (changes: QuestionOutcome list) : QuestionBatchOutcome =
+        { Changed = changes |> List.map batchChange; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
+    let running (model: Model) = { model with BatchRunning = Some QuestionBatchRun }
+    testList "Rückfrage: Reducer für die Auswahl" [
+
+        testCase "der Start sperrt die Sammelaktionen und schickt die Auswahl, ohne Auswahl oder während eines Laufs nichts" <| fun () ->
+            let model = modelWith [ entryOf 1; entryOf 2 ] |> selecting [ 1; 2 ]
+            let started, msgs, _ = run (StartQuestionBatch (BatchAsk lenaUser)) model
+            Expect.equal started.BatchRunning (Some QuestionBatchRun) "Sperre"
+            Expect.equal msgs [ RunQuestionBatch (BatchPicked [ idOf 1; idOf 2 ], BatchAsk lenaUser) ] "Aufruf"
+            for name, blocked in [ "läuft schon", started; "ohne Auswahl", { model with Selection = NoSelection } ] do
+                let _, msgs, _ = run (StartQuestionBatch BatchWithdraw) blocked
+                Expect.isEmpty msgs name
+
+        testCase "Ergebnis: jede Zeile trägt die Frage aus der Antwort, die Auswahl endet, eine Meldung mit gemeinsamem Rückgängig" <| fun () ->
+            let model = modelWith [ entryOf 1; entryOf 2; entryOf 3 ] |> selecting [ 1; 2 ] |> running
+            let outcome = { answer [ lenaAsked (idOf 1); lenaAsked (idOf 2) ] with UnchangedCount = 1; HeldCount = 1 }
+            let after, _, external = run (QuestionBatchDone (BatchAsk lenaUser, Ok outcome)) model
+            Expect.equal ([ 1; 2; 3 ] |> List.map (fun n -> (rowOf n after).OpenQuestion.IsSome)) [ true; true; false ] "Zeilen"
+            Expect.equal (after.Selection, after.SelectionMode, after.BatchRunning) (NoSelection, false, None) "Auswahl endet"
+            Expect.equal after.QuestionCounts (countsOf [ lenaUser.Id, 2 ]) "Zähler"
+            match external with
+            | PostFeedback note ->
+                Expect.equal (note.Tone, note.Action) (FeedbackWarning, "Lena zu 2 Buchungen gefragt") "Meldung"
+                Expect.equal note.Detail (Some "1 ohne Änderung, 1 vielleicht doppelt") "Zahlen"
+                let undos = outcome.Changed |> List.map (fun c -> c.Undo)
+                Expect.equal (note.Act |> Option.map (fun a -> State.toastActionMsg a.Kind)) (Some (State.LedgerMsg (StartUndoQuestionBatch undos))) "Rückgängig"
+            | other -> failtestf "Meldung erwartet: %A" other
+
+        testCase "Meldungen: Einzahl, nichts geändert ohne Rückgängig, Zurücknehmen" <| fun () ->
+            let texts command outcome =
+                let note = questionBatchFeedback command outcome
+                note.Tone, note.Action, note.Act.IsSome
+            let one = answer [ lenaAsked (idOf 1) ]
+            Expect.equal (texts (BatchAsk lenaUser) one) (FeedbackOk, "Lena zu 1 Buchung gefragt", true) "eine"
+            Expect.equal (texts (BatchAsk lenaUser) (answer [])) (FeedbackInfo, "Lena zu keiner Buchung gefragt", false) "keine"
+            Expect.equal (texts BatchWithdraw one) (FeedbackOk, "Frage bei 1 Buchung zurückgenommen", true) "zurückgenommen"
+            Expect.equal (texts BatchWithdraw (answer [])) (FeedbackInfo, "Keine Frage zurückgenommen", false) "nichts zurückzunehmen"
+
+        testCase "Rückgängig stellt die Zeilen her, lässt eine neue Auswahl stehen und nennt inzwischen geänderte gelb" <| fun () ->
+            let model = modelWith [ lenaQuestion 1; entryOf 2 ] |> selecting [ 2 ]
+            let undos = [ undoLenaAsked (idOf 1) ]
+            let started, msgs, _ = run (StartUndoQuestionBatch undos) model
+            Expect.equal (started.BatchRunning, msgs) (Some QuestionBatchRun, [ RunUndoQuestionBatch undos ]) "Aufruf"
+            let undone = answer [ questionOutcome (idOf 1) (Some (toLena (idOf 1))) None ]
+            let after, _, external = run (QuestionBatchUndone (Ok undone)) started
+            Expect.isNone (rowOf 1 after).OpenQuestion "zurück"
+            Expect.notEqual after.Selection NoSelection "die neue Auswahl bleibt"
+            Expect.equal external (PostFeedback { Tone = FeedbackOk; Action = "Zurückgesetzt"; Detail = Some "Frage bei 1 Buchung"; Act = None }) "Meldung"
+            match run (QuestionBatchUndone (Ok { undone with FailedCount = 1 })) started with
+            | _, msgs, PostFeedback note ->
+                Expect.equal (note.Tone, note.Detail) (FeedbackWarning, Some "Frage bei 1 Buchung, 1 inzwischen geändert") "gelb"
+                Expect.contains msgs RefreshEntries "die Liste zeigt die neue Frage nach dem Nachladen"
+            | _, _, other -> failtestf "Meldung erwartet: %A" other
+
+        testCase "abgelehnt rot, ohne Antwort gelb mit Nachladen, die Sperre ist frei und die Auswahl bleibt" <| fun () ->
+            let model = modelWith [ entryOf 1 ] |> selecting [ 1 ] |> running
+            for answer in [ (fun failure -> QuestionBatchDone (BatchAsk lenaUser, Error failure)); (fun failure -> QuestionBatchUndone (Error failure)) ] do
+                for failure, tone, reloads in [ QuestionRejected "weg", FeedbackError, false; QuestionAnswerLost, FeedbackWarning, true ] do
+                    let after, msgs, external = run (answer failure) model
+                    Expect.equal (after.BatchRunning, after.Selection) (None, model.Selection) "Sperre frei, Auswahl bleibt"
+                    Expect.equal (msgs |> List.contains RefreshEntries) reloads "Nachladen"
+                    match external with
+                    | PostFeedback note -> Expect.equal note.Tone tone "Ton"
+                    | other -> failtestf "Meldung erwartet: %A" other
+    ]

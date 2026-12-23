@@ -33,6 +33,7 @@ let private entryOf (n: int) (payee: string option) : LedgerEntryView =
       Removal = None
       NeedsReview = false
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None

@@ -25,6 +25,17 @@ type EntryRuleForm = {
 /// Meldung, wenn der Muster-Test den Server nicht erreicht hat. Das ist kein Urteil über das Muster.
 let ruleTestLostText = "Muster konnte nicht geprüft werden, keine Verbindung zum Server"
 
+/// Wer fragt und wen er fragen kann (ledger-p2hd0): der Nutzer dieses Geräts und alle anderen in ihrer Reihenfolge.
+/// `Others` ist leer, solange die Liste der Nutzer fehlt.
+type QuestionUsers = { Me: Shared.Domain.UserId option; Others: Shared.Domain.User list }
+
+let noQuestionUsers : QuestionUsers = { Me = None; Others = [] }
+
+/// „dich“ für den Nutzer dieses Geräts, sonst der Name; `None`, wenn BB den Nutzer (noch) nicht kennt.
+let askedName (users: QuestionUsers) (asked: Shared.Domain.UserId) : string option =
+    if users.Me = Some asked then Some "dich"
+    else users.Others |> List.tryFind (fun user -> user.Id = asked) |> Option.map (fun user -> user.Name)
+
 /// Utility functions for working with RemoteData values
 [<RequireQualifiedAccess>]
 module RemoteData =
@@ -379,9 +390,9 @@ type ToastActionKind =
     /// vor dem Speichern gehen über `setEntrySplits` zurück (eine Zeile der alten Kategorie, wenn
     /// die Buchung unaufgeteilt war).
     | UndoSplit of entryId: Guid * restore: Shared.Domain.TransactionSplit list
-    /// "Rückgängig" nach "Lena fragen" oder "Rückfrage zurücknehmen" (ledger-xfjcp, ADR 0056):
-    /// Farbe und Name des Vorzustands kommen aus der Antwort des Befehls.
-    | UndoFlag of entryId: Guid * previous: Shared.Domain.FlagState
+    /// "Rückgängig" nach „<Name> fragen“, „Erledigt“ oder „Frage zurücknehmen“ (ledger-p2hd0): erwartete und frühere
+    /// Frage kommen aus der Antwort des Befehls.
+    | UndoQuestion of Shared.Domain.QuestionUndo
     /// "Rückgängig" nach dem Speichern eines Memos (ledger-fa1fp, ADR 0062): das Memo vor dem
     /// Speichern kommt aus der Antwort des Befehls (`None`: kein Memo).
     | UndoMemo of entryId: Guid * previous: string option
@@ -403,9 +414,9 @@ type ToastActionKind =
     /// "Rückgängig" nach "Kategorie setzen" für eine ganze Auswahl (ledger-w29y6): ein Klick
     /// stellt die vorherige Kategorie jeder geänderten Buchung wieder her.
     | UndoCategoryBatch of changes: Shared.Domain.CategoryBatchChange list
-    /// "Rückgängig" nach "Lena fragen" bzw. "Rückfrage zurücknehmen" für eine ganze Auswahl
-    /// (ledger-y54gr): ein Klick stellt Farbe und Name jeder geänderten Buchung wieder her.
-    | UndoFlagBatch of changes: Shared.Domain.FlagBatchChange list
+    /// "Rückgängig" nach „<Name> fragen“ bzw. „Frage zurücknehmen“ für eine ganze Auswahl (ledger-p2hd0): ein Klick
+    /// stellt die Frage jeder geänderten Buchung wieder her.
+    | UndoQuestionBatch of Shared.Domain.QuestionUndo list
     /// "Rückgängig" nach "Ist doppelt, verwerfen" im Durchgehen (ledger-v6s7c): die Buchung wartet
     /// wieder, ihre Duplikat-Karte steht wieder da.
     | UndoDiscardDuplicate of entryId: Guid

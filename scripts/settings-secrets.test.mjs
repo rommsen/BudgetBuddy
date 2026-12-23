@@ -43,7 +43,6 @@ test("[flow:zugangsdaten-speichern] Speichern schickt den neuen Benutzernamen un
   const saved = [];
   await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked"}' }));
   await page.route("**/api/SettingsApi/getSettings", (r) => r.fulfill(json(settings)));
-  await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => r.fulfill(json({ SavedColor: null, SuggestedColor: null })));
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => r.fulfill(json("BankDisconnected")));
   await page.route("**/api/SettingsApi/saveComdirectCredentials", (r) => {
     saved.push(r.request().postDataJSON());
@@ -103,7 +102,6 @@ test("[fokus] Karte ING am Handy: der Tipp von Benutzername auf Passwort gibt de
     await page.route("**/api/SettingsApi/getSettings", (r) =>
       r.fulfill(json({ ...settings, Ing: { HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true, Depots: [] } }))
     );
-    await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => r.fulfill(json({ SavedColor: null, SuggestedColor: null })));
     await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => r.fulfill(json("BankDisconnected")));
     await page.route("**/api/LedgerApi/getBudgetAccounts", (r) => r.fulfill(json({ Ok: [] })));
     await page.route("**/api/SettingsApi/testIngConnection", (r) =>

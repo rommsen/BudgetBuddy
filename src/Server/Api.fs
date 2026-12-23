@@ -365,21 +365,6 @@ let saveSyncSettingsWith (setSetting: string -> string -> bool -> Async<unit>) (
             return Error (SettingsError.DatabaseError ("save_sync_settings", settingsSaveFailedText))
 }
 
-/// Lena-Farbe speichern über den Befehl `save` (live `Ledger.CommandHandlers.saveLenaFlagColor`).
-let saveLenaFlagColorWith
-    (save: string option -> Async<Result<unit, string>>)
-    (color: string option)
-    : Async<SettingsResult<unit>> = async {
-    try
-        match! save color with
-        | Ok () -> return Ok ()
-        | Error msg -> return Error (SettingsError.DatabaseError ("validation", msg))
-    with ex ->
-        logSettingsSaveFailure "save_lena_flag_color" ex
-        return Error (SettingsError.DatabaseError ("save_lena_flag_color", settingsSaveFailedText))
-}
-
-
 // ============================================
 // Buchung im Kassenbuch erfassen (ledger-at63w)
 // ============================================
@@ -865,6 +850,13 @@ let private withChangedEntries
 let private decideNow (user: RequestUser) (command: Decision -> Async<Result<'T, string>>) =
     asUser user (fun () -> DateTime.UtcNow) command
 
+/// `decideNow` mit den Namen der bekannten Nutzer, für die Befehle zur Rückfrage (ledger-p2hd0).
+let private withUserNames (user: RequestUser) (command: Decision -> UserNames -> Async<Result<'T, string>>) =
+    decideNow user (fun by -> async {
+        let! names = Server.UserStore.loadUserNames ()
+        return! command by names
+    })
+
 /// Das Kassenbuch für eine Anfrage von `user`. Jeder schreibende Endpoint läuft über `decideNow`, nur „Papier einordnen“
 /// über `asUserOr`, weil sein Fehler eine Liste ist.
 let ledgerApi (user: RequestUser) : LedgerApi = {
@@ -1001,14 +993,17 @@ let ledgerApi (user: RequestUser) : LedgerApi = {
     setEntryCategoryBatch = fun selection target ->
         decideNow user (fun by -> Ledger.CommandHandlers.setEntryCategoryBatch by selection target)
 
-    // Lena fragen: Flag setzen und zurücknehmen (ledger-xfjcp, ADR 0056), unter der Schreib-Sperre.
-    setLenaFlag = fun entryId target -> decideNow user (fun by -> async {
-        let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return! Ledger.CommandHandlers.setLenaFlag by lenaColor (Ledger.Events.EntryId entryId) target
-    })
+    // Rückfrage an einen Nutzer (ledger-p2hd0): fragen, erledigen, zurücknehmen und „Rückgängig“, unter der Schreib-Sperre.
+    askUser = fun entryId asked -> withUserNames user (fun by names ->
+        Ledger.CommandHandlers.askUser by names Guid.NewGuid (Ledger.Events.EntryId entryId) asked)
 
-    restoreFlag = fun entryId previous ->
-        decideNow user (fun by -> Ledger.CommandHandlers.restoreFlag by (Ledger.Events.EntryId entryId) previous)
+    resolveQuestion = fun entryId questionId -> withUserNames user (fun by names ->
+        Ledger.CommandHandlers.resolveQuestion by names (Ledger.Events.EntryId entryId) questionId)
+
+    withdrawQuestion = fun entryId questionId -> withUserNames user (fun by names ->
+        Ledger.CommandHandlers.withdrawQuestion by names (Ledger.Events.EntryId entryId) questionId)
+
+    undoQuestion = fun undo -> withUserNames user (fun by names -> Ledger.CommandHandlers.undoQuestion by names undo)
 
     // Memo bearbeiten (ledger-fa1fp, ADR 0062), unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
     setEntryMemo = fun entryId text ->
@@ -1043,14 +1038,15 @@ let ledgerApi (user: RequestUser) : LedgerApi = {
                         amount)
     })
 
-    // Lena fragen für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-y54gr): ein Ereignis je Buchung, unter
-    // der Schreib-Sperre.
-    setLenaFlagBatch = fun selection target -> decideNow user (fun by -> async {
-        let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return! Ledger.CommandHandlers.setLenaFlagBatch by lenaColor selection target
-    })
+    // Rückfrage für eine ganze Auswahl und das gemeinsame „Rückgängig“ (ledger-p2hd0): ein Ereignis je Buchung.
+    askUserBatch = fun selection asked -> withUserNames user (fun by names ->
+        Ledger.CommandHandlers.askUserBatch by names Guid.NewGuid selection asked)
 
-    restoreFlagBatch = fun items -> decideNow user (fun by -> Ledger.CommandHandlers.restoreFlagBatch by items)
+    withdrawQuestionBatch = fun selection -> withUserNames user (fun by names ->
+        Ledger.CommandHandlers.withdrawQuestionBatch by names selection)
+
+    undoQuestionBatch = fun items -> withUserNames user (fun by names ->
+        Ledger.CommandHandlers.undoQuestionBatch by names items)
 }
 
 // ============================================
@@ -1505,10 +1501,6 @@ let private errorHandler (ex: exn) (routeInfo: RouteInfo<'a>) =
 
 /// Die Einstellungen der laufenden App.
 let settingsApi : SettingsApi = {
-    getLenaFlagSettings = fun () -> Ledger.QueryHandlers.getLenaFlagSettings ()
-
-    saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor
-
     getSettings = fun () -> readSettingsForClient Persistence.Settings.getSetting
 
     saveComdirectCredentials =

@@ -787,8 +787,8 @@ let splitTransferWithoutTargetTests =
             Expect.equal (entryOf split).Memo (Some "Einkauf") "die Aufteilung behält ihr Memo"
             setReviewMark (romanAt at) bar Reviewed |> run |> unwrap |> ignore
             Expect.isFalse (needsReview (entryOf bar)) "Prüfvermerk"
-            setLenaFlag (romanAt at) (Some "purple") bar AssignLena |> run |> unwrap |> ignore
-            Expect.equal (entryOf bar).FlagColor (Some "purple") "Flag"
+            askUser (romanAt at) knownUsers Guid.NewGuid bar lenaUser.Id |> run |> unwrap |> ignore
+            Expect.isSome (entryOf bar).OpenQuestion "Rückfrage"
             Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden"
             expectInvariant "an der Gegenbuchung" accounts split
             noFailureInGroup "an der Gegenbuchung" accounts split

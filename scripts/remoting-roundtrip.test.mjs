@@ -422,18 +422,29 @@ test("[fable] Result mit Error und Option ganz außen in der Anfrage kommen zwis
   assert.equal(invalid.fields[0].fields[0], "(");
   assert.ok(invalid.fields[0].fields[1].length > 0, "Grund");
 
-  // saveLenaFlagColor: `string option` ganz außen, Some und None, geprüft in der Datenbank.
-  const lenaColor = () =>
-    readDb((db) => db.prepare("SELECT value FROM settings WHERE key = 'lena_flag_color'").get()?.value ?? null);
-  assert.deepEqual(await call("saveLenaFlagColor", "purple"), ok(null));
-  assert.equal(lenaColor(), "purple");
-  assert.deepEqual(await call("saveLenaFlagColor", null), ok(null));
-  assert.equal(lenaColor(), null);
   // SettingsResult mit Error: Union-Fall mit zwei Feldern, Text vom Server.
-  const rejected = await call("saveLenaFlagColor", "Türkis");
+  const rejected = await call("saveSyncDays", 0);
   assert.equal(rejected.case, "Error");
   assert.equal(rejected.fields[0].case, "DatabaseError");
-  assert.deepEqual(rejected.fields[0].fields, ["validation", "Unbekannte Flag-Farbe: Türkis"]);
+  assert.deepEqual(rejected.fields[0].fields, ["validation", "Abzurufende Tage müssen zwischen 1 und 90 liegen"]);
+
+  // ledger-p2hd0: die Rückfrage hin und zurück. Die Nutzer-Id geht als Union, die Antwort trägt Option, Record und
+  // Zeitpunkt, der Filter eine `Guid option` und die Seite die Zähler als Map.
+  const asked = await call("askUser", CATEGORY_ENTRY_ID, LENA_ID);
+  assert.equal(asked.case, "Ok", JSON.stringify(asked));
+  const { Question: question, Undo: undo } = asked.fields[0];
+  assert.deepEqual([question.AskedUserName, question.AskedByUserName], ["Lena", "Roman"]);
+  assert.ok(Math.abs(Date.parse(question.AskedAt) - Date.now()) < 60_000, `Zeitpunkt: ${question.AskedAt}`);
+  assert.deepEqual([undo.ExpectedQuestionId, undo.PreviousQuestionId], [question.QuestionId, null]);
+  const toLena = await call("getLedgerEntriesPageWithQuestionFor", LENA_ID);
+  assert.deepEqual(toLena.Entries.map((e) => [e.Id, e.OpenQuestion.QuestionId]), [[CATEGORY_ENTRY_ID, question.QuestionId]]);
+  assert.deepEqual(toLena.QuestionCounts, [[LENA_ID, 1]]);
+  const undone = await call("undoQuestion", CATEGORY_ENTRY_ID, question.QuestionId, null);
+  assert.deepEqual([undone.case, undone.fields[0].Question], ["Ok", null], JSON.stringify(undone));
+  assert.deepEqual(await call("undoQuestion", CATEGORY_ENTRY_ID, question.QuestionId, UNKNOWN_ID), {
+    case: "Error",
+    fields: ["Inzwischen steht an der Buchung eine andere Frage."],
+  });
 
   // ynab-sync-km6rx: die Konto-Id geht als Union an `BookingSettingsApi.setQuickAddAccount`, kommt in der Datenbank als
   // Text an und über `getSettings` als `YnabAccountId option` zurück, auch ohne YNAB-Token.

@@ -153,7 +153,7 @@ export async function mockDepot(page, { deletedCount = 0 } = {}) {
   await page.route("**/api/LedgerApi/getBankComparison", (r) => json(r, []));
   await page.route("**/api/LedgerApi/getLedgerMonthFlow", (r) => json(r, { Ok: { Inflow: eur(312.18), Outflow: eur(0) } }));
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) =>
-    json(r, { Entries: [], TotalCount: 0, TotalAmount: eur(0), DeletedCount: deletedCount, NeedsReviewCount: 0, AskLenaCount: 0, WithoutCategoryCount: 0 })
+    json(r, { Entries: [], TotalCount: 0, TotalAmount: eur(0), DeletedCount: deletedCount, NeedsReviewCount: 0, QuestionCounts: [], WithoutCategoryCount: 0 })
   );
   await page.route("**/api/LedgerApi/getDepotAccountView", (r) => {
     const [id] = r.request().postDataJSON();

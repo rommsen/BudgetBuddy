@@ -42,7 +42,7 @@ let private pageOf (rows: LedgerEntryView list) (total: int) (totalAmount: decim
     TotalAmount = eur totalAmount
     DeletedCount = 0
     NeedsReviewCount = 7
-    AskLenaCount = 3
+    QuestionCounts = countsOf [ lenaUser.Id, 3 ]
     WithoutCategoryCount = 0
 }
 
@@ -58,7 +58,7 @@ let private loadedModel (rows: LedgerEntryView list) (total: int) (nextPage: int
         TotalAmount = eur (sumOf rows)
         HasMoreEntries = List.length rows < total
         NeedsReviewCount = 1
-        AskLenaCount = 0 }
+        QuestionCounts = Map.empty }
 
 let private update msg model = Components.Ledger.State.update msg model
 
@@ -145,7 +145,7 @@ let refreshTests =
             Expect.equal after.TotalCount 3 "Trefferzahl aus der Antwort"
             Expect.equal after.TotalAmount (eur -200m) "Summe aus der Antwort"
             Expect.equal after.NeedsReviewCount 7 "„Zu prüfen (n)“ aus der Antwort"
-            Expect.equal after.AskLenaCount 3 "„Rückfrage Lena (n)“ aus der Antwort"
+            Expect.equal after.QuestionCounts (countsOf [ lenaUser.Id, 3 ]) "„An Lena (n)“ aus der Antwort"
             Expect.isFalse (refreshRunning after) "das Nachladen ist fertig"
         }
 
@@ -450,8 +450,8 @@ let outsideWindowTests =
         }
 
         // ledger-fp4wn, Fund des Verifiers: `selectionOffersWithdraw` sah unter `Picked` nur geladene Zeilen.
-        test "Ist nur eine nicht geladene gewählte Buchung gefragt, bietet die Zusammenfassung Rückfrage zurücknehmen an" {
-            let asked = pickedThenPushedOut { entry 100 with Flag = AskLena }
+        test "Ist nur eine nicht geladene gewählte Buchung gefragt, bietet die Zusammenfassung Frage zurücknehmen an" {
+            let asked = pickedThenPushedOut { entry 100 with OpenQuestion = Some (toLena (idOf 100)) }
             Expect.isTrue (Components.Ledger.View.selectionOffersWithdraw asked) "100 ist gefragt"
             let notAsked = pickedThenPushedOut (entry 100)
             Expect.isFalse (Components.Ledger.View.selectionOffersWithdraw notAsked) "keine gefragt"
@@ -469,7 +469,7 @@ let outsideWindowTests =
             Expect.equal (selectionTotals one).Amount (eur -1000m) "Betrag von 100"
         }
 
-        test "Geprüft, Kategorie setzen, Lena fragen und Rückfrage zurücknehmen schicken genau die gezählten Ids" {
+        test "Geprüft, Kategorie setzen, Lena fragen und Frage zurücknehmen schicken genau die gezählten Ids" {
             let after = pickedThenPushedOut (entry 100)
             let count = (selectionTotals after).Count
             let _, reviewCmd, _ = update StartReviewMarkBatch after
@@ -484,15 +484,14 @@ let outsideWindowTests =
                 Expect.equal (Set.ofList ids) (Set.ofList [ idOf 3; idOf 100 ]) "Kategorie: 3 und 100"
                 Expect.equal (List.length ids) count "so viele, wie die Leiste zählt"
             | other -> failtestf "Erwartet RunCategoryBatch mit BatchPicked, war %A" other
-            let withColor = { after with LenaFlagColor = Success (Some "purple") }
-            for target in [ AssignLena; WithdrawLena ] do
-                let _, lenaCmd, _ = update (StartLenaBatch target) withColor
+            for target in [ BatchAsk lenaUser; BatchWithdraw ] do
+                let _, lenaCmd, _ = update (StartQuestionBatch target) { after with Users = withLena }
                 match dispatched lenaCmd with
-                | [ RunLenaBatch (BatchPicked ids, sent) ] ->
+                | [ RunQuestionBatch (BatchPicked ids, sent) ] ->
                     Expect.equal sent target "dasselbe Ziel"
                     Expect.equal (Set.ofList ids) (Set.ofList [ idOf 3; idOf 100 ]) (sprintf "%A: 3 und 100" target)
                     Expect.equal (List.length ids) count "so viele, wie die Leiste zählt"
-                | other -> failtestf "Erwartet RunLenaBatch mit BatchPicked, war %A" other
+                | other -> failtestf "Erwartet RunQuestionBatch mit BatchPicked, war %A" other
         }
 
         test "Auswahl aufheben und Filterwechsel leeren die Auswahl samt den gemerkten Beträgen" {
@@ -765,7 +764,7 @@ let private serve (server: LedgerEntryView list) (query: LedgerEntryPageQuery) :
     let matching = sorted |> List.filter fits
     let offset = max 0 (query.Page * query.PageSize - query.LocallyRemoved)
     let rows = matching |> List.skip (min offset (List.length matching)) |> List.truncate query.PageSize
-    { pageOf rows (List.length matching) (sumOf matching) with NeedsReviewCount = 0; AskLenaCount = 0 }
+    { pageOf rows (List.length matching) (sumOf matching) with NeedsReviewCount = 0; QuestionCounts = Map.empty }
 
 type private World = { Model: Model; Pending: Pending list; Server: LedgerEntryView list }
 
@@ -794,7 +793,7 @@ let rec private send (msg: Msg) (world: World) : World =
     | RefreshAccounts ->
         let started, reply = Components.Ledger.State.startAccountsRefresh world.Model
         send (reply (Ok accountsView)) { world with Model = started }
-    | LoadBalances | LoadLenaFlagSettings -> world
+    | LoadBalances -> world
     | _ ->
         let model', cmd, _ = update msg world.Model
         dispatched cmd |> List.fold (fun w m -> send m w) { world with Model = model' }

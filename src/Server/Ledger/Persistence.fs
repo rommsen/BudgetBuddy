@@ -13,6 +13,7 @@ open System.Globalization
 open Microsoft.Data.Sqlite
 open Dapper
 open Shared.Domain
+open Server.Users
 open Ledger.Events
 open Ledger.Domain
 
@@ -317,6 +318,11 @@ let migrateLedgerEntryColumns (conn: SqliteConnection) =
     migrateColumn "ALTER TABLE ledger_entries ADD COLUMN approved INTEGER NOT NULL DEFAULT 1" |> ignore
     migrateColumn "ALTER TABLE ledger_entries ADD COLUMN flag_color TEXT" |> ignore
     migrateColumn "ALTER TABLE ledger_entries ADD COLUMN flag_name TEXT" |> ignore
+    // ledger-p2hd0: die offene Rückfrage, alle vier NULL ohne Frage. Den Bestand füllt `migrateLenaFlagsToQuestionsOn`.
+    migrateColumn "ALTER TABLE ledger_entries ADD COLUMN question_id TEXT" |> ignore
+    migrateColumn "ALTER TABLE ledger_entries ADD COLUMN question_asked_user_id TEXT" |> ignore
+    migrateColumn "ALTER TABLE ledger_entries ADD COLUMN question_asked_by_user_id TEXT" |> ignore
+    migrateColumn "ALTER TABLE ledger_entries ADD COLUMN question_asked_at TEXT" |> ignore
 
     // `transfer_account_id` (ADR 0048): ein NULL-Default wäre für jeden Bestands-Übertrag
     // die falsche Seite, deshalb einmaliger Backfill aus dem Log, nur wenn die Spalte
@@ -1027,6 +1033,10 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             approved INTEGER NOT NULL DEFAULT 1,
             flag_color TEXT,
             flag_name TEXT,
+            question_id TEXT,
+            question_asked_user_id TEXT,
+            question_asked_by_user_id TEXT,
+            question_asked_at TEXT,
             transfer_account_id TEXT,
             split_transfer_counterparts TEXT,
             review_mark_write_back_failure TEXT,
@@ -1193,6 +1203,10 @@ type private EntryRow = {
     approved: int64
     flag_color: string
     flag_name: string
+    question_id: string
+    question_asked_user_id: string
+    question_asked_by_user_id: string
+    question_asked_at: string
     transfer_account_id: string
     split_transfer_counterparts: string
     review_mark_write_back_failure: string
@@ -1360,6 +1374,13 @@ let private rowToEntry (row: EntryRow) : Entry =
         Approved = row.approved = 1L
         FlagColor = toOption row.flag_color
         FlagName = toOption row.flag_name
+        OpenQuestion =
+            toOption row.question_id
+            |> Option.map (fun id ->
+                { QuestionId = Guid.Parse id
+                  AskedUserId = UserId (Guid.Parse row.question_asked_user_id)
+                  AskedByUserId = UserId (Guid.Parse row.question_asked_by_user_id)
+                  AskedAt = dateFromText row.question_asked_at })
         ReviewMarkWriteBackFailure = toOption row.review_mark_write_back_failure
         CategorizationWriteBackFailure =
             toOption row.categorization_write_back_failure
@@ -1475,6 +1496,10 @@ let private entryParams (entry: Entry) =
         approved = (if entry.Approved then 1 else 0)
         flag_color = orNull entry.FlagColor
         flag_name = orNull entry.FlagName
+        question_id = orNull (entry.OpenQuestion |> Option.map (fun q -> q.QuestionId.ToString()))
+        question_asked_user_id = orNull (entry.OpenQuestion |> Option.map (fun q -> userIdText q.AskedUserId))
+        question_asked_by_user_id = orNull (entry.OpenQuestion |> Option.map (fun q -> userIdText q.AskedByUserId))
+        question_asked_at = orNull (entry.OpenQuestion |> Option.map (fun q -> dateToText q.AskedAt))
         review_mark_write_back_failure = orNull entry.ReviewMarkWriteBackFailure
         categorization_write_back_failure =
             match entry.CategorizationWriteBackFailure with
@@ -1559,12 +1584,15 @@ let private upsertEntrySql =
     """INSERT INTO ledger_entries
          (id, account_id, date, amount, currency, payee, memo, category_id, category_name,
           splits, cleared, transfer_entry_id, removed, removal_reason, approved, flag_color, flag_name,
+          question_id, question_asked_user_id, question_asked_by_user_id, question_asked_at,
           transfer_account_id, split_transfer_counterparts, review_mark_write_back_failure,
           categorization_write_back_failure, flag_write_back_failure, memo_write_back_failure, amount_write_back_failure, payee_write_back_failure, push_failure_reason, push_failure_at, linked_to_ynab, payee_before_transfer, possible_duplicate, pending_replacement, merged_into_entry_id, awaits_counterpart_link)
        VALUES
          (@id, @account_id, @date, @amount, @currency, @payee, @memo, @category_id,
           @category_name, @splits, @cleared, @transfer_entry_id, @removed, @removal_reason, @approved,
-          @flag_color, @flag_name, @transfer_account_id, @split_transfer_counterparts,
+          @flag_color, @flag_name,
+          @question_id, @question_asked_user_id, @question_asked_by_user_id, @question_asked_at,
+          @transfer_account_id, @split_transfer_counterparts,
           @review_mark_write_back_failure, @categorization_write_back_failure, @flag_write_back_failure, @memo_write_back_failure, @amount_write_back_failure, @payee_write_back_failure, @push_failure_reason, @push_failure_at, @linked_to_ynab, @payee_before_transfer, @possible_duplicate, @pending_replacement, @merged_into_entry_id, @awaits_counterpart_link)
        ON CONFLICT(id) DO UPDATE SET
           account_id = excluded.account_id,
@@ -1583,6 +1611,10 @@ let private upsertEntrySql =
           approved = excluded.approved,
           flag_color = excluded.flag_color,
           flag_name = excluded.flag_name,
+          question_id = excluded.question_id,
+          question_asked_user_id = excluded.question_asked_user_id,
+          question_asked_by_user_id = excluded.question_asked_by_user_id,
+          question_asked_at = excluded.question_asked_at,
           transfer_account_id = excluded.transfer_account_id,
           split_transfer_counterparts = excluded.split_transfer_counterparts,
           review_mark_write_back_failure = excluded.review_mark_write_back_failure,
@@ -1847,16 +1879,136 @@ let rebuildSplitIndexes (conn: SqliteConnection) : int =
         tx.Commit()
         written)
 
+/// Faltet gespeicherte Ereignisse je Buchung nach laufender Nummer zum Zustand, nach Id
+/// sortiert. Rein; Grundlage von `replayAll` und der Migrationsprobe.
+let private replayRecorded (recorded: RecordedLedgerEvent list) : Entry list =
+    recorded
+    |> List.groupBy (fun r -> r.Event.EntryId)
+    |> List.map (fun (_, forEntry) ->
+        forEntry
+        |> List.sortBy (fun r -> r.Sequence)
+        |> List.map (fun r -> r.Event)
+        |> List.fold (fun state ev -> Some (apply state ev)) None
+        |> Option.get)
+    |> List.sortBy (fun e ->
+        let (EntryId id) = e.Id
+        id.ToString())
+
+/// Der Zustand aller Buchungen aus `ledger_entries` auf der übergebenen Connection, nach Id sortiert wie `replayRecorded`:
+/// die Gegenprobe zum Replay auf einer isolierten Verbindung (ADR 0118, Umschlüsselung der Übertragsziele).
+let private loadAllEntriesIn (conn: SqliteConnection) (tx: SqliteTransaction) : Entry list =
+    conn.Query<EntryRow>("SELECT * FROM ledger_entries", transaction = tx)
+    |> Seq.map rowToEntry
+    |> Seq.sortBy (fun e ->
+        let (EntryId id) = e.Id
+        id.ToString())
+    |> Seq.toList
+
+/// `loadAllEntriesIn` ohne Transaktion.
+let internal loadAllEntriesOn (conn: SqliteConnection) : Entry list = loadAllEntriesIn conn null
+
+// ============================================
+// Lena-Flags werden Rückfragen (ledger-p2hd0)
+// ============================================
+
+/// Die Marke der einmaligen Umstellung in `ledger_migrations`.
+let internal lenaFlagsToQuestionsMigrationName = "lena-flags-to-questions"
+
+// Reiht gleichzeitige Umstellungen im Prozess ein, wie `transferTargetMigrationGate`.
+let private lenaFlagsToQuestionsGate = obj ()
+
+/// Einmalige Umstellung beim Start hinter der Marke `lenaFlagsToQuestionsMigrationName`: faltet das ganze Log mit `apply`,
+/// das ein altes Lena-Flag als Frage von Roman an Lena deutet, und schreibt Flag- und Frage-Spalten jeder Buchung, bei der
+/// sie abweichen, auch gelöschter. Ein UPDATE allein aus den Spalten reicht nicht: ein unter „Lena“ verdecktes Flag
+/// *Markiert* und das Datum der Frage stehen nur im Log. Danach werden diese Spalten aller Buchungen neu gelesen und mit
+/// dem Replay verglichen; eine Abweichung oder eine Buchung nur auf einer Seite bricht den Start ab und lässt die
+/// Datenbank unverändert (eine Transaktion). Das Log wird nur gelesen (ADR 0013 Punkt 7). Liefert die Zahl der
+/// umgeschriebenen Buchungen, ohne Lauf 0.
+let internal migrateLenaFlagsToQuestionsOn (conn: SqliteConnection) : int =
+    if conn.State <> System.Data.ConnectionState.Open then
+        conn.Open()
+
+    conn.Execute("CREATE TABLE IF NOT EXISTS ledger_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
+    |> ignore
+
+    let isDone (tx: SqliteTransaction) =
+        conn.ExecuteScalar<int64>(
+            "SELECT COUNT(*) FROM ledger_migrations WHERE name = @name",
+            {| name = lenaFlagsToQuestionsMigrationName |},
+            tx
+        ) > 0L
+
+    if isDone null then
+        0
+    else
+      lock lenaFlagsToQuestionsGate (fun () ->
+        use tx = conn.BeginTransaction()
+
+        if isDone tx then
+            0
+        else
+            let marksOf (entries: Entry list) =
+                entries |> List.map (fun e -> e.Id, (e.FlagColor, e.FlagName, e.OpenQuestion)) |> Map.ofList
+
+            let replayed = replayRecorded (loadAllEventsOn conn tx)
+            let expected = marksOf replayed
+            let before = marksOf (loadAllEntriesIn conn tx)
+            let outdated =
+                replayed
+                |> List.filter (fun e ->
+                    Map.tryFind e.Id before |> Option.exists (fun marks -> marks <> expected.[e.Id]))
+
+            // Ein UPDATE je Buchung mit Absicht: es sind nur die mit einem Lena-Flag, alle in derselben Transaktion.
+            for entry in outdated do
+                conn.Execute(
+                    """UPDATE ledger_entries
+                       SET flag_color = @flag_color, flag_name = @flag_name, question_id = @question_id,
+                           question_asked_user_id = @question_asked_user_id,
+                           question_asked_by_user_id = @question_asked_by_user_id, question_asked_at = @question_asked_at
+                       WHERE id = @id""",
+                    entryParams entry,
+                    tx
+                )
+                |> ignore
+
+            let after = marksOf (loadAllEntriesIn conn tx)
+
+            if after <> expected then
+                let deviating =
+                    Set.union (after |> Map.keys |> Set.ofSeq) (expected |> Map.keys |> Set.ofSeq)
+                    |> Set.filter (fun id -> Map.tryFind id after <> Map.tryFind id expected)
+                    |> Seq.map (fun (EntryId id) -> id.ToString())
+                    |> Seq.toList
+                let shown = String.Join(", ", List.truncate 20 deviating)
+                failwith
+                    $"Flag und Rückfrage weichen nach der Umstellung bei {List.length deviating} Buchungen vom Ereignis-Log ab (ledger-p2hd0), nichts geschrieben: {shown}"
+
+            conn.Execute(
+                "INSERT INTO ledger_migrations (name, applied_at) VALUES (@name, @at)",
+                {| name = lenaFlagsToQuestionsMigrationName; at = dateToText DateTime.UtcNow |},
+                tx
+            )
+            |> ignore
+
+            tx.Commit()
+            List.length outdated)
+
 /// Legt die Ereignistabelle (ADR 0083) und die Kassenbuch-Tabellen auf der
-/// Standard-Verbindung an, überführt ein früheres Log nach `events` (ledger-k9tm2), führt
-/// die Spalten-Migrationen samt Backfills aus und baut anschließend die abgeleiteten
+/// übergebenen Verbindung an, überführt ein früheres Log nach `events` (ledger-k9tm2), führt
+/// die Spalten-Migrationen samt Backfills aus, stellt Lena-Flags einmal auf Rückfragen um
+/// (`migrateLenaFlagsToQuestionsOn`) und baut anschließend die abgeleiteten
 /// Split-Indextabellen neu auf (ADR 0038, Decision Punkt 6): der Aufruf folgt dem Muster
 /// von `Persistence.initializeDatabase`.
+let internal initializeLedgerSchemaOn (conn: SqliteConnection) =
+    createLedgerSchemaOn conn
+    migrateLenaFlagsToQuestionsOn conn |> ignore
+    rebuildSplitIndexes conn |> ignore
+
+/// `initializeLedgerSchemaOn` auf der Datenbank der Anwendung, beim Serverstart.
 let initializeLedgerSchema () =
     EventStore.initializeSchema ()
     use conn = Core.getConnection ()
-    createLedgerSchemaOn conn
-    rebuildSplitIndexes conn |> ignore
+    initializeLedgerSchemaOn conn
 
 // ============================================
 // Lesepfad
@@ -1868,6 +2020,30 @@ let loadEventsForEntry (entryId: EntryId) : Async<RecordedLedgerEvent list> =
         let (EntryId id) = entryId
         let! recorded = EventStore.loadStream ledgerContext entryAggregate (EventStore.GuidId id)
         return recorded |> List.map (toRecordedLedgerEvent (ynabAccountResolution ()))
+    }
+
+/// Die Historien mehrerer Buchungen, je nach `stream_version`, in Stücken gelesen. Eine Buchung ohne Ereignis fehlt.
+let loadEventsForEntries (entryIds: EntryId list) : Async<Map<EntryId, LedgerEvent list>> =
+    async {
+        if List.isEmpty entryIds then
+            return Map.empty
+        else
+            use conn = Core.getConnection ()
+            conn.Open()
+            let resolve = ynabAccountResolutionOn conn null
+            let found = ResizeArray<RecordedLedgerEvent>()
+            for chunk in entryIds |> List.map (fun (EntryId id) -> entryStreamId id) |> List.distinct |> List.chunkBySize 400 do
+                let! rows =
+                    conn.QueryAsync<StoredEventRow>(
+                        """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
+                                  actor_ref, event_type, schema_version, payload, command_id
+                           FROM events WHERE context = @context AND stream_id IN @streamIds
+                           ORDER BY stream_id, stream_version""",
+                        {| context = ledgerContext; streamIds = chunk |}
+                    )
+                    |> Async.AwaitTask
+                found.AddRange(rows |> Seq.map (rowToRecordedEvent resolve))
+            return found |> Seq.map (fun r -> r.Event) |> Seq.toList |> List.groupBy (fun e -> e.EntryId) |> Map.ofList
     }
 
 /// Das gesamte Kassenbuch-Log, je Buchung nach `stream_version`.
@@ -2184,12 +2360,10 @@ let loadDuplicateCandidates (accountId: LedgerAccountId) (fromDay: DateTime) : A
 /// `Uncleared`.
 let private needsReviewSqlClause = "(approved = 0 OR cleared = 'Uncleared')"
 
-/// Die WHERE-Klausel für "Rückfrage Lena" (ADR 0056, Punkt 6): der Flag-Name "Lena", getrimmt
-/// und ohne Beachtung der Groß-/Kleinschreibung, wie `Ledger.Domain.isLenaFlagName`. Eine
-/// bloße Flag-Farbe ohne Namen trifft nicht. `trim` bekommt die Whitespace-Zeichen, die auch
-/// `String.Trim` entfernt (Leerzeichen, Tab, Zeilenumbruch).
-let private askLenaSqlClause =
-    "bb_lower(trim(flag_name, ' ' || char(9) || char(10) || char(13))) = 'lena'"
+/// Die WHERE-Klausel für eine sichtbare offene Rückfrage (ledger-p2hd0): nicht an einer Buchung, die nicht mehr zählt oder
+/// als unsicheres Duplikat wartet, auch nicht mit „Gelöschte zeigen“. Wie `Ledger.QueryHandlers.ReadModel.toEntryView`.
+let private openQuestionSqlClause =
+    "question_id IS NOT NULL AND removed = 0 AND possible_duplicate IS NULL"
 
 /// Eine Buchung auf einem Konto im Budget (ledger-k4d2r, ADR 0117). Verneint formuliert: ein Konto ohne Zeile in
 /// `ledger_accounts` zählt wie eines im Budget (`Ledger.Domain.outsideBudgetAccountIds`).
@@ -2197,7 +2371,7 @@ let private onBudgetSqlClause =
     "account_id NOT IN (SELECT id FROM ledger_accounts WHERE on_budget = 0)"
 
 /// Die Such-Filter Kategorie, Zeitraum, Suche und Betrag mit Richtung (ledger-vgfw3, ADR 0036,
-/// ledger-d9z3n, ADR 0095), dazu die Schalter Gelöschte, Zu prüfen, Rückfrage Lena und Ohne
+/// ledger-d9z3n, ADR 0095), dazu die Schalter Gelöschte, Zu prüfen, Frage an einen Nutzer und Ohne
 /// Kategorie. Gebündelt, weil die meisten Lese-Funktionen unten dieselben Kriterien anwenden
 /// müssen (AC "alle Zählwege ziehen mit").
 /// `AmountMin`/`AmountMax` und `AmountDirection` werden bewusst NICHT Teil der SQL-Klausel unten: der
@@ -2211,8 +2385,8 @@ type EntryFilter = {
     Scope: LedgerAccountScope
     IncludeDeleted: bool
     OnlyNeedsReview: bool
-    /// Chip "Rückfrage Lena" (ADR 0056, Punkt 6): Buchungen mit Flag-Name "Lena".
-    OnlyAskLena: bool
+    /// Chips „An dich“ und „An <Name>“ (ledger-p2hd0): Buchungen mit offener Frage an diesen Nutzer.
+    QuestionFor: Guid option
     /// Chip "Ohne Kategorie" (ADR 0048): Buchungen ohne Ziel (weder Kategorie noch Übertrag) auf einem Konto im Budget.
     WithoutCategory: bool
     CategoryIds: Guid list
@@ -2234,7 +2408,7 @@ let noFilter = {
     Scope = EveryAccount
     IncludeDeleted = false
     OnlyNeedsReview = false
-    OnlyAskLena = false
+    QuestionFor = None
     WithoutCategory = false
     CategoryIds = []
     DateFrom = None
@@ -2253,7 +2427,7 @@ let entryFilterOfPageQuery (query: LedgerEntryPageQuery) : EntryFilter = {
     Scope = LedgerAccountScope.orDefault query.Scope
     IncludeDeleted = query.IncludeDeleted
     OnlyNeedsReview = query.OnlyNeedsReview
-    OnlyAskLena = query.OnlyAskLena
+    QuestionFor = query.QuestionFor
     WithoutCategory = query.WithoutCategory
     CategoryIds = query.CategoryIds
     DateFrom = query.DateFrom
@@ -2309,8 +2483,11 @@ let private buildFilterClause (accountId: LedgerAccountId option) (filter: Entry
     if filter.OnlyNeedsReview then
         clause.Append($" AND {needsReviewSqlClause}") |> ignore
 
-    if filter.OnlyAskLena then
-        clause.Append($" AND {askLenaSqlClause}") |> ignore
+    match filter.QuestionFor with
+    | Some userId ->
+        clause.Append($" AND {openQuestionSqlClause} AND question_asked_user_id = @questionFor") |> ignore
+        ps.Add("questionFor", userIdText (UserId userId))
+    | None -> ()
 
     // Chip "Ohne Kategorie" (ADR 0048): kein Ziel, weder Kategorie noch Übertrag. Außerhalb des Budgets gibt es keine
     // Kategorien, dort ist das kein offener Fall (ADR 0117, ledger-k4d2r), in keinem Umfang.
@@ -2927,25 +3104,23 @@ let loadOrderIdCategorizedEntries (entryIds: EntryId list) : Async<Set<Guid>> =
         return Set.ofSeq found
     }
 
-/// Die Zahl der Buchungen mit Flag "Lena" eines Kontos oder der Konten aus `scope` (ADR 0056, Punkt 6),
-/// unabhängig vom Chip `OnlyAskLena` und ohne die Such-Filter: wie `countNeedsReviewEntries`
-/// ein fester Zähler für den Chip "Rückfrage Lena (n)", aber im Umfang der Liste (ledger-k4d2r). Gelöschte Buchungen
-/// zählen nie mit.
-let countAskLenaEntries (scope: LedgerAccountScope) (accountId: LedgerAccountId option) : Async<int> =
-    countEntries accountId { noFilter with Scope = scope; OnlyAskLena = true }
+[<CLIMutable>]
+type private QuestionCountRow = { user_id: string; question_count: int64 }
 
-/// Die Farbe des Flags "Lena" aus dem Spiegel (ADR 0056, Punkt 1): die `flag_color` der
-/// jüngsten gespiegelten Buchung (nach Datum, dann Id), deren Flag-Name "Lena" deutet und
-/// die eine Farbe trägt. Grundlage der Vorbelegung in den Settings. `None`, wenn es keine gibt.
-let latestLenaFlagColor () : Async<string option> =
+/// Die Zahl der offenen Fragen je gefragtem Nutzer in einem Konto oder in den Konten aus `scope` (ledger-p2hd0),
+/// unabhängig von `QuestionFor` und den Such-Filtern: wie `countNeedsReviewEntries` ein fester Zähler für die Chips „An
+/// dich“ und „An <Name>“, aber im Umfang der Liste (ledger-k4d2r). Ein Nutzer ohne offene Frage fehlt.
+let countOpenQuestions (scope: LedgerAccountScope) (accountId: LedgerAccountId option) : Async<Map<Guid, int>> =
     async {
         use conn = Core.getConnection ()
-        let! colors =
-            conn.QueryAsync<string>(
-                $"SELECT flag_color FROM ledger_entries WHERE flag_color IS NOT NULL AND {askLenaSqlClause} ORDER BY date DESC, id DESC LIMIT 1"
+        let whereSql, ps = buildFilterClause accountId { noFilter with Scope = scope }
+        let! rows =
+            conn.QueryAsync<QuestionCountRow>(
+                $"SELECT question_asked_user_id AS user_id, COUNT(*) AS question_count FROM ledger_entries WHERE {whereSql} AND {openQuestionSqlClause} GROUP BY question_asked_user_id",
+                ps
             )
             |> Async.AwaitTask
-        return colors |> Seq.tryHead
+        return rows |> Seq.map (fun row -> Guid.Parse row.user_id, int row.question_count) |> Map.ofSeq
     }
 
 [<CLIMutable>]
@@ -3404,21 +3579,6 @@ let findEntryByLink (system: LinkSystem) (value: string) : Async<EntryId option>
         return if isNull found then None else Some (EntryId (Guid.Parse found))
     }
 
-/// Faltet gespeicherte Ereignisse je Buchung nach laufender Nummer zum Zustand, nach Id
-/// sortiert. Rein; Grundlage von `replayAll` und der Migrationsprobe.
-let private replayRecorded (recorded: RecordedLedgerEvent list) : Entry list =
-    recorded
-    |> List.groupBy (fun r -> r.Event.EntryId)
-    |> List.map (fun (_, forEntry) ->
-        forEntry
-        |> List.sortBy (fun r -> r.Sequence)
-        |> List.map (fun r -> r.Event)
-        |> List.fold (fun state ev -> Some (apply state ev)) None
-        |> Option.get)
-    |> List.sortBy (fun e ->
-        let (EntryId id) = e.Id
-        id.ToString())
-
 /// Baut den Zustand aller Buchungen ausschliesslich aus dem Log neu, ohne zu schreiben.
 /// Pflichtgegenprobe zum synchron gefuehrten Zustandsmodell (ADR 0013, Punkt 6).
 let replayAll () : Async<Entry list> =
@@ -3426,16 +3586,6 @@ let replayAll () : Async<Entry list> =
         let! recorded = loadAllEvents ()
         return replayRecorded recorded
     }
-
-/// Der Zustand aller Buchungen aus `ledger_entries` auf der übergebenen Connection, nach Id sortiert wie `replayRecorded`:
-/// die Gegenprobe zum Replay auf einer isolierten Verbindung (ADR 0118, Umschlüsselung der Übertragsziele).
-let internal loadAllEntriesOn (conn: SqliteConnection) : Entry list =
-    conn.Query<EntryRow>("SELECT * FROM ledger_entries")
-    |> Seq.map rowToEntry
-    |> Seq.sortBy (fun e ->
-        let (EntryId id) = e.Id
-        id.ToString())
-    |> Seq.toList
 
 /// `replayAll` auf der übergebenen Connection.
 let internal replayAllOn (conn: SqliteConnection) : Entry list = replayRecorded (loadAllEventsOn conn null)

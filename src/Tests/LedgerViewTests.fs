@@ -38,6 +38,7 @@ let private entryView (accId: Guid) (date: DateTime) (payee: string) : LedgerEnt
     Removal = None
     NeedsReview = false
     Flag = NoFlag
+    OpenQuestion = None
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
@@ -262,10 +263,10 @@ let private categoryLabelTests =
 
         // ledger-gssdy: die Untergrenze 72 px gilt nur, wenn außer „zu prüfen“ kein Kennzeichen in Zeile 2 steht;
         // sonst passten Kennzeichen und „zu prüfen“ bei 320 px nicht mehr ins Bild.
-        test "Die Kategorie am Handy hält ihre Untergrenze nur ohne Lena-Marke und ohne Zustandswort" {
+        test "Die Kategorie am Handy hält ihre Untergrenze nur ohne Rückfrage und ohne Zustandswort" {
             let entry = { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with NeedsReview = true }
             Expect.isTrue (phoneCategoryKeepsFloor entry) "nur „zu prüfen“"
-            Expect.isFalse (phoneCategoryKeepsFloor { entry with Flag = AskLena }) "Lena-Marke"
+            Expect.isFalse (phoneCategoryKeepsFloor { entry with OpenQuestion = Some (toLena entry.Id) }) "Rückfrage"
             Expect.isFalse (phoneCategoryKeepsFloor { entry with Removal = Some RemovedAsDuplicate }) "gelöscht"
         }
 
@@ -461,7 +462,8 @@ let private statusColumnTests =
         }
 
         test "das Flag steht vor dem Zustand" {
-            Expect.equal (payeeMarks { linked with Flag = AskLena }) [ PayeeFlag AskLena ] "Lena"
+            let question = toLena linked.Id
+            Expect.equal (payeeMarks { linked with OpenQuestion = Some question; Flag = Marked }) [ PayeeQuestion question; PayeeFlag Marked ] "Rückfrage vor Markiert"
             Expect.equal (payeeMarks { linked with Flag = Marked; Removal = Some RemovedDeleted }) [ PayeeFlag Marked; PayeeRemoved RemovedDeleted ] "Flag, dann gelöscht"
         }
 

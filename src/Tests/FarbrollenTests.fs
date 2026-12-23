@@ -80,22 +80,5 @@ let private warningTests =
         }
     ]
 
-// design-system-dak16 (ADR 0087 Punkt 8): die Lena-Farbe erreicht das Flag-Symbol nur über `data-lena-flag`,
-// und styles.css kennt dort nur klein geschriebene YNAB-Farben.
-let private lenaTests =
-    testList "Farbrollen: Lena-Flag" [
-        test "Eine bekannte Flag-Farbe wird klein geschrieben zum Attributwert" {
-            Expect.equal (Badge.lenaFlagAttr (Some "purple")) (Some "purple") "klein"
-            Expect.equal (Badge.lenaFlagAttr (Some "Blue")) (Some "blue") "gemischt"
-            Expect.equal (Badge.lenaFlagAttr (Some "RED")) (Some "red") "groß"
-        }
-
-        test "Ohne gespeicherte oder mit unbekannter Farbe gibt es kein Attribut" {
-            Expect.equal (Badge.lenaFlagAttr None) None "keine Farbe"
-            Expect.equal (Badge.lenaFlagAttr (Some "")) None "leer"
-            Expect.equal (Badge.lenaFlagAttr (Some "pink")) None "unbekannt"
-        }
-    ]
-
 [<Tests>]
-let allTests = testList "Farbrollen" [ tests; warningTests; lenaTests ]
+let allTests = testList "Farbrollen" [ tests; warningTests ]

@@ -41,7 +41,8 @@ let private fullModel () : Model =
               AmountMax = Some 50m
               AmountDirection = OnlyOutflows
               WithoutCategory = true
-              OnlyAskLena = true } }
+              QuestionFor = Some lenaUser.Id }
+        Users = withLena }
 
 let private dispatched (cmd: Elmish.Cmd<Msg>) : Msg list =
     let sink = ResizeArray<Msg>()
@@ -62,7 +63,7 @@ let handyFilterTests =
             Expect.equal
                 (labels (fullModel ()))
                 [ "Zu prüfen"
-                  "Lena"
+                  "An Lena"
                   "Ohne Kategorie"
                   "Kategorie: Lebensmittel"
                   "Dieser Monat"
@@ -177,7 +178,7 @@ let handyFilterTests =
             let three =
                 { baseModel () with
                     OnlyNeedsReview = true
-                    Filters = { noFilters with OnlyAskLena = true; AmountMin = Some 5m; Search = Some "rewe" } }
+                    Filters = { noFilters with QuestionFor = Some lenaUser.Id; AmountMin = Some 5m; Search = Some "rewe" } }
             Expect.equal (filterButtonText (List.length (activeFilters three))) "Filter (3)" "drei Chips, die Suche zählt nicht"
             Expect.equal (filterButtonText (List.length (activeFilters (fullModel ())))) "Filter (9)" "alle neun"
         }

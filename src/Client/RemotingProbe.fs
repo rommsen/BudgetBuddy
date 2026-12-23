@@ -90,7 +90,7 @@ let private categoryPageQuery (categoryId: string) : LedgerEntryPageQuery = {
     LocallyRemoved = 0
     IncludeDeleted = false
     OnlyNeedsReview = false
-    OnlyAskLena = false
+    QuestionFor = None
     WithoutCategory = false
     CategoryIds = [ Guid.Parse categoryId ]
     DateFrom = None
@@ -132,6 +132,15 @@ let private probe () : obj =
             run (Api.ledger.setEntryCategory (Guid.Parse entryId) (categoryIdOrNone categoryId)))
         "setEntrySplits" ==> Func<string, ProbeSplitLine[], P>(fun entryId lines ->
             run (Api.ledger.setEntrySplits (Guid.Parse entryId) (lines |> List.ofArray |> List.map toSplit)))
+        // ledger-p2hd0: Nutzer-Id als Union, Record mit zwei `Guid option`, Antwort mit Option eines Records und Zeitpunkt.
+        "askUser" ==> Func<string, string, P>(fun entryId asked ->
+            run (Api.ledger.askUser (Guid.Parse entryId) (UserId (Guid.Parse asked))))
+        "undoQuestion" ==> Func<string, string, string, P>(fun entryId expected previous ->
+            let idOrNone (id: string) = Option.ofObj id |> Option.map Guid.Parse
+            run (Api.ledger.undoQuestion {
+                EntryId = Guid.Parse entryId; ExpectedQuestionId = idOrNone expected; PreviousQuestionId = idOrNone previous }))
+        "saveSyncDays" ==> Func<int, P>(fun days ->
+            run (Api.settings.saveSyncSettings { DaysToFetch = days; AutoFetchEnabled = false; AutoFetchIntervalMinutes = 60 }))
         // infrastructure-hndrc: je ein Schreibbefehl der beiden anderen Proxys mit dem Nutzer im Header.
         "setPinnedCategories" ==> Func<string[], P>(fun ids ->
             run (Api.budget.setPinnedCategories (ids |> List.ofArray |> List.map Guid.Parse)))
@@ -139,8 +148,9 @@ let private probe () : obj =
             run (Api.categories.saveCategoryGroup { GroupId = None; Name = name }))
         "getLedgerEntriesPageByCategory" ==> Func<string, P>(fun categoryId ->
             run (Api.ledger.getLedgerEntriesPage (categoryPageQuery categoryId)))
+        "getLedgerEntriesPageWithQuestionFor" ==> Func<string, P>(fun asked ->
+            run (Api.ledger.getLedgerEntriesPage { categoryPageQuery asked with CategoryIds = []; QuestionFor = Some (Guid.Parse asked) }))
         "getLedgerEntry" ==> Func<string, P>(fun entryId -> run (Api.ledger.getLedgerEntry (Guid.Parse entryId)))
-        "saveLenaFlagColor" ==> Func<string, P>(fun color -> run (Api.settings.saveLenaFlagColor (Option.ofObj color)))
         // ynab-sync-km6rx: `BookingSettingsApi` schickt die Konto-Id als Union, `getSettings` liefert sie als Option
         // eines Unions zurück. Die Antwort geht als Text (oder null) an den Wächter.
         "setQuickAddAccount" ==> Func<string, P>(fun accountId ->

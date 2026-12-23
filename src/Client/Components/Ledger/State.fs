@@ -399,10 +399,10 @@ let init () : Model * Cmd<Msg> =
         DeleteFailure = None
         CategorySuggestions = []
         CategoryRows = Map.empty
-        FlagRows = Map.empty
-        LenaFlagColor = NotAsked
-        LenaFlagGeneration = 0
-        AskLenaCount = 0
+        Users = noQuestionUsers
+        QuestionRows = Map.empty
+        AskMenu = None
+        QuestionCounts = Map.empty
         WithoutCategoryCount = 0
         CategoryCard = None
         CategoryCardVersion = 0
@@ -575,13 +575,13 @@ let activeFilters (model: Model) : (ActiveFilter * string) list =
     let names = selectedCategoryNames categories model.Filters.CategoryIds
     let sort = effectiveSort model
     let sortLabel = if sort <> LedgerSort.defaultSort then Some (sortValueText sort) else None
-    activeFilterChips model.OnlyNeedsReview model.IncludeDeleted sortLabel names model.Filters
+    activeFilterChips model.Users model.OnlyNeedsReview model.IncludeDeleted sortLabel names model.Filters
 
 /// Was das „×“ eines Chips schickt: genau dieser Filter fällt weg, die übrigen bleiben.
 let removeActiveFilterMsg (filter: ActiveFilter) : Msg =
     match filter with
     | ActiveFilter.NeedsReview -> ToggleOnlyNeedsReview
-    | ActiveFilter.AskLena -> ToggleOnlyAskLena
+    | ActiveFilter.Question asked -> ToggleQuestionFilter asked
     | ActiveFilter.WithoutCategory -> ToggleWithoutCategory
     | ActiveFilter.Category -> RemoveCategoryFilter
     | ActiveFilter.Date -> RemoveDateFilter
@@ -591,7 +591,7 @@ let removeActiveFilterMsg (filter: ActiveFilter) : Msg =
     | ActiveFilter.WithDeleted -> ToggleIncludeDeleted
 
 /// „Filter löschen“ am Chip und im Filter-Sheet (ledger-d9z3n): alle Filter fallen weg, auch „Zu prüfen“,
-/// „Lena“, „Ohne Kategorie“, Sortierung, „Gelöschte zeigen“ und die Suche. Das Konto bleibt. Die
+/// „An <Name>“, „Ohne Kategorie“, Sortierung, „Gelöschte zeigen“ und die Suche. Das Konto bleibt. Die
 /// Versionen steigen, damit eine wartende Eingabe den Filter nicht zurückholt (ledger-ct3cx). Rein,
 /// ohne Neuaufbau (den macht `update`).
 let clearAllFilters (model: Model) : Model =
@@ -619,7 +619,7 @@ let buildPageQuery (model: Model) (filter: AccountFilter) (page: int) : LedgerEn
     LocallyRemoved = model.LocallyRemoved
     IncludeDeleted = model.IncludeDeleted
     OnlyNeedsReview = model.OnlyNeedsReview
-    OnlyAskLena = model.Filters.OnlyAskLena
+    QuestionFor = model.Filters.QuestionFor |> Option.map (fun (UserId id) -> id)
     WithoutCategory = model.Filters.WithoutCategory
     CategoryIds = model.Filters.CategoryIds |> Set.toList
     DateFrom = model.Filters.DateRange |> Option.bind (fun d -> d.From)
@@ -712,7 +712,7 @@ type private EntryChange = {
     OrderChanged: bool
 }
 
-/// Der eine Weg jeder Einzeländerung an einer Buchung (ledger-mmh7k): Kategorie, Übertrag, Split, Flag, Memo, Betrag,
+/// Der eine Weg jeder Einzeländerung an einer Buchung (ledger-mmh7k): Kategorie, Übertrag, Split, Rückfrage, Memo, Betrag,
 /// Payee, Prüfvermerk, jedes Rückgängig und die Neuholung. `before` ist der Stand vor der Antwort (geladene Zeile,
 /// sonst das Detail), `after` der neue. Ersetzt Zeile und Detail. Steht die Buchung auf einer geladenen Seite, bucht
 /// die Summenzeile die Differenz aus neuem und altem Betrag (eine ausgegraute Zeile oder eine, die nicht mehr
@@ -914,17 +914,6 @@ let startAccountsRefresh (model: Model) : Model * (Result<LedgerAccountsView, st
     let generation = model.AccountsGeneration + 1
     { model with AccountsGeneration = generation }, fun result -> AccountsRefreshed (generation, result)
 
-/// Start von `LoadLenaFlagSettings`: zählt die Nummer weiter und bindet die Antwort an sie (ledger-dgf6p). Eine geladene
-/// Farbe bleibt, bis die neue da ist.
-let startLenaFlagLoad (model: Model) : Model * (Result<LenaFlagSettings, string> -> Msg) =
-    let generation = model.LenaFlagGeneration + 1
-    let color =
-        match model.LenaFlagColor with
-        | Success _ -> model.LenaFlagColor
-        | _ -> Loading
-    { model with LenaFlagColor = color; LenaFlagGeneration = generation },
-    fun result -> LenaFlagSettingsLoaded (generation, result)
-
 /// Die Antwort einer Seiten-Abfrage, gebunden an die Liste beim Start der Abfrage. Erfolg und
 /// Scheitern tragen dieselbe Generation: eine verspätete Wiederholung der alten Abfrage ersetzt so
 /// die neuere Liste nicht (infrastructure-r3tw7).
@@ -965,14 +954,42 @@ let refreshRequest (model: Model) : (LedgerEntryPageQuery * (Result<LedgerEntryP
         Some (query, entriesRefreshAnswer model)
     | _ -> None
 
-/// `view` mit Prüfvermerk und Flag aus `shown`: ändert ein laufender Aufruf sie, zählt seine eigene Antwort, sonst stimmten
-/// die Zähler nicht (ledger-etfe2).
+/// `view` mit Prüfvermerk und Rückfrage aus `shown`: ändert ein laufender Aufruf sie, zählt seine eigene Antwort, sonst
+/// stimmten die Zähler nicht (ledger-etfe2).
 let private withMarksOf (shown: LedgerEntryView) (view: LedgerEntryView) : LedgerEntryView =
-    { view with NeedsReview = shown.NeedsReview; Flag = shown.Flag }
+    { view with NeedsReview = shown.NeedsReview; OpenQuestion = shown.OpenQuestion }
+
+/// Der Zähler je Gefragtem nach einem Wechsel der Frage an einer Buchung.
+let private countQuestionChange
+    (before: OpenQuestionView option)
+    (after: OpenQuestionView option)
+    (counts: Map<Guid, int>)
+    : Map<Guid, int> =
+    let add (delta: int) (question: OpenQuestionView option) (counts: Map<Guid, int>) =
+        match question with
+        | Some { AskedUserId = UserId asked } ->
+            let count = (counts |> Map.tryFind asked |> Option.defaultValue 0) + delta
+            if count > 0 then Map.add asked count counts else Map.remove asked counts
+        | None -> counts
+    counts |> add -1 before |> add 1 after
+
+/// Setzt die offene Frage einer Buchung in Zeile und Detail (ledger-p2hd0). Die Zeile bleibt an ihrem Platz; passt sie bei
+/// aktivem Chip „An <Name>“ nicht mehr zum Filter, bleibt sie ausgegraut stehen (`applyFilterEffect`), erst das nächste
+/// Laden nimmt sie heraus. Die Zähler folgen, wenn das Konto der Buchung in die gewählte Sicht gehört (`accountInView`):
+/// im Durchgehen steht auch eine Karte eines anderen Kontos. Rein, ohne Proxy.
+let private setQuestion (entryId: Guid) (question: OpenQuestionView option) (model: Model) : Model =
+    match findEntry model entryId with
+    | Some entry when entry.OpenQuestion <> question ->
+        let changed = changeEntry entry { entry with OpenQuestion = question } model
+        if accountInView model entry.AccountId then
+            { changed with QuestionCounts = countQuestionChange entry.OpenQuestion question changed.QuestionCounts }
+        else
+            changed
+    | _ -> model
 
 /// Trägt den Stand ein, den der Server nach Übertrag oder Aufteilung für die Buchung und ihre anderen Seiten meldet
 /// (`ChangedEntries`, ledger-etfe2): Payee, Kategorie, Konto, Betrag, Memo. So fällt jede geladene Zeile vor dem Nachladen
-/// der Liste aus dem Filter (ausgegraut) oder setzt die Leiste „Neu laden“, und nichts springt um. Prüfvermerk und Flag
+/// der Liste aus dem Filter (ausgegraut) oder setzt die Leiste „Neu laden“, und nichts springt um. Prüfvermerk und Rückfrage
 /// bleiben, wie sie dastehen (`withMarksOf`). Eine weggenommene Gegenbuchung geht mit dem Nachladen und bleibt nicht
 /// ausgegraut stehen.
 let private applyChangedEntries (outcome: CategoryChangeOutcome) (model: Model) : Model =
@@ -1112,25 +1129,9 @@ let applyTransferResult (entryId: Guid) (account: LedgerAccountId) (outcome: Cat
                     Payee = name |> Option.map (fun n -> $"Transfer : {n}") |> Option.orElse entry.Payee }
                 cleared
 
-/// Trägt das Ergebnis von `setLenaFlag` und `restoreFlag` in den Zustand ein (ADR 0056).
-/// `newState` ist das Flag, das der Befehl gesetzt hat. Die Zeile bleibt an ihrem Platz; passt
-/// sie bei aktivem Chip "Rückfrage Lena" nicht mehr zum Filter, bleibt sie ausgegraut stehen
-/// (`applyFilterEffect`, wie bei der Kategorie), erst das nächste Laden nimmt sie heraus. Der
-/// Zähler "Rückfrage Lena (n)" folgt dem BB-Stand, wenn das Konto der Buchung in die gewählte Sicht gehört
-/// (`accountInView`): im Durchgehen steht auch eine Karte eines anderen Kontos. Rein, ohne Proxy.
-let private applyFlagResult (entryId: Guid) (newState: FlagState) (outcome: FlagOutcome) (model: Model) : Model =
-    let cleared = { model with FlagRows = model.FlagRows |> Map.remove entryId }
-    match findEntry cleared entryId with
-    | None -> cleared
-    | Some _ when outcome.Change = FlagUnchanged -> cleared
-    | Some entry ->
-        let updated = { entry with Flag = flagOfState newState }
-        let isLena (e: LedgerEntryView) = if e.Flag = AskLena then 1 else 0
-        let delta = if accountInView cleared entry.AccountId then isLena updated - isLena entry else 0
-        changeEntry
-            entry
-            updated
-            { cleared with AskLenaCount = max 0 (cleared.AskLenaCount + delta) }
+/// Trägt die Antwort eines Befehls zur Rückfrage ein: die offene Frage, wie der Server sie meldet.
+let private applyQuestionResult (entryId: Guid) (outcome: QuestionOutcome) (model: Model) : Model =
+    setQuestion entryId outcome.Question { model with QuestionRows = model.QuestionRows |> Map.remove entryId }
 
 /// Trägt das Ergebnis von `setEntryMemo` in den Zustand ein (ADR 0062): die Zeile bekommt das
 /// gespeicherte Memo, das Eingabefeld dieser Buchung
@@ -1283,7 +1284,7 @@ let payeeChoicesQuery (scope: LedgerAccountScope) : LedgerPayeeSuggestionQuery =
     Scope = scope
     IncludeDeleted = false
     OnlyNeedsReview = false
-    OnlyAskLena = false
+    QuestionFor = None
     WithoutCategory = false
     CategoryIds = []
     DateFrom = None
@@ -1374,7 +1375,7 @@ type private RowLock =
     | CategoryLock
     /// Prüfvermerk aus Liste, Detail und Wisch, dazu „Passt, weiter“ im Durchgehen.
     | ReviewMarkLock
-    | FlagLock
+    | QuestionLock
     | MemoLock
     | AmountLock
 
@@ -1385,7 +1386,7 @@ let private rowBusy (lock: RowLock) (model: Model) (entryId: Guid) : bool =
     | ReviewMarkLock ->
         (model.ReviewMarkRows |> Map.tryFind entryId) = Some ReviewMarkSending
         || model.Review |> Option.exists (fun r -> r.Confirming = Some entryId)
-    | FlagLock -> (model.FlagRows |> Map.tryFind entryId) = Some FlagSending
+    | QuestionLock -> (model.QuestionRows |> Map.tryFind entryId) = Some QuestionSending
     | MemoLock -> (model.MemoRows |> Map.tryFind entryId) = Some MemoSending
     | AmountLock -> (model.AmountRows |> Map.tryFind entryId) = Some AmountSending
 
@@ -1488,7 +1489,7 @@ let private restoredAtField
     : Model * Cmd<Msg> * ExternalMsg =
     model, cmd, (if changed && route = NoteInBar then ShowToast (closedText, ToastSuccess) else NoOp)
 
-/// Ein Befehl auf Memo, Betrag, Payee oder Lena scheiterte (ledger-enjex, Muster `categoryCommandFailed`). Im offenen
+/// Ein Befehl auf Memo, Betrag, Payee oder Rückfrage scheiterte (ledger-enjex, Muster `categoryCommandFailed`). Im offenen
 /// Detail steht der rote Fehler `note` unter dem Feld, ohne Toast und ohne zweite Zeile in der Hinweisleiste
 /// (`clearRow`). Sonst trägt die Zeile den Fehler (`failRow`) und die Leiste meldet ihn (am PC der Toast); die Karte des
 /// Durchgehens ohne „Details“ meldet wie bisher (`onCard`, ledger-pz5wv).
@@ -1638,7 +1639,7 @@ let private applyCategoryBatch
                 |> Option.orElse (target |> Option.map (fun t -> t.CategoryName))
             CategoryGroupName = category |> Option.map (fun c -> c.GroupName) }
     let updatedById = loaded |> List.map (fun e -> e.Id, update e) |> Map.ofList
-    // Das Detail zieht mit, auch wenn die Zeile nicht geladen ist (wie `applyFlagBatch`, ledger-mmh7k).
+    // Das Detail zieht mit, auch wenn die Zeile nicht geladen ist (wie `applyQuestionBatch`, ledger-mmh7k).
     let withDetail =
         { ended with
             DetailFor =
@@ -1665,19 +1666,14 @@ let private applyCategoryBatch
         | _ -> Cmd.none
     finalModel, Cmd.batch [ refresh; detail; (if changedCount > 0 then Cmd.ofMsg LoadCategories else Cmd.none) ]
 
-/// Trägt das Ergebnis von "Lena fragen" bzw. "Rückfrage zurücknehmen" für die Auswahl (oder von
-/// ihrer Rücknahme) in die geladene Liste ein (ledger-y54gr). `newStateOf` liefert das Flag, das
-/// der Befehl für die Buchung gesetzt hat. `endSelection`: die Auswahl endet samt Auswahl-Modus
-/// (die Aktion selbst); die Rücknahme lässt eine neue Auswahl stehen. Jede geänderte geladene
-/// Zeile trägt das neue Flag; fällt sie aus dem aktiven Filter, bleibt sie
-/// ausgegraut stehen (`applyFilterEffect`, wie im Detail), eine Rücknahme macht sie wieder zum
-/// Treffer. Der Zähler "Rückfrage Lena (n)" folgt bei geladenen Zeilen den Vorzuständen der Antwort. Eine nicht
-/// geladene Buchung steht vielleicht auf einem Konto außerhalb der gewählten Sicht, und die Antwort nennt kein Konto:
-/// ändert sich dort eine Rückfrage, holt der Folgebefehl die Zähler neu (`RunRefreshTotals`). Rein, ohne Proxy.
-let private applyFlagBatch
-    (newStateOf: Guid -> FlagState)
+/// Trägt das Ergebnis eines Sammelbefehls zur Rückfrage (oder seiner Rücknahme) in die geladene Liste ein (ledger-y54gr,
+/// ledger-p2hd0): jede geänderte Buchung bekommt die Frage aus der Antwort (`setQuestion`), auch die im offenen Detail.
+/// `endSelection`: die Auswahl endet samt Auswahl-Modus (die Aktion selbst); die Rücknahme lässt eine neue Auswahl
+/// stehen. Eine nicht geladene Buchung steht vielleicht auf einem Konto außerhalb der gewählten Sicht, und die Antwort
+/// nennt kein Konto: dann holt der Folgebefehl die Zähler neu (`RunRefreshTotals`). Rein, ohne Proxy.
+let private applyQuestionBatch
     (endSelection: bool)
-    (outcome: FlagBatchOutcome)
+    (outcome: QuestionBatchOutcome)
     (model: Model)
     : Model * Cmd<Msg> =
     let ended =
@@ -1689,35 +1685,19 @@ let private applyFlagBatch
                 BatchRunning = None }
         else
             { model with BatchRunning = None }
-    let isLena (state: FlagState) = if flagOfState state = AskLena then 1 else 0
     let loadedIds =
         match ended.Entries with
         | Success entries -> entries |> List.map (fun e -> e.Id) |> Set.ofList
         | _ -> Set.empty
-    let deltaOf (c: FlagBatchChange) = isLena (newStateOf c.EntryId) - isLena c.Previous
-    let loadedChanges, otherChanges = outcome.Changed |> List.partition (fun c -> loadedIds.Contains c.EntryId)
-    let askLenaDelta = loadedChanges |> List.sumBy deltaOf
-    let refresh = if otherChanges |> List.exists (fun c -> deltaOf c <> 0) then Cmd.ofMsg RunRefreshTotals else Cmd.none
-    let withCount = { ended with AskLenaCount = max 0 (ended.AskLenaCount + askLenaDelta) }
-    let changeById = outcome.Changed |> List.map (fun c -> c.EntryId, c) |> Map.ofList
-    let update (e: LedgerEntryView) : LedgerEntryView option =
-        changeById
-        |> Map.tryFind e.Id
-        |> Option.map (fun _ -> { e with Flag = flagOfState (newStateOf e.Id) })
-    let loaded =
-        match withCount.Entries with
-        | Success entries -> entries |> List.choose update
-        | _ -> []
-    let updatedById = loaded |> List.map (fun e -> e.Id, e) |> Map.ofList
-    let withRows =
-        match withCount.Entries with
-        | Success entries ->
-            { withCount with
-                Entries = Success (entries |> List.map (fun e -> updatedById |> Map.tryFind e.Id |> Option.defaultValue e))
-                DetailFor = withCount.DetailFor |> Option.map (fun d -> update d |> Option.defaultValue d) }
-        | _ -> withCount
-    let isOnBudget = accountOnBudget withRows.Accounts
-    updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect isOnBudget e m) withRows, refresh
+    let applied = outcome.Changed |> List.fold (fun m change -> setQuestion change.Undo.EntryId change.Question m) ended
+    let detail =
+        match applied.DetailFor with
+        | Some d when outcome.Changed |> List.exists (fun c -> c.Undo.EntryId = d.Id) -> afterEntryChange d.Id applied
+        | _ -> Cmd.none
+    let refresh =
+        if outcome.Changed |> List.exists (fun c -> not (loadedIds.Contains c.Undo.EntryId)) then Cmd.ofMsg RunRefreshTotals
+        else Cmd.none
+    applied, Cmd.batch [ refresh; detail ]
 
 /// Was das Filter-Sheet unter 1024 px zeigt (ledger-npqcb): bei offenem Sheet die Sortierung, die Kategorie- oder die
 /// Zeitraum-Auswahl an Stelle der Filter, sonst die Filter.
@@ -1882,7 +1862,7 @@ let withDeletedPlaced (row: DeletedEntryRow option) (entries: LedgerEntryView li
         List.insertAt at row.Entry others
 
 /// Beendet diese Nachricht die Zeile am Platz einer gelöschten Buchung (ledger-k68sd, R3: bis zur nächsten Aktion)?
-/// Aktionen sind Wisch, Neue Buchung, Filter und Sortierung, das Öffnen einer Buchung, Prüfen, Lena, Auswahl,
+/// Aktionen sind Wisch, Neue Buchung, Filter und Sortierung, das Öffnen einer Buchung, Prüfen, Fragen, Auswahl,
 /// ein weiteres Löschen und das Verlassen der Seite. Antworten, Nachladen und „Rückgängig“ selbst nicht. Ein Neuaufbau
 /// der Liste (`resetEntries`) nimmt die Zeile ohnehin weg.
 let endsDeletedRow (msg: Msg) : bool =
@@ -1896,8 +1876,8 @@ let endsDeletedRow (msg: Msg) : bool =
     | StartDeleteEntry _
     | StartSetReviewMark _
     | ReviewKeyPressed _
-    | LenaKeyPressed
-    | StartSetLenaFlag _
+    | AskKeyPressed
+    | StartQuestion _
     | StartSelectionMode _
     | ToggleRowSelected _
     | ClickRowCheckbox _
@@ -1906,7 +1886,7 @@ let endsDeletedRow (msg: Msg) : bool =
     | ClickRowWithModifier _
     | StartReviewMarkBatch
     | StartCategoryBatch _
-    | StartLenaBatch _
+    | StartQuestionBatch _
     | SelectFilter _
     | PresetFilter _
     | PresetQuickFilter _
@@ -1918,7 +1898,7 @@ let endsDeletedRow (msg: Msg) : bool =
     | ToggleWithoutCategory
     | ShowOnlyNeedsReview
     | ShowWithoutCategory
-    | ToggleOnlyAskLena
+    | ToggleQuestionFilter _
     | FilterByRowPayee _
     | FilterByRowCategory _
     | ApplyCategoryFilter
@@ -2102,10 +2082,12 @@ let private presetWith (filters: Filters) (onlyNeedsReview: bool) (model: Model)
 /// Das Kassenbuch für einen Eintrag aus „Zu tun“ (ledger-s1weh): „Alle im Budget“, genau der eine Filter, die übrigen
 /// Filter leer. Die Übersicht zählt über alle Konten, die Liste nur im Budget (ledger-k4d2r). Rein.
 let presetQuickFilter (preset: QuickFilterPreset) (model: Model) : Model =
-    presetWith { noFilters with OnlyAskLena = (preset = PresetAskLena) } (preset = PresetNeedsReview) model
+    match preset with
+    | PresetNeedsReview -> presetWith noFilters true model
+    | PresetQuestionFor asked -> presetWith { noFilters with QuestionFor = Some asked } false model
 
 /// Das Kassenbuch für „Im Kassenbuch zeigen“ im Report (budgeting-rp097): „Alle im Budget“, genau `filters`, die Chips
-/// „Zu prüfen“ und „Rückfrage Lena“ aus, wenn `filters` sie nicht setzt. Rein.
+/// „Zu prüfen“ und „An <Name>“ aus, wenn `filters` sie nicht setzt. Rein.
 let presetFilters (filters: Filters) (model: Model) : Model = presetWith filters false model
 
 // ============================================
@@ -2166,7 +2148,7 @@ let private advanceReview (model: Model) : Model * Cmd<Msg> =
 let private reviewCardEditing (model: Model) : bool =
     model.MemoEdit.IsSome || model.AmountEdit.IsSome || model.PayeeEdit.IsSome || model.SplitEditor.IsSome
 
-/// Holt die Karte einer Buchung zurück, die schon hinter der gezeigten liegt („Rückgängig“ nach Lena
+/// Holt die Karte einer Buchung zurück, die schon hinter der gezeigten liegt („Rückgängig“ nach „fragen“
 /// oder Verwerfen). Liegt sie nicht in der Schlange, bleibt alles.
 let private returnToReviewCard (entryId: Guid) (model: Model) : Model * Cmd<Msg> =
     match model.Review, reviewQueueOf model with
@@ -2188,7 +2170,7 @@ let private reviewUndoBlocked (undo: ReviewUndo) (model: Model) : bool =
     || (match undo with
         | UndoSkipped _ -> false
         | UndoConfirmed (entryId, _) -> rowBusy ReviewMarkLock model entryId
-        | UndoLenaAsked (entryId, _) -> rowBusy FlagLock model entryId
+        | UndoQuestionChange undo -> rowBusy QuestionLock model undo.EntryId
         | UndoDiscarded entryId -> model.RestoringDuplicates.Contains entryId
         | UndoPayeeChanged (entryId, _) -> (model.PayeeRows |> Map.tryFind entryId) = Some PayeeSending)
 
@@ -2372,7 +2354,7 @@ let private applyEntriesRefresh (page: LedgerEntryPage) (model: Model) : Model *
             HasMoreEntries = List.length page.Entries < page.TotalCount
             DeletedCount = page.DeletedCount
             NeedsReviewCount = page.NeedsReviewCount
-            AskLenaCount = page.AskLenaCount
+            QuestionCounts = page.QuestionCounts
             WithoutCategoryCount = page.WithoutCategoryCount
             FilteredOut = filteredOut
             OrderStale = false
@@ -2396,6 +2378,39 @@ let private releaseDeciding (entryId: Guid) (model: Model) : Model =
         | Some (id, _) when id = entryId -> { r with Deciding = None }
         | _ -> r)
 
+/// Der Ausgang eines gescheiterten Befehls zur Rückfrage in der Zeile des Durchgehens: ohne Antwort offen (gelb).
+let private questionLastOutcome (failure: QuestionFailure) : ReviewLastOutcome =
+    match failure with
+    | QuestionRejected reason -> LastFailed reason
+    | QuestionAnswerLost -> LastAnswerLost questionAnswerLostReason
+
+/// Ein Befehl zur Rückfrage oder sein „Rückgängig“ scheiterte außerhalb der Karte (Muster `fieldCommandFailed`): im offenen
+/// Detail steht es am Platz der Aktion, sonst in der Leiste (am PC im Toast), und die Buchung trägt den Hinweis.
+let private questionFailedAt
+    (entryId: Guid)
+    (field: DetailNoteField)
+    (failedText: string)
+    (failure: QuestionFailure)
+    (model: Model)
+    : Model * Cmd<Msg> * ExternalMsg =
+    let note = questionFailedNote entryId field failedText failure
+    fieldCommandFailed
+        entryId
+        note
+        (fun m -> { m with QuestionRows = m.QuestionRows |> Map.add entryId (QuestionFailed failure) })
+        (fun m -> { m with QuestionRows = m.QuestionRows |> Map.remove entryId })
+        (PostFeedback (detailNoteBar note))
+        model
+
+/// Liest die Buchung nach einem gescheiterten Befehl zur Rückfrage neu, dazu die Zähler je Nutzer und die Historie: es gilt
+/// der Stand am Server.
+let private rereadQuestion (entryId: Guid) (model: Model) : Cmd<Msg> =
+    Cmd.batch [
+        Cmd.ofMsg (RunRefreshEntry entryId)
+        Cmd.ofMsg RunRefreshTotals
+        afterEntryChange entryId model
+    ]
+
 let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
 
@@ -2413,8 +2428,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 ()
                 (Ok >> answer)
                 (fun ex -> answer (Error ex.Message))
-        // Die Flag-Farbe für "Lena fragen" kommt mit den Konten (ADR 0056, Punkt 1).
-        started, Cmd.batch [ cmd; Cmd.ofMsg LoadLenaFlagSettings ], NoOp
+        started, cmd, NoOp
 
     | AccountsLoaded (generation, _)
     | AccountsRefreshed (generation, _) when generation <> model.AccountsGeneration ->
@@ -2461,7 +2475,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 ()
                 (Ok >> answer)
                 (fun ex -> answer (Error ex.Message))
-        started, Cmd.batch [ cmd; Cmd.ofMsg LoadLenaFlagSettings ], NoOp
+        started, cmd, NoOp
 
     | AccountsRefreshed (generation, Ok accounts) ->
         // Nach einem Spiegel-Lauf (ledger-ct3cx): bleibt der aufgelöste Filter derselbe und steht eine
@@ -2832,7 +2846,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             HasMoreEntries = List.length entries - Set.count model.FilteredOut < entryPage.TotalCount
             DeletedCount = entryPage.DeletedCount
             NeedsReviewCount = entryPage.NeedsReviewCount
-            AskLenaCount = entryPage.AskLenaCount
+            QuestionCounts = entryPage.QuestionCounts
             WithoutCategoryCount = entryPage.WithoutCategoryCount
             ListActivity = afterPage model.ListActivity },
         // Ein Nachladen, das auf diese Seite gewartet hat, holt jetzt den ganzen Ausschnitt (ledger-ct3cx).
@@ -2920,9 +2934,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // `RunLoadEntriesPage`, nicht in diesem Zweig.
         rebuildWith { model with OnlyNeedsReview = not model.OnlyNeedsReview }
 
-    | ToggleOnlyAskLena ->
+    | ToggleQuestionFilter asked ->
         // Wie `ToggleWithoutCategory`: reine Zustandsänderung plus Neuaufbau (ADR 0020).
-        let filters = { model.Filters with OnlyAskLena = not model.Filters.OnlyAskLena }
+        let filters = { model.Filters with QuestionFor = (if model.Filters.QuestionFor = Some asked then None else Some asked) }
         rebuildWith { model with Filters = filters }
 
     | ToggleWithoutCategory ->
@@ -3060,7 +3074,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     AmountMaxDraft = model.Filters.AmountMax |> Option.map formatAmountDraft |> Option.defaultValue "" }
             | NeedsReviewChip -> model
             // Ein Umschalter ohne Popover wie "Zu prüfen".
-            | AskLenaChip -> model
+            | QuestionChip _ -> model
             // Ein Umschalter ohne Popover (ADR 0048): es gibt keinen Entwurf zu setzen.
             | WithoutCategoryChip -> model
         { model' with OpenPopover = Some chip }, Cmd.none, NoOp
@@ -3260,7 +3274,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             rebuildWith { model with Filters = { model.Filters with AmountDirection = direction } }
 
     | ClearAllFilters ->
-        // Alle Filter, auch „Zu prüfen“, „Lena“, „Ohne Kategorie“, Sortierung, „Gelöschte zeigen“
+        // Alle Filter, auch „Zu prüfen“, „An <Name>“, „Ohne Kategorie“, Sortierung, „Gelöschte zeigen“
         // und die Suche; das Konto bleibt (ledger-d9z3n). `clearAllFilters` ist rein und testbar.
         rebuildWith (clearAllFilters model)
 
@@ -3579,162 +3593,130 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         categoryCommandFailed entryId message note onCard model
 
     // ============================================
-    // Lena fragen im Detail (ledger-xfjcp, ADR 0056)
+    // Rückfrage an einen Nutzer (ledger-p2hd0)
     // ============================================
 
-    | LoadLenaFlagSettings ->
-        // Hinter einem Lambda wie `LoadAccounts`; die Antwort trägt die Nummer dieses Starts (ledger-dgf6p).
-        let started, answer = startLenaFlagLoad model
-        let cmd =
-            Cmd.OfAsync.either
-                (fun () -> async { return! Retry.reading Api.settings.getLenaFlagSettings () })
-                ()
-                (Ok >> answer)
-                (fun ex -> answer (Error ex.Message))
-        started, cmd, NoOp
+    | ToggleAskMenu place ->
+        { model with AskMenu = (if model.AskMenu = Some place then None else Some place) }, Cmd.none, NoOp
 
-    | LenaFlagSettingsLoaded (generation, _) when generation <> model.LenaFlagGeneration ->
-        // Antwort auf einen älteren Start (ledger-dgf6p): fällt weg, Erfolg wie Fehler.
-        model, Cmd.none, NoOp
+    | CloseAskMenu -> { model with AskMenu = None }, Cmd.none, NoOp
 
-    | LenaFlagSettingsLoaded (_, Ok settings) ->
-        { model with LenaFlagColor = Success settings.SavedColor }, Cmd.none, NoOp
-
-    // Ohne die Farbe bleibt "Lena fragen" gesperrt. Ein Ladefehler ist kein Toast wert, nennt
-    // aber einen eigenen Grund (`lenaColorLoadFailedReason`, ledger-vq2g8).
-    | LenaFlagSettingsLoaded (_, Error message) ->
-        { model with LenaFlagColor = RemoteData.lateFailure message model.LenaFlagColor }, Cmd.none, NoOp
-
-    | StartSetLenaFlag (entryId, target) ->
-        whenRowIdle FlagLock entryId model (fun () ->
+    | StartQuestion (entryId, command) ->
+        whenRowIdle QuestionLock entryId model (fun () ->
             match findEntry model entryId with
-            | Some entry when (lenaActionFor model.LenaFlagColor entry).DisabledReason.IsNone
-                              && (lenaActionFor model.LenaFlagColor entry).Target = target ->
+            | Some entry when questionCommandAllowed model.Users entry command ->
                 // Die neue Aktion nimmt eine stehende Bestätigung im Detail weg (ledger-enjex).
                 let model = clearDetailNote entryId model
-                { model with FlagRows = model.FlagRows |> Map.add entryId FlagSending },
-                Cmd.ofMsg (RunSetLenaFlag (entryId, target)),
+                { model with QuestionRows = model.QuestionRows |> Map.add entryId QuestionSending; AskMenu = None },
+                Cmd.ofMsg (RunQuestion (entryId, command)),
                 NoOp
-            | _ -> model, Cmd.none, NoOp)
+            | _ -> { model with AskMenu = None }, Cmd.none, NoOp)
 
-    | RunSetLenaFlag (entryId, target) ->
+    | RunQuestion (entryId, command) ->
+        let call () =
+            match command with
+            | AskUser user -> Api.ledger.askUser entryId user.Id
+            | WithdrawQuestion questionId -> Api.ledger.withdrawQuestion entryId questionId
+            | ResolveQuestion questionId -> Api.ledger.resolveQuestion entryId questionId
         let cmd =
             Cmd.OfAsync.either
-                (Api.ledger.setLenaFlag entryId)
-                target
-                (fun result -> LenaFlagSet (entryId, target, result))
-                (fun ex -> LenaFlagSet (entryId, target, Error ex.Message))
+                call
+                ()
+                (fun result -> QuestionAnswered (entryId, command, Result.mapError QuestionRejected result))
+                (fun _ -> QuestionAnswered (entryId, command, Error QuestionAnswerLost))
         model, cmd, NoOp
 
-    | LenaFlagSet (entryId, target, Ok outcome) ->
-        let newState =
-            match target with
-            | AssignLena -> { Color = lenaColorOf model.LenaFlagColor; Name = Some lenaFlagName }
-            | WithdrawLena -> { Color = None; Name = None }
-        match takeAwait ((=) (AwaitLena entryId)) model with
-        // „Lena fragen“ auf der Karte (ledger-pz5wv): die Zeile unter „Passt, weiter“ statt Toast. „Rückfrage
-        // zurücknehmen“ schreibt keine Zeile, der Knopf wechselt sichtbar und ist selbst das Rückgängig.
+    | QuestionAnswered (entryId, command, Ok outcome) ->
+        match takeAwait ((=) (AwaitQuestion entryId)) model with
+        // Von der Karte aus steht das Ergebnis in der Zeile unter „Passt, weiter“ (ledger-pz5wv), kein Toast.
         | Some (_, settled) ->
-            let model' = applyFlagResult entryId newState outcome settled
-            let model' =
-                match target with
-                | AssignLena ->
-                    let undo = Some (LastUndo (UndoLenaAsked (entryId, outcome.Previous)))
-                    setReviewLast (Some (reviewLastFor model' entryId LastLenaAsked LastDone undo)) model'
-                | WithdrawLena -> model'
+            let model' = applyQuestionResult entryId outcome settled
+            let undo = outcome.Undo |> Option.map (UndoQuestionChange >> LastUndo)
+            let model' = setReviewLast (Some (reviewLastFor model' entryId (LastQuestion command) LastDone undo)) model'
             model', afterEntryChange entryId model', NoOp
         | None ->
-            let model' = applyFlagResult entryId newState outcome model
+            let model' = applyQuestionResult entryId outcome model
             let cmd = afterEntryChange entryId model'
-            match outcome.Change with
-            | FlagUnchanged -> model', cmd, NoOp
-            | FlagChanged ->
-                // Im offenen Detail wechselt nur der Knopf und leuchtet; bei vorherigem fremdem Flag steht darunter
-                // „✓ Lena gefragt · Rückgängig“ (ledger-enjex). Sonst (Detail zu, Taste L) meldet der Toast wie
-                // bisher, unter 1024 px in der Leiste.
-                if detailShows model entryId then
-                    let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
-                    let model'', timer = postDetailNote (lenaFlagNote entryId target outcome.Previous payee) model'
-                    model'', Cmd.batch [ cmd; timer ], NoOp
-                else
-                    let text = lenaFlagToastText target
-                    let action = { Label = undoToastLabel; Kind = UndoFlag (entryId, outcome.Previous) }
-                    model', cmd, ShowToastWithAction (text, ToastSuccess, action)
+            match outcome.Undo with
+            // Schon im Zielstand: die Zeile zeigt ihn jetzt, zu melden ist nichts.
+            | None -> model', cmd, NoOp
+            | Some undo when detailShows model entryId ->
+                let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
+                let model'', timer = postDetailNote (questionNote entryId command undo payee) model'
+                model'', Cmd.batch [ cmd; timer ], NoOp
+            | Some undo ->
+                let action = { Label = undoToastLabel; Kind = UndoQuestion undo }
+                model', cmd, ShowToastWithAction (questionDoneText command, ToastSuccess, action)
 
-    // Im Durchgehen ist die Karte nach „Lena fragen“ schon weiter: der Fehler holt sie zurück, damit Roman
-    // ihn an der Buchung sieht (ledger-nc708). Außerhalb des Durchgehens bleibt alles, wo es ist. Steht auf
-    // der gezeigten Karte eine Eingabe offen, bleibt die Karte: der Sprung schlösse sie samt Entwurf
-    // (Review a3f7eb1d..982bdf79). Fehler an der Zeile und Toast bleiben.
-    // Im offenen Detail steht der Fehler rot unter dem Knopf, ohne Toast (ledger-enjex).
-    | LenaFlagSet (entryId, _, Error message) when detailShows model entryId
-                                                   && model.Review |> Option.forall (fun r -> not (r.Awaiting.Contains (AwaitLena entryId))) ->
-        let model', timer =
-            postDetailNote
-                (failedDetailNote entryId AtLena "Nicht geändert" "Flag nicht geändert" message)
-                { model with FlagRows = model.FlagRows |> Map.remove entryId }
-        model', timer, NoOp
-
-    | LenaFlagSet (entryId, _, Error message) ->
-        let returned, showCmd =
-            if reviewCardEditing model then model, Cmd.none else returnToReviewCard entryId model
-        let failed = { returned with FlagRows = returned.FlagRows |> Map.add entryId (FlagCommandFailed message) }
-        match takeAwait ((=) (AwaitLena entryId)) failed with
-        // Von der Karte aus: rot in der Zeile mit „Erneut“ statt Toast (ledger-pz5wv).
+    // Der Server lehnt ab (etwa weil inzwischen jemand umgefragt hat) oder die Antwort fehlt: die Buchung liest neu, damit
+    // die Frage dasteht, die wirklich gilt. Im offenen Detail steht der Fehler am Platz der Aktion, ohne Toast.
+    | QuestionAnswered (entryId, command, Error failure) ->
+        match takeAwait ((=) (AwaitQuestion entryId)) model with
+        // Von der Karte aus, die nach „fragen“ schon weiter ist: der Fehler holt sie zurück (ledger-nc708), außer auf der
+        // gezeigten Karte steht eine Eingabe offen, der Sprung schlösse sie samt Entwurf. Die Zeile nennt den Grund.
         | Some (_, settled) ->
-            let line = reviewLastFor settled entryId LastLenaAsked (LastFailed message) (Some (LastRetry (RetryLena entryId)))
-            setReviewLast (Some line) settled, showCmd, NoOp
-        | None -> failed, showCmd, ShowToast ($"Flag nicht geändert: {message}", ToastError)
+            let returned, showCmd =
+                if reviewCardEditing settled then settled, Cmd.none else returnToReviewCard entryId settled
+            let failed = { returned with QuestionRows = returned.QuestionRows |> Map.add entryId (QuestionFailed failure) }
+            let retry = Some (LastRetry (RetryQuestion (entryId, command)))
+            setReviewLast (Some (reviewLastFor failed entryId (LastQuestion command) (questionLastOutcome failure) retry)) failed,
+            Cmd.batch [ showCmd; rereadQuestion entryId failed ],
+            NoOp
+        | None ->
+            let failed, cmd, external =
+                questionFailedAt entryId (questionNoteField command) questionNotChangedText failure model
+            failed, Cmd.batch [ cmd; rereadQuestion entryId failed ], external
 
-    | StartUndoFlag (entryId, previous) ->
-        // Im Durchgehen holt „Rückgängig“ nach „Lena fragen“ die Karte zurück (ledger-v6s7c). Gesperrt
-        // bleibt auch die Karte, wo sie ist.
-        whenRowIdle FlagLock entryId model (fun () ->
-            let returned, showCmd = returnToReviewCard entryId model
-            { returned with FlagRows = returned.FlagRows |> Map.add entryId FlagSending },
-            Cmd.batch [ showCmd; Cmd.ofMsg (RunUndoFlag (entryId, previous)) ],
+    | StartUndoQuestion undo ->
+        // Im Durchgehen holt „Rückgängig“ die Karte zurück (ledger-v6s7c). Gesperrt bleibt auch die Karte, wo sie ist.
+        whenRowIdle QuestionLock undo.EntryId model (fun () ->
+            let returned, showCmd = returnToReviewCard undo.EntryId model
+            { returned with QuestionRows = returned.QuestionRows |> Map.add undo.EntryId QuestionSending; AskMenu = None },
+            Cmd.batch [ showCmd; Cmd.ofMsg (RunUndoQuestion undo) ],
             NoOp)
 
-    | RunUndoFlag (entryId, previous) ->
+    | RunUndoQuestion undo ->
         let cmd =
             Cmd.OfAsync.either
-                (Api.ledger.restoreFlag entryId)
-                previous
-                (fun result -> FlagRestored (entryId, previous, result))
-                (fun ex -> FlagRestored (entryId, previous, Error ex.Message))
+                Api.ledger.undoQuestion
+                undo
+                (fun result -> QuestionUndone (undo, Result.mapError QuestionRejected result))
+                (fun _ -> QuestionUndone (undo, Error QuestionAnswerLost))
         model, cmd, NoOp
 
-    | FlagRestored (entryId, previous, Ok outcome) ->
-        match takeAwait ((=) (AwaitUndo (UndoLenaAsked (entryId, previous)))) model with
+    | QuestionUndone (undo, Ok outcome) ->
+        let entryId = undo.EntryId
+        match takeAwait ((=) (AwaitUndo (UndoQuestionChange undo))) model with
         // „Rückgängig“ aus der Zeile im Durchgehen (ledger-pz5wv): die Karte steht wieder da, kein Toast.
         | Some (_, settled) ->
-            let model' = applyFlagResult entryId previous outcome settled
+            let model' = applyQuestionResult entryId outcome settled
             model', afterEntryChange entryId model', NoOp
         | None ->
             // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail
             // entfällt er (ledger-enjex).
-            let model' = applyFlagResult entryId previous outcome model
+            let model' = applyQuestionResult entryId outcome model
             restoredAtField
                 (detailNoteRoute model entryId)
-                (outcome.Change = FlagChanged)
-                flagRestoredToastText
+                outcome.Undo.IsSome
+                questionUndoneText
                 (clearDetailNote entryId model', afterEntryChange entryId model')
 
-    | FlagRestored (entryId, previous, Error message) ->
-        let undo = UndoLenaAsked (entryId, previous)
-        match takeAwait ((=) (AwaitUndo undo)) model with
+    | QuestionUndone (undo, Error failure) ->
+        let entryId = undo.EntryId
+        match takeAwait ((=) (AwaitUndo (UndoQuestionChange undo))) model with
         | Some (_, settled) ->
-            let failed = { settled with FlagRows = settled.FlagRows |> Map.add entryId (FlagCommandFailed message) }
-            setReviewLast (Some (reviewLastFor failed entryId LastUndone (LastFailed message) (Some (LastRetry (RetryUndo undo))))) failed,
-            Cmd.none,
+            let failed = { settled with QuestionRows = settled.QuestionRows |> Map.add entryId (QuestionFailed failure) }
+            let retry = Some (LastRetry (RetryUndo (UndoQuestionChange undo)))
+            setReviewLast (Some (reviewLastFor failed entryId LastUndone (questionLastOutcome failure) retry)) failed,
+            rereadQuestion entryId failed,
             NoOp
         | None ->
-            fieldCommandFailed
-                entryId
-                (undoFailedDetailNote entryId AtLena message)
-                (fun m -> { m with FlagRows = m.FlagRows |> Map.add entryId (FlagCommandFailed message) })
-                (fun m -> { m with FlagRows = m.FlagRows |> Map.remove entryId })
-                (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
-                model
+            let field =
+                match detailNoteFieldOf model entryId with
+                | AtQuestion -> AtQuestion
+                | _ -> AtAsk
+            let failed, cmd, external = questionFailedAt entryId field "Rückgängig nicht möglich" failure model
+            failed, Cmd.batch [ cmd; rereadQuestion entryId failed ], external
 
     // ============================================
     // Memo bearbeiten im Detail (ledger-fa1fp, ADR 0062)
@@ -4778,12 +4760,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         NoOp
 
     // Hat sich die Zeile seit dem Start der Abfrage geändert, ist die Antwort veraltet
-    // (`Retry.reading` verlängert das Fenster, infrastructure-r3tw7). Prüfvermerk und Flag zählen dabei nicht und bleiben,
-    // wie sie dastehen: läuft ihr Aufruf, kennt die Antwort sein Ergebnis vielleicht schon oder noch nicht (`withMarksOf`).
+    // (`Retry.reading` verlängert das Fenster, infrastructure-r3tw7). Prüfvermerk und Rückfrage zählen dabei nicht: läuft ihr
+    // Aufruf, kennt die Antwort sein Ergebnis vielleicht schon oder noch nicht (`withMarksOf`). Die Rückfrage gilt aus der
+    // Antwort, wenn an ihr seit dem Start nichts lief: ein anderes Gerät kann umgefragt haben (ledger-p2hd0).
     | EntryRefreshed (entryId, Some basis, Ok (Some view)) ->
         match findEntry model entryId with
         // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
-        | Some shown when withMarksOf shown basis = shown -> changeEntry shown (withMarksOf shown view) model, Cmd.none, NoOp
+        | Some shown when withMarksOf shown basis = shown ->
+            let changed = changeEntry shown (withMarksOf shown view) model
+            let questionUntouched = shown.OpenQuestion = basis.OpenQuestion && not (rowBusy QuestionLock model entryId)
+            (if questionUntouched then setQuestion entryId view.OpenQuestion changed else changed), Cmd.none, NoOp
         | _ -> model, Cmd.none, NoOp
     | EntryRefreshed _ -> model, Cmd.none, NoOp
 
@@ -4911,7 +4897,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 TotalAmount = page.TotalAmount
                 DeletedCount = page.DeletedCount
                 NeedsReviewCount = page.NeedsReviewCount
-                AskLenaCount = page.AskLenaCount
+                QuestionCounts = page.QuestionCounts
                 WithoutCategoryCount = page.WithoutCategoryCount }
         let loadedCount =
             (match refreshed.Entries with Success list -> List.length list | _ -> 0) - Set.count refreshed.FilteredOut
@@ -5144,73 +5130,68 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         model', cmd, external
 
     // ============================================
-    // "Lena fragen" für die ganze Auswahl (ledger-y54gr)
+    // Rückfrage für die ganze Auswahl (ledger-p2hd0)
     // ============================================
 
-    | StartLenaBatch target ->
-        // Wie die anderen Sammelaktionen: nur mit Auswahl und ohne laufenden Sammelaufruf; "Lena
-        // fragen" zusätzlich nur mit gesetzter Flag-Farbe. Der Proxy-Aufruf steckt hinter `Run...`.
-        let blocked =
-            model.BatchRunning.IsSome
-            || (target = AssignLena && (selectionLenaDisabledReason model.LenaFlagColor).IsSome)
+    | StartQuestionBatch command ->
+        // Wie die anderen Sammelaktionen: nur mit Auswahl und ohne laufenden Sammelaufruf. Der Proxy-Aufruf steckt hinter
+        // `Run...`.
         match reviewMarkBatchSelection model with
-        | Some selection when not blocked ->
-            { model with BatchRunning = Some LenaBatchRun; BatchCategoryPickerOpen = false },
-            Cmd.ofMsg (RunLenaBatch (selection, target)),
+        | Some selection when model.BatchRunning.IsNone ->
+            { model with BatchRunning = Some QuestionBatchRun; BatchCategoryPickerOpen = false; AskMenu = None },
+            Cmd.ofMsg (RunQuestionBatch (selection, command)),
             NoOp
-        | _ -> model, Cmd.none, NoOp
+        | _ -> { model with AskMenu = None }, Cmd.none, NoOp
 
-    | RunLenaBatch (selection, target) ->
+    | RunQuestionBatch (selection, command) ->
+        let call () =
+            match command with
+            | BatchAsk user -> Api.ledger.askUserBatch selection user.Id
+            | BatchWithdraw -> Api.ledger.withdrawQuestionBatch selection
         let cmd =
             Cmd.OfAsync.either
-                (Api.ledger.setLenaFlagBatch selection)
-                target
-                (fun result -> LenaBatchDone (target, result))
-                (fun ex -> LenaBatchDone (target, Error ex.Message))
+                call
+                ()
+                (fun result -> QuestionBatchDone (command, Result.mapError QuestionRejected result))
+                (fun _ -> QuestionBatchDone (command, Error QuestionAnswerLost))
         model, cmd, NoOp
 
-    | LenaBatchDone (target, Ok outcome) ->
-        let newState =
-            match target with
-            | AssignLena -> { Color = lenaColorOf model.LenaFlagColor; Name = Some lenaFlagName }
-            | WithdrawLena -> { Color = None; Name = None }
-        let model', refresh = applyFlagBatch (fun _ -> newState) true outcome model
-        model', refresh, PostFeedback (flagBatchFeedback target outcome)
+    | QuestionBatchDone (command, Ok outcome) ->
+        let model', refresh = applyQuestionBatch true outcome model
+        model', refresh, PostFeedback (questionBatchFeedback command outcome)
 
-    | LenaBatchDone (_, Error message) ->
+    | QuestionBatchDone (_, Error failure) ->
         { model with BatchRunning = None },
-        Cmd.none,
-        PostFeedback (failedFeedback "Flag nicht geändert" message)
+        (if failure = QuestionAnswerLost then Cmd.ofMsg RefreshEntries else Cmd.none),
+        PostFeedback (questionBatchFailedFeedback questionNotChangedText failure)
 
-    | StartUndoFlagBatch changes ->
+    | StartUndoQuestionBatch items ->
         if model.BatchRunning.IsSome then
             model, Cmd.none, NoOp
         else
-            { model with BatchRunning = Some LenaBatchRun }, Cmd.ofMsg (RunUndoFlagBatch changes), NoOp
+            { model with BatchRunning = Some QuestionBatchRun }, Cmd.ofMsg (RunUndoQuestionBatch items), NoOp
 
-    | RunUndoFlagBatch items ->
+    | RunUndoQuestionBatch items ->
         let cmd =
             Cmd.OfAsync.either
-                Api.ledger.restoreFlagBatch
+                Api.ledger.undoQuestionBatch
                 items
-                (fun result -> FlagBatchRestored (items, result))
-                (fun ex -> FlagBatchRestored (items, Error ex.Message))
+                (fun result -> QuestionBatchUndone (Result.mapError QuestionRejected result))
+                (fun _ -> QuestionBatchUndone (Error QuestionAnswerLost))
         model, cmd, NoOp
 
-    | FlagBatchRestored (items, Ok outcome) ->
-        // Ohne neue Aktion: eine Aktion, ein Toast, eine Rücknahme.
-        let previousById = items |> List.map (fun i -> i.EntryId, i.Previous) |> Map.ofList
-        let newStateOf id = previousById |> Map.tryFind id |> Option.defaultValue { Color = None; Name = None }
-        let model', refresh = applyFlagBatch newStateOf false outcome model
-        let external =
-            if List.isEmpty outcome.Changed then NoOp
-            else PostFeedback (batchRestoredFeedback "Flag" (List.length outcome.Changed))
-        model', refresh, external
+    | QuestionBatchUndone (Ok outcome) ->
+        // Ohne neue Aktion: eine Aktion, ein Toast, eine Rücknahme. Umgefragte Buchungen zeigt das Nachladen.
+        let model', refresh = applyQuestionBatch false outcome model
+        let nothingToSay = List.isEmpty outcome.Changed && outcome.FailedCount = 0 && outcome.HeldCount = 0
+        model',
+        Cmd.batch [ refresh; (if outcome.FailedCount > 0 then Cmd.ofMsg RefreshEntries else Cmd.none) ],
+        (if nothingToSay then NoOp else PostFeedback (questionBatchUndoneFeedback outcome))
 
-    | FlagBatchRestored (_, Error message) ->
+    | QuestionBatchUndone (Error failure) ->
         { model with BatchRunning = None },
-        Cmd.none,
-        PostFeedback (undoFailedFeedback message)
+        (if failure = QuestionAnswerLost then Cmd.ofMsg RefreshEntries else Cmd.none),
+        PostFeedback (questionBatchFailedFeedback "Rückgängig nicht möglich" failure)
 
     // ============================================
     // Tastaturfokus und Taste G (ledger-rjb8w, PC)
@@ -5306,24 +5287,31 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 NoOp
             | None -> model, Cmd.none, NoOp
 
-    | LenaKeyPressed ->
-        // Wie „Lena fragen“: mit Auswahl für die Auswahl, sonst für die markierte Zeile. Eine schon gefragte Zeile
-        // bleibt, wie sie ist (die Taste nimmt keine Rückfrage zurück). Ist „Lena fragen“ gesperrt, nennt eine
-        // Rückmeldung denselben Grund wie der Knopf.
+    | AskKeyPressed ->
+        // Wie der Knopf „<Name> fragen“: mit Auswahl für die Auswahl, sonst für die markierte Zeile. Ab drei Nutzern öffnet
+        // die Taste die Auswahl „Fragen“, an der Zeile im Detail. Steht schon eine Frage an jemand anderen, bleibt sie (die
+        // Taste nimmt keine zurück). Ist die Aktion gesperrt, nennt eine Rückmeldung denselben Grund wie der Knopf.
         if keyboardBlocked model || model.SelectionMode then
             model, Cmd.none, NoOp
         elif hasSelection model then
-            match selectionLenaDisabledReason model.LenaFlagColor with
-            | Some reason -> model, Cmd.none, ShowToast (reason, ToastInfo)
-            | None -> updateCore (StartLenaBatch AssignLena) model
+            match askChoiceOf model.Users with
+            | NobodyToAsk -> model, Cmd.none, ShowToast (questionUsersMissingReason, ToastInfo)
+            | AskOne user -> updateCore (StartQuestionBatch (BatchAsk user)) model
+            | AskFromMenu _ -> updateCore (ToggleAskMenu AskMenuInSelection) model
         else
             match model.FocusedRow |> Option.bind (findEntry model) with
             | Some entry ->
-                let action = lenaActionFor model.LenaFlagColor entry
+                let action = questionActionFor model.Users entry
                 match action.Target, action.DisabledReason with
-                | AssignLena, Some reason -> model, Cmd.none, ShowToast (reason, ToastInfo)
-                | AssignLena, None -> updateCore (StartSetLenaFlag (entry.Id, AssignLena)) model
-                | WithdrawLena, _ -> model, Cmd.none, NoOp
+                | TargetWithdraw _, _ -> model, Cmd.none, NoOp
+                | TargetAsk _, Some reason -> model, Cmd.none, ShowToast (reason, ToastInfo)
+                | TargetAsk (AskOne user), None -> updateCore (StartQuestion (entry.Id, AskUser user)) model
+                | TargetAsk _, None ->
+                    if model.DetailFor |> Option.exists (fun d -> d.Id = entry.Id) then
+                        updateCore (ToggleAskMenu AskMenuInDetail) model
+                    else
+                        let opened, cmd, external = updateCore (OpenDetail entry) model
+                        { opened with AskMenu = Some AskMenuInDetail }, cmd, external
             | None -> model, Cmd.none, NoOp
 
     | FocusSearch ->
@@ -5350,9 +5338,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
               match model.Accounts with
               | Success _ | Loading -> ()
               | _ -> yield Cmd.ofMsg LoadAccounts
-              match model.LenaFlagColor with
-              | Success _ | Loading -> ()
-              | _ -> yield Cmd.ofMsg LoadLenaFlagSettings
               match model.Categories with
               | Success _ -> yield Cmd.ofMsg EnsureCategoriesFresh
               | Loading -> ()
@@ -5414,7 +5399,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | Some entry when not (reviewSkipsEntry (Some entry)) ->
                 // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
                 match basis with
-                | Some before -> changeEntry before entry model, Cmd.none, NoOp
+                | Some before ->
+                    let question = if rowBusy QuestionLock model entryId then before.OpenQuestion else entry.OpenQuestion
+                    let changed = changeEntry before { entry with OpenQuestion = before.OpenQuestion } model
+                    setQuestion entryId question changed, Cmd.none, NoOp
                 | None -> replaceEntry entry model, Cmd.none, NoOp
             | _ ->
                 let model', cmd = advanceReview model
@@ -5514,26 +5502,32 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             model', cmd, NoOp
         | None -> model, Cmd.none, NoOp
 
-    | ReviewLena ->
+    | ReviewAsk ->
         match reviewCardOf model with
         | Some card when reviewCardKindOf card = NormalCard ->
-            match lenaActionFor model.LenaFlagColor card with
-            | action when action.DisabledReason.IsSome || rowBusy FlagLock model card.Id ->
-                model, Cmd.none, NoOp
-            | action ->
-                let flagged, flagCmd, external = updateCore (StartSetLenaFlag (card.Id, action.Target)) model
-                // Die Antwort schreibt die Zeile (ledger-pz5wv); „Lena fragen“ ist eine neue Aktion, „Rückfrage
-                // zurücknehmen“ lässt die vorige Zeile stehen.
-                let flagged =
-                    if (flagged.FlagRows |> Map.tryFind card.Id) = Some FlagSending then
-                        let marked = awaitReview (AwaitLena card.Id) flagged
-                        if action.Target = AssignLena then setReviewLast None marked else marked
-                    else flagged
-                match action.Target with
-                | AssignLena ->
-                    let model', cmd = advanceReview flagged
-                    model', Cmd.batch [ flagCmd; cmd ], external
-                | WithdrawLena -> flagged, flagCmd, external
+            let action = questionActionFor model.Users card
+            match action.Target, action.DisabledReason with
+            | _, Some _ -> model, Cmd.none, NoOp
+            | TargetAsk (AskOne user), None -> updateCore (ReviewQuestion (AskUser user)) model
+            | TargetAsk _, None -> updateCore (ToggleAskMenu AskMenuOnCard) model
+            | TargetWithdraw questionId, None -> updateCore (ReviewQuestion (WithdrawQuestion questionId)) model
+        | _ -> model, Cmd.none, NoOp
+
+    | ReviewQuestion command ->
+        match reviewCardOf model with
+        | Some card when reviewCardKindOf card = NormalCard && not (rowBusy QuestionLock model card.Id) ->
+            let sent, sentCmd, external = updateCore (StartQuestion (card.Id, command)) model
+            if not (rowBusy QuestionLock sent card.Id) then
+                sent, sentCmd, external
+            else
+                // Die Antwort schreibt die Zeile unter „Passt, weiter“ (ledger-pz5wv).
+                let marked = sent |> awaitReview (AwaitQuestion card.Id) |> setReviewLast None
+                match command with
+                | AskUser _ ->
+                    let model', cmd = advanceReview marked
+                    model', Cmd.batch [ sentCmd; cmd ], external
+                | WithdrawQuestion _
+                | ResolveQuestion _ -> marked, sentCmd, external
         | _ -> model, Cmd.none, NoOp
 
     // Auf einem Konto außerhalb des Budgets bleibt der Picker zu (`categoryChangeable` in `OpenCategoryPicker`).
@@ -5771,7 +5765,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | KeySkip -> updateCore ReviewSkip model
         | KeyOpenCategory -> updateCore ReviewOpenCategory model
         | KeyOpenSplit -> updateCore ReviewOpenSplit model
-        | KeyLena -> updateCore ReviewLena model
+        | KeyAsk -> updateCore ReviewAsk model
         // Z nimmt die jüngste Aktion mit Rückgängig zurück: die Kategorie am Feld oder die Zeile (ledger-mf2bg).
         | KeyUndo ->
             match model.Review |> Option.bind reviewUndoTarget with
@@ -5779,7 +5773,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | _ -> updateCore ReviewUndoLast model
         // Esc schließt erst, was über der Karte offen ist, dann die Ansicht.
         | KeyLeave ->
-            if model.CategoryPickerFor.IsSome then
+            if model.AskMenu.IsSome then { model with AskMenu = None }, Cmd.none, NoOp
+            elif model.CategoryPickerFor.IsSome then
                 { model with CategoryPickerFor = None; CategorySuggestions = [] }, Cmd.none, NoOp
             elif model.PayeeEdit.IsSome then updateCore CancelPayeeEdit model
             elif model.MemoEdit.IsSome then updateCore CancelMemoEdit model
@@ -5818,10 +5813,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 let returned, showCmd = returnToReviewCard entryId awaiting
                 let started, startCmd, external = updateCore (StartUndoReviewMark (entryId, previous)) returned
                 markReturn undo entryId started, Cmd.batch [ showCmd; startCmd ], external
-            // `StartUndoFlag` holt die Karte selbst zurück (ledger-v6s7c).
-            | UndoLenaAsked (entryId, previous) ->
-                let started, cmd, external = updateCore (StartUndoFlag (entryId, previous)) awaiting
-                markReturn undo entryId started, cmd, external
+            // `StartUndoQuestion` holt die Karte selbst zurück (ledger-v6s7c).
+            | UndoQuestionChange question ->
+                let started, cmd, external = updateCore (StartUndoQuestion question) awaiting
+                markReturn undo question.EntryId started, cmd, external
             // Die Duplikat-Karte kommt mit der Antwort zurück (`DiscardedDuplicateRestored`).
             | UndoDiscarded entryId ->
                 updateCore (StartRestoreDiscardedDuplicate entryId) awaiting
@@ -5845,8 +5840,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | RetryConfirm entryId -> onCard entryId ReviewConfirm model
             | RetryConfirmNew entryId -> onCard entryId ReviewConfirmNew model
             | RetryDiscard entryId -> onCard entryId ReviewDiscard model
-            // Auch „Rückfrage zurücknehmen“ geht hierüber, das keine Zeile schreibt: die rote Zeile geht vorher.
-            | RetryLena entryId -> onCard entryId ReviewLena (setReviewLast None model)
+            | RetryQuestion (entryId, command) -> onCard entryId (ReviewQuestion command) (setReviewLast None model)
             | RetryPayee (entryId, payee) when (model.PayeeRows |> Map.tryFind entryId) <> Some PayeeSending ->
                 let marked = model |> setReviewLast None |> awaitReview (AwaitPayee (entryId, payee))
                 { marked with PayeeRows = marked.PayeeRows |> Map.add entryId PayeeSending },
@@ -5893,6 +5887,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // nicht; liegt er auf dem Chip, schließt diese Stufe es.
         if model.CaptureQuestion.IsSome then
             updateCore KeepCaptureInput model
+        elif model.AskMenu.IsSome then
+            { model with AskMenu = None }, Cmd.none, NoOp
         elif model.OpenPopover.IsSome then
             { model with OpenPopover = None }, Cmd.none, NoOp
         elif model.FilterSheetOpen && model.SortSheetOpen then
@@ -6044,6 +6040,19 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
             { model' with BatchCategoryPickerOpen = false }
         else
             model'
+    // Die Auswahl „Fragen“ gehört zu ihrer Buchung bzw. zur Auswahl (ledger-p2hd0): endet oder wechselt sie, endet die
+    // Auswahl der Nutzer mit ihr. Mit dieser Nachricht erst geöffnet, bleibt sie.
+    let model' =
+        let idOf (m: Model) = m.DetailFor |> Option.map (fun d -> d.Id)
+        let sameEntry = (idOf model').IsSome && (idOf model' = idOf model || model.AskMenu <> model'.AskMenu)
+        let detailShown = model'.Review |> Option.map (fun r -> r.DetailShown)
+        let stays =
+            match model'.AskMenu with
+            | None -> true
+            | Some AskMenuInSelection -> hasSelection model'
+            | Some AskMenuInDetail -> sameEntry && detailShown <> Some false
+            | Some AskMenuOnCard -> sameEntry && detailShown = Some false
+        if stays then model' else { model' with AskMenu = None }
     // Der Split-Editor gehört ebenfalls zur Buchung im offenen Detail; ohne sie ist der Entwurf verworfen.
     let model' =
         match model'.SplitEditor with

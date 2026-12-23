@@ -63,7 +63,9 @@ const groupByTestid = (list) => {
 /**
  * Vergleicht die Messungen einer Ansicht an einer Breite. `skizze` und `bb` sind Listen von
  * `{ testid, tag, classes, visible, style }` in Dokumentreihenfolge. Mehrfache `data-testid` werden paarweise bis
- * zur kleineren Anzahl verglichen (`index` ab 1, sonst `null`). Gibt die Unterschiede zurück:
+ * zur kleineren Anzahl verglichen (`index` ab 1, sonst `null`). Trägt die Skizze eine `data-testid` sichtbar und
+ * unsichtbar (PC- und Handy-Fassung in einer Datei), zählen dort nur die sichtbaren; ist sie an dieser Breite nirgends
+ * sichtbar, darf sie in BB fehlen (ledger-p2hd0). Gibt die Unterschiede zurück:
  * `art` ist `klassen`, `stil`, `sichtbar`, `nur-skizze` oder `nur-bb`.
  */
 export function compareMeasurements(skizze, bb, { ausnahmen = {} } = {}) {
@@ -71,9 +73,12 @@ export function compareMeasurements(skizze, bb, { ausnahmen = {} } = {}) {
   const b = groupByTestid(bb);
   const diffs = [];
   for (const testid of new Set([...s.keys(), ...b.keys()])) {
-    const ss = s.get(testid) ?? [];
+    const all = s.get(testid) ?? [];
+    const shown = all.filter((m) => m.visible);
+    const ss = shown.length > 0 ? shown : all;
     const bs = b.get(testid) ?? [];
     if (bs.length === 0) {
+      if (shown.length === 0) continue;
       diffs.push({ testid, index: null, tag: { skizze: ss[0].tag, bb: null }, art: "nur-skizze" });
       continue;
     }

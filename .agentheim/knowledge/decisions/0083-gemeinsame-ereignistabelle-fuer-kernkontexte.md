@@ -340,3 +340,7 @@ statt in `ledger_entry_events`. Punkt 7 bekommt die einmalige Ausnahme aus Absch
 ## Nachtrag
 
 **Nachtrag 2026-12-22 (infrastructure-dt2ta, ADR 0121):** Bei `UserInBb` trägt `actor_ref` die Id des Nutzers, der entschieden hat (Guid im Format `D`), in Kassenbuch und Budget. Abschnitt 2 nannte die Referenz dort leer. Ein Ereignis ohne Referenz stammt aus der Zeit davor und ist von Roman, eine ungültige Referenz ist beim Lesen des Kassenbuchs ein Fehler. Bestehende Zeilen, Schema und die übrigen Actor-Arten bleiben unverändert. Die Nutzer selbst sind Zustand (Tabelle `users`, Abschnitt 8).
+
+## Nachtrag
+
+**Nachtrag 2026-12-23 (ledger-p2hd0, ADR 0122):** Die Rückfrage an einen Nutzer bewegt kein Geld und steht trotzdem als Ereignis im Strom der Buchung, mit Ids ohne Namen in der Payload. Das ist eine Ausnahme: Die früheren Lena-Fragen stehen schon im Log.

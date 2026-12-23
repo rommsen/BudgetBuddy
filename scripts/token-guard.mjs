@@ -21,9 +21,8 @@
 //   - dieselben Literale in src/Client/public/offline.html außerhalb ihres eigenen `:root`; dessen Farben
 //     und `<meta name="theme-color">` müssen den gleichnamigen Werten aus styles.css entsprechen
 //     (`--x` gleich `--x` oder `--color-x`, theme-color gleich `--bg-app`; Muster `offline-abgleich`).
-//   - Flag-Farben (`text-flag-orange`, `--color-flag-red`, Muster `flag-farbe`, ADR 0087 Punkt 8) außer dort,
-//     wo das Flag-Symbol gezeichnet wird: `Badge.lenaMark` und die styles.css-Regeln für `[data-lena-flag]`
-//     und `.lena-flag-icon`.
+//   - die Farbe einer Rückfrage (`text-question`, `--color-question`, Muster `frage-farbe`, ADR 0087 Punkt 8,
+//     ledger-p2hd0) außer am Flag-Symbol (`Icons.colorToClass`) und am Block „<Name> fragt dich“ (`Detail.question`).
 //   - in Skizzen unter design/skizzen/**/*.html (infrastructure-wva2t) dasselbe wie im Feature-Code: in
 //     `class`-Attributen die Muster oben (ohne `style.…`, das es nur in F# gibt), in `style`-Attributen
 //     Farbliterale und Inline-Farben und -Schriftgrößen (`inline-style`), dazu jeder `<style>`-Block außer dem
@@ -57,9 +56,9 @@ const PALETTE =
 const PREFIX =
   "text|bg|border|ring|from|to|via|fill|stroke|shadow|outline|divide|placeholder|accent|caret|decoration";
 
-// Flag-Farben (ADR 0087 Punkt 8): als Klasse (`text-flag-orange`) oder Variable (`--color-flag-orange`).
-const FLAG_TOKEN = new RegExp(
-  `(?:--color-|(?<![\\w-])(?:${PREFIX})-)flag-(?:red|orange|yellow|green|blue|purple)(?![\\w-])`,
+// Die Farbe einer Rückfrage (ADR 0087 Punkt 8): als Klasse (`text-question`) oder Variable (`--color-question`).
+const QUESTION_TOKEN = new RegExp(
+  `(?:--color-|(?<![\\w-])(?:${PREFIX})-)question(?![\\w-])`,
   "g"
 );
 
@@ -97,13 +96,13 @@ export const SCOPED_PATTERNS = [
     re: /neon-(?:pink|orange|purple)|[Nn]eon(?:Pink|Orange|Purple)|calm-violet|[Cc]almViolet|\b(?:Stats\.)?Pink\b/g,
   },
   {
-    // ADR 0087 Punkt 8: die Flag-Farben gibt es nur im Flag-Symbol. Im F#-Code also nur in `Badge.lenaMark`,
-    // das das Symbol zeichnet; in styles.css nur in den Regeln für `[data-lena-flag]` und `.lena-flag-icon`
-    // (findCssColorLiterals). Sonst wäre `text-flag-orange` eine frei nutzbare siebte Rollenfarbe.
-    name: "flag-farbe",
+    // ADR 0087 Punkt 8: `question` gibt es nur am Flag-Symbol und am Block der offenen Frage, in styles.css nur in
+    // `@theme` (findCssColorLiterals). Sonst wäre `text-question` eine frei nutzbare siebte Rollenfarbe.
+    name: "frage-farbe",
     dir: "",
-    re: FLAG_TOKEN,
-    allowedIn: (rel, binding) => rel === "DesignSystem/Badge.fs" && binding === "lenaMark",
+    re: QUESTION_TOKEN,
+    allowedIn: (rel, binding) =>
+      (rel === "DesignSystem/Icons.fs" && binding === "colorToClass") || (rel === "DesignSystem/Detail.fs" && binding === "question"),
   },
 ];
 
@@ -115,7 +114,7 @@ const TOP_LEVEL_LET = /^let\s+(?:(?:private|inline|rec|mutable)\s+)*([A-Za-z_][\
 /**
  * Alle Treffer einer Quelle: [{ line, pattern, match }]. Kommentarzeilen (`//`) zählen nicht.
  * `rel` (relativ zu src/Client/) braucht nur ein Muster mit `allowedIn`; es bekommt die Datei und den Namen
- * der umgebenden Bindung auf Spalte 0 (`let lenaMark …`).
+ * der umgebenden Bindung auf Spalte 0 (`let question …`).
  */
 export function findViolations(source, patterns = PATTERNS, rel = "") {
   const hits = [];
@@ -163,7 +162,6 @@ const NAME_VALUED_PROPERTY =
   /^(?:font|font-family|font-feature-settings|font-variation-settings|animation|animation-name|content|quotes|grid-template-areas|grid-template|grid-area|grid-row|grid-column|transition|transition-property|will-change|counter-reset|counter-increment|counter-set|list-style-type|container|container-name|view-transition-name)$/i;
 const TOKEN_BLOCK = /^(?:@theme\b[\s\S]*|:root)$/;
 const PRINT_BLOCK = /^@media\s+print\b/i;
-const FLAG_BLOCK = /\[data-lena-flag\b|\.lena-flag-icon(?![\w-])/;
 
 /** Ersetzt jedes Zeichen außer Zeilenumbrüchen durch ein Leerzeichen (Offsets und Zeilen bleiben gleich). */
 const blank = (s) => s.replace(/[^\n]/g, " ");
@@ -259,8 +257,8 @@ function scanCss(cleaned) {
         }
       }
     }
-    if (!inTheme && !st.frames.some((f) => FLAG_BLOCK.test(f))) {
-      for (const m of value.matchAll(FLAG_TOKEN)) add("flag-farbe", m);
+    if (!inTheme) {
+      for (const m of value.matchAll(QUESTION_TOKEN)) add("frage-farbe", m);
     }
   }
   return hits.sort((a, b) => a.line - b.line);
@@ -271,8 +269,7 @@ function scanCss(cleaned) {
  * Gemeldet werden Hex, rgb/rgba, hsl/hsla, oklch, oklab, lab, lch, hwb, color() und CSS-Farbnamen in Werten.
  * Kommentare, Zeichenketten, `url(…)`, Selektoren und Eigenschaften mit Namenswerten (Schrift, Animation …)
  * zählen nicht. Erlaubt bleiben reines Schwarz mit Deckkraft (Schatten, Scrims) und `white`/`black` im
- * `@media print`-Block. Dazu meldet es Flag-Farben (`flag-farbe`) außerhalb von `@theme` und den Regeln für
- * `[data-lena-flag]` und `.lena-flag-icon`.
+ * `@media print`-Block. Dazu meldet es die Farbe einer Rückfrage (`frage-farbe`) außerhalb von `@theme`.
  */
 export function findCssColorLiterals(css) {
   return scanCss(css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank));
@@ -367,11 +364,11 @@ export function offlineTokenMismatches(html, css) {
 // Skizzen (design/skizzen/**/*.html, infrastructure-wva2t)
 // ============================================================================
 
-/// Die Muster für `class`-Attribute einer Skizze: alle aus dem Feature-Code außer `style.…` (nur F#), ohne die
-/// Ausnahme für `Badge.lenaMark`. Eine Skizze zeichnet kein Flag-Symbol mit eigenen Farben.
+/// Die Muster für `class`-Attribute einer Skizze: alle aus dem Feature-Code außer `style.…` (nur F#) und `frage-farbe`:
+/// eine Skizze zeichnet Flag-Symbol und Block einer Rückfrage mit denselben Klassen wie BB.
 export const SKIZZE_CLASS_PATTERNS = [
   ...PATTERNS.filter((p) => p.name !== "inline-style"),
-  ...SCOPED_PATTERNS.map(({ name, re }) => ({ name, re })),
+  ...SCOPED_PATTERNS.filter((p) => p.name !== "frage-farbe").map(({ name, re }) => ({ name, re })),
 ];
 
 /// Eigenschaften, die in einem `style`-Attribut eine Farbe oder Schriftgröße setzen (wie `style.color`,

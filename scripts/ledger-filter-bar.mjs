@@ -8,6 +8,8 @@
 // kann, ohne jemals ein echtes Backend oder die Entwicklungsdatenbank anzufassen.
 // Muster übernommen aus `scripts/ledger-status-column.mjs`.
 
+import { questionCounts } from "./user-fixture.mjs";
+
 /// Eine feste, wiederholbare GUID je laufender Nummer.
 export function fixtureGuid(n) {
   const hex = n.toString(16).padStart(4, "0");
@@ -48,6 +50,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     Reconciled: false,
     NeedsReview: false,
     Flag: "NoFlag",
+    OpenQuestion: null,
     IsTransfer: false,
     // ledger-w3r9d: die Fixturen zeigen den Fall mit YNAB-Ziel, eine nicht verknüpfte Buchung wartet auf YNAB.
     ExternalLinks: [],
@@ -70,7 +73,7 @@ export function entriesPage(entries) {
     TotalAmount: { Amount: totalAmount, Currency: "EUR" },
     DeletedCount: entries.filter((e) => e.Removal != null).length,
     NeedsReviewCount: entries.filter((e) => e.NeedsReview).length,
-    AskLenaCount: entries.filter((e) => e.Flag === "AskLena").length, WithoutCategoryCount: 0,
+    QuestionCounts: questionCounts(entries), WithoutCategoryCount: 0,
   };
 }
 

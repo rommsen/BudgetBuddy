@@ -237,19 +237,19 @@ let undoTests =
 type private BatchCall =
     | ReviewCall
     | CategoryCall
-    | LenaCall
+    | AskCall
     | UndoReviewCall
     | UndoCategoryCall
-    | UndoFlagCall
+    | UndoAskCall
 
 let private batchCallOf (msg: Msg) : BatchCall option =
     match msg with
     | RunReviewMarkBatch _ -> Some ReviewCall
     | RunCategoryBatch _ -> Some CategoryCall
-    | RunLenaBatch _ -> Some LenaCall
+    | RunQuestionBatch _ -> Some AskCall
     | RunUndoReviewMarkBatch _ -> Some UndoReviewCall
     | RunUndoCategoryBatch _ -> Some UndoCategoryCall
-    | RunUndoFlagBatch _ -> Some UndoFlagCall
+    | RunUndoQuestionBatch _ -> Some UndoAskCall
     | _ -> None
 
 let private batchCategory = YnabCategoryId (Guid.Parse "0195e900-0000-7000-8000-0000000000c1")
@@ -258,13 +258,9 @@ let private categoryChange : CategoryBatchChange = { EntryId = (row 1).Id; Previ
 
 let private categoryOutcome : CategoryBatchOutcome = { Changed = [ categoryChange ]; UnchangedCount = 0; Skipped = [] }
 
-let private noFlag : FlagState = { Color = None; Name = None }
+let private questionChange : QuestionBatchChange = batchChange (lenaAsked (row 1).Id)
 
-let private flagChange : FlagBatchChange = { EntryId = (row 1).Id; Previous = noFlag }
-
-let private flagOutcome : FlagBatchOutcome = { Changed = [ flagChange ]; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
-
-let private flagItems : FlagBatchChange list = [ { EntryId = (row 1).Id; Previous = noFlag } ]
+let private questionBatch : QuestionBatchOutcome = { Changed = [ questionChange ]; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
 
 let private reviewItems : ReviewMarkBatchChange list =
     [ { EntryId = (row 1).Id; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
@@ -274,21 +270,21 @@ let private reviewItems : ReviewMarkBatchChange list =
 let private batchStarts : (string * Msg) list =
     [ "Geprüft", StartReviewMarkBatch
       "Kategorie", StartCategoryBatch (Some batchCategory)
-      "Lena fragen", StartLenaBatch AssignLena
-      "Rückfrage zurücknehmen", StartLenaBatch WithdrawLena
+      "Lena fragen", StartQuestionBatch (BatchAsk lenaUser)
+      "Frage zurücknehmen", StartQuestionBatch BatchWithdraw
       "Rückgängig Geprüft", StartUndoReviewMarkBatch reviewItems
       "Rückgängig Kategorie", StartUndoCategoryBatch [ categoryChange ]
-      "Rückgängig Lena", StartUndoFlagBatch [ flagChange ] ]
+      "Rückgängig Lena", StartUndoQuestionBatch [ questionChange.Undo ] ]
 
 /// Der Start, der den Aufruf ausgegeben hat, für die Meldung.
 let private callName (call: BatchCall) : string =
     match call with
     | ReviewCall -> "Geprüft"
     | CategoryCall -> "Kategorie"
-    | LenaCall -> "Lena"
+    | AskCall -> "Lena"
     | UndoReviewCall -> "Rückgängig Geprüft"
     | UndoCategoryCall -> "Rückgängig Kategorie"
-    | UndoFlagCall -> "Rückgängig Lena"
+    | UndoAskCall -> "Rückgängig Lena"
 
 /// Die beiden Antworten (Ok und Error) eines offenen Aufrufs.
 let private answersOf (call: BatchCall) : (string * Msg) list =
@@ -299,24 +295,24 @@ let private answersOf (call: BatchCall) : (string * Msg) list =
     | CategoryCall ->
         [ "Kategorie Ok", CategoryBatchDone (Some batchCategory, Ok categoryOutcome)
           "Kategorie Error", CategoryBatchDone (Some batchCategory, Error "weg") ]
-    | LenaCall ->
-        [ "Lena Ok", LenaBatchDone (AssignLena, Ok flagOutcome)
-          "Lena Error", LenaBatchDone (AssignLena, Error "weg") ]
+    | AskCall ->
+        [ "Lena Ok", QuestionBatchDone (BatchAsk lenaUser, Ok questionBatch)
+          "Lena Error", QuestionBatchDone (BatchAsk lenaUser, Error (QuestionRejected "weg")) ]
     | UndoReviewCall ->
         [ "Rückgängig Geprüft Ok", ReviewMarkBatchRestored ([], Ok (outcomeOf [ change 1 ] 0 0))
           "Rückgängig Geprüft Error", ReviewMarkBatchRestored ([], Error "weg") ]
     | UndoCategoryCall ->
         [ "Rückgängig Kategorie Ok", CategoryBatchRestored [ None, Ok categoryOutcome ]
           "Rückgängig Kategorie Error", CategoryBatchRestored [ None, Error "weg" ] ]
-    | UndoFlagCall ->
-        [ "Rückgängig Lena Ok", FlagBatchRestored (flagItems, Ok flagOutcome)
-          "Rückgängig Lena Error", FlagBatchRestored (flagItems, Error "weg") ]
+    | UndoAskCall ->
+        [ "Rückgängig Lena Ok", QuestionBatchUndone (Ok questionBatch)
+          "Rückgängig Lena Error", QuestionBatchUndone (Error (QuestionRejected "weg")) ]
 
-/// Drei geladene Zeilen auf einem Konto, Zeile 1 gewählt, die Flag-Farbe gesetzt.
+/// Drei geladene Zeilen auf einem Konto, Zeile 1 gewählt, Lena als zweite Nutzerin.
 let private batchBase () : Model =
     { modelWith false 3 3 with
         Selection = Picked (Set.ofList (rowIds [ 1 ]))
-        LenaFlagColor = Success (Some "purple") }
+        Users = withLena }
 
 /// Nach einem Ergebnis endet die Auswahl; langes Drücken beginnt eine neue.
 let private selectRow : Msg = StartSelectionMode (row 1).Id
@@ -405,9 +401,9 @@ let selectionBarRunTests =
         testCase "ohne Lauf ist nichts gesperrt, je Lauf lädt die Schaltfläche seiner Aktion und alles sperrt" <| fun () ->
             let shown (running: BatchRun option) =
                 let run = Components.Ledger.View.selectionBarRun running
-                run.Locked, run.ReviewBusy, run.CategoryBusy, run.LenaBusy
+                run.Locked, run.ReviewBusy, run.CategoryBusy, run.QuestionBusy
             Expect.equal (shown None) (false, false, false, false) "frei"
             Expect.equal (shown (Some ReviewMarkBatchRun)) (true, true, false, false) "Geprüft"
             Expect.equal (shown (Some CategoryBatchRun)) (true, false, true, false) "Kategorie"
-            Expect.equal (shown (Some LenaBatchRun)) (true, false, false, true) "Lena"
+            Expect.equal (shown (Some QuestionBatchRun)) (true, false, false, true) "Lena"
     ]

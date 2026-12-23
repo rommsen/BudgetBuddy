@@ -178,11 +178,11 @@ module ListRoles =
     let mobileCategoryText = "line-clamp-1 break-all"
     /// Der Platzhalter für die Untergrenze: Breite des Namens, höchstens 72 px, ohne Höhe, für niemanden sichtbar.
     let mobileCategoryFloor = "invisible h-0 overflow-hidden w-max max-w-[72px]"
-    /// Kategorie in Zeile 2 ohne Untergrenze (eine Zeile mit Lena-Marke oder Zustandswort): höchstens 62 % der Zeile,
+    /// Kategorie in Zeile 2 ohne Untergrenze (eine Zeile mit Rückfrage oder Zustandswort): höchstens 62 % der Zeile,
     /// schrumpft, damit Kennzeichen und „zu prüfen“ auch bei 320 px im Bild bleiben.
     let mobileCategoryYielding = "min-w-0 shrink-[10] max-w-[62%]"
     /// Konto in Zeile 2 („Alle Konten“): schrumpft als letztes, wenn die Zeile sonst überliefe (320 px, langer
-    /// Kontoname, Lena-Marke oder Zustandswort). Die Kategorie schrumpft mit dem zehnfachen Gewicht (`shrink-[10]`) und
+    /// Kontoname, Rückfrage oder Zustandswort). Die Kategorie schrumpft mit dem zehnfachen Gewicht (`shrink-[10]`) und
     /// hat so den Vortritt. Das Konto selbst behält das Gewicht 1: ein Gewicht unter 1 (vorher `shrink-[0.1]`) nimmt nach
     /// CSS nur diesen Anteil des Überhangs, sobald die Kategorie an ihrer Untergrenze steht, und der Rest ragte hinaus.
     let mobileAccountLastResort = "shrink"

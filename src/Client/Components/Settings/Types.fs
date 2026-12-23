@@ -5,24 +5,7 @@ open Shared.Domain
 open Types
 
 /// Which settings section is being edited
-type SettingsSection = | ComdirectSection | SyncSection | LenaSection | IngSection
-
-/// Der Anzeigename einer YNAB-Flag-Farbe in der Einstellung "Lena fragen" (ADR 0056, Punkt 1).
-let lenaFlagColorLabel (color: string) : string =
-    match color with
-    | "red" -> "Rot"
-    | "orange" -> "Orange"
-    | "yellow" -> "Gelb"
-    | "green" -> "Grün"
-    | "blue" -> "Blau"
-    | "purple" -> "Violett"
-    | other -> other
-
-/// Die Farbe, die das Auswahlfeld beim Laden vorbelegt: die gespeicherte, sonst der Vorschlag
-/// (Farbe der jüngsten gespiegelten Buchung mit Flag-Name "Lena"), sonst keine. Ein Vorschlag
-/// gilt erst, wenn Roman ihn speichert (ADR 0056, Punkt 1). Rein, testbar ohne Proxy.
-let lenaFlagColorPreselection (settings: LenaFlagSettings) : string option =
-    settings.SavedColor |> Option.orElse settings.SuggestedColor
+type SettingsSection = | ComdirectSection | SyncSection | IngSection
 
 /// Welches Element von „Automatisch abrufen“ ein Speichern ausgelöst hat. Dort steht eine Ablehnung (§5).
 type AutoFetchControl =
@@ -173,13 +156,6 @@ type Model = {
     /// Ein Verbindungstest, TAN oder Trennen gelang: die Zeile Bankverbindung leuchtet, sobald der neue Stand da ist.
     BankFlashPending: bool
 
-    // Lena fragen (ledger-xfjcp, ADR 0056): die Farbe im Auswahlfeld ("" = keine) und der
-    // geladene Stand mit Vorschlag.
-    LenaFlagColorInput: string
-    LenaFlag: LenaFlagSettings
-    /// Die Lena-Farbe ließ sich nicht laden: ein Zustand der Karte, keine Meldung. Bleibt bis zum nächsten Laden.
-    LenaFlagLoadError: string option
-
     // Comdirect connection test state
     ComdirectConnectionValid: RemoteData<unit>
     ComdirectAuthPending: bool
@@ -248,11 +224,6 @@ type Msg =
     | SetAutoFetchEnabled of bool
     | SetAutoFetchInterval of int
     | AutoFetchSaved of SyncSettings * Result<unit, SaveFailure>
-    | LoadLenaFlagSettings
-    | LenaFlagSettingsLoaded of Result<LenaFlagSettings, string>
-    | UpdateLenaFlagColorInput of string
-    | SaveLenaFlagColor
-    | LenaFlagColorSaved of string option * Result<unit, SettingsError>
     | SetDefaultAccount of YnabAccountId
     | DefaultAccountSet of YnabAccountId * Result<unit, YnabError>
     | SetQuickAddAccount of YnabAccountId
@@ -333,8 +304,6 @@ let isNextAction (msg: Msg) : bool =
     | SaveSyncSettings
     | SetAutoFetchEnabled _
     | SetAutoFetchInterval _
-    | UpdateLenaFlagColorInput _
-    | SaveLenaFlagColor
     | SetDefaultAccount _
     | SetQuickAddAccount _
     | TestComdirectConnection
@@ -365,9 +334,6 @@ let isNextAction (msg: Msg) : bool =
     | ComdirectCredentialsSaved _
     | SyncSettingsSaved _
     | AutoFetchSaved _
-    | LoadLenaFlagSettings
-    | LenaFlagSettingsLoaded _
-    | LenaFlagColorSaved _
     | DefaultAccountSet _
     | QuickAddAccountSet _
     | ComdirectAuthStarted _
@@ -440,8 +406,8 @@ let syncDaysOptions (current: int) : (int * string) list =
     if steps |> List.exists (fun (days, _) -> days = current) then steps
     else (current, label current) :: steps |> List.sortBy fst
 
-/// Der Kopf einer Karte ohne Einrichtung, gelb (braucht dich, kein Fehler, Styleguide §2): Comdirect, ING, YNAB und
-/// Lena fragen sagen dasselbe Wort (banking-import-kqj13).
+/// Der Kopf einer Karte ohne Einrichtung, gelb (braucht dich, kein Fehler, Styleguide §2): Comdirect und ING
+/// sagen dasselbe Wort (banking-import-kqj13).
 let notSetUpText = "Nicht eingerichtet"
 
 /// Der Satz an einem offenen Formular, wenn die Antwort auf sein Speichern fehlt: es kann gespeichert sein. BB liest
@@ -876,10 +842,6 @@ let ingTargetWords : IngTargetWords =
 /// Der Satz unter den Konten für den Import.
 [<Literal>]
 let IngStartDateNote = "Buchungen vor dem Stichtag holt BB nicht."
-
-/// Die Beschreibung der Flag-Farbe in der Karte Lena.
-[<Literal>]
-let LenaFlagColorDescription = "Die Flag-Farbe für „Lena fragen“"
 
 /// Der Name des Zielkontos in der Zeile „nach …“; solange die Konten fehlen, ein Platzhalter.
 let ingTargetName (accounts: RemoteData<YnabAccount list>) (YnabAccountId id) : string =

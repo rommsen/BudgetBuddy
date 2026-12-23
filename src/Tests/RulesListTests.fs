@@ -850,7 +850,7 @@ let entryFormTests =
                 { UserName = None; Id = entryId; AccountId = Guid.NewGuid(); Date = DateTime.Today; Amount = { Amount = -10m; Currency = "EUR" }
                   Payee = Some "Rewe"; Memo = Some "Kartenzahlung"; CategoryName = None; CategoryId = None; CategoryGroupName = None
                   Reconciled = false; SplitCategoryGroupNames = Map.empty; Splits = []; Origin = MirroredFromYnab
-                  Removal = None; NeedsReview = false; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
+                  Removal = None; NeedsReview = false; Flag = NoFlag; OpenQuestion = None; IsTransfer = false; TransferAccountId = None
                   AmountLockReason = None; SplitLockReason = None
                   ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
             let withDetail = { model with Ledger = { model.Ledger with DetailFor = Some ledgerEntry } }
@@ -877,7 +877,7 @@ let entryFormTests =
                   CategoryName = Some "Kategorie 1"; CategoryId = Some (let (YnabCategoryId g) = r1.CategoryId in g)
                   CategoryGroupName = Some "Alltag"
                   Reconciled = false; SplitCategoryGroupNames = Map.empty; Splits = []; Origin = MirroredFromYnab
-                  Removal = None; NeedsReview = true; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
+                  Removal = None; NeedsReview = true; Flag = NoFlag; OpenQuestion = None; IsTransfer = false; TransferAccountId = None
                   AmountLockReason = None; SplitLockReason = None
                   ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
             let ledgerStep msg model = let m, _, _ = Components.Ledger.State.update msg model in m

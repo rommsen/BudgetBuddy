@@ -246,7 +246,7 @@ let private removedBadge (removal: EntryRemovalView) =
 
 /// Das Zustands-Kennzeichen einer Zeile (Handy-Zeile, Payee-Zelle der Tabelle) in der Rangfolge: weggenommen
 /// (gelöscht, verworfen, zusammengelegt, mit dem Grund) vor gehaltenem möglichem Duplikat („doppelt?“) vor den übrigen
-/// Zuständen (Zu prüfen, Flag). Das Kennzeichen „nicht in YNAB“ gibt es seit ledger-cmd1j nicht mehr (ADR 0119).
+/// Zuständen (Zu prüfen, Rückfrage, Flag). Das Kennzeichen „nicht in YNAB“ gibt es seit ledger-cmd1j nicht mehr (ADR 0119).
 type RowStatusMark =
     | RowRemoved of EntryRemovalView
     | RowPossibleDuplicate
@@ -259,16 +259,20 @@ let rowStatusMark (entry: LedgerEntryView) : RowStatusMark =
     | None -> RowOtherStates
 
 /// Die Kennzeichen hinter dem Namen in der Payee-Zelle der PC-Tabelle (ledger-cnaz3, Prototyp Version 17
-/// `ledgerDesk`), vorher in der Spalte Status: das Flag (Lena-Marke oder „Markiert“), dann der Zustand in der
+/// `ledgerDesk`), vorher in der Spalte Status: die Rückfrage, das Flag „Markiert“, dann der Zustand in der
 /// Rangfolge von `rowStatusMark`: „doppelt?“ in Gelb oder das gedämpfte Gelöscht-Zeichen. „zu
 /// prüfen“ ist kein Wort mehr, nur die gelbe Kante der Zeile.
 type PayeeMark =
+    | PayeeQuestion of OpenQuestionView
     | PayeeFlag of LedgerFlag
     | PayeePossibleDuplicate
     | PayeeRemoved of EntryRemovalView
 
 let payeeMarks (entry: LedgerEntryView) : PayeeMark list =
-    [ if entry.Flag <> NoFlag then PayeeFlag entry.Flag
+    [ match entry.OpenQuestion with
+      | Some question -> PayeeQuestion question
+      | None -> ()
+      if entry.Flag <> NoFlag then PayeeFlag entry.Flag
       match rowStatusMark entry with
       | RowPossibleDuplicate -> PayeePossibleDuplicate
       | RowRemoved removal -> PayeeRemoved removal
@@ -296,26 +300,23 @@ let removedStatusIcon (removal: EntryRemovalView) =
                 Size = Badge.Small
         })
 
-/// *Rückfrage Lena* in einer Zeile des Kassenbuchs, am Handy und am PC gleich: Flag-Symbol in der Lena-Farbe mit
-/// „Lena“ (ADR 0087 Punkt 8, wie der Filter seit ledger-rb3xw), der volle Name für Hover und Vorleser.
-/// Eine Funktion und kein Wert: ein ReactElement auf Modulebene bricht unter .NET den Typinitialisierer.
-let private askLenaRowMark () : ReactElement =
-    withAccessibleName "Rückfrage Lena" (Badge.lenaMark "Lena")
+/// Die offene Rückfrage in einer Zeile des Kassenbuchs, am Handy und am PC gleich: Flag-Symbol mit „an Lena“ bzw. „an
+/// dich“, der volle Name für Hover und Vorleser (ledger-p2hd0).
+let private questionRowMark (users: QuestionUsers) (question: OpenQuestionView) : ReactElement =
+    let text = questionMarkText users question
+    withAccessibleName $"Frage {text}" (Badge.questionMark text)
 
-/// Das Kennzeichen eines gesetzten Flags (ADR 0032) in der Handy-Zeile (`entryRow`): *Rückfrage Lena* als
-/// `askLenaRowMark`, ohne farbiges Badge; *Markiert* neutral mit Namen. `NoFlag` zeigt nichts.
+/// Das Kennzeichen *Markiert* (ADR 0032) in der Handy-Zeile (`entryRow`), neutral mit Namen. `NoFlag` zeigt nichts.
 let private flagBadge (flag: LedgerFlag) : ReactElement =
-    match flag, flagLabel flag with
-    | _, None -> Html.none
-    | AskLena, Some _ -> askLenaRowMark ()
-    | _, Some label -> Badge.view { Badge.defaultProps with Text = label; Variant = Badge.Neutral; Size = Badge.Small }
+    match flagLabel flag with
+    | None -> Html.none
+    | Some label -> Badge.view { Badge.defaultProps with Text = label; Variant = Badge.Neutral; Size = Badge.Small }
 
-/// Das Flag in der Payee-Zelle der PC-Tabelle (Prototyp Version 17 `ledgerDesk`): *Rückfrage Lena* als
-/// `askLenaRowMark`, *Markiert* als neutrales Symbol mit Namen für Hover und Vorleser.
+/// *Markiert* in der Payee-Zelle der PC-Tabelle (Prototyp Version 17 `ledgerDesk`): ein neutrales Symbol mit Namen für
+/// Hover und Vorleser.
 let private flagStatusBadge (flag: LedgerFlag) : ReactElement =
     match flag with
     | NoFlag -> Html.none
-    | AskLena -> askLenaRowMark ()
     | Marked ->
         withAccessibleName "Markiert" (
             Badge.view {
@@ -508,11 +509,11 @@ let private keepWidth (child: ReactElement) =
     Html.span [ prop.className "shrink-0"; prop.children [ child ] ]
 
 /// Hält die Kategorie in Zeile 2 der Handy-Zeile ihre Untergrenze von 72 px (ledger-gssdy)? Nur, wenn außer „zu prüfen“
-/// kein Kennzeichen in der Zeile steht. Mit Lena-Marke oder Zustandswort reicht der Platz bei 320 px nicht für alles;
+/// kein Kennzeichen in der Zeile steht. Mit Rückfrage, Flag oder Zustandswort reicht der Platz bei 320 px nicht für alles;
 /// dann darf die Kategorie wie bisher weiter schrumpfen, damit Kennzeichen und „zu prüfen“ im Bild bleiben
 /// (ledger-d9z3n).
 let phoneCategoryKeepsFloor (entry: LedgerEntryView) : bool =
-    entry.Flag = NoFlag && rowStatusMark entry = RowOtherStates
+    entry.OpenQuestion.IsNone && entry.Flag = NoFlag && rowStatusMark entry = RowOtherStates
 
 /// Die Kategorie in Zeile 2 der Handy-Zeile (ledger-gssdy): Vorrang vor dem Memo, kürzt erst bei 62 % der Zeile, nie
 /// unter 72 px (Klassen in `Tokens.ListRoles`). Der Platzhalter hält nur die Untergrenze und ist für Screenreader
@@ -564,6 +565,7 @@ let private entryRow
     (onClick: Browser.Types.MouseEvent -> unit)
     (selected: bool option)
     (mouse: MouseRowInfo option)
+    (users: QuestionUsers)
     (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (entry: LedgerEntryView)
@@ -614,7 +616,7 @@ let private entryRow
                     // Das Konto als gedämpfter Text, nur in „Alle im Budget“ (ledger-d9z3n, Prototyp `txRow`).
                     match accountNameOf with
                     // Das Konto schrumpft als letztes, wenn die Zeile sonst überliefe (320 px, langer Kontoname,
-                    // ledger-gssdy). Das gilt auch neben einer Kategorie ohne Untergrenze: mit Lena-Marke oder
+                    // ledger-gssdy). Das gilt auch neben einer Kategorie ohne Untergrenze: mit Rückfrage oder
                     // Zustandswort schnitt ein festes Konto bei 320 px „zu prüfen“ ab (Review-Lauf über ledger-gssdy).
                     | Some nameOf ->
                         Truncate.text
@@ -624,6 +626,9 @@ let private entryRow
                     // Die Kategorie hat Vorrang vor dem Memo: Breite ihres Namens, höchstens 62 % der Zeile, nie unter
                     // 72 px (ledger-gssdy, Skizze „Kassenbuch am Handy“). „zu prüfen“ bleibt auch bei 320 px im Bild.
                     phoneCategory isOnBudget entry
+                    match entry.OpenQuestion with
+                    | Some question -> keepWidth (questionRowMark users question)
+                    | None -> ()
                     if entry.Flag <> NoFlag then keepWidth (flagBadge entry.Flag)
                     // Das Memo startet mit Breite 0 und nimmt nur den Rest (ledger-gssdy).
                     match entry.Memo |> Option.filter (String.IsNullOrWhiteSpace >> not) with
@@ -648,6 +653,7 @@ let private entryRow
 
 let private entryRowWithReviewMark
     (dispatch: Msg -> unit)
+    (users: QuestionUsers)
     (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (rowState: ReviewMarkRowState option)
@@ -712,6 +718,7 @@ let private entryRowWithReviewMark
                             | None, None -> dispatch (OpenDetail entry))
                         selected
                         mouse
+                        users
                         isOnBudget
                         accountNameOf
                         entry
@@ -834,8 +841,9 @@ let payeeAccountAbbreviation (isAllAccounts: bool) (columns: LedgerColumn list) 
     if isAllAccounts && not (List.contains AccountColumn columns) then Some abbreviation else None
 
 /// Ein Kennzeichen der Payee-Zelle (`payeeMarks`).
-let private payeeMarkView (mark: PayeeMark) : ReactElement =
+let private payeeMarkView (users: QuestionUsers) (mark: PayeeMark) : ReactElement =
     match mark with
+    | PayeeQuestion question -> questionRowMark users question
     | PayeeFlag flag -> flagStatusBadge flag
     | PayeePossibleDuplicate -> rowAttentionWord rowPossibleDuplicateText
     | PayeeRemoved removal -> removedStatusIcon removal
@@ -844,7 +852,7 @@ let private payeeMarkView (mark: PayeeMark) : ReactElement =
 /// in der Gesamtsicht), steht das Kontokürzel klein vor dem Payee in derselben Zelle,
 /// als eigenes Element neben dem Payee-Text (ledger-qh9qx). Reiner Text, kein eigenes
 /// Klickziel (ADR 0053 Punkt 3).
-let private payeeCell (accountAbbreviation: string option) (entry: LedgerEntryView) =
+let private payeeCell (users: QuestionUsers) (accountAbbreviation: string option) (entry: LedgerEntryView) =
     let abbreviation =
         match accountAbbreviation with
         | Some abbreviation ->
@@ -861,7 +869,7 @@ let private payeeCell (accountAbbreviation: string option) (entry: LedgerEntryVi
                 // Die gelbe Kante sagt „zu prüfen“ nur dem Auge (§2 Ruhige Listen).
                 if entry.NeedsReview then Html.span [ prop.className "sr-only"; prop.text "zu prüfen" ]
                 for mark in payeeMarks entry do
-                    keepWidth (payeeMarkView mark)
+                    keepWidth (payeeMarkView users mark)
             ]
         ]
     ]
@@ -871,6 +879,7 @@ let private entryTableRow
     (columns: LedgerColumn list)
     (isAllAccounts: bool)
     (accountAbbreviationOf: Guid -> string)
+    (users: QuestionUsers)
     (isOnBudget: Guid -> bool)
     (accountNameOf: Guid -> string)
     (selected: bool)
@@ -900,7 +909,7 @@ let private entryTableRow
             Table.roleCell Table.DateCell [ if mark.ShowsDate then Html.text (formatDate entry.Date) ]
             if List.contains AccountColumn columns then
                 truncatedTextRoleCell Table.Muted (accountNameOf entry.AccountId)
-            payeeCell (payeeAccountAbbreviation isAllAccounts columns (accountAbbreviationOf entry.AccountId)) entry
+            payeeCell users (payeeAccountAbbreviation isAllAccounts columns (accountAbbreviationOf entry.AccountId)) entry
             categoryCell isOnBudget entry
             if List.contains MemoColumn columns then
                 truncatedTextRoleCell Table.Muted (entry.Memo |> Option.defaultValue "")
@@ -1045,7 +1054,7 @@ let categoryFilterLabel (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : st
     |> Option.map (fun _ -> $"Nur Buchungen in {categoryLabelQualified isOnBudget entry} zeigen")
 
 /// Die Hinweisleiste des Details, höchstens eine, in dieser Rangfolge: weggenommen (gelöscht, verworfen, zusammengelegt),
-/// wartend, dann ein gescheiterter Befehl (Prüfvermerk, Kategorie, Flag, Memo, Betrag). Seit ledger-cmd1j ohne „Noch
+/// wartend, dann ein gescheiterter Befehl (Prüfvermerk, Kategorie, Rückfrage, Memo, Betrag). Seit ledger-cmd1j ohne „Noch
 /// nicht in YNAB“ und ohne „Erneut senden“ (ADR 0119).
 type DetailNotice =
     /// Neutral, ohne Aktion (ledger-k2p9w): das Wort des Grunds im Badge, der Satz trägt den Zeitpunkt aus der
@@ -1057,8 +1066,8 @@ type DetailNotice =
     | ReviewMarkNotice of ReviewMarkHint
     /// Gelb, ohne Aktion: der Befehl zur Kategorie scheiterte.
     | CategoryNotice of CategoryHint
-    /// Gelb, ohne Aktion: der Befehl zum Flag scheiterte.
-    | FlagNotice of FlagHint
+    /// Gelb, ohne Aktion: der Befehl zur Rückfrage scheiterte oder blieb ohne Antwort.
+    | QuestionNotice of QuestionHint
     /// Gelb, ohne Aktion: der Befehl zum Memo scheiterte.
     | MemoNotice of MemoHint
     /// Gelb, ohne Aktion: der Befehl zum Betrag scheiterte.
@@ -1109,30 +1118,30 @@ let detailNoticeWithCategory
     | Some notice -> Some notice
     | None -> categoryHintFor categoryRow |> Option.map CategoryNotice
 
-/// Wie `detailNoticeWithCategory`, mit dem Flag: alle bisherigen Hinweise haben Vorrang, danach
-/// der gescheiterte Befehl zum Flag (höchstens eine Leiste).
-let detailNoticeWithFlag
+/// Wie `detailNoticeWithCategory`, mit der Rückfrage: alle bisherigen Hinweise haben Vorrang, danach
+/// der gescheiterte Befehl zur Rückfrage (höchstens eine Leiste).
+let detailNoticeWithQuestion
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
-    (flagRow: FlagRowState option)
+    (questionRow: QuestionRowState option)
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
     match detailNoticeWithCategory rowState categoryRow history entry with
     | Some notice -> Some notice
-    | None -> flagHintFor flagRow |> Option.map FlagNotice
+    | None -> questionHintFor questionRow |> Option.map QuestionNotice
 
-/// Wie `detailNoticeWithFlag`, mit dem Memo: alle bisherigen Hinweise haben Vorrang, danach
+/// Wie `detailNoticeWithQuestion`, mit dem Memo: alle bisherigen Hinweise haben Vorrang, danach
 /// der gescheiterte Befehl zum Memo (höchstens eine Leiste, ADR 0062).
 let detailNoticeWithMemo
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
-    (flagRow: FlagRowState option)
+    (questionRow: QuestionRowState option)
     (memoRow: MemoRowState option)
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
-    match detailNoticeWithFlag rowState categoryRow flagRow history entry with
+    match detailNoticeWithQuestion rowState categoryRow questionRow history entry with
     | Some notice -> Some notice
     | None -> memoHintFor memoRow |> Option.map MemoNotice
 
@@ -1141,13 +1150,13 @@ let detailNoticeWithMemo
 let detailNoticeWithAmount
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
-    (flagRow: FlagRowState option)
+    (questionRow: QuestionRowState option)
     (memoRow: MemoRowState option)
     (amountRow: AmountRowState option)
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
-    match detailNoticeWithMemo rowState categoryRow flagRow memoRow history entry with
+    match detailNoticeWithMemo rowState categoryRow questionRow memoRow history entry with
     | Some notice -> Some notice
     | None -> amountHintFor amountRow |> Option.map AmountNotice
 
@@ -1182,7 +1191,7 @@ let private noticeView (notice: DetailNotice) : ReactElement =
     | PossibleDuplicateNotice -> yellow possibleDuplicateNoticeBadge possibleDuplicateNoticeReason
     | ReviewMarkNotice hint -> yellow hint.Title hint.Reason
     | CategoryNotice hint -> yellow hint.Title hint.Reason
-    | FlagNotice hint -> yellow hint.Title hint.Reason
+    | QuestionNotice hint -> yellow hint.Title hint.Reason
     | MemoNotice hint -> yellow hint.Title hint.Reason
     | AmountNotice hint -> yellow hint.Title hint.Reason
 
@@ -1313,7 +1322,8 @@ let private noteFieldName (field: DetailNoteField) : string =
     | AtAmount -> "amount"
     | AtMemo -> "memo"
     | AtPayee -> "payee"
-    | AtLena -> "lena"
+    | AtAsk -> "ask"
+    | AtQuestion -> "question"
 
 /// Die Klassen einer Zeile unter einem Feld des Details: Einzug wie die Felder, Linie unten.
 let private detailUnderFieldRow = $"px-4 detail-inset py-1.5 border-b {Tokens.Borders.subtle}"
@@ -1602,31 +1612,78 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 let splitActionMsg (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : Msg option =
     if entryOutsideBudget isOnBudget entry || (splitLockReason entry).IsSome then None else Some (OpenSplitEditor entry.Id)
 
-/// Die Nachricht des Knopfs "Lena fragen" bzw. "Rückfrage zurücknehmen" in der Knopfzeile:
-/// `None`, wenn sie gesperrt ist oder gerade ein Aufruf läuft (ledger-xfjcp, ADR 0056).
-let lenaActionMsg (model: Model) (entry: LedgerEntryView) : Msg option =
-    let action = lenaActionFor model.LenaFlagColor entry
-    if action.DisabledReason.IsSome || (model.FlagRows |> Map.tryFind entry.Id) = Some FlagSending then None
-    else Some (StartSetLenaFlag (entry.Id, action.Target))
+/// Läuft gerade ein Aufruf zur Rückfrage dieser Buchung?
+let private questionBusy (model: Model) (entryId: Guid) : bool =
+    (model.QuestionRows |> Map.tryFind entryId) = Some QuestionSending
+
+/// Die Nachricht des Knopfs „<Name> fragen“, „Fragen“ bzw. „Frage zurücknehmen“ in der Knopfzeile: `None`, wenn er
+/// gesperrt ist oder gerade ein Aufruf läuft (ledger-p2hd0).
+let askActionMsg (model: Model) (entry: LedgerEntryView) : Msg option =
+    let action = questionActionFor model.Users entry
+    if action.DisabledReason.IsSome || questionBusy model entry.Id then None
+    else
+        match action.Target with
+        | TargetAsk (AskOne user) -> Some (StartQuestion (entry.Id, AskUser user))
+        | TargetAsk (AskFromMenu _) -> Some (ToggleAskMenu AskMenuInDetail)
+        | TargetAsk NobodyToAsk -> None
+        | TargetWithdraw questionId -> Some (StartQuestion (entry.Id, WithdrawQuestion questionId))
+
+/// Trägt „fragen“ hier eine Auswahl (ab drei Nutzern), und steht sie an dieser Stelle offen? `None` ohne Auswahl.
+let askMenuOpenAt (model: Model) (place: AskMenuPlace) (target: QuestionTarget) : bool option =
+    match target with
+    | TargetAsk (AskFromMenu _) -> Some (model.AskMenu = Some place)
+    | _ -> None
+
+/// Die offene Auswahl „Fragen“ an dieser Stelle, je Nutzer ein Eintrag; `pick` schickt die Wahl.
+let private askMenuView (dispatch: Msg -> unit) (model: Model) (framed: bool) (place: AskMenuPlace) (pick: User -> Msg) : ReactElement option =
+    match askChoiceOf model.Users with
+    | AskFromMenu users when model.AskMenu = Some place ->
+        let items : Detail.AskMenuItem list =
+            users
+            |> List.map (fun user ->
+                let (UserId id) = user.Id
+                { Key = string id; Label = askUserLabel user; OnClick = fun () -> dispatch (pick user) })
+        Some (Detail.AskMenu framed true items (fun () -> dispatch CloseAskMenu))
+    | _ -> None
+
+/// Die offene Frage oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit „Erledigt“, sonst eine Zeile „Du hast Lena
+/// gefragt“. Nach „Erledigt“ steht an diesem Platz die Bestätigung mit „Rückgängig“.
+let private questionBlock (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) : ReactElement =
+    React.Fragment [
+        match entry.OpenQuestion with
+        | Some question ->
+            let text = questionText model.Users question
+            let time = dayTimeText DateTime.Today question.AskedAt
+            if asksMe model.Users question then
+                Detail.question text time resolveQuestionLabel (questionBusy model entry.Id) (fun () ->
+                    dispatch (StartQuestion (entry.Id, ResolveQuestion question.QuestionId)))
+            else
+                Detail.questionAsked text time
+        | None -> ()
+        match detailNoteAt model entry.Id AtQuestion with
+        | Some note when note.Text <> "" ->
+            Html.div [
+                prop.className "px-4 detail-inset py-1.5"
+                prop.children [ detailNoteLine dispatch false note ]
+            ]
+        | _ -> ()
+    ]
 
 /// Die Knopfzeile unter den Feldern (Prototyp Version 17 `.btnrow`, ledger-zfj78): „Aufteilen“ (bei einer
-/// aufgeteilten Buchung „Ändern“) öffnet den Split-Editor und ersetzt das Feld Split; „Lena fragen“ mit Flagge bzw.
-/// „Rückfrage zurücknehmen“ ersetzt die Flag-Zeile. Gesperrte Knöpfe nennen ihren Grund darunter. Auf einem Konto
-/// außerhalb des Budgets steht nur Lena da, über die ganze Breite (ledger-hhgab).
+/// aufgeteilten Buchung „Ändern“) öffnet den Split-Editor und ersetzt das Feld Split; „<Name> fragen“ mit Flagge (ab drei
+/// Nutzern „Fragen“ mit Auswahl darunter) bzw. „Frage zurücknehmen“. Gesperrte Knöpfe nennen ihren Grund darunter. Auf
+/// einem Konto außerhalb des Budgets steht nur „fragen“ da, über die ganze Breite (ledger-hhgab).
 let private detailActionRow
     (dispatch: Msg -> unit)
     (model: Model)
-    (flagRow: FlagRowState option)
     (entry: LedgerEntryView)
     : ReactElement =
     let isOnBudget = accountOnBudget model.Accounts
     let offersSplit = not (entryOutsideBudget isOnBudget entry)
     let splitLock = if offersSplit then splitLockReason entry else None
-    let lena = lenaActionFor model.LenaFlagColor entry
-    // Die Flagge in der Farbe aus den Einstellungen (`Badge.lenaFlagScope` an der Hülle, ADR 0087 Punkt 8).
-    let flagIcon = Some (Icons.flag Icons.SM Icons.LenaFlag)
+    let ask = questionActionFor model.Users entry
     Detail.actionRowWith
-        (Badge.lenaFlagScope (lenaColorOf model.LenaFlagColor))
+        (askMenuView dispatch model true AskMenuInDetail (fun user -> StartQuestion (entry.Id, AskUser user)))
         [ if offersSplit then
               Detail.rowAction
                   "detail-split-action"
@@ -1635,30 +1692,30 @@ let private detailActionRow
                   splitLock
                   false
                   (fun () -> splitActionMsg isOnBudget entry |> Option.iter dispatch)
-          // Nach „Lena fragen“ wechselt der Knopf die Beschriftung und leuchtet kurz (ledger-enjex): er ist selbst die
+          // Nach „fragen“ wechselt der Knopf die Beschriftung und leuchtet kurz (ledger-enjex): er ist selbst die
           // Bestätigung und das Rückgängig. Die Hülle trägt das Leuchten, der Knopf bleibt derselbe (Fokus).
           Html.div [
-              prop.custom ("data-testid", "detail-flag-action-wrap")
-              prop.className ("flex rounded-lg" + (if noteFlashing model entry AtLena then " " + Feedback.flash else ""))
+              prop.custom ("data-testid", "detail-ask-wrap")
+              prop.className ("flex rounded-lg" + (if noteFlashing model entry AtAsk then " " + Feedback.flash else ""))
               prop.children [
-                  Detail.rowAction
-                      "detail-flag-action"
-                      lena.Label
-                      flagIcon
-                      lena.DisabledReason
-                      (flagRow = Some FlagSending)
-                      (fun () -> lenaActionMsg model entry |> Option.iter dispatch)
+                  Detail.rowActionWith
+                      (askMenuOpenAt model AskMenuInDetail ask.Target)
+                      "detail-ask"
+                      ask.Label
+                      (Some (Icons.flag Icons.SM Icons.Question))
+                      ask.DisabledReason
+                      (questionBusy model entry.Id)
+                      (fun () -> askActionMsg model entry |> Option.iter dispatch)
               ]
           ] ]
         [ match splitLock with
           | Some text -> "detail-split-lock-hint", text
           | None -> ()
-          match lena.DisabledReason with
-          | Some reason -> "detail-flag-lock-hint", reason
+          match ask.DisabledReason with
+          | Some reason -> "detail-ask-lock-hint", reason
           | None -> () ]
-        // Unter dem Knopf nur bei vorherigem fremdem Flag „✓ Lena gefragt · Rückgängig“,
-        // rot bei einem abgelehnten Befehl (wie die Sperrgründe).
-        [ match detailNoteAt model entry.Id AtLena with
+        // Unter dem Knopf nur, wenn er nicht selbst das Rückgängig ist (`questionNote`), oder bei einem Fehler.
+        [ match detailNoteAt model entry.Id AtAsk with
           | Some note when note.Text <> "" -> detailNoteLine dispatch false note
           | _ -> () ]
 
@@ -1800,13 +1857,13 @@ let private ruleFormHead (form: EntryRuleForm) : ReactElement =
     ]
 
 /// Alles unter dem Kopf, in der Ordnung des Prototyps Version 17 (ledger-zfj78): Betrag mit Prüfstand,
-/// Hinweisleiste, Prüf-Knopf, die Zeilen Kategorie (mit Split-Karte und Regel-Angebot), Memo, Payee, Bestell-Link
-/// und „Regel anlegen“, die Knopfzeile Aufteilen und Lena, die aufklappbare Historie, die Herkunft und „Buchung
+/// Hinweisleiste, offene Frage, Prüf-Knopf, die Zeilen Kategorie (mit Split-Karte und Regel-Angebot), Memo, Payee, Bestell-Link
+/// und „Regel anlegen“, die Knopfzeile Aufteilen und Fragen, die aufklappbare Historie, die Herkunft und „Buchung
 /// löschen“. Panel und Sheet teilen ihn; den Kopf mit dem Payee stellt die Hülle.
 let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) : ReactElement list =
     let rowState = model.ReviewMarkRows |> Map.tryFind entry.Id
     let categoryRow = model.CategoryRows |> Map.tryFind entry.Id
-    let flagRow = model.FlagRows |> Map.tryFind entry.Id
+    let questionRow = model.QuestionRows |> Map.tryFind entry.Id
     let memoRow = model.MemoRows |> Map.tryFind entry.Id
     let amountRow = model.AmountRows |> Map.tryFind entry.Id
     let muted = detailReadOnly entry
@@ -1815,9 +1872,11 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 
     [ detailAmountRow dispatch model entry
 
-      match detailNoticeWithAmount rowState categoryRow flagRow memoRow amountRow model.History entry with
+      match detailNoticeWithAmount rowState categoryRow questionRow memoRow amountRow model.History entry with
       | Some notice -> noticeView notice
       | None -> ()
+
+      questionBlock dispatch model entry
 
       // Eine Buchung, die nicht mehr zählt, oder eine wartende nimmt keinen Prüfvermerk an: kein Knopf. Der Knopf schickt
       // dieselbe Nachricht wie zuvor der Schalter; Rückmeldung und Rückgängig bleiben (ledger-zfj78).
@@ -1889,7 +1948,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
           ]
       ]
 
-      detailActionRow dispatch model flagRow entry
+      detailActionRow dispatch model entry
 
       Detail.historySection
           (historyToggleLabel model.History)
@@ -2497,11 +2556,11 @@ let private positionKeys (model: Model) (dispatch: Msg -> unit) : ReactElement =
 
 /// Die kurze Zeile der Tastenleiste am PC (ledger-dxxj7, Skizze „Kassenbuch am PC“): die sechs wichtigsten Kürzel.
 /// Tasten stehen ohne Kästchen (`ReviewCard.keyHintPlain`).
-let keyboardHintShort : ReviewCard.KeyHintPart list list =
+let keyboardHintShort (users: QuestionUsers) : ReviewCard.KeyHintPart list list =
     [ [ ReviewCard.HintKey "↑"; ReviewCard.HintKey "↓"; ReviewCard.HintKey "J"; ReviewCard.HintKey "K"; ReviewCard.HintWord "bewegen" ]
       [ ReviewCard.HintKey "Enter"; ReviewCard.HintWord "Detail" ]
       [ ReviewCard.HintKey "G"; ReviewCard.HintWord "geprüft" ]
-      [ ReviewCard.HintKey "L"; ReviewCard.HintWord "Lena fragen" ]
+      [ ReviewCard.HintKey "L"; ReviewCard.HintWord (match askChoiceOf users with AskOne user -> askUserLabel user | _ -> "fragen") ]
       [ ReviewCard.HintKey "Leertaste"; ReviewCard.HintWord "auswählen" ]
       [ ReviewCard.HintKey "/"; ReviewCard.HintWord "suchen" ] ]
 
@@ -2519,14 +2578,14 @@ let keyboardHintToggleLabel = "Alle Kürzel"
 /// Die Leiste beginnt rechts von Rail (72 px) und Seitenleiste (232 px), design-system-k6kfw; ab 1024 px endet sie
 /// am Panel (Panelbreite und der rechte Seitenrand `px-6`, ledger-cnaz3). Aufbau, kurze Zeile, „Alle Kürzel“ und die
 /// zweite Zeile kommen aus `ReviewCard.keyHintBar` (ledger-dxxj7).
-let private keyboardHint (dispatch: Msg -> unit) (expanded: bool) : ReactElement =
+let private keyboardHint (dispatch: Msg -> unit) (users: QuestionUsers) (expanded: bool) : ReactElement =
     ReviewCard.keyHintBar
         "ledger-keys"
         ReviewCard.KeyHintsAtPageBottom
         keyboardHintToggleLabel
         expanded
         (fun () -> dispatch KeyHintsToggleClicked)
-        keyboardHintShort
+        (keyboardHintShort users)
         keyboardHintMore
 
 // ============================================
@@ -2539,12 +2598,13 @@ let private keyboardHint (dispatch: Msg -> unit) (expanded: bool) : ReactElement
 /// bekommt keine Geste. Der barrierefreie Weg ist der Schalter im Detail.
 let private swipeableEntryRow
     (dispatch: Msg -> unit)
+    (users: QuestionUsers)
     (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (rowState: ReviewMarkRowState option)
     (entry: LedgerEntryView)
     =
-    let row = entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState None None entry
+    let row = entryRowWithReviewMark dispatch users isOnBudget accountNameOf rowState None None entry
     if swipeAppliesTo entry then
         Html.div [
             prop.key (string entry.Id)
@@ -2714,6 +2774,7 @@ let private deletedEntryTableRow (dispatch: Msg -> unit) (columnCount: int) (mar
 
 let private mobileEntryRow
     (dispatch: Msg -> unit)
+    (users: QuestionUsers)
     (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (selectionMode: bool)
@@ -2727,13 +2788,13 @@ let private mobileEntryRow
     let inner =
         match mobileRowMode selectionMode mouse.IsSome selectionActive with
         | MobileSelectionRow ->
-            entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState (Some (isSelected selection entry.Id)) None entry
+            entryRowWithReviewMark dispatch users isOnBudget accountNameOf rowState (Some (isSelected selection entry.Id)) None entry
         | MobileMouseRow ->
-            entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState None mouse entry
+            entryRowWithReviewMark dispatch users isOnBudget accountNameOf rowState None mouse entry
         | MobilePlainRow ->
-            entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState None None entry
+            entryRowWithReviewMark dispatch users isOnBudget accountNameOf rowState None None entry
         | MobileSwipeRow ->
-            swipeableEntryRow dispatch isOnBudget accountNameOf rowState entry
+            swipeableEntryRow dispatch users isOnBudget accountNameOf rowState entry
     let row = LongPressRow (mobileRowLongPress selectionMode mouse.IsSome) (fun () -> dispatch (StartSelectionMode entry.Id)) inner
     React.KeyedFragment (
         string entry.Id,
@@ -2758,6 +2819,7 @@ let private mobileEntryRow
 
 let private entryListMobile
     (dispatch: Msg -> unit)
+    (users: QuestionUsers)
     (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (deletedRow: DeletedEntryRow option)
@@ -2786,6 +2848,7 @@ let private entryListMobile
           | _ ->
             mobileEntryRow
                 dispatch
+                users
                 isOnBudget
                 accountNameOf
                 selectionMode
@@ -2945,6 +3008,7 @@ let private entryListDesktop
     (columns: (LedgerColumn * ColumnWidth) list)
     (isAllAccounts: bool)
     (accountAbbreviationOf: Guid -> string)
+    (users: QuestionUsers)
     (isOnBudget: Guid -> bool)
     (accountNameOf: Guid -> string)
     (deletedRow: DeletedEntryRow option)
@@ -2974,6 +3038,7 @@ let private entryListDesktop
                   visible
                   isAllAccounts
                   accountAbbreviationOf
+                  users
                   isOnBudget
                   accountNameOf
                   (isSelected selection entry.Id)
@@ -3150,6 +3215,7 @@ let private entryList
         Html.div [
             entryListMobile
                 dispatch
+                model.Users
                 isOnBudget
                 (if isAllAccounts then Some accountNameOf else None)
                 model.DeletedRow
@@ -3172,6 +3238,7 @@ let private entryList
                     columns
                     isAllAccounts
                     abbreviationOf
+                    model.Users
                     isOnBudget
                     accountNameOf
                     model.DeletedRow
@@ -3341,7 +3408,7 @@ let private amountPickerBody (dispatch: Msg -> unit) (model: Model) =
 let private chipTitle (chip: ChipId) : string =
     match chip with
     | NeedsReviewChip -> ""
-    | AskLenaChip -> ""
+    | QuestionChip _ -> ""
     | CategoryChip -> "Kategorie"
     | WithoutCategoryChip -> "Ohne Kategorie"
     | DateChip -> "Zeitraum"
@@ -3356,7 +3423,7 @@ let popoverWidth (chip: ChipId) : string =
 let private popoverBody (dispatch: Msg -> unit) (model: Model) (categories: YnabCategory list) (chip: ChipId) : ReactElement =
     match chip with
     | NeedsReviewChip
-    | AskLenaChip
+    | QuestionChip _
     | WithoutCategoryChip -> Html.none
     | CategoryChip -> categoryPickerBody dispatch model categories
     | DateChip -> datePickerBody dispatch model
@@ -3381,7 +3448,7 @@ let private dateChipLabel (filters: Filters) : string =
 let chipLabel (model: Model) (chip: ChipId) : string =
     match chip with
     | NeedsReviewChip -> needsReviewChipLabel model.NeedsReviewCount
-    | AskLenaChip -> askLenaFilterLabel
+    | QuestionChip asked -> questionFilterLabel model.Users asked
     | CategoryChip -> if hasCategoryFilter model.Filters then categoryChipLabel model.Filters else "Kategorie"
     | WithoutCategoryChip -> "Ohne Kategorie"
     | DateChip -> if hasDateFilter model.Filters then dateChipLabel model.Filters else "Zeitraum"
@@ -3390,7 +3457,7 @@ let chipLabel (model: Model) (chip: ChipId) : string =
 let private isChipActive (model: Model) (chip: ChipId) : bool =
     match chip with
     | NeedsReviewChip -> model.OnlyNeedsReview
-    | AskLenaChip -> model.Filters.OnlyAskLena
+    | QuestionChip asked -> model.Filters.QuestionFor = Some asked
     | CategoryChip -> hasCategoryFilter model.Filters
     | WithoutCategoryChip -> model.Filters.WithoutCategory
     | DateChip -> hasDateFilter model.Filters
@@ -3399,7 +3466,7 @@ let private isChipActive (model: Model) (chip: ChipId) : bool =
 let private removeChipMsg (chip: ChipId) : Msg option =
     match chip with
     | NeedsReviewChip -> None
-    | AskLenaChip -> None
+    | QuestionChip _ -> None
     | CategoryChip -> Some RemoveCategoryFilter
     | WithoutCategoryChip -> None
     | DateChip -> Some RemoveDateFilter
@@ -3408,37 +3475,47 @@ let private removeChipMsg (chip: ChipId) : Msg option =
 let private chipOnClick (dispatch: Msg -> unit) (chip: ChipId) : unit -> unit =
     match chip with
     | NeedsReviewChip -> fun () -> dispatch ToggleOnlyNeedsReview
-    | AskLenaChip -> fun () -> dispatch ToggleOnlyAskLena
+    | QuestionChip asked -> fun () -> dispatch (ToggleQuestionFilter asked)
     | WithoutCategoryChip -> fun () -> dispatch ToggleWithoutCategory
     | other -> fun () -> dispatch (OpenFilterPopover other)
 
 /// Der Text eines Chips der Filterleiste am PC (ledger-cnaz3, Prototyp Version 17): die Umschalter ohne Zahl (sie
-/// steht klein dahinter, `pcChipCount`), `askLenaFilterLabel` für den Lena-Filter, die Kategorie mit Namen.
+/// steht klein dahinter, `pcChipCount`), `questionFilterLabel` für die Rückfragen, die Kategorie mit Namen.
 let pcChipLabel (model: Model) (categoryNames: string list) (chip: ChipId) : string =
     match chip with
     | NeedsReviewChip -> "Zu prüfen"
-    | AskLenaChip -> askLenaFilterLabel
+    | QuestionChip asked -> questionFilterLabel model.Users asked
     | WithoutCategoryChip -> "Ohne Kategorie"
     | CategoryChip -> categoryChipText categoryNames
     | DateChip
     | AmountChip -> chipLabel model chip
 
-/// Die Zahl hinter einem Umschalter am PC: „Zu prüfen 4“, „Lena 2“, „Ohne Kategorie 1“, nur über 0 (Roman 2026-12-14,
+/// Die offenen Fragen an diesen Nutzer im gewählten Umfang.
+let questionCountOf (model: Model) (UserId asked) : int =
+    model.QuestionCounts |> Map.tryFind asked |> Option.defaultValue 0
+
+/// Die Zahl hinter einem Umschalter am PC: „Zu prüfen 4“, „An dich 2“, „Ohne Kategorie 1“, nur über 0 (Roman 2026-12-14,
 /// ledger-gssdy); bei 0 steht der Chip ohne Zahl.
 let pcChipCount (model: Model) (chip: ChipId) : int option =
     let overZero (n: int) = if n > 0 then Some n else None
     match chip with
     | NeedsReviewChip -> overZero model.NeedsReviewCount
-    | AskLenaChip -> overZero model.AskLenaCount
+    | QuestionChip asked -> overZero (questionCountOf model asked)
     | WithoutCategoryChip -> overZero model.WithoutCategoryCount
     | CategoryChip
     | DateChip
     | AmountChip -> None
 
+/// Die Kennung der Chips „An dich“ und „An <Name>“; die übrigen tragen keine.
+let private chipTestId (users: QuestionUsers) (chip: ChipId) : string option =
+    match chip with
+    | QuestionChip asked -> Some (if users.Me = Some asked then "chip-questions-me" else "chip-questions-other")
+    | _ -> None
+
 /// Ein Chip samt seiner Chrome (Sheet/Popover), wenn er eine eigene Auswahl hat.
 let private filterChip (dispatch: Msg -> unit) (model: Model) (categories: YnabCategory list) (chip: ChipId) : ReactElement =
     let chipElement =
-        ChipBar.chipWith (pcChipCount model chip) (chip = CategoryChip) {
+        ChipBar.chipWithId (chipTestId model.Users chip) (pcChipCount model chip) (chip = CategoryChip) {
             Label = pcChipLabel model (selectedCategoryNames categories model.Filters.CategoryIds) chip
             IsActive = isChipActive model chip
             OnClick = chipOnClick dispatch chip
@@ -3446,7 +3523,7 @@ let private filterChip (dispatch: Msg -> unit) (model: Model) (categories: YnabC
         }
     match chip with
     | NeedsReviewChip
-    | AskLenaChip
+    | QuestionChip _
     | WithoutCategoryChip -> chipElement
     | _ ->
         let isOpen = model.OpenPopover = Some chip
@@ -3518,7 +3595,7 @@ let private filterChipBar
     // Suchfeld rechtsbündig am Ende (ledger-cnaz3). Die Leiste bricht um.
     ChipBar.bar
         elementRef
-        ((fixedChipOrder |> List.map (filterChip dispatch model categories))
+        ((chipOrder model.Users |> List.map (filterChip dispatch model categories))
          @ (if showSortChip then [ sortChip dispatch model isAllAccounts ] else [])
          @ (if clearFiltersChipVisible model.OnlyNeedsReview model.Filters then
                 [ ChipBar.chip { Label = "Filter löschen"; IsActive = false; OnClick = (fun () -> dispatch ClearAllFilters); OnRemove = None } ]
@@ -3912,7 +3989,7 @@ let filterSheetShowLabel (entries: RemoteData<LedgerEntryView list>) (totalCount
     | Success _ -> $"{Money.formatCount totalCount} zeigen"
     | _ -> "Zeigen"
 
-/// Das Filter-Sheet (ledger-d9z3n, Prototyp `sheetHtml` Zweig `filter`): Schalter „Zu prüfen“, „Lena“,
+/// Das Filter-Sheet (ledger-d9z3n, Prototyp `sheetHtml` Zweig `filter`): Schalter „Zu prüfen“, „An <Name>“ je Nutzer,
 /// „Ohne Kategorie“ mit Anzahl, Zeilen „Kategorie“ und „Zeitraum“, „Betrag von“ und „bis“, Zeile „Sortieren“ und
 /// „Gelöschte zeigen“, wenn es gelöschte Buchungen gibt. Jede Änderung wirkt sofort. Kategorie, Zeitraum und
 /// Sortieren ersetzen den Inhalt des Sheets, mit „Zurück“ oben (ledger-npqcb, §7.15, `filterSheetView`).
@@ -3981,7 +4058,16 @@ let private filterSheet (dispatch: Msg -> unit) (model: Model) (categories: Ynab
                 prop.className "flex flex-col"
                 prop.children [
                     Input.countSwitchRow "filter-needs-review" "Zu prüfen" (Some model.NeedsReviewCount) model.OnlyNeedsReview (fun _ -> dispatch ToggleOnlyNeedsReview)
-                    Input.countSwitchRow "filter-ask-lena" askLenaFilterLabel (Some model.AskLenaCount) model.Filters.OnlyAskLena (fun _ -> dispatch ToggleOnlyAskLena)
+                    for UserId id as asked in questionFilterUsers model.Users do
+                        React.KeyedFragment (
+                            string id,
+                            [ Input.countSwitchRow
+                                  (if model.Users.Me = Some asked then "filter-question-me" else "filter-question-other")
+                                  (questionFilterLabel model.Users asked)
+                                  (Some (questionCountOf model asked))
+                                  (model.Filters.QuestionFor = Some asked)
+                                  (fun _ -> dispatch (ToggleQuestionFilter asked)) ]
+                        )
                     Input.countSwitchRow "filter-without-category" "Ohne Kategorie" (Some model.WithoutCategoryCount) model.Filters.WithoutCategory (fun _ -> dispatch ToggleWithoutCategory)
                     Input.valueRow
                         "filter-category"
@@ -4193,7 +4279,7 @@ let keyboardHintVisible (model: Model) : bool =
 /// weil die Leiste `fixed` ist. Der Aufrufer gibt jeder Leiste einen eigenen Schlüssel, damit ein Wechsel
 /// einen neuen Knoten bindet.
 [<ReactComponent>]
-let private MeasuredBar (variable: string) (scope: IReactProperty list) (bar: ReactElement) =
+let private MeasuredBar (variable: string) (bar: ReactElement) =
     let disconnect = React.useRef<(unit -> unit) option> None
     let measure =
         React.useCallback (
@@ -4204,12 +4290,11 @@ let private MeasuredBar (variable: string) (scope: IReactProperty list) (bar: Re
                     disconnect.current <- Some (Viewport.mirrorChildHeight variable element)),
             [| box variable |]
         )
-    // `scope`: Attribute der Hülle, etwa `data-lena-flag` für die Farbe des Flags an „Lena fragen“.
-    Html.div [ prop.ref measure; yield! scope; prop.children [ bar ] ]
+    Html.div [ prop.ref measure; prop.children [ bar ] ]
 
 /// Die feste Leiste unten am PC, gemessen nach `--ledger-bottom-bar-height`.
-let private MeasuredBottomBar (scope: IReactProperty list) (bar: ReactElement) =
-    MeasuredBar "--ledger-bottom-bar-height" scope bar
+let private MeasuredBottomBar (bar: ReactElement) =
+    MeasuredBar "--ledger-bottom-bar-height" bar
 
 /// Die Props des Pickers der Auswahl-Leiste ("Kategorie setzen" für mehrere): nur Kategorien,
 /// keine Konten (Roman, ledger-qvjvs: ein Übertrag geht nur einzeln im Detail).
@@ -4224,8 +4309,8 @@ type SelectionBarRun =
       Locked: bool
       ReviewBusy: bool
       CategoryBusy: bool
-      /// Der Ladezustand steht an "Lena fragen", auch beim Zurücknehmen und beim Rückgängig.
-      LenaBusy: bool }
+      /// Der Ladezustand steht an „fragen“, auch beim Zurücknehmen und beim Rückgängig.
+      QuestionBusy: bool }
 
 /// Leitet aus dem laufenden Sammellauf ab, welche Schaltfläche lädt und ob die Leiste sperrt.
 /// Ein Rückgängig lädt an der Schaltfläche seiner Aktion. Rein.
@@ -4233,7 +4318,7 @@ let selectionBarRun (running: BatchRun option) : SelectionBarRun =
     { Locked = running.IsSome
       ReviewBusy = (running = Some ReviewMarkBatchRun)
       CategoryBusy = (running = Some CategoryBatchRun)
-      LenaBusy = (running = Some LenaBatchRun) }
+      QuestionBusy = (running = Some QuestionBatchRun) }
 
 // ============================================
 // Zusammenfassung der Auswahl (ledger-cnaz3, §7.7, Prototyp Version 17 `selSummary`)
@@ -4328,13 +4413,14 @@ let selectionSummaryNote (selection: Selection) (selectedCount: int) (loadedCoun
     | Picked _ -> None
     | _ -> selectionPartialNote selectedCount loadedCount
 
-/// Steht „Rückfrage zurücknehmen“ in der Zusammenfassung? Nur, wenn eine gewählte Buchung gefragt ist (BB). Unter
+/// Steht „Frage zurücknehmen“ in der Zusammenfassung? Nur, wenn an einer gewählten Buchung eine Frage an jemand anderen
+/// offen ist (die eigene schließt „Erledigt“). Unter
 /// `Picked` zählt auch eine nicht geladene mit ihrem gemerkten Stand (`pickedRowsOutsideWindow`). Unter „alle“ kennt
-/// die Liste nur die geladenen; dann reicht auch der Zähler `AskLenaCount` vom Server.
+/// die Liste nur die geladenen; dann reichen auch die Zähler vom Server.
 let selectionOffersWithdraw (model: Model) : bool =
-    let asked = selectedEntries model @ pickedRowsOutsideWindow model |> List.exists (fun e -> e.Flag = AskLena)
+    let asked = selectedEntries model @ pickedRowsOutsideWindow model |> List.exists (fun e -> e.OpenQuestion |> Option.exists (asksMe model.Users >> not))
     match model.Selection with
-    | AllExcept _ -> asked || model.AskLenaCount > 0
+    | AllExcept _ -> asked || model.QuestionCounts |> Map.exists (fun asked count -> count > 0 && model.Users.Me <> Some (UserId asked))
     | _ -> asked
 
 /// Was das Panel am PC zeigt (ledger-cnaz3, ADR 0087 Punkte 16 und 17): „Neue Buchung“, ab zwei gewählten Buchungen
@@ -4630,24 +4716,43 @@ let private desktopBarOfCount (count: int) (model: Model) : DesktopBar =
 
 let desktopBarFor (model: Model) : DesktopBar = desktopBarOfCount (selectionTotals model).Count model
 
-/// Die Lena-Aktionen der Auswahl (ledger-y54gr): „Lena fragen“ braucht die Flag-Farbe aus den Settings, sonst ist
-/// sie gesperrt und nennt den Grund; zurücknehmen braucht sie nicht. Am PC ohne Zahl im Text (Prototyp), am Handy
-/// mit der Zahl der Auswahl. `totals` rechnet der Aufrufer einmal je Render (`selectionTotals`).
-let private lenaActions (dispatch: Msg -> unit) (model: Model) (totals: SelectionTotals) (withCount: bool) : MultiSelect.LenaAction * MultiSelect.LenaAction =
+/// Die Aktionen der Auswahl zur Rückfrage (ledger-y54gr, ledger-p2hd0): „<Name> fragen“, ab drei Nutzern „Fragen“ mit
+/// Auswahl, und „Frage zurücknehmen“. Am PC ohne Zahl im Text (Prototyp), am Handy mit der Zahl der Auswahl. `popover`: die
+/// Auswahl steht über der Leiste am PC, sonst unter den Knöpfen. `totals` rechnet der Aufrufer einmal je Render
+/// (`selectionTotals`).
+let private askActions (dispatch: Msg -> unit) (model: Model) (totals: SelectionTotals) (withCount: bool) (popover: bool) : MultiSelect.AskAction * MultiSelect.AskAction =
     let run = selectionBarRun model.BatchRunning
-    { Label = (if withCount then selectionLenaLabel totals.Count else "Lena fragen")
-      IsBusy = run.LenaBusy
+    let label (text: string) = if withCount then withSelectionCount text totals.Count else text
+    let choice = askChoiceOf model.Users
+    let menu =
+        askMenuView dispatch model (not popover) AskMenuInSelection (BatchAsk >> StartQuestionBatch)
+        |> Option.map (fun view ->
+            if popover then
+                FilterPopover.viewAbove
+                    { IsOpen = true; OnClose = (fun () -> dispatch CloseAskMenu); WidthClassName = FilterPopover.menuWidthClass }
+                    [ view ]
+            else view)
+        |> Option.defaultValue Html.none
+    { Label = label (askLabel choice)
+      IsBusy = run.QuestionBusy
       IsLocked = run.Locked
-      Reason = selectionLenaDisabledReason model.LenaFlagColor
-      OnClick = fun () -> dispatch (StartLenaBatch AssignLena) },
-    { Label = (if withCount then selectionWithdrawLabel totals.Count else "Rückfrage zurücknehmen")
+      Reason = askBlockedReason model.Users
+      OnClick =
+        (fun () ->
+            match choice with
+            | AskOne user -> dispatch (StartQuestionBatch (BatchAsk user))
+            | AskFromMenu _ -> dispatch (ToggleAskMenu AskMenuInSelection)
+            | NobodyToAsk -> ())
+      Menu = menu },
+    { Label = label withdrawQuestionLabel
       IsBusy = false
       IsLocked = run.Locked
       Reason = None
-      OnClick = fun () -> dispatch (StartLenaBatch WithdrawLena) }
+      OnClick = (fun () -> dispatch (StartQuestionBatch BatchWithdraw))
+      Menu = Html.none }
 
 /// „Kategorie setzen“ der Auswahl mit seinem Picker: `popover` am PC (über der Leiste oder im Panel), sonst das
-/// Sheet am Handy. `totals` wie bei `lenaActions`.
+/// Sheet am Handy. `totals` wie bei `askActions`.
 let private categoryAction (dispatch: Msg -> unit) (model: Model) (totals: SelectionTotals) (popover: CategoryPicker.CategoryPickerProps -> ReactElement option) : MultiSelect.CategoryAction =
     let run = selectionBarRun model.BatchRunning
     let pickerProps = batchPickerProps dispatch model
@@ -4676,7 +4781,7 @@ let private selectionSummaryPanel (dispatch: Msg -> unit) (model: Model) : React
     let money (amount: decimal) : Money = { Amount = amount; Currency = currency }
     let moneyText (amount: decimal) = Money.formatAmountText false true amount currency
     let run = selectionBarRun model.BatchRunning
-    let lena, withdraw = lenaActions dispatch model totals false
+    let ask, withdraw = askActions dispatch model totals false false
     Detail.panel
         "Auswahl"
         (MultiSelect.summaryPanel {
@@ -4699,7 +4804,7 @@ let private selectionSummaryPanel (dispatch: Msg -> unit) (model: Model) : React
             OnReviewed = fun () -> dispatch StartReviewMarkBatch
             Category =
                 categoryAction dispatch model totals (fun props -> Some (CategoryPicker.selectionPopoverInPanel model.BatchCategoryPickerOpen props))
-            Lena = lena
+            Ask = ask
             Withdraw = (if selectionOffersWithdraw model then Some withdraw else None)
             ClearLabel = selectionClearLabel
             OnClear = fun () -> dispatch ClearSelection
@@ -4724,14 +4829,13 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
             if desktop then Some (CategoryPicker.selectionPopover model.BatchCategoryPickerOpen props) else None)
     React.Fragment [
         if model.SelectionMode then
-            let lena, withdraw = lenaActions dispatch model totals true
+            let ask, withdraw = askActions dispatch model totals true false
             // Gemessen nach `--ledger-mobile-bar-height`: die Meldungsleiste steht direkt darüber
             // (`.feedback-dock-selection`, design-system-gkded).
             React.KeyedFragment (
                 "selection-bar-mobile",
                 [ MeasuredBar
                       "--ledger-mobile-bar-height"
-                      []
                       (MultiSelect.barMobile
                           countText
                           totals.Amount
@@ -4743,19 +4847,17 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
                           locked
                           (fun () -> dispatch StartReviewMarkBatch)
                           category
-                          lena
+                          ask
                           withdraw
                           selectionClearLabel
                           (fun () -> dispatch ClearSelection)) ]
             )
         match desktopBarOfCount totals.Count model with
         | SingleSelectionBar ->
-            let lena, withdraw = lenaActions dispatch model totals false
+            let ask, withdraw = askActions dispatch model totals false true
             React.KeyedFragment (
                 "selection-bar",
-                // Die Farbe des Flags an „Lena fragen“ (die Leiste steht außerhalb der Seite).
                 [ MeasuredBottomBar
-                      (Badge.lenaFlagScope (lenaColorOf model.LenaFlagColor))
                       (MultiSelect.barDesktop
                           Tokens.PanelWidths.fixedRight
                           countText
@@ -4765,7 +4867,7 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
                           locked
                           (fun () -> dispatch StartReviewMarkBatch)
                           category
-                          lena
+                          ask
                           withdraw
                           selectionClearLabel
                           selectionClearKeyHint
@@ -4774,7 +4876,7 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
         | CompactSelectionBar ->
             React.KeyedFragment (
                 "selection-bar-compact",
-                [ MeasuredBottomBar [] (
+                [ MeasuredBottomBar (
                       MultiSelect.barDesktopCompact
                           Tokens.PanelWidths.fixedRight
                           countText
@@ -4784,7 +4886,7 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
                           (fun () -> dispatch ClearSelection)
                   ) ]
             )
-        | KeysBar -> React.KeyedFragment ("keyboard-hint", [ MeasuredBottomBar [] (keyboardHint dispatch model.KeyHintsExpanded) ])
+        | KeysBar -> React.KeyedFragment ("keyboard-hint", [ MeasuredBottomBar (keyboardHint dispatch model.Users model.KeyHintsExpanded) ])
         | NoDesktopBar -> ()
     ]
 
@@ -6328,11 +6430,8 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
             | TabActions -> tabActions)
 
     // Ruhige Liste (ADR 0049 Punkt 9): schlanker Seitenkopf, Liste füllt die Breite.
-    // Die Lena-Farbe steht nur im Flag-Symbol (ADR 0087 Punkt 8, `data-lena-flag` in styles.css). Der
-    // Rahmen ist `contents`, er ändert das Layout nicht.
     Html.div [
       prop.className "contents"
-      yield! Badge.lenaFlagScope (lenaColorOf model.LenaFlagColor)
       prop.children [
        Primitives.Container.full [
         match tabs.Active with
@@ -6472,13 +6571,13 @@ let reviewMatchRow
 
 /// Die Tastenleiste am PC zur Karte (Prototyp `renderDesk`). Auf einem Konto außerhalb des Budgets ohne K und A: beide
 /// tun dort nichts (ledger-hhgab). Rein.
-let reviewKeysFor (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : (string * string) list =
+let reviewKeysFor (users: QuestionUsers) (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : (string * string) list =
     [ "Enter", "passt"
       "S", "später"
       if not (entryOutsideBudget isOnBudget entry) then
           "K", "Kategorie"
           "A", "aufteilen"
-      "L", "Lena"
+      "L", (match askChoiceOf users with AskOne user -> user.Name | _ -> "fragen")
       "Z", "rückgängig"
       "Esc", "zurück" ]
 
@@ -6531,16 +6630,18 @@ let private reviewFoot (dispatch: Msg -> unit) (review: ReviewSession) (needsTar
 /// Der Weg, auf dem Knöpfe und Tasten die Karte am Handy hinausfliegen lassen (Skizze ledger-vf5h6 `leave`).
 type ReviewLeaveSlot = IRefValue<(ReviewCard.SwipeLeave -> (unit -> unit) -> unit) option>
 
-/// Wie eine Taste die Karte verlässt: S nach links mit eingerasteter Fläche, L nach links ohne Fläche, nur wenn Lena
-/// gefragt wird (nicht beim Zurücknehmen, nicht gesperrt). S bleibt, solange die Karte festgehalten ist
+/// Wie eine Taste die Karte verlässt: S nach links mit eingerasteter Fläche, L nach links ohne Fläche, nur wenn gefragt
+/// wird (nicht beim Zurücknehmen, nicht gesperrt, nicht beim Öffnen der Auswahl). S bleibt, solange die Karte festgehalten ist
 /// (`reviewCardHeld`, ledger-cyd1t). Enter fliegt über `Confirming`, alles andere bleibt. Rein.
 let reviewLeaveOf (model: Model) (action: ReviewKeyAction) : ReviewCard.SwipeLeave option =
     match action, reviewCardOf model with
     | KeySkip, Some card when reviewCardHeld model card.Id -> None
     | KeySkip, Some _ -> Some ReviewCard.LeaveSkip
-    | KeyLena, Some card when reviewCardKindOf card = NormalCard ->
-        let lena = lenaActionFor model.LenaFlagColor card
-        if lena.Target = AssignLena && lena.DisabledReason.IsNone then Some ReviewCard.LeaveQuiet else None
+    | KeyAsk, Some card when reviewCardKindOf card = NormalCard ->
+        let ask = questionActionFor model.Users card
+        match ask.Target, ask.DisabledReason with
+        | TargetAsk (AskOne _), None -> Some ReviewCard.LeaveQuiet
+        | _ -> None
     | _ -> None
 
 /// Der Grund an „Später“ und „Passt, weiter“, solange der Split-Editor offen ist (ledger-cyd1t).
@@ -6551,7 +6652,8 @@ let private leaveThen (slot: ReviewLeaveSlot) (kind: ReviewCard.SwipeLeave optio
     match kind, slot.current with
     | Some k, Some leave -> leave k action
     | _ -> action ()
-let reviewLenaHintText = "ist gefragt. Die Buchung bleibt offen, bis Lena oder du sie prüft."
+/// Der Rest des Hinweises auf der Karte hinter dem Namen des Gefragten.
+let reviewAskedHintText (name: string) = $"ist gefragt. Die Buchung bleibt offen, bis {name} oder du sie prüft."
 
 /// Liegt etwas über der Karte, das Tasten selbst behandelt (Picker, Payee, Memo, Betrag, Split)? Dann
 /// gelten die Tasten des Durchgehens nicht (§7.8 Punkt 6); nur Esc beim Split-Editor (`reviewKeyFor`).
@@ -6639,7 +6741,8 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     let pickerOpen = model.CategoryPickerFor = Some entry.Id && not review.DetailShown
     let pickerProps = detailPickerProps dispatch model entry
     let hasTarget = reviewHasTarget (accountOnBudget model.Accounts) entry
-    let lena = lenaActionFor model.LenaFlagColor entry
+    let ask = questionActionFor model.Users entry
+    let askLeave = reviewLeaveOf model KeyAsk
     // Der offene Split-Editor (am PC im Panel daneben) oder eine laufende Kategorie hält die Karte fest (ledger-cyd1t).
     let held = reviewCardHeld model entry.Id
     // Am PC steht der Editor im Panel neben der Karte: die gedämpften Knöpfe nennen den Grund per `title`.
@@ -6721,11 +6824,20 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             match memoTextOf entry with
             | Some memo -> ReviewCard.memoBlock "review-memo" memo
             | None -> ()
-            if entry.Flag = AskLena then
-                ReviewCard.note "review-lena-note" [
-                    Html.span [ prop.className "inline-flex shrink-0 pt-0.5"; prop.children [ Icons.flagSolid Icons.XS Icons.LenaFlag ] ]
-                    Html.span [ ReviewCard.noteName "Lena"; Html.text $" {reviewLenaHintText}" ]
+            match entry.OpenQuestion with
+            // An dich: „Lena fragt dich“ mit „Erledigt“; die Karte bleibt, der Prüfvermerk auch (ledger-p2hd0).
+            | Some question when asksMe model.Users question ->
+                ReviewCard.stateNote
+                    "review-question"
+                    (questionText model.Users question)
+                    { Label = resolveQuestionLabel; OnClick = fun () -> dispatch (ReviewQuestion (ResolveQuestion question.QuestionId)) }
+                    (questionBusy model entry.Id)
+            | Some question ->
+                ReviewCard.note "review-question-note" [
+                    Html.span [ prop.className "inline-flex shrink-0 pt-0.5"; prop.children [ Icons.flagSolid Icons.XS Icons.Question ] ]
+                    Html.span [ ReviewCard.noteName question.AskedUserName; Html.text $" {reviewAskedHintText question.AskedUserName}" ]
                 ]
+            | None -> ()
             // „Regel anlegen“ wie im Detail (ledger-hg5m5), ohne Payee keiner; neben „Details“, damit „Passt, weiter“
             // am Handy im Bild bleibt.
             if (Components.Ledger.State.ruleSeedIn model entry).IsSome then
@@ -6759,21 +6871,21 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             prop.children [
                 Button.view
                     { Button.defaultProps with
-                        // Text und Flagge wie im Detail (`detailActionRow`): „Lena fragen“ bzw. „Rückfrage zurücknehmen“
-                        // aus `lenaActionFor`, das Umriss-Flag in der Farbe aus den Einstellungen (ledger-gy77x).
-                        Text = lena.Label
+                        // Text und Flagge wie im Detail (`detailActionRow`), aus `questionActionFor` (ledger-gy77x).
+                        Text = ask.Label
                         Variant = Button.Secondary
                         Size = Button.Choice
                         // „zurücknehmen“ ist bei 320 px breiter als die halbe Karte: es trennt statt über den Rand zu
                         // laufen.
                         ClassName = Some "min-h-[52px] hyphens-auto"
                         FullWidth = true
-                        Icon = Some (Icons.flag Icons.SM Icons.LenaFlag)
-                        IsDisabled = lena.DisabledReason.IsSome
-                        Title = lena.DisabledReason
-                        IsBusy = (model.FlagRows |> Map.tryFind entry.Id) = Some FlagSending
-                        // „Lena fragen“ fliegt nach links ohne Fläche, „Rückfrage zurücknehmen“ lässt die Karte stehen.
-                        OnClick = fun () -> leaveThen leave (reviewLeaveOf model KeyLena) (fun () -> dispatch ReviewLena) }
+                        Icon = Some (Icons.flag Icons.SM Icons.Question)
+                        IsDisabled = ask.DisabledReason.IsSome
+                        Title = ask.DisabledReason
+                        IsBusy = questionBusy model entry.Id
+                        // „<Name> fragen“ fliegt nach links ohne Fläche, „Fragen“ (Auswahl) und „Frage zurücknehmen“ lassen die
+                        // Karte stehen.
+                        OnClick = fun () -> leaveThen leave askLeave (fun () -> dispatch ReviewAsk) }
                 Button.view
                     { Button.defaultProps with
                         Text = "Später"
@@ -6786,8 +6898,10 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                         OnClick = fun () -> leaveThen leave (reviewLeaveOf model KeySkip) (fun () -> dispatch ReviewSkip) }
             ]
         ]
+        // Die Auswahl „Fragen“ ab drei Nutzern, unter den Knöpfen wie im Detail (ledger-p2hd0).
+        askMenuView dispatch model true AskMenuOnCard (AskUser >> ReviewQuestion) |> Option.defaultValue Html.none
         // Der Grund der Sperre steht als Text da, nicht nur im `title` (ledger-dn4vy, wie im Detail).
-        match lena.DisabledReason with
+        match ask.DisabledReason with
         | Some reason -> ReviewCard.meta reason
         | None -> ()
         let primary =
@@ -6970,7 +7084,6 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                 if desk then "relative flex min-h-full flex-col" + (if review.DetailShown then $" {Tokens.PanelWidths.columnInsetPlain}" else "")
                 else "review-page-fit relative flex flex-col"
             )
-            yield! Badge.lenaFlagScope (lenaColorOf model.LenaFlagColor)
             prop.children [
                 Html.div [
                     prop.className "mx-auto flex min-h-0 w-full max-w-[620px] flex-1 flex-col gap-3"
@@ -6980,7 +7093,7 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                 | Some entry when desk ->
                     Html.div [
                         prop.className "mx-auto mt-4 w-full max-w-[620px]"
-                        prop.children [ ReviewCard.keyBar (reviewKeysFor (accountOnBudget model.Accounts) entry) ]
+                        prop.children [ ReviewCard.keyBar (reviewKeysFor model.Users (accountOnBudget model.Accounts) entry) ]
                     ]
                 | _ -> ()
                 detail

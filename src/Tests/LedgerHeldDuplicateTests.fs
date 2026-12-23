@@ -174,7 +174,12 @@ let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list 
       "setEntrySplits", fun id -> setEntrySplits (romanAt at) id [] |> ignoreOk
       "setEntrySplitsWithAmount", fun id -> setEntrySplitsWithAmount (romanAt at) id [] -40m |> ignoreOk
       "setEntryTransfer", fun id -> setEntryTransfer (romanAt at) id (LedgerAccountId (Guid.NewGuid())) |> ignoreOk
-      "setLenaFlag", fun id -> setLenaFlag (romanAt at) (Some "purple") id AssignLena |> ignoreOk
+      "askUser", fun id -> askUser (romanAt at) knownUsers Guid.NewGuid id lenaUser.Id |> ignoreOk
+      "resolveQuestion", fun id -> resolveQuestion (romanAt at) knownUsers id (Guid.NewGuid()) |> ignoreOk
+      "withdrawQuestion", fun id -> withdrawQuestion (romanAt at) knownUsers id (Guid.NewGuid()) |> ignoreOk
+      "undoQuestion",
+      fun (EntryId id) ->
+          undoQuestion (romanAt at) knownUsers { EntryId = id; ExpectedQuestionId = None; PreviousQuestionId = Some (Guid.NewGuid()) } |> ignoreOk
       "setEntryMemo", fun id -> setEntryMemo (romanAt at) id "neu" |> ignoreOk
       "setEntryAmount", fun id -> setEntryAmount (romanAt at) id -40m |> ignoreOk
       "deleteEntry", fun id -> deleteEntry (romanAt at) id |> ignoreOk
@@ -217,10 +222,10 @@ let batchTests =
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"
 
-        testCase "setLenaFlagBatch zählt sie als vielleicht doppelt" <| fun () ->
+        testCase "askUserBatch zählt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setLenaFlagBatch (romanAt at) (Some "purple") (BatchPicked [ id ]) AssignLena |> run with
+            match askUserBatch (romanAt at) knownUsers Guid.NewGuid (BatchPicked [ id ]) lenaUser.Id |> run with
             | Ok outcome -> Expect.equal (outcome.HeldCount, outcome.FailedCount, outcome.Changed) (1, 0, []) "eigener Grund"
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"

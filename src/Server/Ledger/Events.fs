@@ -158,7 +158,7 @@ type EntryApprovalChangeObservedInYnabPayload = {
 }
 
 /// `flag_color`/`flag_name` in YNAB geändert (ADR 0032). Roh, wie YNAB sie liefert;
-/// die Deutung (Rückfrage Lena, Markiert, kein Flag) passiert im Lesepfad.
+/// die Deutung (Name „Lena“ als Frage, sonst Markiert oder kein Flag) macht `Ledger.Domain.apply`.
 type EntryFlagChangeObservedInYnabPayload = {
     OldFlagColor: string option
     OldFlagName: string option
@@ -243,9 +243,8 @@ type EntryImportedFromComdirectPayload = {
     /// kein `approved`, YNAB legt die Buchung unbestätigt an. Version 1 ohne dieses
     /// Feld gilt beim Lesen als `true` (`Codec.decodeImportedFromComdirectV1`).
     Approved: bool
-    /// Rückfrage Lena schon beim Import (ynab-sync-d9e51): Flag-Farbe und Flag-Name "Lena",
-    /// mit denen die Buchung entsteht, so dass `ReadModel.flagOf` sie sofort als Rückfrage
-    /// Lena deutet. Beide `None` = kein Flag. Ein Ereignis ohne diese Felder (jedes bisher
+    /// Bis ADR 0093 konnte eine Buchung mit Flag-Farbe und Flag-Name "Lena" entstehen (ynab-sync-d9e51),
+    /// `Ledger.Domain.apply` deutet das als Frage an Lena. Seitdem sind beide `None` = kein Flag. Ein Ereignis ohne diese Felder (jedes bisher
     /// geschriebene) liest sich beim Dekodieren als "kein Flag".
     FlagColor: string option
     FlagName: string option
@@ -664,14 +663,31 @@ type EntryReplacementSentPayload = {
     NewImportId: string
 }
 
-/// Das Flag wurde in BB geändert (ADR 0056, Punkt 2): "Lena fragen", "Rückfrage zurücknehmen"
-/// und "Rückgängig" erzeugen denselben Typ. Die Absicht steht nicht im Log, nur der Übergang
+/// Das Flag wurde in BB geändert (ADR 0056, Punkt 2), geschrieben bis ledger-p2hd0: "Lena fragen", "Rückfrage
+/// zurücknehmen" und "Rückgängig" erzeugten denselben Typ. Die Absicht steht nicht im Log, nur der Übergang
 /// (Alt und Neu, roh wie YNAB sie liefert). Actor `UserInBb`.
 type EntryFlagChangedInBbPayload = {
     OldFlagColor: string option
     OldFlagName: string option
     NewFlagColor: string option
     NewFlagName: string option
+}
+
+/// Eine Frage an einen Nutzer (ledger-p2hd0). Der Fragende ist der Actor, der Zeitpunkt der des Ereignisses. Eine schon
+/// offene Frage der Buchung ist damit ersetzt.
+type EntryQuestionAskedPayload = {
+    QuestionId: Guid
+    AskedUserId: UserId
+}
+
+/// Die Rückfrage einer Buchung (ledger-p2hd0): Zustand der offenen Frage und zugleich die Payload von
+/// `EntryQuestionReopened`. Nur Ids, den Namen schlägt die Anzeige nach (Nutzer werden nie gelöscht, ADR 0121).
+type EntryQuestion = {
+    /// Bleibt beim „Rückgängig“ dieselbe. Eine Frage aus einem alten Lena-Flag trägt die Id der Buchung.
+    QuestionId: Guid
+    AskedUserId: UserId
+    AskedByUserId: UserId
+    AskedAt: DateTime
 }
 
 /// Das Zurückschreiben des Flags nach YNAB ist gescheitert oder war nicht möglich (ADR 0056,
@@ -794,7 +810,16 @@ type LedgerEventBody =
     /// Der offene Kategorie-Fehlschlag ist beendet: der Push hat Erfolg (Actor `UserInBb`)
     /// oder YNAB zeigt den BB-Stand (Actor `YnabMirror`). Kein Payload (ADR 0055, Punkt 4).
     | EntryCategorizationWrittenBackToYnab
-    /// Flag in BB geändert (ADR 0056). Entscheidung, Actor `UserInBb`.
+    /// Ein Nutzer hat einen anderen gefragt (ledger-p2hd0). Entscheidung, Actor `UserInBb` ist der Fragende.
+    | EntryQuestionAsked of EntryQuestionAskedPayload
+    /// Die Frage mit dieser Id ist zurückgenommen. Entscheidung, Actor `UserInBb`.
+    | EntryQuestionWithdrawn of questionId: Guid
+    /// Der Gefragte hat die Frage mit dieser Id erledigt. Entscheidung, Actor `UserInBb`.
+    | EntryQuestionResolved of questionId: Guid
+    /// „Rückgängig“: eine frühere Frage gilt wieder, mit Fragendem und Zeitpunkt von damals. Der Actor hat nur das
+    /// Rückgängig ausgelöst. Entscheidung, Actor `UserInBb`.
+    | EntryQuestionReopened of EntryQuestion
+    /// Flag in BB geändert (ADR 0056), geschrieben bis ledger-p2hd0. Entscheidung, Actor `UserInBb`.
     | EntryFlagChangedInBb of EntryFlagChangedInBbPayload
     /// Zurückschreiben des Flags nach YNAB gescheitert (ADR 0056, Punkt 5), mit Baseline.
     | EntryFlagWriteBackFailed of EntryFlagWriteBackFailedPayload
@@ -936,6 +961,10 @@ let eventTypeName (body: LedgerEventBody) : string =
     | EntryReviewMarkWrittenBackToYnab -> "EntryReviewMarkWrittenBackToYnab"
     | EntryCategorizationWriteBackFailed _ -> "EntryCategorizationWriteBackFailed"
     | EntryCategorizationWrittenBackToYnab -> "EntryCategorizationWrittenBackToYnab"
+    | EntryQuestionAsked _ -> "EntryQuestionAsked"
+    | EntryQuestionWithdrawn _ -> "EntryQuestionWithdrawn"
+    | EntryQuestionResolved _ -> "EntryQuestionResolved"
+    | EntryQuestionReopened _ -> "EntryQuestionReopened"
     | EntryFlagChangedInBb _ -> "EntryFlagChangedInBb"
     | EntryFlagWriteBackFailed _ -> "EntryFlagWriteBackFailed"
     | EntryFlagWrittenBackToYnab -> "EntryFlagWrittenBackToYnab"
@@ -1037,6 +1066,10 @@ let schemaVersion (body: LedgerEventBody) : int =
     | EntryReviewMarkWrittenBackToYnab -> 1
     | EntryCategorizationWriteBackFailed _ -> 2
     | EntryCategorizationWrittenBackToYnab -> 1
+    | EntryQuestionAsked _ -> 1
+    | EntryQuestionWithdrawn _ -> 1
+    | EntryQuestionResolved _ -> 1
+    | EntryQuestionReopened _ -> 1
     | EntryFlagChangedInBb _ -> 1
     | EntryFlagWriteBackFailed _ -> 1
     | EntryFlagWrittenBackToYnab -> 1
@@ -2224,6 +2257,41 @@ module Codec =
             NewImportId = get.Required.Field "newImportId" Decode.string
         })
 
+    let private encodeUserId (UserId id) = Encode.guid id
+    let private decodeUserId : Decoder<UserId> = Decode.guid |> Decode.map UserId
+
+    let encodeQuestionAsked (p: EntryQuestionAskedPayload) =
+        Encode.object [
+            "questionId", Encode.guid p.QuestionId
+            "askedUserId", encodeUserId p.AskedUserId
+        ]
+
+    let decodeQuestionAsked : Decoder<EntryQuestionAskedPayload> =
+        Decode.object (fun get -> {
+            QuestionId = get.Required.Field "questionId" Decode.guid
+            AskedUserId = get.Required.Field "askedUserId" decodeUserId
+        })
+
+    let encodeQuestionId (questionId: Guid) = Encode.object [ "questionId", Encode.guid questionId ]
+
+    let decodeQuestionId : Decoder<Guid> = Decode.field "questionId" Decode.guid
+
+    let encodeQuestionReopened (p: EntryQuestion) =
+        Encode.object [
+            "questionId", Encode.guid p.QuestionId
+            "askedUserId", encodeUserId p.AskedUserId
+            "askedByUserId", encodeUserId p.AskedByUserId
+            "askedAt", encodeDate p.AskedAt
+        ]
+
+    let decodeQuestionReopened : Decoder<EntryQuestion> =
+        Decode.object (fun get -> {
+            QuestionId = get.Required.Field "questionId" Decode.guid
+            AskedUserId = get.Required.Field "askedUserId" decodeUserId
+            AskedByUserId = get.Required.Field "askedByUserId" decodeUserId
+            AskedAt = get.Required.Field "askedAt" decodeDate
+        })
+
     let encodeFlagChangedInBb (p: EntryFlagChangedInBbPayload) =
         Encode.object [
             "oldFlagColor", encodeOptionalString p.OldFlagColor
@@ -2381,6 +2449,10 @@ let encodePayload (body: LedgerEventBody) : string =
         | EntryReviewMarkWrittenBackToYnab -> Encode.object []
         | EntryCategorizationWriteBackFailed p -> Codec.encodeCategorizationWriteBackFailed p
         | EntryCategorizationWrittenBackToYnab -> Encode.object []
+        | EntryQuestionAsked p -> Codec.encodeQuestionAsked p
+        | EntryQuestionWithdrawn questionId -> Codec.encodeQuestionId questionId
+        | EntryQuestionResolved questionId -> Codec.encodeQuestionId questionId
+        | EntryQuestionReopened p -> Codec.encodeQuestionReopened p
         | EntryFlagChangedInBb p -> Codec.encodeFlagChangedInBb p
         | EntryFlagWriteBackFailed p -> Codec.encodeFlagWriteBackFailed p
         | EntryFlagWrittenBackToYnab -> Encode.object []
@@ -2489,6 +2561,14 @@ let decodePayload
         Decode.fromString (Codec.decodeCategorizationWriteBackFailed resolve) payload
         |> Result.map EntryCategorizationWriteBackFailed
     | "EntryCategorizationWrittenBackToYnab", 1 -> Ok EntryCategorizationWrittenBackToYnab
+    | "EntryQuestionAsked", 1 ->
+        Decode.fromString Codec.decodeQuestionAsked payload |> Result.map EntryQuestionAsked
+    | "EntryQuestionWithdrawn", 1 ->
+        Decode.fromString Codec.decodeQuestionId payload |> Result.map EntryQuestionWithdrawn
+    | "EntryQuestionResolved", 1 ->
+        Decode.fromString Codec.decodeQuestionId payload |> Result.map EntryQuestionResolved
+    | "EntryQuestionReopened", 1 ->
+        Decode.fromString Codec.decodeQuestionReopened payload |> Result.map EntryQuestionReopened
     | "EntryFlagChangedInBb", 1 ->
         Decode.fromString Codec.decodeFlagChangedInBb payload |> Result.map EntryFlagChangedInBb
     | "EntryFlagWriteBackFailed", 1 ->

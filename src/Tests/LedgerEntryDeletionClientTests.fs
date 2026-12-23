@@ -29,6 +29,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Removal = None
       NeedsReview = false
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None

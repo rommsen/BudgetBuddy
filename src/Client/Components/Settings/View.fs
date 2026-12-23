@@ -1147,102 +1147,6 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
     ]
 
 // ============================================
-// Lena-Flag Card (ledger-xfjcp, ADR 0056)
-// ============================================
-
-/// Die gespeicherte Farbe wie in Skizze 34: gefülltes ⚑ (`Icons.flagSolid`) in der Flag-Farbe, daneben der Name, den BB für die Farbe nutzt. Die
-/// Farbe steht nur im Symbol, der Text bleibt neutral (ADR 0087 Punkt 8, wie `Badge.lenaMark`).
-let private lenaFlagValue (saved: string option) =
-    match saved with
-    | Some color ->
-        Html.span (
-            Badge.lenaFlagScope saved
-            @ [ prop.custom ("data-testid", "settings-lena-value")
-                prop.className "inline-flex items-center gap-1.5 text-sm text-text-primary whitespace-nowrap"
-                prop.children [
-                    Html.span [
-                        prop.role "img"
-                        prop.ariaLabel "Flag"
-                        prop.className "inline-flex"
-                        prop.children [ Icons.flagSolid Icons.Mark Icons.LenaFlag ]
-                    ]
-                    Html.span [ prop.text (lenaFlagColorLabel color) ]
-                ] ]
-        )
-    | None -> Html.span [ prop.className "setting-value"; prop.text "Nicht gewählt" ]
-
-let private lenaFlagCard (model: Model) (dispatch: Msg -> unit) =
-    let isEditing = model.EditingSection = Some LenaSection
-    let saved = model.LenaFlag.SavedColor
-    let suggestionNote =
-        match saved, model.LenaFlag.SuggestedColor with
-        | None, Some suggested ->
-            Some $"Vorschlag aus dem Spiegel: {lenaFlagColorLabel suggested}. Gilt erst nach dem Speichern."
-        | _ -> None
-
-    Card.standard [
-        sectionHeader "Kassenbuch: Lena fragen" saved.IsSome (doneAt (CardHead LenaSection) model)
-
-        if not isEditing then
-            Html.div [
-                prop.className "p-4"
-                prop.custom ("data-testid", "settings-lena-card")
-                prop.children [
-                    settingElementRow
-                        (model.Flash = Some (SectionRow LenaSection))
-                        "Flag-Farbe für Lena"
-                        LenaFlagColorDescription
-                        (lenaFlagValue saved)
-                    match suggestionNote with
-                    | Some note -> Html.p [ prop.className "text-xs text-text-muted pt-2"; prop.text note ]
-                    | None -> ()
-                    // Ein Zustand der Karte: die gezeigte Farbe ist nicht der gespeicherte Stand.
-                    match model.LenaFlagLoadError with
-                    | Some reason ->
-                        Html.div [
-                            prop.className "pt-2"
-                            prop.children [ ErrorDisplay.cardCompact reason (Some (fun () -> dispatch LoadLenaFlagSettings)) ]
-                        ]
-                    | None -> ()
-
-                    Html.div [
-                        prop.className "flex gap-2 pt-4 mt-2 border-t border-border-subtle"
-                        prop.children [
-                            Button.secondary "Bearbeiten" (fun () -> dispatch (StartEditing LenaSection))
-                        ]
-                    ]
-                ]
-            ]
-        else
-            Html.div [
-                prop.className "space-y-5 p-4"
-                prop.custom ("data-testid", "settings-lena-form")
-                prop.children [
-                    Input.groupWithError
-                        "Flag-Farbe für Lena"
-                        (faultAt (FormField LenaSection) model)
-                        (Input.selectSimple
-                            model.LenaFlagColorInput
-                            (fun value -> dispatch (UpdateLenaFlagColorInput value))
-                            (("", "Nicht gewählt")
-                             :: (ynabFlagColors |> List.map (fun c -> c, lenaFlagColorLabel c))))
-                    match suggestionNote with
-                    | Some note -> Html.p [ prop.className "text-xs text-text-muted"; prop.text note ]
-                    | None -> ()
-
-                    Button.primaryWithIcon "Einstellungen speichern" (Icons.check Icons.SM Icons.Primary) (fun () -> dispatch SaveLenaFlagColor)
-
-                    Html.div [
-                        prop.className "pt-2"
-                        prop.children [
-                            Button.ghost "Abbrechen" (fun () -> dispatch CancelEditing)
-                        ]
-                    ]
-                ]
-            ]
-    ]
-
-// ============================================
 // Page Header
 // ============================================
 
@@ -1317,11 +1221,6 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                             prop.className "animate-slide-up"
                             prop.style [ style.custom ("animationDelay", "190ms") ]
                             prop.children [ syncSettingsCard model dispatch ]
-                        ]
-                        Html.div [
-                            prop.className "animate-slide-up"
-                            prop.style [ style.custom ("animationDelay", "225ms") ]
-                            prop.children [ lenaFlagCard model dispatch ]
                         ]
                         Html.div [
                             prop.className "animate-slide-up"

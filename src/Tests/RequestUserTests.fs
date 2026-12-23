@@ -115,7 +115,10 @@ let private stateOnly endpoint prepare = { Endpoint = endpoint; Writes = OnlySta
 let private entryArgs (entry: unit -> Ledger.Events.EntryId) (rest: obj list) () : obj list = box (guidOf (entry ())) :: rest
 
 let private reviewed : ReviewMarkState = { IsApproved = true; ClearedState = ReviewCleared }
-let private orange : FlagState = { Color = Some "orange"; Name = None }
+/// Eine Buchung, zu der Roman Max gefragt hat (Lena nimmt zurück) bzw. Lena (sie erledigt), als Argumente mit der Frage.
+let private questionArgs (asked: User) () : obj list =
+    let entry, question = questioned asked
+    [ box (guidOf entry); box question ]
 
 let private writes : Write list = [
     // Kassenbuch
@@ -134,10 +137,14 @@ let private writes : Write list = [
     decides "LedgerApi.setEntryMemo" (entryArgs cash [ box "Eis" ])
     decides "LedgerApi.setEntryPayee" (entryArgs cash [ box (Some "Eisdiele") ])
     decides "LedgerApi.setEntryAmount" (entryArgs cash [ box ({ Amount = Some 60m; Direction = AmountDirectionOutflow }: AmountChangeRequest) ])
-    decides "LedgerApi.setLenaFlag" (entryArgs cash [ box AssignLena ])
-    decides "LedgerApi.restoreFlag" (entryArgs cash [ box orange ])
-    decides "LedgerApi.setLenaFlagBatch" (fun () -> [ box (BatchPicked [ guidOf (cash ()) ]); box AssignLena ])
-    decides "LedgerApi.restoreFlagBatch" (fun () -> [ box [ ({ EntryId = guidOf (cash ()); Previous = orange }: FlagBatchChange) ] ])
+    // Die Anfragen kommen von Lena: sie fragt Roman, erledigt ihre Frage und nimmt eine an Max zurück.
+    decides "LedgerApi.askUser" (entryArgs cash [ box romanUserId ])
+    decides "LedgerApi.resolveQuestion" (questionArgs lenaUser)
+    decides "LedgerApi.withdrawQuestion" (questionArgs maxUser)
+    decides "LedgerApi.undoQuestion" (fun () -> [ box (withdrawnQuestion ()) ])
+    decides "LedgerApi.askUserBatch" (fun () -> [ box (BatchPicked [ guidOf (cash ()) ]); box romanUserId ])
+    decides "LedgerApi.withdrawQuestionBatch" (fun () -> [ box (BatchPicked [ guidOf (fst (questioned maxUser)) ]) ])
+    decides "LedgerApi.undoQuestionBatch" (fun () -> [ box [ withdrawnQuestion () ] ])
     decides "LedgerApi.addLedgerBooking" (fun () ->
         let (LedgerAccountId bar) = account "Bar"
         [ box ({ EntryId = None; AccountId = bar; Amount = 8.60m; IsOutflow = true; PayeeName = "Markt"; Target = None
@@ -202,11 +209,11 @@ let private reads : (string * obj list) list = [
     "LedgerApi.getLedgerEntriesPage",
     [ box
         ({ AccountId = None; Scope = EveryAccount; Page = 0; PageSize = 5; LocallyRemoved = 0; IncludeDeleted = false; OnlyNeedsReview = false
-           OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = None; AmountMin = None
+           QuestionFor = None; WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = None; AmountMin = None
            AmountMax = None; AmountDirection = AllDirections; Sort = LedgerSort.defaultSort }: LedgerEntryPageQuery) ]
     "LedgerApi.getLedgerPayeeSuggestions", 
     [ box
-        ({ AccountId = None; Scope = EveryAccount; IncludeDeleted = false; OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false
+        ({ AccountId = None; Scope = EveryAccount; IncludeDeleted = false; OnlyNeedsReview = false; QuestionFor = None; WithoutCategory = false
            CategoryIds = []; DateFrom = None; DateTo = None; Search = None; AmountMin = None; AmountMax = None
            AmountDirection = AllDirections }: LedgerPayeeSuggestionQuery) ]
     "LedgerApi.getLedgerAccountBalances", []
@@ -236,20 +243,14 @@ let private reads : (string * obj list) list = [
 ]
 
 /// Läuft auf dem Testhost, mit der Kategorie der Aufteilungen, ohne Pins und ohne ausgeblendeten Monat danach. Der Stand
-/// des laufenden Monats und der Lena-Farbe geht am Ende wieder weg.
+/// des laufenden Monats geht am Ende wieder weg.
 let private onHost (body: HttpClient -> unit) =
     RemotingPipelineTests.withTestHost (fun client ->
         Ledger.Persistence.upsertCategories [ { Id = food.CategoryId; Name = food.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
         |> run
-        let colorKey = Ledger.CommandHandlers.lenaFlagColorSettingKey
-        let color = Persistence.Settings.getSetting colorKey |> run
-        Persistence.Settings.setSetting colorKey "purple" false |> run
         try
             body client
         finally
-            match color with
-            | Some value -> Persistence.Settings.setSetting colorKey value false |> run
-            | None -> Persistence.Settings.deleteSetting colorKey |> run
             use conn = global.Persistence.getConnection ()
             conn.Execute (
                 "DELETE FROM ynab_month_snapshot WHERE month = @month; DELETE FROM ynab_month_snapshot_categories WHERE month = @month",

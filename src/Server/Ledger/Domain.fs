@@ -225,10 +225,13 @@ type Entry = {
     /// `Cleared`. Bestandsereignisse ohne dieses Feld (Schema-Version 1) gelten als
     /// `true` (`Ledger.Events.Codec.decodeObservedV1` und Geschwister).
     Approved: bool
-    /// YNABs `flag_color`/`flag_name`, roh (ADR 0032). Die Deutung (Rückfrage Lena,
-    /// Markiert, kein Flag) ist Sache des Lesepfads (`Ledger.QueryHandlers.ReadModel`).
+    /// YNABs `flag_color`/`flag_name`, roh (ADR 0032): *Markiert* oder kein Flag. Ein Flag mit Namen „Lena“ steht hier
+    /// nie, `apply` deutet es als Frage (`OpenQuestion`, ledger-p2hd0).
     FlagColor: string option
     FlagName: string option
+    /// Die offene Rückfrage an einen Nutzer (ledger-p2hd0), höchstens eine. Sie bleibt auch an einer gelöschten oder
+    /// wartenden Buchung stehen, Liste und Zähler blenden sie dort aus.
+    OpenQuestion: EntryQuestion option
     /// Grund des offenen Fehlschlags beim Zurückschreiben des Prüfvermerks nach YNAB
     /// (ADR 0050, Punkt 7): "Prüfvermerk nicht in YNAB". `None`, wenn nichts offen ist.
     ReviewMarkWriteBackFailure: string option
@@ -316,13 +319,36 @@ let knownImportDecision (entry: Entry) : KnownImportDecision =
     elif entry.Removal.IsSome then SkipKnownImport
     else SendImportAgain
 
-/// Deutet der rohe Flag-Name als *Rückfrage Lena*? "Lena" nach Trim, ohne Beachtung der
-/// Groß-/Kleinschreibung (ADR 0032, Punkt 5). Die eine Stelle dieser Deutung: der Lesepfad
-/// (`ReadModel.flagOf`) und die Flag-Befehle (ADR 0056) lesen beide sie.
+/// Steht der rohe Flag-Name für eine Frage an Lena? "Lena" nach Trim, ohne Beachtung der
+/// Groß-/Kleinschreibung (ADR 0032, Punkt 5). Nur für Ereignisse von vor ledger-p2hd0: `apply` und die Sätze der
+/// Historie lesen beide diese Funktion.
 let isLenaFlagName (flagName: string option) : bool =
     match flagName with
     | Some name -> String.Equals(name.Trim(), "Lena", StringComparison.OrdinalIgnoreCase)
     | None -> false
+
+/// Trägt den Flag-Stand eines alten Ereignisses ein (ledger-p2hd0). Der Name „Lena“ ist eine Frage von Roman an Lena, ein
+/// anderes Flag bleibt daneben stehen; war Lena schon über das Flag gefragt, gilt die Frage weiter mit ihrem Datum. Jeder
+/// andere Stand ist das neue Flag und beendet die Frage aus dem Lena-Flag (`QuestionId` = Id der Buchung).
+let private withFlagOfOldEvent (event: LedgerEvent) (color: string option) (name: string option) (entry: Entry) : Entry =
+    let (EntryId id) = event.EntryId
+    let askedByFlag = entry.OpenQuestion |> Option.exists (fun q -> q.QuestionId = id)
+    if not (isLenaFlagName name) then
+        { entry with
+            FlagColor = color
+            FlagName = name
+            OpenQuestion = if askedByFlag then None else entry.OpenQuestion }
+    elif askedByFlag then
+        entry
+    else
+        { entry with
+            OpenQuestion =
+                Some {
+                    QuestionId = id
+                    AskedUserId = lenaUserId
+                    AskedByUserId = romanUserId
+                    AskedAt = event.OccurredAt
+                } }
 
 /// Ist eine Buchung "zu prüfen"? Wahr, wenn sie in YNAB nicht genehmigt ist oder ihr
 /// Cleared-Status noch offen ist (ADR 0032): Roman markiert eine Buchung erst als
@@ -563,13 +589,26 @@ let private requireCategoryXorSplits
         | Error (SumMismatch (expected, actual)) when abs (expected - actual) <= 0.01m -> ()
         | Error err -> invalidOp $"{eventName}: Splits verletzen die mkSplits-Invarianten ({err})"
 
+/// Die offene Frage mit den heutigen Namen (ledger-p2hd0). Nutzer werden nie gelöscht; ohne Namen steht nur eine Id aus
+/// einem fremden Datenbankstand da.
+let questionViewOf (names: UserNames) (question: EntryQuestion) : OpenQuestionView =
+    let nameOf userId = Map.tryFind userId names |> Option.defaultValue "Unbekannt"
+    {
+        QuestionId = question.QuestionId
+        AskedUserId = question.AskedUserId
+        AskedUserName = nameOf question.AskedUserId
+        AskedByUserId = question.AskedByUserId
+        AskedByUserName = nameOf question.AskedByUserId
+        AskedAt = question.AskedAt
+    }
+
 /// Der Payee einer Bewertungsbuchung (ledger-nwd34).
 [<Literal>]
 let valuationPayee = "Bewertung"
 
 /// Die Buchung, die ein Bank-Import (`EntryImportedFromComdirect`, `EntryImportedFromIng`) anlegt: kategorielos,
 /// die Kategorisierung folgt als eigenes Ereignis (Regel oder Roman) in derselben Sequenz, noch nicht mit YNAB
-/// verknüpft. Die Zweige in `apply` unterscheiden sich nur im Flag.
+/// verknüpft, ohne Flag und ohne Frage.
 let private newImportedEntry
     (entryId: EntryId)
     (accountId: LedgerAccountId)
@@ -579,8 +618,6 @@ let private newImportedEntry
     (memo: string option)
     (cleared: ClearedState)
     (approved: bool)
-    (flagColor: string option)
-    (flagName: string option)
     : Entry =
     {
         Id = entryId
@@ -597,8 +634,9 @@ let private newImportedEntry
         SplitTransferCounterparts = Map.empty
         Removal = None
         Approved = approved
-        FlagColor = flagColor
-        FlagName = flagName
+        FlagColor = None
+        FlagName = None
+        OpenQuestion = None
         ReviewMarkWriteBackFailure = None
         CategorizationWriteBackFailure = None
         FlagWriteBackFailure = None
@@ -667,8 +705,9 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             SplitTransferCounterparts = Map.empty
             Removal = None
             Approved = p.Approved
-            FlagColor = p.FlagColor
-            FlagName = p.FlagName
+            FlagColor = None
+            FlagName = None
+            OpenQuestion = None
             ReviewMarkWriteBackFailure = None
             CategorizationWriteBackFailure = None
             FlagWriteBackFailure = None
@@ -683,6 +722,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             MergedIntoEntryId = None
             AwaitsCounterpartLink = false
         }
+        |> withFlagOfOldEvent event p.FlagColor p.FlagName
 
     | EntryDetailsChangeObservedInYnab p ->
         let e = requireExisting ()
@@ -725,12 +765,41 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         let e = requireExisting ()
         // Der Stand von YNAB gilt, ein offener Fehlschlag beim Zurückschreiben des Flags
         // ist damit beendet (ADR 0056, Punkt 5).
-        { e with FlagColor = p.NewFlagColor; FlagName = p.NewFlagName; FlagWriteBackFailure = None }
+        { withFlagOfOldEvent event p.NewFlagColor p.NewFlagName e with FlagWriteBackFailure = None }
 
     | EntryFlagChangedInBb p ->
         // Eine neue Geste setzt einen offenen Fehlschlag zurück (ADR 0056, Punkt 5).
         let e = requireExisting ()
-        { e with FlagColor = p.NewFlagColor; FlagName = p.NewFlagName; FlagWriteBackFailure = None }
+        { withFlagOfOldEvent event p.NewFlagColor p.NewFlagName e with FlagWriteBackFailure = None }
+
+    | EntryQuestionAsked p ->
+        let e = requireExisting ()
+        match event.Actor with
+        | UserInBb askedBy ->
+            { e with
+                OpenQuestion =
+                    Some {
+                        QuestionId = p.QuestionId
+                        AskedUserId = p.AskedUserId
+                        AskedByUserId = askedBy
+                        AskedAt = event.OccurredAt
+                    } }
+        | _ ->
+            let (EntryId id) = event.EntryId
+            invalidOp $"EntryQuestionAsked auf Buchung {id} ohne fragenden Nutzer"
+
+    | EntryQuestionWithdrawn questionId
+    | EntryQuestionResolved questionId ->
+        let e = requireExisting ()
+        if e.OpenQuestion |> Option.exists (fun q -> q.QuestionId = questionId) then
+            { e with OpenQuestion = None }
+        else
+            let (EntryId id) = event.EntryId
+            invalidOp $"{eventTypeName event.Body} auf Buchung {id}: die Frage {questionId} ist nicht offen"
+
+    | EntryQuestionReopened question ->
+        let e = requireExisting ()
+        { e with OpenQuestion = Some question }
 
     | EntryFlagWriteBackFailed p ->
         let e = requireExisting ()
@@ -935,13 +1004,11 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             invalidOp $"Buchung {id} hat keinen offenen Ersatz mit import_id {p.NewImportId}"
 
     | EntryImportedFromComdirect p ->
-        // Rückfrage Lena beim Import (ynab-sync-d9e51): sofort als Flag im Zustand.
-        newImportedEntry
-            event.EntryId p.AccountId p.Date p.Amount p.Payee p.Memo p.Cleared p.Approved p.FlagColor p.FlagName
+        newImportedEntry event.EntryId p.AccountId p.Date p.Amount p.Payee p.Memo p.Cleared p.Approved
+        |> withFlagOfOldEvent event p.FlagColor p.FlagName
 
     | EntryImportedFromIng p ->
-        // Keine Rückfrage Lena beim ING-Import: die Buchung entsteht ohne Flag.
-        newImportedEntry event.EntryId p.AccountId p.Date p.Amount p.Payee p.Memo p.Cleared p.Approved None None
+        newImportedEntry event.EntryId p.AccountId p.Date p.Amount p.Payee p.Memo p.Cleared p.Approved
 
     | EntryCategorizedByRule p ->
         let e = requireExisting ()
@@ -982,6 +1049,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             Approved = p.Approved
             FlagColor = None
             FlagName = None
+            OpenQuestion = None
             ReviewMarkWriteBackFailure = None
             CategorizationWriteBackFailure = None
             FlagWriteBackFailure = None
@@ -1000,7 +1068,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
     | ValuationRecorded p ->
         // ledger-nwd34: die Bewertungsbuchung, Payee „Bewertung“, ohne Memo, ohne Flag; geprüft und ausgeglichen,
         // weil niemand sie nachsehen muss (das `true` ist `approved`). Im Budget-Konto mit der Kategorie „Zu verteilen“.
-        { newImportedEntry event.EntryId p.AccountId p.Date p.Amount (Some valuationPayee) None Cleared true None None with
+        { newImportedEntry event.EntryId p.AccountId p.Date p.Amount (Some valuationPayee) None Cleared true with
             Category = p.Category }
 
     | EntryLinkedToYnab _ when existing |> Option.exists isHeldAsPossibleDuplicate ->
@@ -1140,6 +1208,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             Approved = p.Approved
             FlagColor = None
             FlagName = None
+            OpenQuestion = None
             ReviewMarkWriteBackFailure = None
             CategorizationWriteBackFailure = None
             FlagWriteBackFailure = None
@@ -2001,9 +2070,6 @@ type ImportPushInput = {
     Memo: string option
     PushedAt: DateTime
     ReviewSteps: ReviewStep list
-    /// Die Lena-Flag-Farbe, mit der die Buchung gesendet wird (Rückfrage beim Import,
-    /// ynab-sync-d9e51). `Some` schreibt Farbe und Name "Lena" in die Entstehung.
-    LenaFlagColor: string option
 }
 
 /// Baut aus einer Bank-Buchung und ihrer Review-Spur die geordnete Ereignisfolge,
@@ -2059,11 +2125,11 @@ let recordImportPush
                 // Der Push sendet kein `approved`; YNAB legt die Buchung unbestätigt
                 // an (ADR 0032).
                 Approved = false
-                FlagColor = input.LenaFlagColor
-                FlagName = input.LenaFlagColor |> Option.map (fun _ -> lenaFlagName)
+                // Kein Flag beim Import (ADR 0093).
+                FlagColor = None
+                FlagName = None
             }
         | FromIng ->
-            // Keine Rückfrage Lena beim ING-Import (Task-Notes ledger-jebte): `LenaFlagColor` bleibt hier ungelesen.
             EntryImportedFromIng {
                 AccountId = input.AccountId
                 ImportId = input.ImportId
@@ -2174,3 +2240,11 @@ let private splitTargetIdentity (target: SplitTarget) : SplitTarget =
 let categorizationIdentity (category: CategoryRef option) (splits: TransactionSplit list) =
     category |> Option.map (fun c -> c.CategoryId),
     splits |> List.map (fun s -> { s with Target = splitTargetIdentity s.Target })
+
+/// Die Frage mit dieser Id, wie sie im Log der Buchung zuletzt offen war (ledger-p2hd0), Grundlage von „Rückgängig“. Rein.
+let questionInLog (questionId: Guid) (events: LedgerEvent list) : EntryQuestion option =
+    events
+    |> List.scan (fun state event -> Some (apply state event)) None
+    |> List.choose (Option.bind (fun entry -> entry.OpenQuestion))
+    |> List.filter (fun q -> q.QuestionId = questionId)
+    |> List.tryLast

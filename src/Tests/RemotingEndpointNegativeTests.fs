@@ -127,7 +127,7 @@ let private emptyPageQuery (accountId: Guid) : LedgerEntryPageQuery =
       LocallyRemoved = 0
       IncludeDeleted = false
       OnlyNeedsReview = false
-      OnlyAskLena = false
+      QuestionFor = None
       WithoutCategory = false
       CategoryIds = []
       DateFrom = None
@@ -198,10 +198,6 @@ let private rows : Row list = [
       Run = fun () ->
         let s = settings.getSettings () |> run
         Expect.isNone s.Comdirect "kein Comdirect" }
-    { Endpoint = "SettingsApi.getLenaFlagSettings"; Case = "Leerzustand ohne Absturz"
-      Run = fun () -> settings.getLenaFlagSettings () |> run |> ignore }
-    { Endpoint = "SettingsApi.saveLenaFlagColor"; Case = "unbekannte Farbe wird abgelehnt"
-      Run = fun () -> settings.saveLenaFlagColor (Some "kariert") |> run |> expectError "Farbe" }
     { Endpoint = "SettingsApi.saveComdirectCredentials"; Case = "leere Zugangsdaten werden abgelehnt"
       Run = fun () ->
         settings.saveComdirectCredentials { ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = None }
@@ -359,7 +355,7 @@ let private rows : Row list = [
         let q = emptyPageQuery (Guid.NewGuid())
         let suggestions =
             ledgerApi.getLedgerPayeeSuggestions
-                { AccountId = q.AccountId; Scope = EveryAccount; IncludeDeleted = false; OnlyNeedsReview = false; OnlyAskLena = false
+                { AccountId = q.AccountId; Scope = EveryAccount; IncludeDeleted = false; OnlyNeedsReview = false; QuestionFor = None
                   WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = None
                   AmountMin = None; AmountMax = None; AmountDirection = AllDirections }
             |> run
@@ -482,10 +478,20 @@ let private rows : Row list = [
         |> run |> Result.map (fun o -> o.Changed) |> expectNothingChanged }
     { Endpoint = "LedgerApi.setEntryCategoryBatch"; Case = "Auswahl nur aus unbekannten Buchungen ändert nichts"
       Run = fun () -> expectNothingChanged (ledgerApi.setEntryCategoryBatch (BatchPicked [ Guid.NewGuid() ]) None |> run |> Result.map (fun o -> o.Changed)) }
-    { Endpoint = "LedgerApi.setLenaFlag"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.setLenaFlag (Guid.NewGuid()) AssignLena |> run |> expectError "Lena" }
-    { Endpoint = "LedgerApi.restoreFlag"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.restoreFlag (Guid.NewGuid()) { Color = None; Name = None } |> run |> expectError "Flagge zurück" }
+    // ledger-p2hd0: sich selbst, ein unbekannter Nutzer und eine unbekannte Buchung.
+    { Endpoint = "LedgerApi.askUser"; Case = "sich selbst, unbekannter Nutzer und unbekannte Buchung: Fehler"
+      Run = fun () ->
+        ledgerApi.askUser (Guid.NewGuid()) Server.Users.romanUserId |> run |> expectError "sich selbst"
+        ledgerApi.askUser (Guid.NewGuid()) (UserId (Guid.NewGuid())) |> run |> expectError "unbekannter Nutzer"
+        ledgerApi.askUser (Guid.NewGuid()) Server.Users.lenaUserId |> run |> expectError "unbekannte Buchung" }
+    { Endpoint = "LedgerApi.resolveQuestion"; Case = "unbekannte Buchung: Fehler"
+      Run = fun () -> ledgerApi.resolveQuestion (Guid.NewGuid()) (Guid.NewGuid()) |> run |> expectError "Erledigt" }
+    { Endpoint = "LedgerApi.withdrawQuestion"; Case = "unbekannte Buchung: Fehler"
+      Run = fun () -> ledgerApi.withdrawQuestion (Guid.NewGuid()) (Guid.NewGuid()) |> run |> expectError "Zurücknehmen" }
+    { Endpoint = "LedgerApi.undoQuestion"; Case = "unbekannte Buchung: Fehler"
+      Run = fun () ->
+        ledgerApi.undoQuestion { EntryId = Guid.NewGuid(); ExpectedQuestionId = None; PreviousQuestionId = Some (Guid.NewGuid()) }
+        |> run |> expectError "Rückgängig" }
     { Endpoint = "LedgerApi.setEntryMemo"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.setEntryMemo (Guid.NewGuid()) "Notiz" |> run |> expectError "Memo" }
     // ledger-fxt09: Payee ändern. Leer scheitert an der API-Grenze, eine unbekannte Buchung im Befehl,
@@ -521,11 +527,18 @@ let private rows : Row list = [
                 { Amount = { Amount = Some 2m; Direction = AmountDirectionOutflow }; Lines = [ categoryLine -1m; categoryLine -1m ] }
             |> run
         Expect.equal (Result.map ignore result) (Error outsideBudgetSentence) "außerhalb des Budgets" }
-    { Endpoint = "LedgerApi.setLenaFlagBatch"; Case = "Auswahl nur aus unbekannten Buchungen: Fehler"
-      Run = fun () -> ledgerApi.setLenaFlagBatch (BatchPicked [ Guid.NewGuid() ]) AssignLena |> run |> expectError "Lena Auswahl" }
-    { Endpoint = "LedgerApi.restoreFlagBatch"; Case = "unbekannte Buchung ändert nichts"
+    { Endpoint = "LedgerApi.askUserBatch"; Case = "sich selbst: Fehler; unbekannte Buchung ändert nichts"
       Run = fun () ->
-        ledgerApi.restoreFlagBatch [ { EntryId = Guid.NewGuid(); Previous = { Color = None; Name = None } } ]
+        ledgerApi.askUserBatch (BatchPicked [ Guid.NewGuid() ]) Server.Users.romanUserId |> run |> expectError "sich selbst"
+        ledgerApi.askUserBatch (BatchPicked [ Guid.NewGuid() ]) Server.Users.lenaUserId
+        |> run |> Result.map (fun o -> o.Changed) |> expectNothingChanged }
+    { Endpoint = "LedgerApi.withdrawQuestionBatch"; Case = "unbekannte Buchung ändert nichts"
+      Run = fun () ->
+        ledgerApi.withdrawQuestionBatch (BatchPicked [ Guid.NewGuid() ])
+        |> run |> Result.map (fun o -> o.Changed) |> expectNothingChanged }
+    { Endpoint = "LedgerApi.undoQuestionBatch"; Case = "unbekannte Buchung ändert nichts"
+      Run = fun () ->
+        ledgerApi.undoQuestionBatch [ { EntryId = Guid.NewGuid(); ExpectedQuestionId = None; PreviousQuestionId = Some (Guid.NewGuid()) } ]
         |> run |> Result.map (fun o -> o.Changed) |> expectNothingChanged }
 
     // ---------------- BudgetApi ----------------

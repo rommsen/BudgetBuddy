@@ -909,6 +909,7 @@ let splitCategoryIdsTests =
                 Approved = true
                 FlagColor = None
                 FlagName = None
+                OpenQuestion = None
                 ReviewMarkWriteBackFailure = None
                 CategorizationWriteBackFailure = None
                 FlagWriteBackFailure = None
@@ -946,6 +947,7 @@ let splitCategoryIdsTests =
                 Approved = true
                 FlagColor = None
                 FlagName = None
+                OpenQuestion = None
                 ReviewMarkWriteBackFailure = None
                 CategorizationWriteBackFailure = None
                 FlagWriteBackFailure = None
@@ -977,6 +979,7 @@ let splitCategoryIdsTests =
                 Approved = true
                 FlagColor = None
                 FlagName = None
+                OpenQuestion = None
                 ReviewMarkWriteBackFailure = None
                 CategorizationWriteBackFailure = None
                 FlagWriteBackFailure = None
@@ -1013,6 +1016,7 @@ let splitCategoryIdsTests =
                 Approved = true
                 FlagColor = None
                 FlagName = None
+                OpenQuestion = None
                 ReviewMarkWriteBackFailure = None
                 CategorizationWriteBackFailure = None
                 FlagWriteBackFailure = None
@@ -1054,7 +1058,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = pushedAt
                     ReviewSteps = []
-                    LenaFlagColor = None
                 }
 
             Expect.equal
@@ -1101,7 +1104,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = pushedAt
                     ReviewSteps = [ ruleStep; userStep ]
-                    LenaFlagColor = None
                 }
 
             Expect.equal
@@ -1155,7 +1157,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc)
                     ReviewSteps = [ orderIdStep ]
-                    LenaFlagColor = None
                 }
 
             Expect.equal
@@ -1205,7 +1206,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc)
                     ReviewSteps = [ ruleStep; removeOverrideStep ]
-                    LenaFlagColor = None
                 }
 
             match events |> List.tryFind (fun e -> eventTypeName e.Body = "EntryRecategorized") with
@@ -1248,7 +1248,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = DateTime(2026, 3, 6, 10, 0, 0, DateTimeKind.Utc)
                     ReviewSteps = [ step ]
-                    LenaFlagColor = None
                 }
 
             let expectedPayeeName = Server.PayeeFormatting.resolvePayeeName step.PayeeOverride None
@@ -1291,7 +1290,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = DateTime(2026, 3, 4, 10, 0, 0, DateTimeKind.Utc)
                     ReviewSteps = [ step ]
-                    LenaFlagColor = None
                 }
 
             match events |> List.tryFind (fun e -> eventTypeName e.Body = "EntryRecategorized") with
@@ -1332,7 +1330,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = DateTime(2026, 3, 5, 10, 0, 0, DateTimeKind.Utc)
                     ReviewSteps = [ step ]
-                    LenaFlagColor = None
                 }
 
             match events |> List.tryFind (fun e -> eventTypeName e.Body = "EntryRecategorized") with
@@ -1369,7 +1366,6 @@ let recordImportPushTests =
                     Memo = None
                     PushedAt = DateTime(2026, 3, 6, 10, 0, 0, DateTimeKind.Utc)
                     ReviewSteps = [ step ]
-                    LenaFlagColor = None
                 }
 
             match events |> List.tryFind (fun e -> eventTypeName e.Body = "EntryCategorizedByRule") with

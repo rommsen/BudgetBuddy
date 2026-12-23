@@ -2,8 +2,9 @@
 id: ADR-0064
 title: Lena fragen beim Import: Zustand an der Sitzungs-Transaktion, Flag im Import-Ereignis
 scope: ynab-sync
-status: accepted
+status: superseded
 date: 2026-10-26
+superseded_by: [0122]
 related_tasks: [ynab-sync-d9e51]
 related_adrs: [0021, 0056, 0061]
 ---

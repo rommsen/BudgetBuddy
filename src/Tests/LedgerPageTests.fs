@@ -71,6 +71,7 @@ let private entry (n: int) (amount: decimal) : Entry = {
     Approved = true
     FlagColor = None
     FlagName = None
+    OpenQuestion = None
     ReviewMarkWriteBackFailure = None
     CategorizationWriteBackFailure = None
     FlagWriteBackFailure = None
@@ -96,7 +97,7 @@ let private recorded (seq: int) (actor: Actor) (body: LedgerEventBody) : Recorde
 }
 
 let private entryView (n: int) (amount: decimal) (deleted: bool) : LedgerEntryView =
-    ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab { entry n amount with Removal = (if deleted then Some DeletionObservedInYnab else None) }
+    ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab { entry n amount with Removal = (if deleted then Some DeletionObservedInYnab else None) }
 
 // ============================================
 // Reine Abbildung: Ereignis -> Historien-Satz
@@ -433,7 +434,7 @@ let readModelTests =
     testList "Kassenbuch-Sichten" [
 
         test "Buchung wird mit Kategorie-Name und Herkunft zur Sicht" {
-            let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
+            let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
             Expect.equal view.Id (entryGuid 1) "Die eigene Buchungs-Id bleibt"
             Expect.equal view.CategoryName (Some "Lebensmittel") "Der Name, nicht die Id"
             Expect.equal view.Origin MirroredFromYnab "Die Herkunft wird durchgereicht"
@@ -469,19 +470,15 @@ let readModelTests =
                 "nicht genehmigt, obwohl abgeglichen: zu prüfen"
         }
 
-        test "Flag-Deutung: kein Flag, Lena (case-insensitiv, getrimmt), sonst Markiert" {
-            // AC10.
+        test "Flag-Deutung: kein Flag, sonst Markiert, auch nur mit Farbe oder nur mit Namen" {
             Expect.equal (ReadModel.flagOf None None) NoFlag "kein Flag gesetzt"
-            Expect.equal (ReadModel.flagOf (Some "purple") (Some "Lena")) AskLena "genauer Name"
-            Expect.equal (ReadModel.flagOf (Some "purple") (Some "lena")) AskLena "Klein geschrieben"
-            Expect.equal (ReadModel.flagOf (Some "purple") (Some " Lena ")) AskLena "mit Leerzeichen"
-            Expect.equal (ReadModel.flagOf (Some "red") (Some "Temporär")) Marked "ein anderer Name"
+            Expect.equal (ReadModel.flagOf (Some "red") (Some "Temporär")) Marked "Farbe und Name"
             Expect.equal (ReadModel.flagOf (Some "red") None) Marked "nur eine Farbe, kein Name"
-            Expect.equal (ReadModel.flagOf None (Some "Lena's Kram")) Marked "kein exakter Treffer auf 'Lena'"
+            Expect.equal (ReadModel.flagOf None (Some "Temporär")) Marked "nur ein Name"
         }
 
         test "Geloeschte Buchung bleibt sichtbar und traegt das Kennzeichen" {
-            let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab { entry 1 -42.5m with Removal = Some DeletionObservedInYnab }
+            let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab { entry 1 -42.5m with Removal = Some DeletionObservedInYnab }
             Expect.isTrue view.Removal.IsSome "Das Kennzeichen ueberlebt die Abbildung"
         }
 
@@ -547,7 +544,7 @@ let private page (entries: LedgerEntryView list) (totalCount: int) : LedgerEntry
     TotalAmount = entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR"
     DeletedCount = entries |> List.filter (fun e -> e.Removal.IsSome) |> List.length
     NeedsReviewCount = entries |> List.filter (fun e -> e.NeedsReview) |> List.length
-    AskLenaCount = 0
+    QuestionCounts = Map.empty
     WithoutCategoryCount = 0
 }
 
@@ -1064,14 +1061,14 @@ let reducerTests =
             let search, _, _ = Components.Ledger.State.update (SetSearchDraft "abc") (freshModel ())
             let low, _, _ = Components.Ledger.State.update (SetAmountMinDraft "5") search
             let typing, _, _ = Components.Ledger.State.update (SetAmountMaxDraft "9") low
-            let preset = Components.Ledger.State.presetQuickFilter PresetAskLena typing
+            let preset = Components.Ledger.State.presetQuickFilter (PresetQuestionFor lenaUser.Id) typing
             Expect.equal (preset.SearchDraft, preset.AmountMinDraft, preset.AmountMaxDraft) ("", "", "") "Eingabefelder leer"
         }
 
-        // Bug ledger-p2pgd: beide Sprünge ließen „Gelöschte zeigen“ und die Sortierung stehen. „Lena“ aus der Übersicht
+        // Bug ledger-p2pgd: beide Sprünge ließen „Gelöschte zeigen“ und die Sortierung stehen. „An Lena“ aus der Übersicht
         // zeigte dann gelöschte Buchungen mit und wich vom Zähler ab.
         for name, jump, chip in
-            [ "Ein Eintrag aus „Zu tun“", Components.Ledger.State.presetQuickFilter PresetAskLena, ActiveFilter.AskLena
+            [ "Ein Eintrag aus „Zu tun“", Components.Ledger.State.presetQuickFilter (PresetQuestionFor lenaUser.Id), ActiveFilter.Question lenaUser.Id
               "„Im Kassenbuch zeigen“ im Report",
               Components.Ledger.State.presetFilters { noFilters with WithoutCategory = true },
               ActiveFilter.WithoutCategory ] do
@@ -1169,7 +1166,7 @@ let reducerTests =
                           AmountMax = Some 50m
                           AmountDirection = OnlyOutflows
                           WithoutCategory = true
-                          OnlyAskLena = true }
+                          QuestionFor = Some lenaUser.Id }
                     OnlyNeedsReview = true
                     IncludeDeleted = true }
             let updated, cmd, _ = Components.Ledger.State.update ClearAllFilters withEverything
@@ -1807,7 +1804,7 @@ let private baseQuery (accountId: Guid option) : LedgerEntryPageQuery = {
     LocallyRemoved = 0
     IncludeDeleted = false
     OnlyNeedsReview = false
-    OnlyAskLena = false
+    QuestionFor = None
     WithoutCategory = false
     CategoryIds = []
     DateFrom = None
@@ -1826,7 +1823,7 @@ let private baseSuggestionQuery (accountId: Guid option) : LedgerPayeeSuggestion
     Scope = EveryAccount
     IncludeDeleted = false
     OnlyNeedsReview = false
-    OnlyAskLena = false
+    QuestionFor = None
     WithoutCategory = false
     CategoryIds = []
     DateFrom = None
@@ -3354,7 +3351,7 @@ let categoryGroupLookupTests =
                           zeile (ToCategory (andere.CategoryId, "Haushalt"))
                           zeile Uncategorized ] }
             let names = Map.ofList [ altId, "Essen"; andereId, "   " ]
-            let view = ReadModel.toEntryView names Map.empty MirroredFromYnab e
+            let view = ReadModel.toEntryView Map.empty names Map.empty MirroredFromYnab e
 
             Expect.equal view.CategoryName (Some "Essen") "Kopf wird live aufgelöst"
             Expect.equal
@@ -3365,9 +3362,9 @@ let categoryGroupLookupTests =
                 "Split-Ziel live; leerer Name fällt zurück; Uncategorized unverändert"
 
         testCase "toEntryView fällt ohne Treffer auf den gespeicherten Namen zurück, ohne Kategorie bleibt None" <| fun () ->
-            let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab (entry 1 -10m)
+            let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab (entry 1 -10m)
             Expect.equal view.CategoryName (Some "Lebensmittel") "Rückfall auf den gespeicherten Namen"
-            let ohne = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab { entry 1 -10m with Category = None }
+            let ohne = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab { entry 1 -10m with Category = None }
             Expect.equal ohne.CategoryName None "ohne Kategorie bleibt CategoryName None"
 
         testCase "getLedgerEntriesPage löst den Blattnamen live aus ledger_categories auf" <| fun () ->
@@ -3392,12 +3389,12 @@ let categoryGroupLookupTests =
             // selbst, durch die Signatur erzwungen (ein Map-Parameter, kein Zugriff
             // auf die Datenbank innerhalb der Funktion).
             let groups = Map.ofList [ (let (YnabCategoryId id) = (category 1 "x").CategoryId in id), "Alltag" ]
-            let view1 = ReadModel.toEntryView Map.empty groups MirroredFromYnab (entry 1 -42.5m)
-            let view2 = ReadModel.toEntryView Map.empty groups MirroredFromYnab (entry 1 -42.5m)
+            let view1 = ReadModel.toEntryView Map.empty Map.empty groups MirroredFromYnab (entry 1 -42.5m)
+            let view2 = ReadModel.toEntryView Map.empty Map.empty groups MirroredFromYnab (entry 1 -42.5m)
             Expect.equal view1 view2 "reine Funktion: gleiche Eingabe, gleiches Ergebnis"
             Expect.equal view1.CategoryGroupName (Some "Alltag") "die übergebene Zuordnung wird tatsächlich benutzt"
 
-            let leer = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
+            let leer = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
             Expect.equal leer.CategoryGroupName None "eine leere Zuordnung ergibt keine Gruppe, keinen Fehler"
 
         testCase "SplitCategoryGroupNames hat je ToCategory-Zeile mit bekannter Gruppe genau einen Eintrag (ADR 0045)" <| fun () ->
@@ -3408,7 +3405,7 @@ let categoryGroupLookupTests =
                   Memo = None }
             let groups = Map.ofList [ idOf 1, "Alltag"; idOf 2, "Freizeit" ]
             let view =
-                ReadModel.toEntryView Map.empty groups MirroredFromYnab
+                ReadModel.toEntryView Map.empty Map.empty groups MirroredFromYnab
                     { entry 1 -20m with Category = None; Splits = [ zeile 1 "Lebensmittel"; zeile 2 "Kino" ] }
             Expect.equal view.SplitCategoryGroupNames (Map.ofList [ idOf 1, "Alltag"; idOf 2, "Freizeit" ])
                 "genau zwei Einträge, je mit der richtigen Gruppe"
@@ -3421,7 +3418,7 @@ let categoryGroupLookupTests =
                   Memo = None }
             let groups = Map.ofList [ idOf 1, "Alltag"; idOf 2, "   "; idOf 3, "" ]
             let view =
-                ReadModel.toEntryView Map.empty groups MirroredFromYnab
+                ReadModel.toEntryView Map.empty Map.empty groups MirroredFromYnab
                     { entry 1 -20m with Category = None; Splits = [ zeile 1; zeile 2; zeile 3; zeile 4 ] }
             Expect.equal view.SplitCategoryGroupNames (Map.ofList [ idOf 1, "Alltag" ])
                 "nur die bekannte, nicht leere Gruppe hat einen Eintrag"
@@ -3435,12 +3432,12 @@ let categoryGroupLookupTests =
                   Memo = None }
             let offen : TransactionSplit = { transfer with Target = Uncategorized }
             let view =
-                ReadModel.toEntryView Map.empty groups MirroredFromYnab
+                ReadModel.toEntryView Map.empty Map.empty groups MirroredFromYnab
                     { entry 1 -20m with Category = None; Splits = [ transfer; offen ] }
             Expect.isEmpty (Map.toList view.SplitCategoryGroupNames) "auch bei gleicher Guid kein Eintrag"
 
         testCase "SplitCategoryGroupNames ist leer bei einer Buchung ohne Splits" <| fun () ->
-            let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
+            let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
             Expect.isEmpty (Map.toList view.SplitCategoryGroupNames) "keine Splits, keine Einträge"
     ]
 
@@ -3448,7 +3445,7 @@ let categoryGroupLookupTests =
 /// Ziel und ist nicht "ohne Kategorie". Erkannt am rohen `TransferAccountId` oder an
 /// der aufgelösten Gegenbuchung `TransferEntryId`, jede Seite reicht allein.
 let private isTransferTests =
-    let view (e: Entry) = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab e
+    let view (e: Entry) = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab e
     testList "toEntryView: IsTransfer" [
 
         test "Nur TransferAccountId gesetzt ist ein Übertrag" {
