@@ -71,7 +71,8 @@ const popover = () => page.locator(".shadow-2xl");
 
 // Jeder Testfall startet ohne Filter und ohne offene Chrome.
 beforeEach(async () => {
-  const clearAll = page.getByRole("button", { name: "Alle Filter löschen" });
+  // `.first()`: ohne Treffer steht derselbe Knopf auch im leeren Zustand der Liste.
+  const clearAll = page.getByRole("button", { name: "Filter löschen" }).first();
   if (await clearAll.count()) await clearAll.click();
   if (await popover().count()) await page.getByRole("heading", { name: "Kassenbuch" }).click();
   await popover().waitFor({ state: "detached" });

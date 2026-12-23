@@ -3588,8 +3588,8 @@ let private sortChip (dispatch: Msg -> unit) (model: Model) (isAllAccounts: bool
 let private ledgerSearchField (dispatch: Msg -> unit) (model: Model) : ReactElement =
     Input.searchField ledgerSearchTestId "Buchungen durchsuchen" "Suchen…" model.SearchDraft (fun text -> dispatch (SetSearchDraft text))
 
-/// Die Filterleiste selbst: Reihenfolge und "Alle Filter löschen" (AC: „Alle Filter
-/// löschen" sitzt am Ende, erscheint nur, wenn mindestens ein Filter aktiv ist).
+/// Die Filterleiste selbst: Reihenfolge und „Filter löschen“ (sitzt am Ende der Chips
+/// und erscheint nur, wenn mindestens ein Filter aktiv ist).
 /// `elementRef` (dritte Iteration, seit der vierten Iteration ein
 /// Callback-Ref statt eines Objekt-Refs, siehe `ChipBar.bar`): an
 /// `ChipBar.bar` durchgereicht, damit `FilterBarColumn` unten die
