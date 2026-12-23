@@ -56,8 +56,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   infrastructure-pdp2v (toter Code nach YNAB), design-system-cz7w7 (Bausteine ohne Aufrufer). Nur Doku, kein Code geändert.
   **Nächster Schritt:** Welle 1 mit budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c und ledger-q8a02. Danach budgeting-nv1td, dann
   infrastructure-wk8wp, dann die zwei Aufräum-Tasks und erst danach `/architecture-review ledger` (fällig, 12 erledigte Tasks).
-  Promotet ist noch nichts. banking-import-r9tfx (Verlust der Bankverbindung melden) wartet auf fünf Antworten von Roman, sie stehen in
-  der Task. Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
+  Welle 1 ist promotet. banking-import-r9tfx (Verlust der Bankverbindung melden) und budgeting-wnkgj (Budget-Ansichten) sind mit Roman
+  entschieden, banking-import-q3v8k (Kontowahl als Sheet) ist verworfen. Offen: budgeting-bk6tq (Auffüllen am Monatswechsel). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 
 - **2026-12-23 mittags (Kopf des Wertpapierkontos, am selben Mittag deployt):** Auftrag Roman. ledger-qg85z (Kopf kündigt einen falschen Betrag
   an, zwei gelöschte Bewertungen zählen doppelt, 845cd889): Der Kopf zeigt den Betrag, den die Bewertung bucht, und bei einem Übertrag
@@ -2088,7 +2088,7 @@ Baut ein Schnitt eine Seite um, gilt die Zeile „Browser-Tests beim Umbau“ al
    `ledger-zfj78` (Detail); `ledger-ayjzq` (Sicht „Für mich“) bleibt eigene Task
 9. ✓ `design-system-gcpws` Liste mit Panel überall, generischer Tastentest (86ceeb32, 2026-11-15)
 10. Budget angleichen, geteilt (Roman, 2026-11-18): `budgeting-ht88a` Targets prüfen (Gelb), `budgeting-h2brj` Wochentag als
-    Auswahlfeld, `budgeting-yarty` Budget-Historie, alle drei in todo; `budgeting-wnkgj` (Rest von Teil D, neu geschnitten 2026-12-23) wartet auf w07 und w08
+    Auswahlfeld, `budgeting-yarty` Budget-Historie, alle drei in todo; `budgeting-wnkgj` (Rest von Teil D, neu geschnitten 2026-12-23) ist entschieden, bereit zum Promoten
 11. ✓ `design-system-x1abn` Logo und Icon (ae1080ca, 2026-12-17)
 
 Eigenständig bleiben `banking-import-q7vd2` (confirmTan-Fehlerzweig) und `ledger-nb4tv` (ETF-Konto).

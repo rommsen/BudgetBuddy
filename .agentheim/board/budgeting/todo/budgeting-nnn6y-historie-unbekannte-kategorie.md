@@ -1,7 +1,7 @@
 ---
 id: budgeting-nnn6y
 title: "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“"
-status: backlog
+status: todo
 type: bug
 context: budgeting
 created: 2026-12-23

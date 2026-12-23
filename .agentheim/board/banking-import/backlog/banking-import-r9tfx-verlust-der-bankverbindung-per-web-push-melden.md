@@ -33,12 +33,12 @@ Zu ändern gegenüber dem gebauten Web-Push (ledger-fkbqw):
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-Fragen an Roman:
-1. Wer bekommt die Nachricht: nur Roman (er hat die TAN) oder jeder mit eingeschalteten Nachrichten? Vorschlag: nur Roman.
-2. Eigener Schalter neben „Nachricht, wenn mich jemand fragt“? Vorschlag: ja.
-3. Wohin führt der Tipp? Vorschlag: Übersicht mit „Abrufen“.
-4. Nachts sofort oder erst morgens? Vorschlag: ab 8 Uhr.
-5. Entfällt sie, wenn vorher neu verbunden wurde? Vorschlag: ja.
+Entschieden (Roman, 2026-12-23, nach Vorschlag):
+1. Die Nachricht geht nur an Roman, er hat die TAN.
+2. Sie bekommt einen eigenen Schalter neben „Nachricht, wenn mich jemand fragt“.
+3. Der Tipp führt zur Übersicht mit „Abrufen“.
+4. Nachts wartet sie bis 8 Uhr (Europe/Berlin).
+5. Ist vor dem Versand neu verbunden, entfällt sie.
 
 Vor dem Bau zählen, wie oft „Bankverbindung verloren“ im Log der Produktion steht. Bei fast täglichem Verlust ist eine Zeile in „Zu tun“ besser als eine Nachricht (für die ING gibt es sie, `TodoIngBlocked`).
 Technisch zu klären: Übersteht ein vorgemerkter Verlust einen Neustart? Scheitert `discardStored`, meldet jeder weitere Versuch denselben Verlust noch einmal.
