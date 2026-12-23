@@ -89,7 +89,7 @@ let private pureTests =
 /// Was `work` ins Server-Log schreibt.
 let private stderrOf (work: unit -> unit) : string =
     let original = Console.Error
-    use writer = new IO.StringWriter()
+    let writer = new IO.StringWriter()
     Console.SetError writer
     try
         work ()

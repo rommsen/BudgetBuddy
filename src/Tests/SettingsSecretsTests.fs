@@ -422,7 +422,7 @@ let autoFetchSettingsTests =
 /// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
 let private serverLogOf (work: unit -> 'a) : 'a * string =
     let original = System.Console.Error
-    use writer = new System.IO.StringWriter()
+    let writer = new System.IO.StringWriter()
     System.Console.SetError writer
     try
         let result = work ()

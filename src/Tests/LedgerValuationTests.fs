@@ -550,7 +550,7 @@ let commandTests =
     /// Das Server-Log (`eprintfn`) während `work`.
     let serverLogOf (work: unit -> 'a) : 'a * string =
         let original = Console.Error
-        use writer = new IO.StringWriter()
+        let writer = new IO.StringWriter()
         Console.SetError writer
         try
             let result = work ()
