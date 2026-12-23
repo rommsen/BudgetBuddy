@@ -311,6 +311,48 @@ let accountHistoryTests =
     let valuationEvent (entryId: EntryId) =
         eventOf entryId (ValuationRecorded { (valuation 0L Full november [ isinA, 10m, 1000m ]).Payload with AccountId = accountId })
     testList "Kontohistorie der Bewertung (rein)" [
+        // Alle Folgen aus Bewerten, Löschen und Zurückholen mit bis zu drei Bewertungen (ledger-qg85z). Der Maßstab merkt
+        // sich je Bewertung, welche beim Schreiben lebten: nur mit diesen darf eine spätere zusammen leben.
+        test "Eine Bewertung kommt genau dann zurück, wenn sie mit jeder lebenden verrechnet ist" {
+            let ids = [| for _ in 1 .. 3 -> newEntryId () |]
+            let created = ids |> Array.map (fun id -> Expect.wantSome (replay [ valuationEvent id ]) "Bewertung")
+            let deletedEvent id =
+                eventOf id (EntryDeletedInBb {
+                    YnabTransactionId = None; Date = november; Amount = eur 1m; Payee = None; Memo = None; Category = None
+                    Splits = []; TransferAccountId = None; FlagColor = None; Cleared = Cleared; Approved = true; ImportId = None })
+            let restoredEvent id =
+                eventOf id (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })
+            let mutable refused, allowed = 0, 0
+            // `livingWhenWritten`: je geschriebener Bewertung die Nummern der damals lebenden.
+            let rec explore (steps: int) (log: (int64 * LedgerEvent) list) (living: Set<int>) (livingWhenWritten: Set<int> list) =
+                if steps > 0 then
+                    let written = livingWhenWritten.Length
+                    let append event = log @ [ int64 log.Length + 1L, event ]
+                    if written < ids.Length then
+                        explore (steps - 1) (append (valuationEvent ids[written])) (living.Add written) (livingWhenWritten @ [ living ])
+                    for n in 0 .. written - 1 do
+                        if living.Contains n then
+                            explore (steps - 1) (append (deletedEvent ids[n])) (living.Remove n) livingWhenWritten
+                        else
+                            let expected =
+                                [ for other in living do
+                                    let earlier, later = min n other, max n other
+                                    if not ((List.item later livingWhenWritten).Contains earlier) then
+                                        if other > n then ValuedSinceDeletion else EarlierValuationIsBack ]
+                            let entries =
+                                [ for i in 0 .. written - 1 ->
+                                    { created[i] with Removal = if living.Contains i then None else Some DeletedInBb } ]
+                            match valuationRestoreConflict ids[n] entries log with
+                            | Some conflict ->
+                                refused <- refused + 1
+                                if not (List.contains conflict expected) then failtest $"zu Unrecht abgelehnt: {log |> List.map (fun (_, e) -> Array.IndexOf(ids, e.EntryId), eventTypeName e.Body)}, {n}"
+                            | None ->
+                                allowed <- allowed + 1
+                                if not expected.IsEmpty then failtest $"zählt doppelt: {log |> List.map (fun (_, e) -> Array.IndexOf(ids, e.EntryId), eventTypeName e.Body)}, {n}"
+                                explore (steps - 1) (append (restoredEvent ids[n])) (living.Add n) livingWhenWritten
+            explore 8 [] Set.empty []
+            Expect.isTrue (refused > 0 && allowed > 0) "beide Ausgänge kommen vor"
+        }
         test "Ein Übertrag, vor der Basis angelegt und nach ihr umgesetzt, steht an der Stelle des Umsetzens" {
             let id = newEntryId ()
             let creation = cashAdded accountId id
@@ -636,6 +678,14 @@ let commandTests =
             Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) first.Id |> run) "Dezember löschen"
             Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) first.Id |> run) "Januar entstand vor dem Löschen"
             Expect.equal (accountBalance (Ledger.Persistence.loadEntriesForAccount budget |> run)) (eur 1080m) "Marktwert vom Januar"
+
+        // Anschluss (Review ledger-qg85z): die Abfrage reicht die Überträge des Kontos an die Ankündigung weiter.
+        testCase "Die Depot-Ansicht kündigt nach einem Übertrag ohne Stücke nur die Kursänderung an" <| fun () ->
+            let _, budget, _ = firstValuation ()
+            transferInto budget 500m
+            let (LedgerAccountId accountId) = budget
+            let view = Expect.wantOk (Ledger.QueryHandlers.getDepotAccountView berlin accountId |> run) "Sicht"
+            Expect.equal (view.MarketValueOverBalance, view.NextValuation) (Some (eur -500m), Some (eur 0m)) "angekündigt"
 
         // Regression (ledger-qg85z): A gelöscht, B ohne A gerechnet, B gelöscht: beide ließen sich zurückholen und zählten
         // doppelt.

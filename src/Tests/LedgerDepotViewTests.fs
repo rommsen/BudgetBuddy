@@ -305,6 +305,14 @@ let viewTests =
             let view = viewWith [ { Position = 11L; Amount = eur 500m } ] (securities budgetPaper InBudget) [] [] [] 500m
             Expect.equal (view.MarketValueOverBalance, view.NextValuation) (Some (eur -500m), Some (eur 0m)) "nur der Kurseffekt"
         }
+        // Regression (Review ledger-qg85z): ohne gezähltes Papier und ohne Bewertung bucht `valueAccount` nichts
+        // (`NothingToValue`), die Sicht kündigte Kurswert minus Stand an.
+        test "Gibt es nichts zu bewerten, kündigt die Sicht 0 an" {
+            let bothWays = [ { Position = 11L; Amount = eur 1000m }; { Position = 12L; Amount = eur -1050m } ]
+            for name, transfers, balance in [ "gekauft und wieder verkauft", bothWays, -50m; "gewöhnliche Buchung", [], 20m ] do
+                let view = viewWith transfers (securities budgetPaper InBudget) [] [] [] balance
+                Expect.equal view.NextValuation (Some (eur 0m)) name
+        }
         test "Der Takt zählt für den angekündigten Betrag nicht, ohne Kurswert gibt es keinen" {
             let account, assignments = securities budgetPaper InBudget, [ assigned isinA budgetPaper Classified ]
             let paper = position isinA 10m 1010m None

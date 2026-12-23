@@ -717,7 +717,7 @@ let private cardSection =
                 // Bewertungslücke, neutral grau (im Budget mit dem Betrag für „Zu verteilen“, außerhalb mit dem Monat der
                 // nächsten Bewertung). Ist ein Kauf oder Verkauf nicht zugeordnet, darüber der Hinweis mit „Zur Buchung ›“.
                 subTitle "Card.valuationGap / Card.unassignedTrade"
-                note "Depot: Card.valuationGap, wenn Kurswert und Stand zwischen zwei Bewertungen auseinanderliegen (links im Budget, rechts außerhalb); Card.unassignedTrade, wenn ein Kauf oder Verkauf nicht zugeordnet ist (mit und ohne Kauf-Kandidat)."
+                note "Depot: Card.valuationGap, wenn Kurswert und Stand zwischen zwei Bewertungen auseinanderliegen (im Budget, außerhalb und im Budget mit einem Übertrag, zu dem sich im Bestand noch nichts geändert hat); Card.unassignedTrade, wenn ein Kauf oder Verkauf nicht zugeordnet ist (mit und ohne Kauf-Kandidat)."
                 Html.div [
                     prop.className "flex flex-wrap gap-4"
                     prop.children [
@@ -730,6 +730,12 @@ let private cardSection =
                             { Label = "Kurswert, 18.12. 17:30"; Value = "19.159,73 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
                             { Label = "Stand, bewertet am 01.12."; Value = "18.150,40 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
                             { Label = "Nächste Bewertung, ohne Budget-Wirkung"; Value = "Januar"; ValueColor = Tokens.Colors.textSecondary; Mono = false }
+                        ]
+                        Card.valuationGap "styleguide-valuation-gap-transfer" "min-w-[340px]" "Kurswert heute -4.837,17 € gegenüber dem Stand" [
+                            { Label = "Kurswert, 18.12. 17:30"; Value = "44.349,13 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
+                            { Label = "Stand, bewertet am 01.12."; Value = "49.186,30 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
+                            { Label = "Übertrag ohne Änderung im Bestand"; Value = "-5.000,00 €"; ValueColor = Tokens.Colors.textSecondary; Mono = true }
+                            { Label = "Mit der nächsten Bewertung nach „Zu verteilen“"; Value = "+162,83 €"; ValueColor = Tokens.Colors.successSoft; Mono = true }
                         ]
                     ]
                 ]
