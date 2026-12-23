@@ -52,7 +52,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 **Aufteilung**
 
-21. Wird im selben Speichern eine Übertragszeile entfernt und eine andere auf ein drittes Konto umgestellt, ordnet BB die freien Gegenbuchungen nach Reihenfolge zu. Dann kann die Gegenbuchung der umgestellten Zeile samt eigenem Memo wegfallen. Die Salden stimmen (Worker ledger-k5g7c).
+21. Wird im selben Speichern eine Übertragszeile entfernt und eine andere auf ein drittes Konto umgestellt, ordnet BB die freien Gegenbuchungen nach Reihenfolge zu. Dann kann die Gegenbuchung der umgestellten Zeile samt eigenem Memo wegfallen. Ebenso geht bei zwei Zeilen auf einem Konto der Betrag vor dem Zeilen-Memo: Tauschen zwei Zeilen ihre Beträge, hängt ein eigenes Memo danach an der anderen Zeile. Die Salden stimmen in beiden Fällen (Worker und Review ledger-k5g7c).
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.

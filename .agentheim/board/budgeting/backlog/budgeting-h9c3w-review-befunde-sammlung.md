@@ -24,12 +24,14 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 3. Reports, Kategorien-Menü: Der Gruppenknopf schaltet bei aktiver Suche auch die ausgeblendeten Kategorien der Gruppe.
 4. README budgeting, Bullet „Targets prüfen“: „Zurück“ statt „← Budget“.
 5. Bewegungen und Pausen der Budget-Historie zeigen nach dem Umbenennen einer Kategorie den alten Namen, Target-Zeilen seit budgeting-nnn6y den heutigen.
+6. „Minus ausgleichen“ am PC: Nach einer verlorenen Antwort wird der Knopf gesperrt, der Tastaturfokus geht dabei vermutlich verloren (am Code gelesen). Der Fehlbetrag-Knopf hat dasselbe Muster.
+7. Scheitert auf dem Server nach dem Schreiben das Lesen des Berichts (`reportWith` in `recordPlan`), meldet „Minus ausgleichen“ „Nicht zurückgenommen“, obwohl geschrieben ist, und liest nicht neu. Setzt einen Lesefehler der lokalen Datenbank voraus.
 
 **Umbau, wenn die Stelle ohnehin angefasst wird**
 
-6. Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“ (`Balance.fs`, `Overspent.fs`).
-7. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
-8. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
+8. Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“ (`Balance.fs`, `Overspent.fs`).
+9. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
+10. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
 
 ## Zu prüfen
 - **Kann Geld betreffen:** Ein Target „Zurücklegen“ mit Fälligkeit rechnet BB nicht, wenn seine Periode einen Monat bis November 2026 ohne Ereignis enthält (`NotComputed`). „Targets anwenden“ lässt es dann still weg. Ob es solche Targets gibt, zeigt nur eine Abfrage in einer Sicherung der Produktion. Bei Treffern wird es eine eigene Bug-Task, sonst streichen.
