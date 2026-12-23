@@ -464,7 +464,7 @@ let isPageReady (model: Model) : bool =
         && notLoading model.Overview.Recent
         && notLoading model.Overview.Pins
     | LedgerRules -> notLoading model.Rules.Rules
-    | Settings -> notLoading model.Settings.Settings
+    | Settings -> notLoading model.Settings.Settings && notLoading model.Settings.Users.Users
     | Ledger -> ledgerReady ()
     | LedgerEntry _ -> ledgerReady () && model.Ledger.PendingRouteEntry.IsNone
     | Budget -> notLoading model.Budget.Month

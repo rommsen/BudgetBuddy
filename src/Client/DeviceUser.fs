@@ -22,7 +22,8 @@ let read () : UserId option =
     try Browser.Dom.window.localStorage.getItem storageKey |> Option.ofObj |> parse
     with _ -> None
 
-/// Merkt den Nutzer und lädt die Seite neu, damit jeder Schreibbefehl seine Id trägt.
+/// Merkt den Nutzer und lädt die Seite neu, damit jeder Schreibbefehl seine Id trägt. Wirft bei gesperrtem Speicher, die
+/// Seite lädt dann nicht neu.
 let rememberAndReload (UserId id) : unit =
     Browser.Dom.window.localStorage.setItem (storageKey, string id)
     Browser.Dom.window.location.reload ()

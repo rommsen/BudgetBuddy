@@ -8,7 +8,7 @@ open Client.DesignSystem
 open Components.Settings.Users
 
 /// Die ganze Seite, solange BB nicht weiß, wer das Gerät benutzt: ohne Navigation, die Wahl gilt mit dem Tipp.
-let whoPage (users: Shared.Domain.User list) (dispatch: Msg -> unit) =
+let whoPage (model: Model) (users: Shared.Domain.User list) (dispatch: Msg -> unit) =
     Html.main [
         prop.className "flex min-h-screen items-center justify-center p-4"
         prop.children [
@@ -35,6 +35,7 @@ let whoPage (users: Shared.Domain.User list) (dispatch: Msg -> unit) =
                             Button.choiceRow (userKey user) "who-user" user.Name (fun () -> dispatch (ChooseDeviceUser user.Id))
                     ]
                 ]
+                if model.DeviceNotRemembered then ErrorDisplay.inline' deviceNotRememberedText
                 Html.p [
                     prop.custom ("data-testid", "who-hint")
                     prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
@@ -145,8 +146,10 @@ let body (model: Model) (dispatch: Msg -> unit) =
                 ErrorDisplay.cardCompact $"Nutzer konnten nicht geladen werden: {reason}" (Some (fun () -> dispatch Load))
             | Success users ->
                 deviceField model users dispatch
+                if model.DeviceNotRemembered then ErrorDisplay.inline' deviceNotRememberedText
                 usersList model users dispatch
-                if model.AnswerMissing then ErrorDisplay.inline' Persons.answerMissingText
+                // Der Platz steht immer da (leere Live-Region), wie in der Karte „Personen“.
+                ErrorDisplay.attentionNoteSlotXs hintSlotId (hintText model)
                 Html.div [ prop.className "pt-2.5"; prop.children [ newUserForm model dispatch ] ]
                 Html.p [
                     prop.custom ("data-testid", "settings-users-note")

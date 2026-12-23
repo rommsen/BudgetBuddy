@@ -425,7 +425,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
             Navigation.appWrapper [
                 appReady model
                 Navigation.buddyFlight ()
-                Components.Settings.UsersView.whoPage users (Components.Settings.Types.UsersMsg >> SettingsMsg >> dispatch)
+                Components.Settings.UsersView.whoPage model.Settings.Users users (Components.Settings.Types.UsersMsg >> SettingsMsg >> dispatch)
             ]
         )
     | None -> pages model dispatch

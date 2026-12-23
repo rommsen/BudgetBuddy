@@ -35,11 +35,13 @@ let initializeUsersSchema () =
 [<CLIMutable>]
 type private UserRow = { user_id: string; name: string }
 
-/// Alle Nutzer in ihrer Reihenfolge.
-let loadUsersOn (conn: SqliteConnection) : User list =
-    conn.Query<UserRow>("SELECT user_id, name FROM users ORDER BY position, name")
+let private loadUsersIn (conn: SqliteConnection) (tx: SqliteTransaction) : User list =
+    conn.Query<UserRow>("SELECT user_id, name FROM users ORDER BY position, name", transaction = tx)
     |> Seq.map (fun row -> ({ Id = UserId (Guid.Parse row.user_id); Name = row.name }: User))
     |> List.ofSeq
+
+/// Alle Nutzer in ihrer Reihenfolge.
+let loadUsersOn (conn: SqliteConnection) : User list = loadUsersIn conn null
 
 /// Die heutigen Namen, für Historie und Herkunft.
 let loadUserNamesOn (conn: SqliteConnection) : UserNames = loadUsersOn conn |> userNames
@@ -66,32 +68,42 @@ let private onDatabase (connect: unit -> SqliteConnection) (what: string) (faile
             return Error failed
     }
 
+/// Führt Prüfen und Schreiben in einer Transaktion aus (`BEGIN IMMEDIATE`): Ein zweites Gerät liest die Namen erst nach
+/// dem Ende der ersten, so bleibt ein Name eindeutig. Bei `Error` ist nichts geschrieben.
+let private inTransaction (conn: SqliteConnection) (work: SqliteTransaction -> Result<'T, 'E>) : Result<'T, 'E> =
+    if conn.State <> Data.ConnectionState.Open then conn.Open ()
+    use tx = conn.BeginTransaction ()
+    let result = work tx
+    if Result.isOk result then tx.Commit ()
+    result
+
 let getUsersWith (connect: unit -> SqliteConnection) : Async<Result<User list, string>> =
     onDatabase connect "Nutzer lesen" usersUnreadableText (loadUsersOn >> Ok)
 
-/// Legt einen Nutzer am Ende der Reihenfolge an. Der Name ist geprüft (`Validation.validateUserName`).
+/// Legt einen Nutzer am Ende der Reihenfolge an. Den Namen prüft `Validation.validateUserName`.
 let addUserWith (connect: unit -> SqliteConnection) (newId: unit -> Guid) (name: string) : Async<Result<UserId, string list>> =
-    onDatabase connect "Nutzer anlegen" [ userNotSavedText ] (fun conn ->
-        let others = loadUsersOn conn |> List.map (fun user -> user.Name)
+    onDatabase connect "Nutzer anlegen" [ userNotSavedText ] (fun conn -> inTransaction conn (fun tx ->
+        let others = loadUsersIn conn tx |> List.map (fun user -> user.Name)
         Server.Validation.validateUserName others name
         |> Result.map (fun valid ->
             let id = UserId (newId ())
             conn.Execute(
                 """INSERT INTO users (user_id, name, position)
                    VALUES (@id, @name, (SELECT COALESCE(MAX(position), -1) + 1 FROM users))""",
-                {| id = userIdText id; name = valid |}
+                {| id = userIdText id; name = valid |},
+                tx
             )
             |> ignore
-            id))
+            id)))
 
 /// Benennt einen Nutzer um. Unbekannter Nutzer und ungültiger Name kommen gemeinsam zurück.
 let renameUserWith (connect: unit -> SqliteConnection) (id: UserId) (name: string) : Async<Result<unit, string list>> =
-    onDatabase connect "Nutzer umbenennen" [ userNotSavedText ] (fun conn ->
-        let same, others = loadUsersOn conn |> List.partition (fun user -> user.Id = id)
+    onDatabase connect "Nutzer umbenennen" [ userNotSavedText ] (fun conn -> inTransaction conn (fun tx ->
+        let same, others = loadUsersIn conn tx |> List.partition (fun user -> user.Id = id)
         let unknown = if same.IsEmpty then [ userUnknownText ] else []
         match unknown, Server.Validation.validateUserName (others |> List.map (fun user -> user.Name)) name with
         | [], Ok valid ->
-            conn.Execute("UPDATE users SET name = @name WHERE user_id = @id", {| id = userIdText id; name = valid |}) |> ignore
+            conn.Execute("UPDATE users SET name = @name WHERE user_id = @id", {| id = userIdText id; name = valid |}, tx) |> ignore
             Ok ()
         | _, Ok _ -> Error unknown
-        | _, Error errors -> Error (unknown @ errors))
+        | _, Error errors -> Error (unknown @ errors)))
