@@ -2,8 +2,8 @@
 
 BudgetBuddy wird das führende System für Romans Familienfinanzen, Fähigkeit für Fähigkeit.
 YNAB ist seit ADR 0119 (Dezember 2026) ausgebaut; gespeicherte YNAB-Ereignisse bleiben lesbar. Daily Driver
-für Roman (Frau nutzt mit), Single-User, kein Hobby-Projekt: was nicht gebraucht wird, fliegt
-raus. Vision: `.agentheim/knowledge/vision.md`.
+für Roman und Lena, mehrere Nutzer ohne Anmeldung und Rechte (ADR 0121), kein Hobby-Projekt: was nicht
+gebraucht wird, fliegt raus. Vision: `.agentheim/knowledge/vision.md`.
 
 ## Domäne
 
@@ -13,7 +13,8 @@ raus. Vision: `.agentheim/knowledge/vision.md`.
 - **Comdirect-Import** (`banking-import`): OAuth plus Push-TAN, Dedup über die Comdirect-Reference.
   Regeln aus `rules.yml` kategorisieren (`categorization`).
 - **Budget** (`budgeting`): Geld auf Kategorien verteilen und verschieben, die nächste große Fähigkeit.
-- **Lena fragen**: setzt an der Buchung ein Flag mit der Farbe aus den Settings (`lena_flag_color`, ADR 0056).
+- **Rückfrage** („<Name> fragen“): ein Nutzer fragt einen anderen zu einer Buchung, der Gefragte tippt „Erledigt“. Eigene
+  Ereignisse, höchstens eine offene je Buchung (ADR 0122). Auf Wunsch meldet ntfy neue Fragen (ADR 0123).
 - **Bob**: externer Agent, legt über REST unter `/bot/` Barbuchungen auf dem Quick-Add-Konto an,
   zweistufig `preview` und `commit` (ADR 0066). Actor `Bob`, kein Lesezugriff aufs Kassenbuch.
 - **Ereignis oder Zustand**: Geht es um Geld (was passiert ist oder was entschieden wurde), sind es
