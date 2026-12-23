@@ -41,6 +41,10 @@ let private entriesOf (questions: OpenQuestionView list) : LedgerEntryView list 
 
 let private targetsOf (list: Todo list) = list |> List.map (fun t -> t.Target)
 
+/// Zwei Kategorien im Minus, zusammen 22,54 €, und Zu verteilen deckt sie (budgeting-c6t9m).
+let private twoOverdrawn =
+    monthOf 172.54m [ category foodId "Lotto" -6.40m None; category drugstoreId "Geschenke" -16.14m None ]
+
 [<Tests>]
 let todoTests =
     testList "Zu tun der Übersicht" [
@@ -66,6 +70,38 @@ let todoTests =
                 Expect.equal food.Detail "-24,10 € · Geld aus einer anderen Kategorie holen" "Zeile 2"
                 Expect.equal drugstore.Target (TodoCover drugstoreId) "Ziel Drogerie"
             | other -> failtestf "zwei Einträge erwartet: %A" other
+
+        // budgeting-c6t9m
+        testCase "Zwei Kategorien im Minus: der Eintrag zum gemeinsamen Decken steht direkt vor den einzelnen" <| fun () ->
+            let all = todos { inputs with Month = Some twoOverdrawn; NeedsReview = 1; Questions = asking romanUser lenaUser 1 }
+            Expect.equal
+                (all |> List.map (fun t -> t.Target, t.Title))
+                [ TodoReview, "1 neue Buchung durchgehen"
+                  TodoCoverAll, "2 Kategorien sind im Minus"
+                  TodoCover foodId, "Lotto ist im Minus"
+                  TodoCover drugstoreId, "Geschenke ist im Minus"
+                  TodoDistribute, "172,54 € verteilen"
+                  TodoQuestions lenaUser.Id, "1 Frage an Lena offen" ]
+                "Reihenfolge und Zeile 1"
+            Expect.equal all[1].Detail "22,54 € aus Zu verteilen decken" "Zeile 2 wie der Knopf in der Erklärung"
+            Expect.equal all[2].Detail "-6,40 € · Geld aus einer anderen Kategorie holen" "die einzelnen bleiben"
+
+        testCase "Gemeinsam decken steht erst ab zwei Kategorien im Minus" <| fun () ->
+            let one = monthOf 172.54m [ category foodId "Lotto" -6.40m None; category drugstoreId "Geschenke" 0m None ]
+            Expect.equal (targetsOf (todos { inputs with Month = Some one })) [ TodoCover foodId; TodoDistribute ] "nur eine"
+            let three = { twoOverdrawn with Groups = twoOverdrawn.Groups @ [ { Name = "Selten"; Categories = [ category clothesId "Kleidung" -1m None ] } ] }
+            let all = todos { inputs with Month = Some three }
+            Expect.equal (all.Head.Target, all.Head.Title, all.Head.Detail) (TodoCoverAll, "3 Kategorien sind im Minus", "23,54 € aus Zu verteilen decken") "drei über zwei Gruppen"
+
+        testCase "Gemeinsam decken steht bei genau der Summe in Zu verteilen, ein Cent weniger und es fehlt" <| fun () ->
+            for toBeBudgeted, offered in [ 22.54m, true; 22.53m, false; 0m, false; -5m, false ] do
+                let targets = targetsOf (todos { inputs with Month = Some { twoOverdrawn with ToBeBudgeted = eur toBeBudgeted } })
+                Expect.equal (List.contains TodoCoverAll targets) offered $"{toBeBudgeted}"
+                Expect.containsAll targets [ TodoCover foodId; TodoCover drugstoreId ] $"{toBeBudgeted}: die einzelnen stehen"
+
+        testCase "Gemeinsam decken trägt die rote Marke und den Knopf Zusammen decken" <| fun () ->
+            Expect.equal (todoMark TodoCoverAll) MarkError "rot"
+            Expect.equal (todoActionLabel TodoCoverAll) "Zusammen decken" "Knopf"
 
         testCase "2: Verfügbar genau null ist nicht im Minus" <| fun () ->
             let month = monthOf 0m [ category foodId "Lebensmittel" 0m None; category drugstoreId "Drogerie" -0.01m None ]
@@ -186,7 +222,7 @@ let todoTests =
             let target = TodoBalance (eur -5m)
             Expect.equal (todoMark target) MarkError "rot"
             Expect.equal (todoActionLabel target) "Ausgleichen" "Knopf"
-            let keys = [ target; TodoReview; TodoIngBlocked IngWrongPassword; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id; TodoDistribute ] |> List.map todoKey
+            let keys = [ target; TodoReview; TodoIngBlocked IngWrongPassword; TodoCoverAll; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id; TodoDistribute ] |> List.map todoKey
             Expect.equal (List.distinct keys) keys "eindeutig"
 
         // banking-import-kxjj1, Skizze ING `Uebersicht`: eine Sperre der ING ist ein Eintrag mit gelbem Punkt nach
@@ -268,6 +304,18 @@ let todoStateTests =
         testCase "Ohne Eintrag steht Alles erledigt, „+ Buchung“ ist dann gefüllt" <| fun () ->
             Expect.equal (todoState loaded) (TodosShown []) "leer"
             Expect.isFalse (Components.Overview.View.captureQuiet loaded) "gefüllt"
+
+        // budgeting-c6t9m
+        testCase "Nach dem Decken fehlen beim nächsten Betreten der gemeinsame und die einzelnen Einträge" <| fun () ->
+            let listed (model: Model) = match todoState model with TodosShown list -> targetsOf list | other -> failtestf "Liste erwartet: %A" other
+            let before = { loaded with Month = Success twoOverdrawn }
+            Expect.equal (listed before) [ TodoCoverAll; TodoCover foodId; TodoCover drugstoreId; TodoDistribute ] "vorher"
+            let entered, _ = Components.Overview.State.update (Entered (DateTime(2026, 11, 20))) before
+            let covered = monthOf 150m [ category foodId "Lotto" 0m None; category drugstoreId "Geschenke" 0m None ]
+            let after, _ = Components.Overview.State.update (MonthLoaded (entered.MonthRequest, Ok covered)) entered
+            Expect.equal (after.Month, after.MonthRequest <> before.MonthRequest) (Success covered, true) "der Monat kommt beim Betreten neu"
+            let settled = { after with Recent = loaded.Recent; Questions = loaded.Questions }
+            Expect.equal (listed settled) [ TodoDistribute ] "nachher"
 
         testCase "Mit Eintrag ist „+ Buchung“ ruhig, beim Laden auch" <| fun () ->
             let withReview = { loaded with NeedsReviewCount = 1 }
@@ -469,28 +517,36 @@ let private twoMonthFrame : RemoteData<BudgetFrame> =
         { CurrentMonth = "2026-11-01"; Months = [ "2026-11-01"; december ]; CategoryOrder = [ foodId; clothesId ]
           MonthStartHidden = [] }
 
-/// Betritt die Budget-Seite und antwortet wie der Server: beim frischen Betreten erst der Rahmen, dann der gezeigte
-/// Monat auf dem Weg, den die Abfrage nimmt (`Reloaded` beim stillen Neu-Lesen, sonst `Loaded`).
-let private enterAndAnswer (budget: Components.Budget.Types.Model) : Components.Budget.Types.Model =
+/// Betritt die Budget-Seite; beim frischen Betreten antwortet der Rahmen.
+let private enterBudget (budget: Components.Budget.Types.Model) : Components.Budget.Types.Model =
     let update msg model =
         let next, _, _ = Components.Budget.State.update msg model
         next
     let fresh = snd (Components.Budget.Inspector.enterPage budget) = Components.Budget.Inspector.FreshEntry
     let entered = update Components.Budget.Types.PageEntered budget
-    let framed =
-        match entered.Frame with
-        | Success frame when fresh -> update (Components.Budget.Types.FrameLoaded (Ok frame)) entered
-        | _ -> entered
-    let shown = Components.Budget.Month.shownMonth framed |> Option.get
-    let answer = Ok (monthFor shown)
+    match entered.Frame with
+    | Success frame when fresh -> update (Components.Budget.Types.FrameLoaded (Ok frame)) entered
+    | _ -> entered
+
+/// Die Antwort des Servers mit dem gezeigten Monat auf dem Weg, den die Abfrage nimmt (`Reloaded` beim stillen
+/// Neu-Lesen, sonst `Loaded`).
+let private monthAnswer (monthOfKey: string -> BudgetMonth) (entered: Components.Budget.Types.Model) : Components.Budget.Types.Msg =
+    let answer = Ok (monthOfKey (Components.Budget.Month.shownMonth entered |> Option.get))
     let quiet =
-        match framed.Month with
-        | Success _ -> not (Components.Budget.Month.monthChanging framed)
+        match entered.Month with
+        | Success _ -> not (Components.Budget.Month.monthChanging entered)
         | _ -> false
-    let msg =
-        if quiet then Components.Budget.Types.Reloaded (framed.MonthGeneration, answer)
-        else Components.Budget.Types.Loaded (framed.MonthGeneration, answer)
-    update msg framed
+    if quiet then Components.Budget.Types.Reloaded (entered.MonthGeneration, answer)
+    else Components.Budget.Types.Loaded (entered.MonthGeneration, answer)
+
+/// Betritt die Budget-Seite und liest den gezeigten Monat.
+let private enterAndAnswer (budget: Components.Budget.Types.Model) : Components.Budget.Types.Model =
+    let entered = enterBudget budget
+    let answered, _, _ = Components.Budget.State.update (monthAnswer monthFor entered) entered
+    answered
+
+/// Der laufende Monat mit zwei Kategorien im Minus samt Überziehung, wie ihn der Server liefert (budgeting-c6t9m).
+let private overspentMonth = { twoOverdrawn with MonthOverspent = Some (eur -22.54m) }
 
 [<Tests>]
 let todoTargetTests =
@@ -563,6 +619,31 @@ let todoTargetTests =
             let loaded, _, _ = Components.Budget.State.update (Components.Budget.Types.Loaded (3, Ok minus)) budget
             Expect.equal (loaded.Balance |> Option.map (fun s -> s.Month)) (Some "2026-11-01") "Sheet offen"
             Expect.isNone loaded.EntryAction "verbraucht"
+
+        // budgeting-c6t9m
+        testCase "Zusammen decken öffnet die Erklärung im laufenden Monat, auch wenn das Budget den Dezember zeigte, und deckt nichts" <| fun () ->
+            let onDecember =
+                { budgetEntering with
+                    Frame = twoMonthFrame
+                    ChosenMonth = Some december
+                    Month = Success (monthFor december)
+                    Freshness = Components.Budget.Types.MonthRead }
+            let waitingForReturn = onDecember |> Components.Budget.Inspector.selectCategory foodId |> Components.Budget.Inspector.leaveForEntry
+            for name, budget in [ "Dezember gewählt", onDecember; "Rückkehr in den Dezember steht an", waitingForReturn ] do
+                let model, cmd = State.update (State.OpenOverviewTodo TodoCoverAll) { rootModel Overview with Budget = budget }
+                Expect.equal (dispatched cmd) [ State.NavigateTo Budget ] $"{name}: nur der Weg zum Budget"
+                let entered = enterBudget model.Budget
+                Expect.isNone entered.Explanation $"{name}: vor der Antwort zu"
+                let opened, answerCmd, _ = Components.Budget.State.update (monthAnswer (fun key -> { overspentMonth with Month = key }) entered) entered
+                Expect.equal (Components.Budget.Month.shownMonth opened) (Some "2026-11-01") $"{name}: der laufende Monat"
+                Expect.equal (opened.Explanation |> Option.map (fun e -> e.Month, e.Call)) (Some ("2026-11-01", Components.Budget.Overspent.CoverIdle)) $"{name}: offen, nichts gesendet"
+                Expect.isEmpty answerCmd $"{name}: kein Aufruf nach dem frischen Lesen"
+                Expect.equal (opened.CoverCalls, opened.CoverPending) (0, None) $"{name}: kein assignMany"
+                Expect.isNone opened.EntryAction $"{name}: verbraucht"
+                Expect.equal
+                    (Components.Budget.Month.explanationCoverMonth opened |> Option.bind Components.Budget.Overspent.coverPlan |> Option.map Components.Budget.Overspent.coverButtonText)
+                    (Some "22,54 € aus Zu verteilen decken")
+                    $"{name}: der Knopf steht und ist frei"
 
         testCase "3 öffnet nach dem Laden den Dialog Targets anwenden" <| fun () ->
             let model, _ = State.update (State.OpenOverviewTodo TodoApplyTargets) (rootModel Overview)

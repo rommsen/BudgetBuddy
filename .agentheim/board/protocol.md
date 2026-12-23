@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 22:32 -- Task verified and completed: budgeting-c6t9m - "„Zu tun“ auf der Übersicht bietet an, alle überzogenen Kategorien zusammen zu decken, zusätzlich zu den einzelnen"
+
+**Type:** Work / Task completion
+**Task:** budgeting-c6t9m - "„Zu tun“ auf der Übersicht bietet an, alle überzogenen Kategorien zusammen zu decken, zusätzlich zu den einzelnen"
+**Summary:** „Zu tun“ auf der Übersicht bietet ab zwei Kategorien im Minus an, sie zusammen aus Zu verteilen zu decken, wenn Zu verteilen die Summe deckt
+**Duration:** 33m
+**Verification:** PASS (iteration 1)
+**Files changed:** 6
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 21:59 -- Batch started: [budgeting-wnkgj, budgeting-c6t9m, banking-import-r9tfx]
 
 **Type:** Work / Batch start

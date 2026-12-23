@@ -295,6 +295,9 @@ type TodoTarget =
     /// Die ING ist nach einer Anmeldeablehnung gesperrt (ADR 0102 Punkt 6, banking-import-kxjj1): die Einstellungen an
     /// der Karte ING. Trägt die Art der Ablehnung für Zeile 2.
     | TodoIngBlocked of IngLoginRejectionKind
+    /// Direkt vor 2, ab zwei Kategorien im Minus und nur, wenn Zu verteilen die Summe deckt (budgeting-c6t9m): die
+    /// Erklärung zur Überziehung im laufenden Monat, dort steht der Knopf zum Decken.
+    | TodoCoverAll
     /// 2: das Detail dieser Kategorie im Budget, Bereich Geld, Holen, Betrag vorbelegt mit dem Minus.
     | TodoCover of categoryId: Guid
     /// 3: der Dialog Targets anwenden im Budget.
@@ -401,6 +404,13 @@ let todos (inputs: TodoInputs) : Todo list =
             { Target = TodoCover c.Id
               Title = $"{c.Name} ist im Minus"
               Detail = $"{moneyText c.Available} · Geld aus einer anderen Kategorie holen" })
+    let coverAll =
+        match inputs.Month |> Option.bind Components.Budget.Overspent.coverPlan with
+        | Some plan when plan.Lines.Length >= 2 ->
+            [ { Target = TodoCoverAll
+                Title = $"{plan.Lines.Length} Kategorien sind im Minus"
+                Detail = Components.Budget.Overspent.coverButtonText plan } ]
+        | _ -> []
     let gaps = inputs.Month |> Option.map targetGaps |> Option.defaultValue []
     let targets =
         match gaps with
@@ -430,7 +440,7 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    mine @ balance @ review @ ingBlocked @ overdrawn @ targets @ distribute @ waiting
+    mine @ balance @ review @ ingBlocked @ coverAll @ overdrawn @ targets @ distribute @ waiting
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
@@ -439,6 +449,7 @@ let todoKey (target: TodoTarget) : string =
     | TodoMyQuestions -> "questions-mine"
     | TodoReview -> "review"
     | TodoIngBlocked _ -> "ing-blocked"
+    | TodoCoverAll -> "cover-all"
     | TodoCover id -> "cover-" + string id
     | TodoApplyTargets -> "targets"
     | TodoQuestions (UserId id) -> "questions-" + string id
@@ -448,6 +459,7 @@ let todoKey (target: TodoTarget) : string =
 let todoMark (target: TodoTarget) : TodoMark =
     match target with
     | TodoBalance _
+    | TodoCoverAll
     | TodoCover _ -> MarkError
     | TodoMyQuestions
     | TodoQuestions _ -> MarkQuestion
@@ -469,6 +481,7 @@ let todoActionLabel (target: TodoTarget) : string =
     | TodoBalance _ -> "Ausgleichen"
     | TodoMyQuestions -> "Ansehen"
     | TodoReview -> "Jetzt durchgehen"
+    | TodoCoverAll -> "Zusammen decken"
     | TodoCover _ -> "Geld holen"
     | TodoApplyTargets -> "Anwenden"
     // Das Ziel steht im Namen: der Knopf führt auf eine andere Seite (banking-import-kqj13, Styleguide §8).
