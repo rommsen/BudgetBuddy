@@ -306,9 +306,19 @@ let loadPendingWith (connect: unit -> SqliteConnection) () : Async<Pending> =
         else
             return
                 { Recipients = recipients
-                  OpenQuestions = Ledger.Persistence.loadOpenQuestionsOn conn
+                  OpenQuestions = Ledger.Persistence.loadOpenQuestionEntriesOn conn |> List.choose (fun entry -> entry.OpenQuestion)
                   Reported = conn.Query<string> "SELECT question_id FROM question_notifications" |> Seq.map Guid.Parse |> Set.ofSeq
                   Names = Server.UserStore.loadUserNamesOn conn }
+    }
+
+/// Gilt dieser Empfänger noch? `false`, wenn er inzwischen ausgeschaltet oder ein neues Thema erzeugt hat.
+let isCurrentWith (connect: unit -> SqliteConnection) (recipient: Recipient) : Async<bool> =
+    async {
+        use conn = connect ()
+        return
+            loadOn conn null recipient.UserId
+            |> Option.exists (fun stored ->
+                stored.StoredTopic = Some recipient.Topic && stored.EnabledSince = Some recipient.EnabledSince)
     }
 
 /// Trägt gemeldete Fragen ein. Eine schon eingetragene bleibt, wie sie ist.
@@ -378,7 +388,7 @@ let setEnabledWith connect memory (createTopic: unit -> Topic) publicUrl (now: D
         | None, true -> Some (topic, Some now)
         | _, false -> stored |> Option.map (fun _ -> topic, None))
 
-/// Ersetzt das Thema. Das alte gilt sofort nicht mehr.
+/// Ersetzt das Thema. Nur eine Nachricht, die gerade schon unterwegs ist, geht noch an das alte.
 let renewTopicWith connect memory (createTopic: unit -> Topic) publicUrl (user: UserId) : Async<Result<NotificationSettings, string>> =
     changeWith connect memory publicUrl user (fun stored ->
         Some (createTopic (), stored |> Option.bind (fun s -> s.EnabledSince)))
@@ -406,5 +416,7 @@ let sendTestMessageWith
                     return Ok { settings with Problem = None }
                 | Rejected status -> return Error (TestNotSent $"ntfy hat die Testnachricht abgelehnt (Status {status}).")
                 | NotAccepted status -> return Error (TestNotSent $"ntfy nimmt gerade nichts an (Status {status}). Bitte später noch einmal.")
-                | NoAnswer _ -> return Error TestAnswerMissing
+                | NoAnswer reason ->
+                    eprintfn "Keine Antwort von ntfy auf die Testnachricht: %s" reason
+                    return Error TestAnswerMissing
     }

@@ -239,7 +239,7 @@ type NotificationsApi = {
     /// Schaltet die Nachrichten ein oder aus. Fragen von vor dem Einschalten meldet BB nicht.
     setNotificationsEnabled: bool -> Async<Result<NotificationSettings, string>>
 
-    /// Ersetzt das Thema. Das alte bekommt danach keine Nachrichten mehr.
+    /// Ersetzt das Thema. Das alte bekommt danach keine Nachrichten mehr, außer einer, die gerade schon unterwegs ist.
     renewNotificationTopic: unit -> Async<Result<NotificationSettings, string>>
 
     /// Schickt sofort eine Testnachricht an das eigene Thema.

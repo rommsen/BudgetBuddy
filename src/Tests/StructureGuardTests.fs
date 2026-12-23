@@ -611,7 +611,7 @@ let isNtfyWorkerWired (program: string) : bool =
 /// und das Gedächtnis, das auch die Einstellungen lesen.
 let isNtfyTickWired (worker: string) : bool =
     let code = fst (lex worker)
-    [ @"\blivePorts\s*:\s*ReportPorts\s*=\s*\{\s*UtcNow\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoadPending\s*=\s*Notifications\.loadPendingWith\s+Persistence\.getConnection\s+MarkNotified\s*=\s*Notifications\.markNotifiedWith\s+Persistence\.getConnection\s+Send\s*=\s*Notifications\.liveSend\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
+    [ @"\blivePorts\s*:\s*ReportPorts\s*=\s*\{\s*UtcNow\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoadPending\s*=\s*Notifications\.loadPendingWith\s+Persistence\.getConnection\s+StillCurrent\s*=\s*Notifications\.isCurrentWith\s+Persistence\.getConnection\s+MarkNotified\s*=\s*Notifications\.markNotifiedWith\s+Persistence\.getConnection\s+Send\s*=\s*Notifications\.liveSend\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
       @"\brunTick\s*\(\)\s*:\s*Async<unit>\s*=\s*reportQuestionsWith\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+Notifications\.liveMemory\s+livePorts\b" ]
     |> List.forall (fun pattern -> Regex.IsMatch(code, pattern))
 
@@ -849,6 +849,7 @@ let hostedServiceGuardTests =
             Expect.isTrue (isNtfyTickWired worker) "sonst geht keine Nachricht raus oder jede mehrmals"
             for real, fake in
                 [ "Notifications.liveSend", "(fun _ -> async.Return Notifications.Delivered)"
+                  "Notifications.isCurrentWith Persistence.getConnection", "(fun _ -> async.Return true)"
                   "Notifications.markNotifiedWith Persistence.getConnection", "(fun _ _ -> async.Return ())"
                   "Notifications.liveMemory", "(Notifications.DeliveryMemory())"
                   "Notifications.livePublicUrl ()", "Some fest" ] do
@@ -863,7 +864,7 @@ let hostedServiceGuardTests =
                 [ "AllowAutoRedirect = false", "AllowAutoRedirect = true"
                   "RandomNumberGenerator.GetString (topicAlphabet, 22)", "Random.Shared.GetString (topicAlphabet, 22)"
                   "(topicAlphabet, 22)", "(topicAlphabet, 6)"
-                  "sendWith liveHttp.Value message", "sendWith (new HttpClient ()) message" ] do
+                  "sendWith liveHttp.Value message", "sendWith otherClient message" ] do
                 let changed = notifications.Replace(real, broken)
                 Expect.notEqual changed notifications $"{real} steht im Quelltext"
                 Expect.isFalse (isNtfySecretKept changed) $"Gegenbeweis: {broken}"

@@ -13,10 +13,18 @@ let tickPeriod = TimeSpan.FromMinutes 1.0
 type ReportPorts = {
     UtcNow: unit -> DateTime
     LoadPending: unit -> Async<Pending>
+    /// Gilt der Empfänger noch? Gefragt direkt vor dem Senden: hängt ntfy beim ersten, ist der Stand beim nächsten alt.
+    StillCurrent: Recipient -> Async<bool>
     MarkNotified: DateTime -> Guid list -> Async<unit>
     Send: NtfyMessage -> Async<SendResult>
     Log: string -> unit
 }
+
+/// Der Fehler fürs Log ohne seinen Text: der Typname, bei der Datenbank dazu ihr Code (gesperrt, Platte voll, Tabelle fehlt).
+let errorName (ex: exn) : string =
+    match ex with
+    | :? Microsoft.Data.Sqlite.SqliteException as failure -> $"SqliteException, Code {failure.SqliteErrorCode}"
+    | _ -> ex.GetType().Name
 
 /// Trägt gesendete Fragen ein. Scheitert es, bleiben sie im Gedächtnis und der nächste Takt holt es nach.
 let private saveSent (ports: ReportPorts) (memory: DeliveryMemory) : Async<unit> =
@@ -27,7 +35,7 @@ let private saveSent (ports: ReportPorts) (memory: DeliveryMemory) : Async<unit>
                 do! ports.MarkNotified (ports.UtcNow ()) (Set.toList unsaved)
                 memory.Saved unsaved
             with ex ->
-                ports.Log $"Gemeldete Fragen nicht eingetragen: {ex.GetType().Name}"
+                ports.Log $"Gemeldete Fragen nicht eingetragen: {errorName ex}"
     }
 
 /// Ein Takt. Erst senden, nach der Annahme genau die gezählten Fragen eintragen: Ein Absturz dazwischen gibt höchstens eine
@@ -44,7 +52,9 @@ let reportQuestionsWith (publicUrl: string option) (memory: DeliveryMemory) (por
                 let now = ports.UtcNow ()
                 let questions =
                     questionsToReport recipient.EnabledSince (Set.union pending.Reported memory.Unsaved) user pending.OpenQuestions
-                if isDue now questions && memory.MayTry (user, topic, now) then
+                let mayTry = isDue now questions && memory.MayTry (user, topic, now)
+                let! current = if mayTry then ports.StillCurrent recipient else async.Return false
+                if current then
                     match! ports.Send { Topic = topic; Sentence = questionSentence pending.Names questions; Click = url } with
                     | Delivered ->
                         memory.Forget user
@@ -64,6 +74,7 @@ let reportQuestionsWith (publicUrl: string option) (memory: DeliveryMemory) (por
 let private livePorts : ReportPorts = {
     UtcNow = fun () -> DateTime.UtcNow
     LoadPending = Notifications.loadPendingWith Persistence.getConnection
+    StillCurrent = Notifications.isCurrentWith Persistence.getConnection
     MarkNotified = Notifications.markNotifiedWith Persistence.getConnection
     Send = Notifications.liveSend
     Log = eprintfn "%s"
@@ -74,7 +85,7 @@ let runTick () : Async<unit> =
     reportQuestionsWith (Notifications.livePublicUrl ()) Notifications.liveMemory livePorts
 
 /// Treibt die Nachrichten im festen Takt, gebaut wie `AutoFetchWorker`: registriert nur in `Program.fs` (ADR 0071 Punkt 8),
-/// ein Fehler beendet ihn nicht, gemeldet wird nur der Typname, das Beenden bricht einen laufenden Takt ab.
+/// ein Fehler beendet ihn nicht, gemeldet wird nur `errorName`, das Beenden bricht einen laufenden Takt ab.
 type NtfyWorker(tick: unit -> Async<unit>, period: TimeSpan) =
     inherit BackgroundService()
 
@@ -83,7 +94,7 @@ type NtfyWorker(tick: unit -> Async<unit>, period: TimeSpan) =
             try
                 do! tick ()
             with ex ->
-                eprintfn "Nachrichten über ntfy gescheitert: %s" (ex.GetType().Name)
+                eprintfn "Nachrichten über ntfy gescheitert: %s" (errorName ex)
         }
 
     override _.ExecuteAsync(stopping: CancellationToken) =
