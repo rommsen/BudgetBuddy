@@ -277,7 +277,7 @@ let private flowTests =
         test "Bricht das Senden ab, steht gelb, dass es unklar ist, die Felder bleiben, der Monat wird gelesen, der Knopf wartet darauf" {
             match steps [ Submit; CallLost (1, "Http error (0)") ] filled with
             | Some sheet, effects ->
-                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgenommen wurde: Http error (0). Der Stand wird neu gelesen.")) "Ergebnis"
+                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgenommen wurde: Http error (0).")) "Ergebnis"
                 Expect.equal sheet.Texts filled.Value.Texts "Felder"
                 Expect.isTrue (stale effects) "neu lesen"
                 Expect.isFalse (submitButton false month sheet).Enabled "gesperrt bis zum Neu-Lesen"
@@ -709,12 +709,13 @@ let private lostAnswerTests =
     let failedRead (model: Components.Budget.Types.Model) = Components.Budget.Types.Reloaded (model.MonthGeneration, Error "weg")
     /// Wie viele Aufrufe `msgs` ab `model` startet.
     let callsAfter msgs (model: Components.Budget.Types.Model) = (budgetRun msgs model).BalanceCalls - model.BalanceCalls
-    /// Alle Wege zu einem zweiten Tipp auf Zurücknehmen nach einem Abbruch.
+    /// Alle Wege zu einem zweiten Tipp auf Zurücknehmen vor dem Neu-Lesen.
     let secondTries =
         [ "Zurücknehmen, sofort", sending, [ bm (CallLost (1, "weg")) ], []
           "Zurücknehmen, nach neuer Eingabe", sending, [ bm (CallLost (1, "weg")) ], [ retyped ]
           "Zurücknehmen, Sheet neu geöffnet", sending, [ bm (CallLost (1, "weg")) ], [ bm Close; openMsg; typing ]
           "Zurücknehmen, Abbruch bei geschlossenem Sheet", sending, [ bm Close; bm (CallLost (1, "weg")) ], [ openMsg; typing ]
+          "Zurücknehmen, gleich nach einem geschriebenen Lauf", sending, [ bm (Answered (1, Ok (reportOf [ restaurant, 92m, Written ]))) ], [ bm Close; openMsg; retyped ]
           "Rückgängig, neue Eingabe", undoing, [ bm (UndoLost (2, "weg")) ], [ retyped ]
           "Rückgängig, Sheet neu geöffnet", undoing, [ bm (UndoLost (2, "weg")) ], [ bm Close; openMsg; retyped ] ]
     testList "Nach einer verlorenen Antwort" [
@@ -737,7 +738,7 @@ let private lostAnswerTests =
             let waiting = Some "Zurücknehmen geht erst wieder, wenn die Beträge neu geladen sind."
             let hint (model: Components.Budget.Types.Model) =
                 match model.Month, model.Balance with
-                | Success m, Some sheet -> submitHint (model.Freshness = Components.Budget.Types.MonthRead) m sheet
+                | Success m, Some sheet -> submitHint (Components.Budget.Month.balanceNamesLock model) m sheet
                 | _ -> failtest "Sheet und Monat erwartet"
             let reload (model: Components.Budget.Types.Model) =
                 Components.Budget.Month.balanceStaleHint model |> Option.map (fun h -> h.Text, h.Reasons, h.Running)
@@ -747,6 +748,8 @@ let private lostAnswerTests =
             Expect.equal (hint lost, reload lost) (waiting, None) "Neu-Lesen läuft"
             let failed = budgetRun [ Components.Budget.Types.Reloaded (lost.MonthGeneration, Error "offline"); retyped ] lost
             Expect.equal (hint failed, reload failed) (waiting, Some (staleText, [ "offline" ], false)) "gescheitert"
+            Expect.equal (Components.Budget.Month.pageStaleHint failed) None "die Seite wiederholt den Hinweis nicht"
+            Expect.isSome (Components.Budget.Month.pageStaleHint (budgetRun [ bm Close ] failed)) "ohne Sheet steht er auf der Seite"
             let again = budgetRun [ Components.Budget.Types.RereadStale ] failed
             Expect.isSome again.Balance "das Sheet bleibt offen"
             Expect.equal (hint again, reload again) (waiting, Some (staleText, [ "offline" ], true)) "„Neu laden“ läuft"
@@ -758,13 +761,23 @@ let private lostAnswerTests =
             Expect.equal (read.Balance |> Option.map (fun s -> (submitButton true after s).Label)) (Some "40,00 € zurücknehmen") "nur was noch da ist"
             Expect.equal (callsAfter [ bm Submit ] read) 1 "sendet"
         }
+        // Review-Fund budgeting-wks7m: der Satz blitzte bei jedem stillen Neu-Lesen auf, etwa bei der Rückkehr in den Vordergrund.
+        test "Ein stilles Neu-Lesen ohne Anlass sperrt kurz, nennt aber keine Störung" {
+            let quiet = budgetRun [ openMsg; typing; Components.Budget.Types.QuietReloadRequested ] loaded
+            match quiet.Balance with
+            | Some sheet ->
+                Expect.isFalse (submitButton (Components.Budget.Month.monthIsFresh quiet) month sheet).Enabled "gesperrt"
+                Expect.equal (submitHint (Components.Budget.Month.balanceNamesLock quiet) month sheet) None "kein Satz"
+                Expect.equal (callsAfter [ bm Submit ] quiet) 0 "sendet nicht"
+            | None -> failtest "Sheet erwartet"
+        }
         test "Nach dem Lauf stehen weder Sperre noch „Neu laden“ im Sheet, „Fertig“ geht" {
             let done' = budgetRun [ bm (Answered (1, Ok (reportOf [ restaurant, 92m, Written ]))) ] sending
             let failed = budgetRun [ failedRead done' ] done'
             Expect.equal (Components.Budget.Month.balanceStaleHint failed) None "kein Hinweis"
             match failed.Balance with
             | Some sheet ->
-                Expect.equal (submitHint false month sheet) None "keine Sperre"
+                Expect.equal (submitHint true month sheet) None "keine Sperre"
                 Expect.isTrue (submitButton false month sheet).Enabled "Fertig"
             | None -> failtest "Sheet erwartet"
         }
