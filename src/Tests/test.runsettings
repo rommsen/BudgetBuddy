@@ -30,6 +30,8 @@
     <EnvironmentVariables>
       <USE_MEMORY_DB>true</USE_MEMORY_DB>
       <TZ>Europe/Berlin</TZ>
+      <!-- Leer heißt nicht gesetzt: im Testlauf sendet BB nichts über ntfy (ledger-g47hp). -->
+      <BB_PUBLIC_URL></BB_PUBLIC_URL>
     </EnvironmentVariables>
   </RunConfiguration>
 </RunSettings>

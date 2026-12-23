@@ -272,6 +272,8 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.PersonsMsg Components.Settings.Persons.Load))
             // Namen, die ein anderes Gerät geändert hat (infrastructure-hndrc). Beim Start der App läuft das Lesen schon.
             Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.UsersMsg Components.Settings.Users.Load))
+            // Die Karte „Nachrichten an <Name>“ liest nur mit offenen Einstellungen (ledger-g47hp).
+            Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.NotificationsMsg Components.Settings.Notifications.Load))
         ]
     | Styleguide ->
         // Presentational gallery — no data to load.
@@ -468,7 +470,10 @@ let isPageReady (model: Model) : bool =
         && notLoading model.Overview.Recent
         && notLoading model.Overview.Pins
     | LedgerRules -> notLoading model.Rules.Rules
-    | Settings -> notLoading model.Settings.Settings && notLoading model.Settings.Users.Users
+    | Settings ->
+        notLoading model.Settings.Settings
+        && notLoading model.Settings.Users.Users
+        && notLoading model.Settings.Notifications.Settings
     | Ledger -> ledgerReady ()
     | LedgerEntry _ -> ledgerReady () && model.Ledger.PendingRouteEntry.IsNone
     | Budget -> notLoading model.Budget.Month

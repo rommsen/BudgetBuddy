@@ -114,5 +114,22 @@ let private botMaxAmountTests =
         }
     ]
 
+/// `BB_PUBLIC_URL` (ledger-g47hp): ohne brauchbare Adresse sendet BB nichts über ntfy.
+let private publicUrlTests =
+    testList "Adresse für die Nachrichten über ntfy" [
+        test "nur eine http(s)-Adresse gilt, ohne Rand" {
+            Expect.equal (resolvePublicUrl " https://bb.example ") (Some "https://bb.example") "gültig"
+            Expect.equal (resolvePublicUrl "http://bb.example") (Some "http://bb.example") "auch http"
+            for value in [ null; ""; "  "; "bb.example"; "ftp://bb.example"; "/pfad" ] do
+                Expect.isNone (resolvePublicUrl value) $"„{value}“"
+        }
+
+        test "das Startlog sagt an oder aus und warum" {
+            Expect.equal (publicUrlLogLine "https://bb.example") "Nachrichten über ntfy: an, Adresse https://bb.example" "an"
+            Expect.equal (publicUrlLogLine null) "Nachrichten über ntfy: aus, BB_PUBLIC_URL fehlt." "fehlt"
+            Expect.equal (publicUrlLogLine "bb.example") "Nachrichten über ntfy: aus, BB_PUBLIC_URL ist keine http(s)-Adresse." "unbrauchbar"
+        }
+    ]
+
 [<Tests>]
-let tests = testList "ServerConfig" [ resolveUrlsTests; serverVersionTests; botMaxAmountTests ]
+let tests = testList "ServerConfig" [ resolveUrlsTests; serverVersionTests; botMaxAmountTests; publicUrlTests ]

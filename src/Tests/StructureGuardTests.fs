@@ -600,6 +600,21 @@ let isAutoFetchWorkerWired (program: string) : bool =
         fst (lex program),
         @"AddHostedService[\s\S]*?AutoFetchWorker\(\s*Server\.Api\.runAutoFetch\s*,\s*Server\.AutoFetchWorker\.tickPeriod\s*\)")
 
+/// Der Dienst für die Nachrichten über ntfy (ledger-g47hp) bekommt den Takt mit den Live-Ports und den Minutentakt.
+let isNtfyWorkerWired (program: string) : bool =
+    Regex.IsMatch(
+        fst (lex program),
+        @"AddHostedService[\s\S]*?NtfyWorker\(\s*Server\.NtfyWorker\.runTick\s*,\s*Server\.NtfyWorker\.tickPeriod\s*\)")
+
+/// Die Live-Ports des Versands: die Uhr, der echte Lesezugriff, das Eintragen und der echte Client. Ein Test darf sie nicht
+/// aufrufen (`NetworkCallGuardTests.fs`), ein leerer Ersatz kompilierte. `runTick` gibt ihnen die Adresse aus der Umgebung
+/// und das Gedächtnis, das auch die Einstellungen lesen.
+let isNtfyTickWired (worker: string) : bool =
+    let code = fst (lex worker)
+    [ @"\blivePorts\s*:\s*ReportPorts\s*=\s*\{\s*UtcNow\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoadPending\s*=\s*Notifications\.loadPendingWith\s+Persistence\.getConnection\s+MarkNotified\s*=\s*Notifications\.markNotifiedWith\s+Persistence\.getConnection\s+Send\s*=\s*Notifications\.liveSend\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
+      @"\brunTick\s*\(\)\s*:\s*Async<unit>\s*=\s*reportQuestionsWith\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+Notifications\.liveMemory\s+livePorts\b" ]
+    |> List.forall (fun pattern -> Regex.IsMatch(code, pattern))
+
 /// `livePorts` trägt die Netzports, Tests dürfen ihn nicht anfassen (`NetworkCallGuardTests.fs`). Das
 /// Verhalten von Speicher und Schlüsseln prüfen die Tests direkt, hier bleibt nur der Anschluss.
 let isLivePortsStorageWired (session: string) : bool =
@@ -791,6 +806,32 @@ let hostedServiceGuardTests =
             Expect.isFalse (isAutoFetchWorkerWired (registered "(fun () -> async.Return ())" period)) "leerer Takt"
             Expect.isFalse (isAutoFetchWorkerWired (registered tick "System.TimeSpan.FromDays 365.0")) "anderer Abstand"
             Expect.isFalse (isAutoFetchWorkerWired $"// {registered tick period}") "nur im Kommentar"
+
+        testCase "Program.fs registriert die Nachrichten über ntfy mit dem Takt des Servers und dem Minutentakt" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isNtfyWorkerWired program) "sonst meldet niemand eine Frage"
+
+        testCase "Gegenbeweis: falsch verdrahtete Nachrichten über ntfy werden erkannt" <| fun () ->
+            let registered (tick: string) (period: string) =
+                $"builder.Services.AddHostedService(fun _ ->\n    new Server.NtfyWorker.NtfyWorker({tick}, {period}))"
+            let tick = "Server.NtfyWorker.runTick"
+            let period = "Server.NtfyWorker.tickPeriod"
+            Expect.isTrue (isNtfyWorkerWired (registered tick period)) "richtig verdrahtet"
+            Expect.isFalse (isNtfyWorkerWired (registered "(fun () -> async.Return ())" period)) "leerer Takt"
+            Expect.isFalse (isNtfyWorkerWired (registered tick "System.TimeSpan.FromDays 365.0")) "anderer Abstand"
+            Expect.isFalse (isNtfyWorkerWired $"// {registered tick period}") "nur im Kommentar"
+
+        testCase "der Takt der Nachrichten liest, trägt ein und sendet mit den echten Ports" <| fun () ->
+            let worker = serverSources "NtfyWorker.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isNtfyTickWired worker) "sonst geht keine Nachricht raus oder jede mehrmals"
+            for real, fake in
+                [ "Notifications.liveSend", "(fun _ -> async.Return Notifications.Delivered)"
+                  "Notifications.markNotifiedWith Persistence.getConnection", "(fun _ _ -> async.Return ())"
+                  "Notifications.liveMemory", "(Notifications.DeliveryMemory())"
+                  "Notifications.livePublicUrl ()", "Some fest" ] do
+                let changed = worker.Replace(real, fake)
+                Expect.notEqual changed worker $"{real} steht im Quelltext"
+                Expect.isFalse (isNtfyTickWired changed) $"Gegenbeweis: {fake} statt {real}"
 
         testCase "die Ports des Servers nutzen den echten Speicher und die echten Schlüssel" <| fun () ->
             let session = serverSources "ComdirectAuthSession.fs" |> List.exactlyOne |> snd

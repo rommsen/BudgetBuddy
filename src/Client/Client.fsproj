@@ -72,6 +72,8 @@
     <Compile Include="Components/Settings/PersonsView.fs" />
     <Compile Include="Components/Settings/Users.fs" />
     <Compile Include="Components/Settings/UsersView.fs" />
+    <Compile Include="Components/Settings/Notifications.fs" />
+    <Compile Include="Components/Settings/NotificationsView.fs" />
     <Compile Include="Components/Settings/Types.fs" />
     <Compile Include="Components/Settings/State.fs" />
     <Compile Include="Components/Settings/View.fs" />

@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 05:10 -- Task verified and completed: ledger-g47hp - "Nachricht über ntfy bei neuen Fragen"
+
+**Type:** Work / Task completion
+**Task:** ledger-g47hp - "Nachricht über ntfy bei neuen Fragen"
+**Summary:** Nachricht über ntfy an den Gefragten: ein Satz mit Name und Zahl, 5 Minuten nach der letzten und spätestens 30 Minuten nach der ersten Frage, je Nutzer in den Einstellungen schaltbar; ohne `BB_PUBLIC_URL` sendet BB nichts
+**Duration:** 45m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 36
+**Tests added:** 57
+**ADRs written:** 0123
+
+---
+
 ## 2026-12-23 04:26 -- Batch started: [ledger-g6jy5, ledger-g47hp]
 
 **Type:** Work / Batch start

@@ -9,6 +9,7 @@ open Shared.Domain
 
 module Persons = Components.Settings.Persons
 module Users = Components.Settings.Users
+module Notifications = Components.Settings.Notifications
 
 module DateField = Client.DesignSystem.DateField
 
@@ -68,6 +69,7 @@ let init () : Model * Cmd<Msg> =
         EditingSection = None
         Persons = Persons.init
         Users = Users.initFor (DeviceUser.read ())
+        Notifications = Notifications.init
     }
     // Die Nutzer lädt schon der Start der App: „Wer bist du?“ steht vor jeder Seite.
     model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg (UsersMsg Users.Load) ]
@@ -103,6 +105,8 @@ type SettingsPorts = {
     Persons: Persons.PersonsPorts
     /// Nutzer (infrastructure-hndrc): Lesen, Anlegen, Umbenennen, Merken und Fokus.
     Users: Users.UsersPorts
+    /// Nachrichten über ntfy (ledger-g47hp): Lesen, Schalten, Thema, Testnachricht, Zwischenablage und App.
+    Notifications: Notifications.NotificationsPorts
 }
 
 let livePorts : SettingsPorts = {
@@ -118,6 +122,7 @@ let livePorts : SettingsPorts = {
     SaveIngImportAccounts = fun choices -> async { return! Api.settings.saveIngImportAccounts choices }
     Persons = Persons.livePorts
     Users = Users.livePorts
+    Notifications = Notifications.livePorts
 }
 
 /// Die Antwort auf ein Speichern: die des Servers, oder `AnswerMissing`, wenn sie unterwegs verloren ging.
@@ -847,6 +852,10 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | UsersMsg usersMsg ->
         let users, cmd = Users.updateWith ports.Users usersMsg model.Users
         { model with Users = users }, Cmd.map UsersMsg cmd, NoOp
+
+    | NotificationsMsg notificationsMsg ->
+        let notifications, cmd = Notifications.updateWith ports.Notifications notificationsMsg model.Notifications
+        { model with Notifications = notifications }, Cmd.map NotificationsMsg cmd, NoOp
 
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
 let updateWith (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =

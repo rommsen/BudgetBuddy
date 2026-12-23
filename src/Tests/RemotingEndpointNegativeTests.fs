@@ -886,6 +886,28 @@ let private rows : Row list = [
               (usersApi.renameUser (UserId (Guid.NewGuid ())) "" |> run)
               (Error [ Server.UserStore.userUnknownText; Server.Validation.UserNameMissingText ])
               "beide Gründe" }
+
+    // ---------------- NotificationsApi (ledger-g47hp) ----------------
+    // Ohne `BB_PUBLIC_URL` (im Testlauf immer, `Main.fs`) sendet BB nichts. Ohne Nutzer: `NotificationTests`.
+    { Endpoint = "NotificationsApi.getNotificationSettings"; Case = "nicht lesbare Datenbank: Fehler statt Ausnahme, ohne deren Text"
+      Run = fun () ->
+          let broken =
+              notificationsApiWith
+                  (fun () -> failwith "kaputt") (Server.Notifications.DeliveryMemory ()) (fun _ -> failwith "sendet nicht")
+                  (Some "https://bb.example") (fun () -> DateTime.UtcNow) asRoman
+          Expect.equal (broken.getNotificationSettings () |> run) (Error Server.Notifications.settingsUnreadableText) "Satz" }
+    { Endpoint = "NotificationsApi.setNotificationsEnabled"; Case = "ohne Adresse von BB nicht eingerichtet"
+      Run = fun () ->
+          Expect.equal ((notificationsApi asRoman).setNotificationsEnabled true |> run) (Error Server.Notifications.notConfiguredText) "Satz" }
+    { Endpoint = "NotificationsApi.renewNotificationTopic"; Case = "ohne Adresse von BB nicht eingerichtet"
+      Run = fun () ->
+          Expect.equal ((notificationsApi asRoman).renewNotificationTopic () |> run) (Error Server.Notifications.notConfiguredText) "Satz" }
+    { Endpoint = "NotificationsApi.sendTestMessage"; Case = "ohne Adresse von BB geht keine Testnachricht raus"
+      Run = fun () ->
+          Expect.equal
+              ((notificationsApi asRoman).sendTestMessage () |> run)
+              (Error (Shared.Api.TestNotSent Server.Notifications.notConfiguredText))
+              "Satz" }
 ]
 
 /// Endpoints aus der Reflection, als "Interface.methode".

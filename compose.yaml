@@ -59,6 +59,8 @@ services:
       # Bot-Schnittstelle /bot/ (ledger-b0b7q, ADR 0066): ohne Token abgeschaltet
       - BOT_API_TOKEN=${BOT_API_TOKEN:-}
       - BOT_MAX_AMOUNT_EUR=${BOT_MAX_AMOUNT_EUR:-}
+      # Nachrichten über ntfy (ledger-g47hp, ADR 0123): ein Tipp öffnet diese Adresse, ohne sie sendet BB nichts
+      - BB_PUBLIC_URL=https://budgetbuddy.elver-algol.ts.net
       # FinTS-Sidecar der ING (ADR 0102): ohne diese Angabe ist die ING im Server abgeschaltet
       - FINTS_SIDECAR_URL=http://budgetbuddy-fints:8080
     # Kachel im Homelab-Dashboard (homelab/docs/neue-stacks-anlegen.md, Dashboard-Labels)
