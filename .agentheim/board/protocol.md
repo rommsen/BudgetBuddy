@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 19:13 -- Review-Lauf: b4b91b9e..18904b71
+
+**Type:** Review / Review-Lauf
+**Bereich:** b4b91b9e..18904b71 (infrastructure-wk8wp)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 21, verworfen 6, Rückfrage 1, Ticket 0, Kann-Sammlung 1
+**Commits:** 58631db6, 082256f4, 18904b71
+**Verworfen:** Stack von reorder_rules verkürzt (Test war ohne Änderung grün); loadMonthStartHidden über onConnection (verlöre den Stack); zwei gleiche Zweige in targetAnswerFeedback (kein Gewinn); zwei Anweisungen hintereinander bei nicht lesbarer Antwort (selten); fester Grund bei Targets anwenden (Task lässt ihn zu); klein beginnende zweite Zeile der Leiste (Regel in §8)
+**Rückfrage:** Abbruch im Kassenbuch rot lassen oder gelb wie im Budget (Prüfliste)
+**Verifikation:** VERIFY: PASS (dotnet 7423, node 581), Sweeps grün
+
+---
+
 ## 2026-12-23 18:44 -- Task verified and completed: infrastructure-wk8wp - "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme"
 
 **Type:** Work / Task completion
