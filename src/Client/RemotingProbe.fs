@@ -132,6 +132,11 @@ let private probe () : obj =
             run (Api.ledger.setEntryCategory (Guid.Parse entryId) (categoryIdOrNone categoryId)))
         "setEntrySplits" ==> Func<string, ProbeSplitLine[], P>(fun entryId lines ->
             run (Api.ledger.setEntrySplits (Guid.Parse entryId) (lines |> List.ofArray |> List.map toSplit)))
+        // infrastructure-hndrc: je ein Schreibbefehl der beiden anderen Proxys mit dem Nutzer im Header.
+        "setPinnedCategories" ==> Func<string[], P>(fun ids ->
+            run (Api.budget.setPinnedCategories (ids |> List.ofArray |> List.map Guid.Parse)))
+        "addCategoryGroup" ==> Func<string, P>(fun name ->
+            run (Api.categories.saveCategoryGroup { GroupId = None; Name = name }))
         "getLedgerEntriesPageByCategory" ==> Func<string, P>(fun categoryId ->
             run (Api.ledger.getLedgerEntriesPage (categoryPageQuery categoryId)))
         "getLedgerEntry" ==> Func<string, P>(fun entryId -> run (Api.ledger.getLedgerEntry (Guid.Parse entryId)))

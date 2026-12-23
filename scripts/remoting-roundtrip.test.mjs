@@ -526,6 +526,15 @@ test("[fable] Ein frischer Server kennt Roman und Lena, ein Schreibbefehl gilt e
       ([entryId, category]) => window.__bbRemoting.setEntryCategory(entryId, category).then((v) => JSON.parse(JSON.stringify(v))),
       [IN_RANGE_ID, categoryId],
     );
+  // Der Header hängt an jedem Proxy einzeln: ohne ihn lehnte der Server jedes Zuweisen und jede Kategorie ab.
+  const otherWrites = () =>
+    page.evaluate(async () => {
+      const plain = (v) => JSON.parse(JSON.stringify(v));
+      return [
+        plain(await window.__bbRemoting.setPinnedCategories([])),
+        plain(await window.__bbRemoting.addCategoryGroup("Probe Nutzer")),
+      ].map((answer) => answer[0]);
+    });
   const decisions = () =>
     readDb((db) =>
       db.prepare("SELECT actor_kind, actor_ref FROM events WHERE stream_id = ? ORDER BY stream_version").all(`ledger:entry:${IN_RANGE_ID}`),
@@ -537,12 +546,14 @@ test("[fable] Ein frischer Server kennt Roman und Lena, ein Schreibbefehl gilt e
     const refused = await setCategory(CATEGORY_A);
     assert.deepEqual(refused, ["Error", "Nicht gespeichert: BudgetBuddy weiß nicht, wer du bist. Bitte die Seite neu laden."]);
     assert.deepEqual(decisions(), [], "kein Ereignis");
+    assert.deepEqual(await otherWrites(), ["Error", "Error"], "Budget und Kategorien ohne Wahl");
 
     await page.getByTestId("who-user").filter({ hasText: "Lena" }).click();
     await page.getByTestId("settings-user-here").waitFor();
     await page.waitForFunction(() => window.__bbRemoting !== undefined);
     assert.equal((await setCategory(CATEGORY_A))[0], "Ok");
     assert.deepEqual(decisions(), [["UserInBb", LENA_ID]]);
+    assert.deepEqual(await otherWrites(), ["Ok", "Ok"], "Budget und Kategorien nach der Wahl");
   } finally {
     await closeRouted(page, context);
   }
