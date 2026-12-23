@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 21:31 -- Task verified and completed: budgeting-v7e3k - "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
+
+**Type:** Work / Task completion
+**Task:** budgeting-v7e3k - "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
+**Summary:** Am Handy steht eine Ablehnung oder ein Abbruch zu einer anderen Kategorie jetzt auch im offenen Sheet, mit deren Namen und im selben Ton wie in der Leiste
+**Duration:** 44m
+**Verification:** PASS (iteration 2)
+**Files changed:** 15
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 21:30 -- Task verified and completed: design-system-cz7w7 - "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen"
 
 **Type:** Work / Task completion

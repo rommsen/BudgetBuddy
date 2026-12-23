@@ -126,7 +126,7 @@ let private scrollParent (element: obj) : obj =
 /// Kommt eine neue Zeile, rücken sie und der Hauptknopf darunter ins Bild: steht im festen Bereich des Sheets der Hinweis
 /// einer offenen Verschiebung, lägen beide sonst unter dem Rand (budgeting-gtrgk). Gescrollt wird nur der Inhalt von
 /// Sheet oder Panel, nie die Seite, und nur beim Erscheinen, nicht bei jedem Render: wer im Sheet scrollt, springt
-/// nicht zurück.
+/// nicht zurück. Folgt eine zweite Zeile (`sheetLinesView`), zählt der Knopf unter ihr.
 [<ReactComponent>]
 let private RevealedLine (line: SheetLine, content: ReactElement) =
     let lineRef = React.useElementRef ()
@@ -135,8 +135,12 @@ let private RevealedLine (line: SheetLine, content: ReactElement) =
             match lineRef.current with
             | Some element ->
                 let container = scrollParent element
-                let next: obj = element?nextElementSibling
-                let last: obj = if isNull next then box element else next
+                let rec below (current: obj) : obj =
+                    let next: obj = current?nextElementSibling
+                    if isNull next then current
+                    elif next?hasAttribute "data-revealed-line" then below next
+                    else next
+                let last = below element
                 if not (isNull container) then
                     let bottom: float = last?getBoundingClientRect()?bottom
                     let edge: float = container?getBoundingClientRect()?bottom
@@ -144,17 +148,38 @@ let private RevealedLine (line: SheetLine, content: ReactElement) =
             | None -> ()),
         [| box line |]
     )
-    Html.div [ prop.ref lineRef; prop.children [ content ] ]
+    Html.div [ prop.ref lineRef; prop.custom ("data-revealed-line", ""); prop.children [ content ] ]
 
-/// Die Zeile im Sheet über dem Hauptknopf (Regel R3, ADR 0098, budgeting-gtrgk): Ergebnis, Warnung oder Fehler der
-/// letzten Aktion, rot bei einer Absage, grün mit "Rückgängig" nach einer Verschiebung (budgeting-y1kkr). Am PC im Panel genauso.
-let sheetLineView (model: Model) (dispatch: Msg -> unit) =
+let private messageOf (line: SheetLine) (act: Feedback.Act option) : Feedback.Message =
+    { Tone = feedbackToneOf line.Tone; Action = line.Text; Detail = None; Act = act }
+
+/// Die Zeile der gezeigten Kategorie über dem Hauptknopf (Regel R3, ADR 0098, budgeting-gtrgk): Ergebnis, Warnung oder
+/// Fehler der letzten Aktion, rot bei einer Absage, grün mit "Rückgängig" nach einer Verschiebung (budgeting-y1kkr). Am PC
+/// im Panel genauso.
+let ownLineView (model: Model) (dispatch: Msg -> unit) =
     match model.SheetLine with
     | Some line ->
         let act : Feedback.Act option =
             sheetLineAction line |> Option.map (fun (label, msg) -> { Label = label; OnClick = fun () -> dispatch msg })
-        RevealedLine (line, Feedback.sheetLine ({ Tone = feedbackToneOf line.Tone; Action = line.Text; Detail = None; Act = act } : Feedback.Message))
+        RevealedLine (line, Feedback.sheetLine (messageOf line act))
     | None -> Html.none
+
+/// Die Meldung zu einer anderen Kategorie im Sheet (`otherLineShown`, budgeting-v7e3k), stumm für den Screenreader: die
+/// Leiste sagt sie an.
+let otherLineView (model: Model) =
+    match otherLineShown (Viewport.isInspectorPanelViewport ()) model with
+    | Some line ->
+        let content =
+            Html.div [
+                prop.custom ("data-testid", "sheet-other-line")
+                prop.children [ Feedback.sheetLineSilent (messageOf line None) ]
+            ]
+        RevealedLine (line, content)
+    | None -> Html.none
+
+/// Die Zeilen im Sheet über dem Hauptknopf: erst die zu einer anderen Kategorie, dann die eigene.
+let sheetLinesView (model: Model) (dispatch: Msg -> unit) =
+    React.Fragment [ otherLineView model; ownLineView model dispatch ]
 
 let private missingButton (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =
     let action = missingAction month category
@@ -186,7 +211,7 @@ let private assignMode (model: Model) (month: BudgetMonth) (category: BudgetCate
         // Am PC tippt man die Rechnung, die Schritte ersetzen die fehlenden Tasten am Handy.
         if not (Viewport.isInspectorPanelViewport ()) then
             assignSteps dispatch
-        sheetLineView model dispatch
+        sheetLinesView model dispatch
         missingButton model month category tab dispatch
     ]
 
@@ -296,7 +321,7 @@ let private transferMode (model: Model) (month: BudgetMonth) (tab: MoneyTabState
                 prop.children [ ErrorDisplay.notice warning ]
             ]
         | None -> ()
-        sheetLineView model dispatch
+        sheetLinesView model dispatch
         let state = moveButtonState TransferButton (canTransfer model month tab) model
         Html.div [
             prop.custom ("data-testid", "transfer-submit")
@@ -315,7 +340,7 @@ let private transferMode (model: Model) (month: BudgetMonth) (tab: MoneyTabState
     ]
 
 /// Der Modus unter dem Umschalter. Im Modus Zuweisen steht unten der Pause-Knopf. Eine Absage steht in der Zeile über
-/// dem Hauptknopf (`sheetLineView`, budgeting-kyxjj).
+/// dem Hauptknopf (`sheetLinesView`, budgeting-kyxjj).
 let moneyMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =
     React.Fragment [
         match tab.Mode with

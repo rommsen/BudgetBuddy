@@ -51,7 +51,7 @@ const monthFixture = (key) => ({
 
 const emptyReport = (key) => ({ ApplicationId: guid(9), Month: key, Lines: [], ActualToBeBudgeted: null });
 
-async function openPage(width, height) {
+async function openPage(width, height, monthOf = monthFixture) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 768 });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
@@ -65,7 +65,7 @@ async function openPage(width, height) {
   );
   await page.route("**/api/BudgetApi/getBudgetMonth", (route) => {
     const [key] = JSON.parse(route.request().postData() ?? "[]");
-    json(route, { Ok: monthFixture(key) });
+    json(route, { Ok: monthOf(key) });
   });
   await page.route("**/api/BudgetApi/getRecentMoveCategories", (route) => {
     calls.recent += 1;
@@ -216,6 +216,49 @@ test("[fokus] Handy: ein Tipp auf Schritt, Fehlbetrag-, Pause- oder Holen-Knopf 
       await page.evaluate(() => document.activeElement === document.querySelector('[data-testid="transfer-amount"] input')),
       "Holen: der Fokus bleibt im Betragsfeld"
     );
+  } finally {
+    await context.close();
+  }
+});
+
+// budgeting-v7e3k: Kommt die Meldung zu einer anderen Kategorie über die eigene Zeile, rollte das Sheet nur bis zur
+// eigenen, der Hauptknopf lag unter dem Rand.
+test("[scroll] Handy: stehen beide Zeilen im Sheet, rückt der Hauptknopf unter ihnen ins Bild", async () => {
+  // Beide Kategorien mit Target: die erste hat so den Pause-Knopf.
+  const { context, page } = await openPage(412, 915, (key) => {
+    const month = monthFixture(key);
+    const [first, second] = month.Groups[0].Categories;
+    first.Target = second.Target;
+    return month;
+  });
+  const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+  try {
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    const paused = page.waitForRequest("**/api/BudgetApi/setTargetPause");
+    await page.route("**/api/BudgetApi/setTargetPause", async (route) => {
+      await held;
+      await json(route, { Error: "Der Monat ist nicht offen, weil ein anderer Vorgang ihn gerade neu berechnet." });
+    });
+    await page.route("**/api/BudgetApi/moveMoney", (route) => json(route, { Error: "Der Monat ist gesperrt." }));
+
+    await row(page, "Lebensmittel c5w2n").click();
+    await mode(page, "Zuweisen").click();
+    await page.locator('[data-testid="target-pause"] button').tap();
+    await paused;
+    await page.locator('[data-testid="inspector-next"]').click();
+    // Das Minus öffnet den Tab mit „Holen“.
+    await page.locator(".bottom-sheet.active").getByRole("heading", { name: "Rot c5w2n" }).waitFor();
+    await mode(page, "Zuweisen").click();
+    const button = page.locator('.bottom-sheet.active [data-testid="assign-missing"] button');
+    await button.tap();
+    await page.locator(".bottom-sheet.active").getByText("Der Monat ist gesperrt.").waitFor();
+    release();
+    await page.locator('[data-testid="sheet-other-line"]').waitFor();
+    await page.waitForFunction(() => {
+      const target = document.querySelector('.bottom-sheet.active [data-testid="assign-missing"] button');
+      return target.getBoundingClientRect().bottom <= document.querySelector(".bottom-sheet.active .sheet-body").getBoundingClientRect().bottom + 1;
+    }, null, { timeout: 5000 });
   } finally {
     await context.close();
   }

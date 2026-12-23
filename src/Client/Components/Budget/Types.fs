@@ -469,6 +469,10 @@ type Model = {
     CategoryAdmin: Components.Budget.Categories.Model
     /// Die Zeile im Sheet über dem Hauptknopf (budgeting-gtrgk).
     SheetLine: SheetLine option
+    /// Die Meldung zu einer anderen als der gezeigten Kategorie, mit deren Namen, zusätzlich zur Leiste (budgeting-v7e3k):
+    /// das offene Sheet deckt die Leiste. Eigenes Feld, damit sie die Zeile der gezeigten Kategorie und ihr „Rückgängig“
+    /// nicht ersetzt; sie selbst trägt nie eines. Gezeigt nur unter 1024 px (`otherLineShown`).
+    OtherLine: SheetLine option
     /// „Verfügbar“ leuchtet im Tab Geld.
     AvailableFlash: AvailableFlash
     /// Das stille Neu-Lesen der Beträge scheiterte: Hinweis unter „Zu verteilen“.
@@ -754,8 +758,9 @@ type ExternalMsg =
     /// Eine Meldung mit Ort: bei offenem Sheet die Zeile über dem Hauptknopf, sonst die Leiste (am PC der Toast).
     /// `update` löst sie auf (`routeSheetLine`), die App bekommt sie nie zu sehen.
     | ShowLine of SheetLine
-    /// Eine Ablehnung, ein unklarer Ausgang oder eine Warnung zu dieser Kategorie (budgeting-nv1td): die Zeile nur im
-    /// Panel genau dieser Kategorie, sonst mit ihrem Namen in der Leiste. Auch sie löst `routeSheetLine` auf.
+    /// Eine Ablehnung, ein unklarer Ausgang oder eine Warnung zu dieser Kategorie (budgeting-nv1td): die Zeile im
+    /// Panel dieser Kategorie, sonst mit ihrem Namen in der Leiste und dazu in einem offenen Sheet (`OtherLine`,
+    /// budgeting-v7e3k). Auch sie löst `routeSheetLine` auf.
     | ShowCategoryLine of categoryId: System.Guid * SheetLine
     /// Sprung ins Kassenbuch auf diese Buchung.
     | JumpToEntry of System.Guid
@@ -819,6 +824,7 @@ let init () : Model =
       TargetsPreviewGeneration = 0
       CategoryAdmin = Components.Budget.Categories.init ()
       SheetLine = None
+      OtherLine = None
       AvailableFlash = { Count = 0; On = false }
       StaleAmounts = None
       StaleMonths = None

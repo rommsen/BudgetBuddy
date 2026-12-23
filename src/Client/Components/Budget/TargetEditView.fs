@@ -66,6 +66,7 @@ let formProps
       Status = status
       Pause = pause
       SheetLine = None
+      OtherLine = Html.none
       AmountNote = None
       OnAmountChanged = TargetAmountChanged >> dispatch
       OnDateChanged = TargetDateChanged >> dispatch
@@ -94,10 +95,12 @@ let private propsWithLine
     (dispatch: Msg -> unit)
     : TargetFormProps =
     let props = formProps model category shown form isPanel status pause dispatch
-    let line =
-        if model.SheetLine.IsSome && sheetLineAboveSave model category then Some (Components.Budget.MovesView.sheetLineView model dispatch)
-        else None
-    { props with SheetLine = line }
+    if sheetLineAboveSave model category then
+        { props with
+            SheetLine = if model.SheetLine.IsSome then Some (Components.Budget.MovesView.ownLineView model dispatch) else None
+            OtherLine = Components.Budget.MovesView.otherLineView model }
+    else
+        props
 
 /// Laufender Monat: das Formular (`TargetFormView.view`), im Panel (`isPanel`) oder im Sheet.
 let editableTarget

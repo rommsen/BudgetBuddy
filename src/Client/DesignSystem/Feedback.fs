@@ -368,6 +368,10 @@ let private sheetLineLockable (wraps: bool) (live: bool) (actLocked: bool) (mess
 /// und brechen um, der Knopf dort in `text-primary`. Beide Formen tragen das Zeichen (✓ grün, ! gelb, ! rot).
 let sheetLine (message: Message) : ReactElement = sheetLineLockable false true false message
 
+/// Wie `sheetLine`, aber ohne Ansage: für eine Meldung, die zugleich in der Leiste steht. Die Leiste sagt sie an, auch
+/// unter dem offenen Sheet, ein zweites Mal hörte der Screenreader dasselbe (budgeting-v7e3k).
+let sheetLineSilent (message: Message) : ReactElement = sheetLineLockable false false false message
+
 /// Wie `sheetLine`, aber die Aktion bricht auch bei Erfolg um, statt gekürzt zu werden (Sheet „Minus ausgleichen“,
 /// budgeting-q8m4z, Skizze: „✓ 182,90 € aus 3 Kategorien zurückgenommen“ steht ganz da). Fehler und Warnung wie
 /// `sheetLine`.

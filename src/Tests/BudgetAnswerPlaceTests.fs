@@ -11,6 +11,7 @@ open Shared.Budgeting
 open Types
 open Components.Budget.Types
 open Components.Budget.Targets
+open Components.Budget.Moves
 
 /// Der Satz im Meldungsplatz zu Essen.
 let private named = Tests.MoveMoneyClientTests.namedText "Essen"
@@ -67,11 +68,19 @@ let private entered : Model =
 type private Place =
     | InPanel of SheetLineTone * string
     | InSlot of ToastType * string
+    /// Im Meldungsplatz und dazu im offenen Sheet einer anderen Kategorie (budgeting-v7e3k).
+    | InSlotAndSheet of ToastType * SheetLineTone * string
     | InRow of SheetLineTone * string
     | Silent
 
 let private placeOf (model: Model, external: ExternalMsg) : Place =
     match external, model.SheetLine, model.TargetCheck.Note with
+    | ShowToast (text, tone), None, None when model.OtherLine.IsSome ->
+        let line = model.OtherLine.Value
+        Expect.equal line.Text text "an beiden Plätzen derselbe Satz"
+        Expect.isNone line.Undo "die Zeile zu einer anderen Kategorie trägt nie „Rückgängig“"
+        InSlotAndSheet (tone, line.Tone, text)
+    | NoOp, _, _ when model.OtherLine.IsSome -> failtest "eine Zeile zu einer anderen Kategorie ohne Meldung im Platz"
     | ShowToast (text, tone), None, None -> InSlot (tone, text)
     | NoOp, Some line, None -> InPanel (line.Tone, line.Text)
     | NoOp, None, Some note -> InRow (note.Tone, note.Text)
@@ -152,6 +161,17 @@ let private expectNamed (way: string) (call: Call) (model: Model) =
             Expect.equal tone expected $"{call.Name}, {way}, {kind}: Ton"
         | other -> failtest $"{call.Name}, {way}, {kind}: Meldung im Platz erwartet, kam {other}"
 
+/// Das Sheet einer anderen Kategorie ist offen: die Meldung mit Namen im Platz und als Zeile im Sheet, im selben Ton.
+let private expectBoth (way: string) (call: Call) (model: Model) =
+    for kind, (msg, text), expected in
+        [ "Ablehnung", call.Refused, (ToastError, LineError); "Abbruch", call.Lost, (ToastWarning, LineWarning) ] do
+        let answered = step msg model
+        let tone, lineTone = expected
+        Expect.equal (placeOf answered) (InSlotAndSheet (tone, lineTone, named text)) $"{call.Name}, {way}, {kind}"
+        // Am PC verdeckt das Panel den Toast nicht, auch wenn das Fenster erst nach der Antwort breiter wird.
+        Expect.isSome (otherLineShown false (fst answered)) $"{call.Name}, {way}, {kind}: am Handy im Sheet"
+        Expect.isNone (otherLineShown true (fst answered)) $"{call.Name}, {way}, {kind}: am PC nicht im Panel"
+
 let private expectLine (way: string) (call: Call) (model: Model) =
     for kind, (msg, text), expected in [ "Ablehnung", call.Refused, LineError; "Abbruch", call.Lost, LineWarning ] do
         match placeOf (step msg model) with
@@ -176,9 +196,10 @@ let private budgetPageTests =
             Expect.isNonEmpty left.AssignQueue "Vorbedingung: unterwegs"
             expectNamed "Klick auf Kassenbuch" calls.Head left
         }
-        test "Hat er nur die Kategorie gewechselt oder geschlossen, steht nichts im Panel der neuen, die Meldung nennt die alte" {
+        // budgeting-v7e3k: das Sheet deckt die Leiste, er sah die Ablehnung erst nach dem Schließen.
+        test "Hat er nur die Kategorie gewechselt, steht die Meldung mit dem Namen der alten auch im offenen Sheet, geschlossen nur im Platz" {
             for call in calls |> List.filter (fun c -> c.Switches) do
-                expectNamed "andere Kategorie" call (running call |> run [ SelectCategory clothes ])
+                expectBoth "andere Kategorie" call (running call |> run [ SelectCategory clothes ])
                 expectNamed "geschlossen" call (running call |> run [ CloseInspector ])
         }
         test "Ist er vor der Antwort zurück, zählt, was gerade steht: Panel der Kategorie die Zeile, sonst die Meldung" {
@@ -196,13 +217,15 @@ let private budgetPageTests =
         }
         // Aufzählung der Reihenfolgen: Seite und gewählte Kategorie führt das Orakel selbst mit. Gegenprobe: `OnPage` in
         // `PageLeft` oder `enterPage` nicht gesetzt.
-        test "In jeder Reihenfolge der Wege steht die Ablehnung im Panel der Kategorie oder mit Namen im Meldungsplatz" {
+        test "In jeder Reihenfolge der Wege steht die Ablehnung im Panel der Kategorie, sonst mit Namen im Meldungsplatz und in einem offenen Sheet" {
             let mutable checks = 0
             for call in calls |> List.filter (fun c -> c.Switches) do
                 // `budget`: die Seite steht. `returns`: die Auswahl kommt beim Betreten wieder.
                 let rec go (left: int) (path: string list) (model: Model) (budget: bool) (chosen: Guid option) (returns: bool) =
                     let way = String.concat ", " (List.rev path)
-                    if budget && chosen = Some food then expectLine way call model else expectNamed way call model
+                    if budget && chosen = Some food then expectLine way call model
+                    elif budget && chosen.IsSome then expectBoth way call model
+                    else expectNamed way call model
                     checks <- checks + 1
                     if left > 0 then
                         let next name msgs = go (left - 1) (name :: path) (run msgs model)
@@ -230,11 +253,96 @@ let private budgetPageTests =
         }
         test "Eine ungültige Eingabe fällt beim Verlassen und beim Kategoriewechsel mit einer Meldung samt Namen weg" {
             let typing = entered |> run [ SelectCategory food; AssignTextChanged "12+" ]
-            for msg in [ PageLeft; SelectCategory clothes; CloseInspector ] do
-                Expect.equal
-                    (placeOf (step msg typing))
-                    (InSlot (ToastWarning, "Zugewiesen nicht gespeichert · Essen: keine gültige Rechnung"))
-                    $"{msg}"
+            let text = "Zugewiesen nicht gespeichert · Essen: keine gültige Rechnung"
+            for msg in [ PageLeft; CloseInspector ] do
+                Expect.equal (placeOf (step msg typing)) (InSlot (ToastWarning, text)) $"{msg}"
+            Expect.equal (placeOf (step (SelectCategory clothes) typing)) (InSlotAndSheet (ToastWarning, LineWarning, text)) "andere Kategorie"
+        }
+    ]
+
+// ============================================
+// Die Zeile zu einer anderen Kategorie im offenen Sheet (budgeting-v7e3k)
+// ============================================
+
+let private assigning = calls.Head
+
+/// Die Zuweisung zu Essen ist abgelehnt, das Sheet von Kleidung offen.
+let private refusedElsewhere : Model = running assigning |> run [ SelectCategory clothes; fst assigning.Refused ]
+
+let private otherLineTests =
+    testList "Zeile zu einer anderen Kategorie im offenen Sheet" [
+        test "Sie endet mit der nächsten Aktion, anderer Kategorie, anderem Monat, Schließen und Verlassen, in jeder Folge davor" {
+            // Was eine Zeile im Sheet nicht beendet (README „Zeile im Sheet“): Tab, Modus, Feld verlassen ohne Eingabe.
+            let keeps = [ SelectInspectorTab TargetTab; SelectInspectorTab HistoryTab; SelectInspectorTab EntriesTab; SwitchMoneyMode GiveMode; AssignFieldLeft ]
+            let ends =
+                [ SelectCategory food; StepCategory Previous; CategoryRowClicked clothes; CloseInspector; PageLeft
+                  SelectMonth "2026-10-01"; AssignTextChanged "7"; AssignStepped 10m; SetTargetPause PauseTarget
+                  TargetAmountChanged "9"; SaveTarget; TransferAmountChanged "1"; OpenPicker ]
+            Expect.isSome refusedElsewhere.OtherLine "Vorbedingung: die Zeile steht"
+            for first in keeps do
+                for second in keeps do
+                    let kept = refusedElsewhere |> run [ first; second ]
+                    Expect.equal kept.OtherLine refusedElsewhere.OtherLine $"{first}, {second}: bleibt"
+                    for ending in ends do
+                        let model, external = step ending kept
+                        Expect.isNone model.OtherLine $"{first}, {second}, {ending}"
+                        // Die Leiste gehört der App: nichts, was das Budget schickt, ersetzt dort die Meldung.
+                        Expect.equal external NoOp $"{first}, {second}, {ending}: die Leiste bleibt unberührt"
+        }
+        // Eine laufende Verschiebung hält den Inspektor fest. Von der Übersicht oder einem Steckbrief aus öffnet der Eintrag
+        // (`takeEntryAction`) trotzdem eine andere Kategorie.
+        test "Eine Verschiebung hält die Kategorie fest; öffnet ein Eintrag von außen eine andere, gilt dieselbe Regel" {
+            for call in calls |> List.filter (fun c -> not c.Switches) do
+                let model = running call
+                for msgs in [ [ SelectCategory clothes ]; [ StepCategory Next ]; [ PageLeft; PageEntered; SelectCategory clothes ] ] do
+                    let shown = (run msgs model).Selected |> Option.map (fun s -> s.CategoryId)
+                    Expect.notEqual shown (Some clothes) $"{call.Name}, {msgs}"
+                for action in [ CoverFromOverview clothes; OpenPinnedFromOverview clothes; OpenFromFactsheet clothes ] do
+                    let framed = model |> run [ PageLeft; EnterWithAction action; PageEntered; FrameLoaded (Ok frame) ]
+                    let entered = framed |> run [ Reloaded (framed.MonthGeneration, Ok month) ]
+                    Expect.equal (entered.Selected |> Option.map (fun s -> s.CategoryId)) (Some clothes) $"{call.Name}, {action}: Kleidung gezeigt"
+                    Expect.isSome entered.TabSend $"{call.Name}, {action}: die Verschiebung läuft noch"
+                    expectBoth $"{action}" call entered
+        }
+        test "Zurück auf der ursprünglichen Kategorie und beim Wiederöffnen steht keine alte Zeile" {
+            for msgs in [ [ SelectCategory food ]; [ SelectCategory food; SelectCategory clothes ]; [ CloseInspector; SelectCategory clothes ]
+                          [ PageLeft; PageEntered; SelectCategory clothes ] ] do
+                let model = refusedElsewhere |> run msgs
+                Expect.equal (model.SheetLine, model.OtherLine) (None, None) $"{msgs}"
+        }
+        test "Die Ablehnung einer dritten Kategorie ersetzt sie" {
+            let third = Guid.Parse "00000000-0000-0000-0000-0000000f1703"
+            let months = monthOf current [ category food "Essen"; category clothes "Kleidung"; category third "Reise" ]
+            let model =
+                { entered with Month = Success months }
+                |> run [ SelectCategory food; AssignTextChanged "120"; SelectCategory third; AssignTextChanged "130"; SelectCategory clothes ]
+                |> run [ AssignAnswered (Error "nein") ]
+            Expect.equal (model.OtherLine |> Option.map (fun l -> l.Text)) (Some "Nicht zugewiesen · Essen: nein") "erst Essen"
+            let after = step (AssignAnswered (Error "auch nein")) model
+            Expect.equal (placeOf after) (InSlotAndSheet (ToastError, LineError, "Nicht zugewiesen · Reise: auch nein")) "dann Reise"
+        }
+        // Die eigene Zeile der gezeigten Kategorie steht schon da oder kommt danach: beide bleiben.
+        test "Steht dort „Rückgängig“ der gezeigten Kategorie, bleibt das Angebot und nimmt die eigene Verschiebung zurück" {
+            let moved = MoveAnswered (Ok (reportOf [ clothes, "Kleidung", 100m, 95m; food, "Essen", 100m, 105m ]))
+            let give = [ SwitchMoneyMode GiveMode; TransferAmountChanged "5"; PickCounterpart (CategorySide food); ConfirmTransfer; moved ]
+            let withUndo = calls |> List.find (fun c -> c.Name = "Pause") |> running |> run (SelectCategory clothes :: give)
+            Expect.isSome (withUndo.SheetLine |> Option.bind (fun l -> l.Undo)) "Vorbedingung: Angebot steht"
+            let both, external = step (TargetPauseAnswered (food, current, Error "nein")) withUndo
+            Expect.equal both.SheetLine withUndo.SheetLine "die eigene Zeile bleibt"
+            Expect.equal (both.OtherLine |> Option.map (fun l -> l.Tone, l.Text, l.Undo)) (Some (LineError, "Pause nicht gespeichert · Essen: nein", None)) "die andere dazu"
+            Expect.equal external (ShowToast ("Pause nicht gespeichert · Essen: nein", ToastError)) "und in der Leiste"
+            let undoing = both |> run [ UndoMove ]
+            match undoing.TabSend with
+            | Some (UndoingMove sent) -> Expect.equal sent.CategoryId clothes "die Verschiebung von Kleidung"
+            | other -> failtest $"Rückgängig erwartet, kam {other}"
+            Expect.equal (undoing.SheetLine, undoing.OtherLine) (None, None) "der Tipp beendet beide Zeilen"
+        }
+        test "Eine Ablehnung zur gezeigten Kategorie danach steht daneben, ohne Namen" {
+            let model =
+                running assigning
+                |> run [ SelectCategory clothes; SetTargetPause PauseTarget; fst assigning.Refused; TargetPauseAnswered (clothes, current, Error "gesperrt") ]
+            Expect.equal (model.SheetLine |> Option.map (fun l -> l.Text)) (Some "Pause nicht gespeichert: gesperrt") "eigene"
+            Expect.equal (model.OtherLine |> Option.map (fun l -> l.Text)) (Some "Nicht zugewiesen · Essen: nein") "andere"
         }
     ]
 
@@ -360,4 +468,4 @@ let private checkTests =
     ]
 
 [<Tests>]
-let tests = testList "Budget: Platz einer Antwort nach dem Wechsel" [ budgetPageTests; dialogTests; checkTests ]
+let tests = testList "Budget: Platz einer Antwort nach dem Wechsel" [ budgetPageTests; otherLineTests; dialogTests; checkTests ]

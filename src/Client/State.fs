@@ -1401,7 +1401,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         match model.Overview.Pins with
         | Success _ ->
             // Der Tipp ist die nächste Aktion im Sheet: eine stehende Zeile (etwa ein früheres „Nicht gespeichert“) endet.
-            updateWith ports (OverviewMsg (Components.Overview.Types.PinToggled categoryId)) { model with Budget = { model.Budget with SheetLine = None } }
+            updateWith ports (OverviewMsg (Components.Overview.Types.PinToggled categoryId)) { model with Budget = Components.Budget.Moves.endSheetLines model.Budget }
         | _ -> model, Cmd.none
 
     | OpenLedgerAccount filter ->
