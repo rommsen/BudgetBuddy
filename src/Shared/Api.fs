@@ -88,21 +88,21 @@ type RulesApi = {
 
     /// Creates a new categorization rule after validation.
     /// Purpose: Validates pattern compiles and category exists before persistence.
-    /// Returns: Created rule or RulesError (ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed).
+    /// Returns: Created rule or RulesError (ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed, DatabaseError).
     createRule: NewRule -> Async<RulesResult<Rule>>
 
     /// Updates an existing rule.
     /// Purpose: Applies partial updates while maintaining rule priority order.
-    /// Returns: Updated rule or RulesError (RuleNotFound, ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed).
+    /// Returns: Updated rule or RulesError (RuleNotFound, ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed, DatabaseError).
     updateRule: RuleChange -> Async<RulesResult<Rule>>
 
     /// Deletes a rule permanently.
-    /// Returns: Unit on success or RulesError (RuleNotFound, DatabaseError).
+    /// Returns: Unit on success, also for an unknown id, or RulesError (DatabaseError).
     deleteRule: RuleId -> Async<RulesResult<unit>>
 
     /// Reorders rules by updating their priorities.
     /// Purpose: Affects which rule matches first during categorization.
-    /// Returns: Unit on success or RulesError (RuleNotFound for any missing ID).
+    /// Returns: Unit on success, unknown ids are ignored, or RulesError (DatabaseError).
     reorderRules: RuleId list -> Async<RulesResult<unit>>
 
     /// Legt eine gelöschte Regel an ihrer alten Stelle wieder an („Rückgängig“, categorization-n3sxw).

@@ -605,7 +605,7 @@ let databaseFailureTests =
                 Expect.equal answer (Error (RulesError.DatabaseError (operation, "BB konnte die Regeln nicht speichern. Der Grund steht im Server-Log."))) "nur der feste Satz"
                 Expect.stringContains log $"[Regeln] {operation} fehlgeschlagen" "Vorgang im Log"
                 Expect.stringContains log secret "Text der Ausnahme im Log"
-                Expect.stringContains log "   at " "mit Stack"
+                Expect.stringContains log "ThrowExceptionForRC" "mit dem Stack bis zu SQLite"
                 Expect.equal (rulesNamed prefix) before "die Regel steht unverändert da"
     ]
 
