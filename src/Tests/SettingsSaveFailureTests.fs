@@ -12,17 +12,6 @@ open Server.Api
 
 let private run (a: Async<'T>) = Async.RunSynchronously a
 
-/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
-let private serverLogOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    let writer = new IO.StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
 /// Ein erkennbarer Text je Testfall: steht er in einer Ausnahme, darf er nur ins Server-Log.
 let private secretText () = $"geheim-{Guid.NewGuid():N}"
 
@@ -47,13 +36,11 @@ let private ynabSettingCases : (string * ((string -> string -> bool -> Async<uni
 
 [<Tests>]
 let tests =
-    // Geteilt: das Server-Log über `Console.SetError` (prozessweit, siehe `TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Einstellungen: Speicherfehler geben nur feste Sätze nach außen" [
+    testList "Einstellungen: Speicherfehler geben nur feste Sätze nach außen" [
         for label, save, key, value in ynabSettingCases do
             testCase $"{label}: eine Ausnahme beim Speichern ergibt den festen Satz, die Ausnahme steht im Server-Log" <| fun () ->
                 let secret = secretText ()
-                let result, log = serverLogOf (fun () -> save (throwingSetSetting secret) |> run)
+                let result, log = Tests.ServerLog.capture (fun () -> save (throwingSetSetting secret) |> run)
                 Expect.equal
                     result
                     (Error (YnabError.LocalWriteFailed "Datenbankfehler, der Grund steht im Server-Log."))
@@ -70,7 +57,7 @@ let tests =
         testCase "Sync-Einstellungen: eine Ausnahme beim Speichern ergibt den festen Satz, die Ausnahme steht im Server-Log" <| fun () ->
             let secret = secretText ()
             let result, log =
-                serverLogOf (fun () ->
+                Tests.ServerLog.capture (fun () ->
                     saveSyncSettingsWith
                         (throwingSetSetting secret)
                         { DaysToFetch = 21; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 60 }

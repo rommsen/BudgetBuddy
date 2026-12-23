@@ -547,19 +547,7 @@ let commandTests =
         let second = valueAgain depot budget (DateTime(2026, 12, 21)) 1060m
         expectOk "zweite löschen" (Ledger.CommandHandlers.deleteEntry (romanAt now) second |> run)
         budget, first, second
-    /// Das Server-Log (`eprintfn`) während `work`.
-    let serverLogOf (work: unit -> 'a) : 'a * string =
-        let original = Console.Error
-        let writer = new IO.StringWriter()
-        Console.SetError writer
-        try
-            let result = work ()
-            result, writer.ToString()
-        finally
-            Console.SetError original
-
-    // Geteilt: die In-Memory-DB (Kassenbuch, Depots, Depotbestand, Kategorienliste) und das Server-Log über
-    // `Console.SetError`; Depots und Konten je Fall frisch.
+    // Geteilt: die In-Memory-DB (Kassenbuch, Depots, Depotbestand, Kategorienliste); Depots und Konten je Fall frisch.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Bewertung: Befehl" [
         testCase "Der erste Bestand mit eingeordneten Papieren schreibt je Konto eine Bewertung, ein zweiter Lauf am selben Tag nichts" <| fun () ->
@@ -765,7 +753,7 @@ let commandTests =
                 { Ledger.CommandHandlers.liveDepotValuationPorts with
                     LoadAccountHistory = fun _ -> async { return raise (InvalidOperationException secret) } }
             let observed = observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinB 4m 400m december ]
-            let result, log = serverLogOf (fun () -> Ledger.CommandHandlers.recordDepotHoldingsWith ports berlin observed |> run)
+            let result, log = Tests.ServerLog.capture (fun () -> Ledger.CommandHandlers.recordDepotHoldingsWith ports berlin observed |> run)
             Expect.equal (result |> Result.map (fun r -> r.Valuations)) (Ok []) "Ok ohne Bewertung"
             Expect.equal (Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.map (fun s -> s.Observation)) [ observed ] "Bestand abgelegt"
             Expect.stringContains log "ausgelassen (InvalidOperationException)" "Typname im Server-Log"
@@ -781,7 +769,7 @@ let commandTests =
                 { Ledger.CommandHandlers.liveDepotValuationPorts with
                     LoadCategoryList = fun () -> async.Return (Error Server.Budgeting.CategoryList.CategoryListUnreadableText) }
             let observed = observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]
-            let result, log = serverLogOf (fun () -> Ledger.CommandHandlers.recordDepotHoldingsWith ports berlin observed |> run)
+            let result, log = Tests.ServerLog.capture (fun () -> Ledger.CommandHandlers.recordDepotHoldingsWith ports berlin observed |> run)
             Expect.equal (result |> Result.map (fun r -> r.Valuations)) (Ok []) "keine Bewertung im Budget-Konto"
             Expect.stringContains log Server.Budgeting.CategoryList.CategoryListUnreadableText "Lesefehler im Log"
             Expect.isFalse (log.Contains readyToAssignMissingReason) "nicht als fehlende Kategorie"

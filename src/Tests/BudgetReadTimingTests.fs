@@ -86,23 +86,11 @@ let private pureTests =
                 "zwei Zeilen"
     ]
 
-/// Was `work` ins Server-Log schreibt.
-let private stderrOf (work: unit -> unit) : string =
-    let original = Console.Error
-    let writer = new IO.StringWriter()
-    Console.SetError writer
-    try
-        work ()
-        writer.ToString()
-    finally
-        Console.SetError original
-
 let private timingLines (log: string) : string list =
     log.Split('\n') |> Array.map (fun l -> l.Trim()) |> Array.filter (fun l -> l.StartsWith LinePrefix) |> List.ofArray
 
 let private apiTests =
-    // Geteilt: die In-Memory-DB der Anwendung (Rahmen, Monat, Targets prüfen lesen dort) und das Server-Log über
-    // `Console.SetError`.
+    // Geteilt: die In-Memory-DB der Anwendung (Rahmen, Monat, Targets prüfen lesen dort).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ladezeit über budgetApiWith" [
         // Nur Präsenz und Form, keine Anzahlen: die geteilte Datenbank hat fremde Anker und Buchungen. Gegenprobe je
@@ -115,7 +103,7 @@ let private apiTests =
             let now = DateTime(2031, 11, 20, 9, 0, 0, DateTimeKind.Utc)
             let api = Server.Api.budgetApiWith asRoman noCommand (fun () -> now) TimeZoneInfo.Utc
             let call (work: unit -> unit) =
-                let lines = stderrOf work |> timingLines
+                let lines = Tests.ServerLog.capture work |> snd |> timingLines
                 Expect.hasLength lines 1 $"genau eine Zeile: {lines}"
                 let pairs = pairsOf (List.head lines)
                 for pair in pairs do

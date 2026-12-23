@@ -174,17 +174,6 @@ let private callRaw (deps: BotDeps) (meth: string) (path: string) (auth: string 
     responseBody.Position <- 0L
     ctx.Response.StatusCode, ctx.Response.ContentType, (new StreamReader(responseBody)).ReadToEnd()
 
-/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
-let private serverLogOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    let writer = new StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
 /// Wo der Buchungs-Port beim ersten Aufruf wirft (ledger-z71ka): vor dem Schreiben ins
 /// Kassenbuch, oder nachdem die Buchung geschrieben ist.
 type private FaultPoint =
@@ -351,7 +340,7 @@ let botApiTests =
                 let deps = { env.Deps with LoadCategoryList = fun () -> unreadable }
                 let before = deps.Store.Count
                 let (), log =
-                    serverLogOf (fun () ->
+                    Tests.ServerLog.capture (fun () ->
                         expect503 $"{label}, Liste" (call deps "GET" "/bot/categories" bearer "")
                         expect503 $"{label}, Vorschau" (call deps "POST" "/bot/transactions/preview" bearer (bodyOf deps (uniquePayee ()) "5" "outflow"))
                         expect503 $"{label}, Commit" (commit deps id))
@@ -680,7 +669,7 @@ let botApiTests =
             let secret = $"geheim-{Guid.NewGuid():N}"
             let deps = { env.Deps with ResolveTarget = fun () -> async { return raise (InvalidOperationException secret) } }
             let (status, contentType, body), log =
-                serverLogOf (fun () -> callRaw deps "POST" "/bot/transactions/preview" bearer (bodyOf deps (uniquePayee ()) "5" "outflow"))
+                Tests.ServerLog.capture (fun () -> callRaw deps "POST" "/bot/transactions/preview" bearer (bodyOf deps (uniquePayee ()) "5" "outflow"))
             Expect.equal status 500 "Status"
             Expect.stringStarts contentType "application/json" "JSON"
             let json = JsonDocument.Parse(body).RootElement
@@ -698,7 +687,7 @@ let botApiTests =
             let env = Env()
             let secret = $"geheim-{Guid.NewGuid():N}"
             let deps = { env.Deps with LoadCategoryList = fun () -> async { return raise (InvalidOperationException secret) } }
-            let (status, contentType, body), log = serverLogOf (fun () -> callRaw deps "GET" "/bot/categories" bearer "")
+            let (status, contentType, body), log = Tests.ServerLog.capture (fun () -> callRaw deps "GET" "/bot/categories" bearer "")
             Expect.equal status 500 "Status"
             Expect.stringStarts contentType "application/json" "JSON"
             let json = JsonDocument.Parse(body).RootElement

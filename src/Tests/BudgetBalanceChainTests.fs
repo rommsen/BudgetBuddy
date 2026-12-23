@@ -432,22 +432,8 @@ let private handlerTests =
             Expect.equal month.ToBeBudgeted (eur 50000L) "min(100, 50); mit Kettenende Dezember wären es 100"
     ]
 
-/// Schreibt das Server-Log von `work` in einen Text, wie in `UnderfundedTests`.
-let private stderrOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    let writer = new IO.StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
 let private logTests =
-    // Geteilt: das Server-Log über `Console.SetError` (siehe `TestGroups.InMemoryDb`). Die Kette liest eine eigene
-    // Datenbank.
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Kette ab dem Anker (Server-Log)" [
+    testList "Kette ab dem Anker (Server-Log)" [
         // Vorher kam bei einer scheiternden Kette der Monat aus dem YNAB-Stand; seit budgeting-tehy1 meldet die Seite
         // BBs Zahlen als nicht lesbar. Gegenprobe: in `loadRunningChain` das `with ex` gestrichen, dann wirft das Lesen.
         testCase "Scheitert die Kette, meldet die Seite BBs Zahlen als nicht lesbar und das Server-Log nennt Meldung und Stack" <| fun () ->
@@ -457,7 +443,7 @@ let private logTests =
                 let conn, connect = chainDb (anchorOf october 100000L -20000L 0L noAnchorTotals)
                 use _ = conn
                 let source = sourceOf connect (ledgerOf []) november
-                stderrOf (fun () -> read { source with Port = change source.Port } connect november)
+                Tests.ServerLog.capture (fun () -> read { source with Port = change source.Port } connect november)
             let unreadable : YnabResult<BudgetMonth> = Error (YnabError.LocalReadFailed QueryHandlers.BbMonthUnreadableText)
             let thrown, thrownLog = readWith (fun p -> { p with LoadAnchor = fun () -> failwith "Anker erfunden weg" })
             Expect.equal thrown unreadable "werfender Anker"

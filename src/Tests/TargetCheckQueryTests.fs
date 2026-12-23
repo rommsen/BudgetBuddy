@@ -370,7 +370,9 @@ let handlerTests =
             Persistence.initializeDatabase ()
             Budgeting.Persistence.initializeBudgetingSchema ()
             body ())
-    testList "Targets prüfen: Handler über den Port" [
+    // Geteilt: die In-Memory-DB, jeder Fall legt dort das Schema an.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Targets prüfen: Handler über den Port" [
         testCase "Ausgeblendete, gelöschte und interne Kategorien fehlen, das Kassenbuch wird einmal für alle gefragt" <| fun () ->
             let visible = { ynabCategory "Lebensmittel" with Target = Some { Goal = eur 300m; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None } }
             let other = { ynabCategory "Urlaub" with GroupName = "Rücklagen" }
@@ -461,9 +463,7 @@ let handlerTests =
 
 [<Tests>]
 let endpointTests =
-    // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
-    // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
-    // parallel zum Rest (`TestGroups.InMemoryDb`).
+    // Geteilt: die In-Memory-DB. Nacheinander in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Targets prüfen: Endpoint" [
         // Der Monat ist ein gespeicherter YNAB-Stand in der Datenbank der Anwendung (dort steht kein Anker), so liest

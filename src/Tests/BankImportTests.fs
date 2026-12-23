@@ -884,17 +884,6 @@ let startSyncAfterRestartTests =
             Expect.equal probe.Refreshes 0 "kein Refresh aus dem Wert, das Access-Token gilt noch"
     ]
 
-/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
-let private serverLogOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    let writer = new IO.StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
 /// Ein erkennbarer Geheimtext je Testfall: steht er in einer Ausnahme, darf er nur ins Server-Log.
 let private secretText () = $"geheim-{Guid.NewGuid():N}"
 
@@ -902,8 +891,7 @@ let private secretText () = $"geheim-{Guid.NewGuid():N}"
 /// `sync_sessions` und Client weiter. Nach außen geht nur ein fester Satz, der Text der Ausnahme ins Server-Log.
 [<Tests>]
 let exceptionTextTests =
-    // Geteilt: die In-Memory-DB (der Abruf bucht über `pushBankImports`) und das Server-Log über `Console.SetError`
-    // (siehe `TestGroups.InMemoryDb`).
+    // Geteilt: die In-Memory-DB (der Abruf bucht über `pushBankImports`) (siehe `TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Fehlertexte: Ausnahmen geben nur feste Sätze nach außen" [
         // Bug: `failingSessionOnException` schrieb `ex.Message` in Sitzung, Historie und Antwort.
@@ -911,7 +899,7 @@ let exceptionTextTests =
             let secret = secretText ()
             let probe = Probe(connected)
             probe.DuringFetch <- fun () -> async { return raise (InvalidOperationException secret) }
-            let result, log = serverLogOf (fun () -> startSyncWith (probe.Build()) |> run)
+            let result, log = Tests.ServerLog.capture (fun () -> startSyncWith (probe.Build()) |> run)
             let expected = "Der Abruf brach mit einem internen Fehler ab (InvalidOperationException). Der Grund steht im Server-Log."
             match result with
             | Error (SyncError.RunAborted ("start_sync", message)) -> Expect.equal message expected "fester Satz in der Antwort"
@@ -927,7 +915,7 @@ let exceptionTextTests =
             let secret = secretText ()
             let probe = Probe(connected)
             let ports = { probe.Build() with LoadSettings = fun () -> async { return raise (InvalidOperationException secret) } }
-            let result, log = serverLogOf (fun () -> startSyncWith ports |> run)
+            let result, log = Tests.ServerLog.capture (fun () -> startSyncWith ports |> run)
             match result with
             | Error (SyncError.RunAborted ("start_sync", message)) ->
                 Expect.equal message "Der Abruf brach mit einem internen Fehler ab (InvalidOperationException). Der Grund steht im Server-Log." "fester Satz"
@@ -947,7 +935,7 @@ let exceptionTextTests =
         testCase "Zugangsdaten speichern scheitert: fester Satz, kein Geheimtext an den Client" <| fun () ->
             let secret = secretText ()
             let result, log =
-                serverLogOf (fun () ->
+                Tests.ServerLog.capture (fun () ->
                     Server.Api.saveComdirectCredentialsWith
                         (fun _ -> async.Return None)
                         (fun _ _ _ -> async { return raise (InvalidOperationException secret) })
@@ -965,7 +953,7 @@ let exceptionTextTests =
         testCase "Abbruch scheitert: fester Satz mit Typnamen, Grund im Server-Log" <| fun () ->
             let secret = secretText ()
             let result, log =
-                serverLogOf (fun () ->
+                Tests.ServerLog.capture (fun () ->
                     Server.Api.cancelSyncWith
                         Ok
                         (fun () -> async.Return ())

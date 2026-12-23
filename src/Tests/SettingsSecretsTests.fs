@@ -419,27 +419,14 @@ let autoFetchSettingsTests =
         }
     ]
 
-/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
-let private serverLogOf (work: unit -> 'a) : 'a * string =
-    let original = System.Console.Error
-    let writer = new System.IO.StringWriter()
-    System.Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        System.Console.SetError original
-
 // banking-import-w70sb (Review): `loadAppSettingsFrom` schreibt die Warnungen zu unlesbaren Abruf-Einstellungen per
 // `eprintfn`; bisher belegte kein Test, dass die Zeilen das Server-Log erreichen.
 [<Tests>]
 let syncSettingsServerLogTests =
-    // Geteilt: das Server-Log über `Console.SetError` (siehe `TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Abruf-Einstellungen: unlesbare Werte im Server-Log" [
+    testList "Abruf-Einstellungen: unlesbare Werte im Server-Log" [
         test "unlesbare Tage und ein unlesbarer Schalter stehen beim Laden im Server-Log" {
             let probe = SettingsProbe [ "sync_days_to_fetch", "abc"; "sync_auto_fetch_enabled", "vielleicht" ]
-            let _, log = serverLogOf (fun () -> loadAppSettingsFrom probe.Get |> run)
+            let _, log = Tests.ServerLog.capture (fun () -> loadAppSettingsFrom probe.Get |> run)
             Expect.stringContains log "sync_days_to_fetch" "Warnung zu den Tagen"
             Expect.stringContains log "sync_auto_fetch_enabled" "Warnung zum Schalter"
         }
