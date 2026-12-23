@@ -1,7 +1,7 @@
 ---
 id: design-system-cz7w7
 title: "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen"
-status: todo
+status: doing
 type: refactor
 context: design-system
 created: 2026-12-23

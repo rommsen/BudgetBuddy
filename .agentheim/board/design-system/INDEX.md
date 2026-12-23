@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 63
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **design-system-cz7w7** — "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen" (refactor) — `todo/design-system-cz7w7-bausteine-ohne-aufrufer.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **design-system-cz7w7** — "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen" (refactor) — `doing/design-system-cz7w7-bausteine-ohne-aufrufer.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
