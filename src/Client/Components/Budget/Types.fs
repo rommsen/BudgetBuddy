@@ -78,12 +78,6 @@ type MonthStartToggle =
     /// Über den Kopfknopf geschlossen.
     | MonthStartClosed
 
-/// Ein Aufruf aus dem Tab. Liegt auf `Model`, denn er überlebt Kategorie, Monat und Seite: am Tab
-/// hing er nur, solange der Tab lebte.
-type MoveCall =
-    | NoMoveCall
-    | MoveCallRunning
-
 /// Gilt der Monat im Modell als gelesen? Nach einer Bewegung stimmt der Fehlbetrag nicht mehr, bis ein
 /// Neu-Lesen gelingt: der Server rechnet ihn, das Fortschreiben kann es nicht (`withAssigned`).
 type MonthFreshness =
@@ -421,9 +415,8 @@ type Model = {
     TabMoney: MoneyTabState option
     /// Gespeicherte Zuweisungen: es läuft höchstens eine, die erste (ADR 0078 Punkt 5).
     AssignQueue: AssignWrite list
-    /// Der laufende Aufruf aus dem Tab.
-    MoveInFlight: MoveCall
-    /// Was dieser Aufruf ist, solange er läuft: eine Verschiebung mit ihrem Auftrag oder ein Rückgängig.
+    /// Der laufende Aufruf aus dem Tab: eine Verschiebung mit ihrem Auftrag oder ein Rückgängig. Er überlebt Kategorie,
+    /// Monat und Seite.
     TabSend: TabSend option
     /// Sperrt den Fehlbetrag-Knopf, „decken“ und „Zurücknehmen“, `MonthUnclear` auch das Feld Zugewiesen.
     Freshness: MonthFreshness
@@ -801,7 +794,6 @@ let init () : Model =
       EntryAction = None
       TabMoney = None
       AssignQueue = []
-      MoveInFlight = NoMoveCall
       TabSend = None
       Freshness = MonthRead
       RecentCounterparts = NotAsked

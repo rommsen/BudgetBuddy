@@ -538,7 +538,7 @@ type TargetFeedback =
     | NoFeedback
     /// In der Zeile der Kategorie auf der Seite Targets prüfen.
     | InCheckRow of SheetLineTone * string
-    /// Die Zeile im Sheet, bei geschlossenem Sheet die Leiste (`ShowLine`).
+    /// Die Zeile im Sheet der Kategorie, sonst die Leiste mit ihrem Namen (`ShowCategoryLine`).
     | FeedbackLine of SheetLineTone * string
 
 let private fromCheckPage (origin: TargetOrigin option) : bool =
@@ -572,7 +572,7 @@ let takeAnswerNote (result: Result<TargetChangeResult, string>) : SheetLineTone 
 /// das dabei schließt. Eine Ablehnung im offenen Tab Target steht rot in der Zeile des Sheets über „Target speichern“,
 /// eine Meldung je Sheet, die jüngste (budgeting-kyxjj, wie die Pause). Sonst: `formOpen`, das Formular des Aufrufs
 /// (Panel, im Tab Target inzwischen geändert) steht noch offen und zeigt die Antwort selbst, dann nichts. Aufrufe von
-/// der Seite melden in der Zeile wie "übernehmen" (`takeAnswerNote`), alle anderen eine Ablehnung gelb in der Zeile im
+/// der Seite melden in der Zeile wie "übernehmen" (`takeAnswerNote`), solange man sie sieht, alle anderen eine Ablehnung gelb in der Zeile im
 /// Sheet (bei geschlossenem Sheet die Leiste).
 let targetAnswerFeedback (origin: TargetOrigin option) (formOpen: bool) (result: Result<TargetChangeResult, string>) : TargetFeedback =
     match result with
@@ -616,6 +616,10 @@ let checkRowPlace (categoryId: System.Guid) (model: Model) : (CheckGroup * int) 
         |> List.tryPick (fun (group, rows) ->
             rows |> List.tryFindIndex (fun r -> r.CategoryId = categoryId) |> Option.map (fun i -> group, i))
     | _ -> None
+
+/// Sieht man die Zeile der Kategorie auf der Seite? Nicht, solange die Prüfung lädt oder ihre Gruppe zu ist.
+let checkRowShown (categoryId: System.Guid) (model: Model) : bool =
+    checkRowPlace categoryId model |> Option.exists (fun (group, _) -> model.TargetCheck.OpenGroups.Contains group)
 
 /// Der Name der Kategorie in der geladenen Prüfung, leer ohne.
 let private checkCategoryName (categoryId: System.Guid) (model: Model) : string =

@@ -94,13 +94,13 @@ let previewLiftLostText (rereads: bool) (message: string) : string =
 
 /// Die Meldung in der Zeile im Sheet oder in der Leiste, wenn der Aufruf nicht wirkte und den Dialog niemand sieht
 /// (geschlossen, neu geöffnet oder Seite verlassen): abgelehnt, oder die Pause steht danach nicht wie gewollt. Den Namen
-/// der Kategorie setzt `routeSheetLine` davor, wenn sie nicht gezeigt wird. `None`: es hat geklappt.
+/// der Kategorie setzt `routeSheetLine` ein, wenn sie nicht gezeigt wird. `None`: es hat geklappt.
 let previewPauseAwayText (intent: PauseIntent) (result: Result<PauseSource option, string>) : string option =
     match intent, result with
     | PauseTarget, Error message -> Some (pauseRejectedText message)
     | LiftPause, Error message -> Some $"Pause nicht aufgehoben: {message}"
     | PauseTarget, Ok None -> Some (previewPauseFailureText None)
-    | LiftPause, Ok (Some _) -> Some PauseStillStandsText
+    | LiftPause, Ok (Some _) -> Some "Pause nicht aufgehoben: Sie besteht weiter."
     | PauseTarget, Ok (Some _)
     | LiftPause, Ok None -> None
 

@@ -92,7 +92,7 @@ let targetActionFor (model: Model) (categoryId: System.Guid) : TargetAction opti
 
 /// Der Name einer Kategorie für die Sätze zur Sperre: aus dem gezeigten Monat, sonst aus der Seite Targets
 /// prüfen (budgeting-q4v8n).
-let private targetCategoryName (model: Model) (categoryId: System.Guid) : string option =
+let targetCategoryName (model: Model) (categoryId: System.Guid) : string option =
     match Pause.categoryNameOf model categoryId, model.TargetCheck.Data with
     | Some name, _ -> Some name
     | None, Success data -> data.Categories |> List.tryFind (fun c -> c.CategoryId = categoryId) |> Option.map (fun c -> c.Name)

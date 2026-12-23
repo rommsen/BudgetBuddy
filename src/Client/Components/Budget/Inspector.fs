@@ -421,8 +421,8 @@ type PageEntry =
     | KeptPage
 
 /// Die Seite wird betreten. Der Tab Geld überlebt den Seitenwechsel nicht. Bei der Rückkehr aus dem Kassenbuch, aus der
-/// allgemeinen Historie und aus Targets prüfen (budgeting-q4v8n) stehen Auswahl, Tab, Filter und Suche wieder da und die Liste kommt neu. Sonst beginnt die Seite von vorn, beim
-/// laufenden Monat. Ein laufender Aufruf hält nichts fest, er liegt auf `Model`.
+/// allgemeinen Historie und aus Targets prüfen (budgeting-q4v8n) stehen Auswahl, Tab, Filter und Suche wieder da und die
+/// Liste kommt neu. Sonst beginnt die Seite von vorn, beim laufenden Monat. Ein laufender Aufruf hält nichts fest, er liegt auf `Model`.
 let enterPage (model: Model) : Model * PageEntry =
     let entered = { model with OnPage = BudgetPageShown; TabMoney = None }
     if returnPending model || model.GeneralHistory.ReturnPending || model.TargetCheck.ReturnPending then

@@ -12,6 +12,9 @@ open Types
 open Components.Budget.Types
 open Components.Budget.Targets
 
+/// Der Satz im Meldungsplatz zu Essen.
+let private named = Tests.MoveMoneyClientTests.namedText "Essen"
+
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 let private current = "2026-11-01"
@@ -82,6 +85,9 @@ type private Call =
       Start: Msg list
       Refused: Msg * string
       Lost: Msg * string
+      /// Der Ton der Ablehnung im Meldungsplatz, ein Abbruch ist rot. `None` beim Target: rot bei offenem Tab Target, sonst
+      /// gelb, bis infrastructure-wk8wp die Farben vereinheitlicht.
+      RefusedTone: ToastType option
       Done: Msg
       /// Lässt sich die Kategorie wechseln, solange der Aufruf läuft? Eine Verschiebung hält den Inspektor fest.
       Switches: bool }
@@ -103,12 +109,14 @@ let private calls : Call list =
           Start = start
           Refused = (MoveAnswered (Error "nein"), refused)
           Lost = (MoveCallLost "weg", "Ob verschoben wurde, ist unklar: weg. Der Stand wird gleich neu gelesen.")
+          RefusedTone = Some ToastError
           Done = moved
           Switches = false }
     [ { Name = "Zuweisen"
         Start = [ AssignTextChanged "120"; AssignFieldLeft ]
         Refused = (AssignAnswered (Error "nein"), "Nicht zugewiesen: nein")
         Lost = (AssignCallLost "weg", "Ob zugewiesen wurde, ist unklar: weg. Der Stand wird gleich neu gelesen.")
+        RefusedTone = Some ToastError
         Done = AssignAnswered (Ok (reportOf [ food, "Essen", 100m, 120m ]))
         Switches = true }
       move "Fehlbetrag" [ CoverMissing ] "Nicht zugewiesen: nein"
@@ -119,12 +127,14 @@ let private calls : Call list =
         Start = [ SetTargetPause PauseTarget ]
         Refused = (TargetPauseAnswered (food, current, Error "nein"), "Pause nicht gespeichert: nein")
         Lost = (TargetPauseCallLost (food, current, "weg"), "Ob die Pause gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen.")
+        RefusedTone = Some ToastError
         Done = TargetPauseAnswered (food, current, Ok (Some PausedInBb))
         Switches = true }
       { Name = "Target speichern"
         Start = [ SelectInspectorTab TargetTab; TargetAmountChanged "120"; SaveTarget ]
         Refused = (TargetChangeAnswered (food, current, Error "nein"), "Target nicht gespeichert: nein")
         Lost = (TargetChangeCallLost (food, current, "weg"), Components.Budget.TargetFormCore.targetCallLostText true "weg")
+        RefusedTone = None
         Done = TargetChangeAnswered (food, current, Ok (TargetWritten (Some (target 120m))))
         Switches = true } ]
 
@@ -132,7 +142,7 @@ let private running (call: Call) : Model =
     let model = entered |> run (SelectCategory food :: call.Start)
     let busy =
         not (List.isEmpty model.AssignQueue)
-        || model.MoveInFlight <> NoMoveCall
+        || model.TabSend.IsSome
         || model.PauseCall <> PauseIdle
         || model.TargetCall <> TargetIdle
     Expect.isTrue busy $"Vorbedingung: {call.Name} läuft"
@@ -141,9 +151,11 @@ let private running (call: Call) : Model =
 /// Essen nicht gezeigt: Meldung mit Namen im Platz. Eine Ablehnung oder ein Abbruch außerhalb eines Panels von
 /// Essen darf nie in einem Panel stehen.
 let private expectNamed (way: string) (call: Call) (model: Model) =
-    for kind, (msg, text) in [ "Ablehnung", call.Refused; "Abbruch", call.Lost ] do
+    for kind, (msg, text), expected in [ "Ablehnung", call.Refused, call.RefusedTone; "Abbruch", call.Lost, Some ToastError ] do
         match placeOf (step msg model) with
-        | InSlot (_, shown) -> Expect.equal shown $"Essen: {text}" $"{call.Name}, {way}, {kind}"
+        | InSlot (tone, shown) ->
+            Expect.equal shown (named text) $"{call.Name}, {way}, {kind}"
+            expected |> Option.iter (fun expected -> Expect.equal tone expected $"{call.Name}, {way}, {kind}: Ton")
         | other -> failtest $"{call.Name}, {way}, {kind}: Meldung im Platz erwartet, kam {other}"
 
 let private expectLine (way: string) (call: Call) (model: Model) =
@@ -183,10 +195,34 @@ let private budgetPageTests =
                 expectLine "zurück und wieder gewählt" call (running call |> run [ PageLeft; PageEntered; SelectCategory food ])
         }
         test "Lädt der Monat beim Wiederkommen neu, nennt die Meldung den Namen trotzdem" {
-            for call in calls |> List.filter (fun c -> c.Switches) do
+            for call in calls do
                 let reloading = running call |> run [ PageLeft; Load ]
                 Expect.equal reloading.Month Loading "Vorbedingung: kein Monat da"
                 expectNamed "Monat lädt" call reloading
+        }
+        // Aufzählung der Reihenfolgen: Seite und gewählte Kategorie führt das Orakel selbst mit. Gegenprobe: `OnPage` in
+        // `PageLeft` oder `enterPage` nicht gesetzt.
+        test "In jeder Reihenfolge der Wege steht die Ablehnung im Panel der Kategorie oder mit Namen im Meldungsplatz" {
+            let mutable checks = 0
+            for call in calls |> List.filter (fun c -> c.Switches) do
+                // `budget`: die Seite steht. `returns`: die Auswahl kommt beim Betreten wieder.
+                let rec go (left: int) (path: string list) (model: Model) (budget: bool) (chosen: Guid option) (returns: bool) =
+                    let way = String.concat ", " (List.rev path)
+                    if budget && chosen = Some food then expectLine way call model else expectNamed way call model
+                    checks <- checks + 1
+                    if left > 0 then
+                        let next name msgs = go (left - 1) (name :: path) (run msgs model)
+                        if budget then
+                            next "Essen" [ SelectCategory food ] true (Some food) false
+                            next "Kleidung" [ SelectCategory clothes ] true (Some clothes) false
+                            next "schließen" [ CloseInspector ] true None false
+                            next "verlassen" [ PageLeft ] false chosen false
+                            next "Historie" [ OpenGeneralHistory; PageLeft; GeneralHistoryEntered ] false chosen true
+                            next "Targets prüfen" [ OpenTargetCheck; PageLeft; TargetCheckEntered ] false chosen true
+                        else
+                            next "zurück" [ PageEntered ] true (if returns then chosen else None) false
+                go 4 [] (running call) true (Some food) false
+            Expect.isGreaterThan checks 500 "Vorbedingung: viele Reihenfolgen"
         }
         test "Meldet die Antwort Erfolg, nachdem er die Seite verlassen hat, kommt keine Meldung" {
             for call in calls do
@@ -203,7 +239,7 @@ let private budgetPageTests =
             for msg in [ PageLeft; SelectCategory clothes; CloseInspector ] do
                 Expect.equal
                     (placeOf (step msg typing))
-                    (InSlot (ToastWarning, "Essen: Zugewiesen nicht gespeichert: keine gültige Rechnung"))
+                    (InSlot (ToastWarning, "Zugewiesen nicht gespeichert · Essen: keine gültige Rechnung"))
                     $"{msg}"
         }
     ]
@@ -227,8 +263,8 @@ let private dialogTests =
             let applying = dialog |> run [ ConfirmTargets ]
             let cases =
                 [ TargetsApplied (Error "nein"), InSlot (ToastError, "Targets nicht angewendet: nein")
-                  TargetsApplied (Ok (PreviewChanged preview)), InSlot (ToastWarning, "Targets nicht angewendet: Der Stand hat sich geändert.")
-                  TargetsApplyLost "weg", InSlot (ToastWarning, "Ob Targets angewendet wurden, ist unklar: keine Antwort vom Server.") ]
+                  TargetsApplied (Ok (PreviewChanged preview)), InSlot (ToastWarning, "Targets nicht angewendet: Der Stand hat sich geändert. Im Budget prüfen.")
+                  TargetsApplyLost "weg", InSlot (ToastWarning, "Ob Targets angewendet wurden, ist unklar: keine Antwort vom Server. Im Budget prüfen.") ]
             for msg, expected in cases do
                 Expect.equal (placeOf (step msg applying)) Silent $"{msg}: im Dialog"
                 Expect.equal (placeOf (step msg (run [ PageLeft ] applying))) expected $"{msg}: verlassen"
@@ -242,21 +278,30 @@ let private dialogTests =
             let lost = PreviewPauseCallLost (1, current, food, PauseTarget, "weg")
             Expect.equal (placeOf (step refused pausing)) Silent "steht an der Zeile im Dialog"
             let left = run [ PageLeft ] pausing
-            Expect.equal (placeOf (step refused left)) (InSlot (ToastError, "Essen: Pause nicht gespeichert: nein")) "Ablehnung"
+            Expect.equal (placeOf (step refused left)) (InSlot (ToastError, "Pause nicht gespeichert · Essen: nein")) "Ablehnung"
             Expect.equal
                 (placeOf (step lost left))
-                (InSlot (ToastError, "Essen: Ob die Pause gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen."))
+                (InSlot (ToastError, "Ob die Pause gespeichert ist, ist unklar · Essen: weg. Der Stand wird gleich neu gelesen."))
                 "Abbruch"
             let ineffective = PreviewPauseAnswered (1, current, food, PauseTarget, Ok None)
             Expect.equal (placeOf (step ineffective pausing)) Silent "ohne Wirkung: im Dialog"
-            Expect.equal (placeOf (step ineffective left)) (InSlot (ToastError, "Essen: Nicht pausiert.")) "ohne Wirkung"
+            Expect.equal (placeOf (step ineffective left)) (InSlot (ToastError, "Nicht pausiert · Essen")) "ohne Wirkung"
             let paused = PreviewPauseAnswered (1, current, food, PauseTarget, Ok (Some PausedInBb))
             Expect.equal (placeOf (step paused left)) Silent "Erfolg"
+            let lifting = run [ paused; UndoPreviewPause ] pausing
+            let stillPaused = PreviewPauseAnswered (1, current, food, LiftPause, Ok (Some PausedInBb))
+            Expect.equal (placeOf (step stillPaused lifting)) Silent "Aufheben ohne Wirkung: im Dialog"
+            Expect.equal
+                (placeOf (step stillPaused (run [ PageLeft ] lifting)))
+                (InSlot (ToastError, "Pause nicht aufgehoben · Essen: Sie besteht weiter."))
+                "Aufheben ohne Wirkung"
         }
         test "Die Antwort an „Minus ausgleichen“ oder „decken“ kommt nach dem Verlassen als Meldung, auch bei gewählter Kategorie" {
             let left = entered |> run [ SelectCategory food; PageLeft ]
             let cases =
                 [ BalanceMsg (Components.Budget.Balance.Answered (1, Error "nein")), InSlot (ToastError, "Nicht zurückgenommen: nein")
+                  BalanceMsg (Components.Budget.Balance.Answered (1, Ok (reportOf [ food, "Essen", 100m, 90m ]))), Silent
+                  ExplanationMsg (Components.Budget.Overspent.CoverAnswered (1, Ok (reportOf [ food, "Essen", 100m, 120m ]))), Silent
                   ExplanationMsg (Components.Budget.Overspent.CoverAnswered (1, Error "nein")), InSlot (ToastError, "Nicht gedeckt: nein")
                   ExplanationMsg (Components.Budget.Overspent.CoverCallLost 1), InSlot (ToastWarning, Components.Budget.Overspent.CoverLostText) ]
             for msg, expected in cases do
@@ -292,15 +337,27 @@ let private checkTests =
                     | InRow (_, shown) when not panel -> Expect.equal shown text $"{name}: in der Zeile"
                     | Silent when panel -> ()
                     | other -> failtest $"{name}, {msg}: auf der Seite, kam {other}"
-                    let named = InSlot (tone, $"Essen: {text}")
+                    let named = InSlot (tone, named text)
                     Expect.equal (placeOf (step msg (run [ TargetCheckAbandoned ] sent))) named $"{name}, {msg}: verlassen"
                     Expect.equal (placeOf (step msg (run [ PageEntered ] sent))) named $"{name}, {msg}: auf der Budget-Seite"
-                    match placeOf (step msg (run [ TargetCheckAbandoned; TargetCheckEntered ] sent)) with
+                    let loading = run [ TargetCheckAbandoned; TargetCheckEntered ] sent
+                    Expect.equal (placeOf (step msg loading)) named $"{name}, {msg}: wieder da, die Prüfung lädt noch"
+                    let loaded = loading |> run [ TargetCheckLoaded (loading.TargetCheck.Generation, Ok checkData) ]
+                    match placeOf (step msg loaded) with
                     | InRow (_, shown) -> Expect.equal shown text $"{name}: wieder da"
                     | other -> failtest $"{name}, {msg}: wieder auf Targets prüfen, kam {other}"
+                    let folded = loaded |> run [ ToggleCheckGroup SpendsMore ]
+                    Expect.equal (placeOf (step msg folded)) named $"{name}, {msg}: Gruppe zu, die Zeile sieht niemand"
                 match step (changed (Ok (TargetWritten (Some (target 130m))))) (run [ TargetCheckAbandoned ] sent) with
                 | _, NoOp -> ()
                 | _, other -> failtest $"{name}: Erfolg ohne Meldung, kam {other}"
+        }
+        test "Targets prüfen per Link geöffnet, kein Monat geladen: die Meldung nennt den Namen aus der Prüfung" {
+            let sent = { checkPage with Month = NotAsked } |> run [ TakeSuggestion food; TargetCheckAbandoned ]
+            Expect.equal (placeOf (step (changed (Error "nein")) sent)) (InSlot (ToastError, "Target nicht gespeichert · Essen: nein")) "Name"
+            // Die Prüfung lädt beim Wiederkommen neu: der Name kommt aus `LeftNames`.
+            let reloading = sent |> run [ TargetCheckEntered ]
+            Expect.equal (placeOf (step (changed (Error "nein")) reloading)) (InSlot (ToastError, "Target nicht gespeichert · Essen: nein")) "Prüfung lädt"
         }
         test "Steht auf der Budget-Seite das Panel der Kategorie, steht die Ablehnung von „übernehmen“ dort in der Zeile" {
             let onPanel = checkPage |> run [ TakeSuggestion food; PageEntered; SelectCategory food ]

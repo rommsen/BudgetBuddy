@@ -254,7 +254,7 @@ let private flowTests =
         // budgeting-gtrgk: bei offenem Sheet die rote Zeile, bei geschlossenem die Leiste (am PC der Toast).
         test "GIVEN eine andere Kategorie ist gezeigt WHEN der Aufruf abbricht THEN nennt es die Leiste mit Namen, auch bei geschlossenem Sheet" {
             let away = onTrip |> step (SetTargetPause PauseTarget) |> step (SelectCategory other)
-            let text = "Ausflug: Ob die Pause gespeichert ist, ist unklar: Netz weg. Der Stand wird gleich neu gelesen."
+            let text = "Ob die Pause gespeichert ist, ist unklar · Ausflug: Netz weg. Der Stand wird gleich neu gelesen."
             let lost, _, external = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg")) away
             Expect.equal (lost.SheetLine, external) (None, ShowToast (text, ToastError)) "nicht im Panel der anderen Kategorie"
             let closed = away |> step CloseInspector
@@ -280,7 +280,7 @@ let private flowTests =
             let rejected, _, external = Components.Budget.State.update (TargetPauseAnswered (paused, current, Error "Ausflug hat kein Target.")) away
             Expect.equal
                 (rejected.SheetLine, external)
-                (None, ShowToast ("Ausflug: Pause nicht gespeichert: Ausflug hat kein Target.", ToastError))
+                (None, ShowToast ("Pause nicht gespeichert · Ausflug: Ausflug hat kein Target.", ToastError))
                 "nicht im Panel der anderen Kategorie"
         }
         // budgeting-kyxjj: im Tab Target und im Tab Geld beim Zuweisen stand die Meldung als Karte unter dem Pause-Knopf.

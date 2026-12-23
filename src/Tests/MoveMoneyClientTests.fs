@@ -51,6 +51,13 @@ let private update msg model =
 
 /// Ton und Text der Meldung einer Antwort, gleich an welchem Platz (budgeting-gtrgk): die Zeile im Sheet oder, bei
 /// geschlossenem Sheet, die Leiste. Wo sie steht, prüft `sheetLineRouteTests`.
+/// Der Satz im Meldungsplatz zu einer nicht gezeigten Kategorie: `text` wie in ihrer Zeile, der Name vor dem Grund
+/// (budgeting-nv1td). Ohne Grund steht er am Ende.
+let namedText (name: string) (text: string) : string =
+    match text.IndexOf ": " with
+    | -1 -> $"{text.TrimEnd '.'} · {name}"
+    | i -> $"{text.Substring (0, i)} · {name}: {text.Substring (i + 2)}"
+
 /// Die gelbe Zeile eines gesperrten Starts aus „Minus ausgleichen“ und „decken“ steht im Sheet bzw. in der Erklärung.
 let private notice (model: Model, external: ExternalMsg) : (SheetLineTone * string) option =
     let blockedInPlace =
@@ -168,7 +175,7 @@ let private fieldTests =
             for name, msg in [ "Kategorie", SelectCategory trip.Id; "Schließen", CloseInspector ] do
                 let model, external = update msg invalid
                 Expect.isEmpty model.AssignQueue name
-                Expect.equal (model.SheetLine, external) (None, ShowToast ("Lebensmittel: " + warning.Text, ToastWarning)) $"{name}: in der Leiste"
+                Expect.equal (model.SheetLine, external) (None, ShowToast (namedText "Lebensmittel" warning.Text, ToastWarning)) $"{name}: in der Leiste"
         }
     ]
 
@@ -241,7 +248,7 @@ let private leaveTests =
             let model, external = update (Loaded (edited.MonthGeneration, Ok without)) edited
             Expect.isNone model.TabMoney "weg"
             Expect.isEmpty model.AssignQueue "nichts geschrieben"
-            Expect.equal external (ShowToast ("Lebensmittel: Zugewiesen nicht gespeichert: die Kategorie gibt es nicht mehr", ToastWarning)) "Leiste"
+            Expect.equal external (ShowToast ("Zugewiesen nicht gespeichert · Lebensmittel: die Kategorie gibt es nicht mehr", ToastWarning)) "Leiste"
         }
         test "Während eines Monatswechsels nimmt das Feld keine Eingabe an, Schritte und Knöpfe tun nichts" {
             // Über `update`: seit budgeting-xp46a hat auch eine Kategorie ohne Target im laufenden Monat ein
@@ -291,7 +298,7 @@ let private queueTests =
         test "Error: die rote Meldung nennt Kategorie und Grund, die Schlange läuft weiter, der Monat wird neu gelesen" {
             let model = onFood |> saved food "+1" |> saved trip "1"
             let next, external = update (AssignAnswered (Error "Monat nicht offen")) model
-            Expect.equal (notice (next, external)) (Some (LineError, "Lebensmittel: Nicht zugewiesen: Monat nicht offen")) "gezeigt ist Urlaub"
+            Expect.equal (notice (next, external)) (Some (LineError, "Nicht zugewiesen · Lebensmittel: Monat nicht offen")) "gezeigt ist Urlaub"
             Expect.equal (next.AssignQueue |> List.map (fun w -> w.State)) [ WriteRunning ] "weiter"
             let last, _ = update (AssignAnswered (Error "x")) next
             Expect.equal last.MonthGeneration (next.MonthGeneration + 1) "neu gelesen"
@@ -825,7 +832,7 @@ let private reviewTests =
             let dropped = run [ Reloaded (away.MonthGeneration, Ok (monthOf 100m [ trip; clothes ])) ] away
             Expect.isNone dropped.Selected "Vorbedingung: die Kategorie ist weg"
             let refused, external = update (MoveAnswered (Error "abgelehnt")) dropped
-            Expect.equal external (ShowToast ("Lebensmittel: Nicht verschoben: abgelehnt", ToastError)) "Meldung mit Namen"
+            Expect.equal external (ShowToast ("Nicht verschoben · Lebensmittel: abgelehnt", ToastError)) "Meldung mit Namen"
             Expect.isNone refused.SheetLine "keine Zeile"
         }
         // A6: `ReturnAbandoned` fiel unter die Sperre, die Auswahl wartete für immer auf die Rückkehr.
@@ -1230,11 +1237,7 @@ let private pageChangeTests =
         test "Kommt die Absage nach der Rückkehr, nennt ein Toast den Grund: die Form ist fort" {
             let model, external = update (MoveAnswered (Error "abgelehnt")) (run [ PageLeft; PageEntered ] (sending ()))
             Expect.isNone model.TabMoney "weg"
-            Expect.equal external (ShowToast ("Lebensmittel: Nicht verschoben: abgelehnt", ToastError)) "sichtbar"
-        }
-        test "Ist der Tab weg, weil die Kategorie wegfiel, nennt die rote Meldung die Absage" {
-            let _, external, _ = applyMoveAnswered (Error "abgelehnt") { sending () with TabMoney = None }
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Undo = None }) "sichtbar"
+            Expect.equal external (ShowToast ("Nicht verschoben · Lebensmittel: abgelehnt", ToastError)) "sichtbar"
         }
     ]
 
@@ -1383,7 +1386,7 @@ let private sheetLineRouteTests =
                 "Zeile"
             Expect.equal external NoOp "kein Toast"
             let _, closed = update failed { givingToTrip with Selected = None }
-            Expect.equal closed (ShowToast ("Lebensmittel: Nicht vollständig verschoben: Rate-Limit", ToastError)) "Leiste"
+            Expect.equal closed (ShowToast ("Nicht vollständig verschoben · Lebensmittel: Rate-Limit", ToastError)) "Leiste"
         }
         test "Wartet die Auswahl auf die Rückkehr aus dem Kassenbuch, gilt das Sheet als zu" {
             let away = { givingToTrip with Selected = givingToTrip.Selected |> Option.map (fun s -> { s with ReturnPending = true }) }
@@ -1845,7 +1848,7 @@ let private buttonStates (model: Model) : MoveButtonState * MoveButtonState =
 
 let private busyTabTests =
     testList "Tab Geld: Spinner am eigenen Knopf" [
-        // budgeting-kyxjj, Bug: `IsBusy = (MoveInFlight <> NoMoveCall)` war auch wahr, während „Rückgängig“ oder der
+        // budgeting-kyxjj, Bug: `IsBusy` war auch wahr, während „Rückgängig“ oder der
         // Auftrag des anderen Knopfs lief. Der Spinner drehte dann an „Fehlbetrag zuweisen“ bzw. „Holen“, obwohl dort
         // nichts lief (Rückgängig läuft, „Fehlbetrag zuweisen“ zeigt den Spinner).
         test "Aufzählung der Reihenfolgen: genau der Knopf des laufenden Aufrufs dreht, die anderen sind ohne Spinner gesperrt" {

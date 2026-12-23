@@ -388,12 +388,13 @@ let private checkReadCmd (read: CheckRead option) (model: Model) : Cmd<Msg> =
     | None -> Cmd.none
 
 /// Setzt die Rückmeldung einer Target-Antwort an ihren Ort (Regel R3, budgeting-sx9v5): in die Zeile auf Targets prüfen
-/// oder in die Zeile im Sheet bzw. die Leiste. Ist die Seite Targets prüfen verlassen, steht eine Ablehnung oder ein
-/// unklarer Ausgang auch von dort an diesem zweiten Ort (budgeting-nv1td). `before`: das Modell vor der Antwort.
+/// oder in die Zeile im Sheet bzw. die Leiste. Ist die Seite Targets prüfen verlassen oder die Zeile dort nicht zu sehen
+/// (Prüfung lädt, Gruppe zu), steht eine Ablehnung oder ein unklarer Ausgang auch von dort an diesem zweiten Ort
+/// (budgeting-nv1td). `before`: das Modell vor der Antwort.
 let private placeTargetFeedback (categoryId: System.Guid) (before: Model) (model: Model) (feedback: TargetFeedback) : Model * ExternalMsg =
     match feedback with
     | NoFeedback -> model, NoOp
-    | InCheckRow (tone, text) when tone = LineOk || model.OnPage = TargetCheckShown ->
+    | InCheckRow (tone, text) when tone = LineOk || (model.OnPage = TargetCheckShown && checkRowShown categoryId before) ->
         noteInCheckRow categoryId (tone, text) before model, NoOp
     | InCheckRow (tone, text)
     | FeedbackLine (tone, text) -> model, lineOf tone text |> aboutCategory (Some categoryId)
@@ -404,11 +405,16 @@ let private flushAssign (model: Model) : Model * Cmd<Msg> =
     | model', Some write -> model', assignCmd write
     | model', None -> model', Cmd.none
 
-/// Was „Übernehmen“ meldet: nichts, solange die Budget-Seite mit dem Dialog steht, sonst `applyAwayLine`.
-let private applyAwayExternal (result: Result<ApplyResult, ApplyFailure>) (model: Model) : ExternalMsg =
-    match applyAwayLine result with
-    | Some (tone, text) when model.OnPage <> BudgetPageShown -> lineOf tone text
-    | _ -> NoOp
+/// Die Meldung, wenn „Übernehmen“ scheitert, während die Budget-Seite verlassen ist (budgeting-nv1td): den Dialog sieht
+/// dann niemand. Beim Wiederkommen steht er noch da. Ein Erfolg meldet nichts.
+let private applyAwayLine (result: Result<ApplyResult, ApplyFailure>) (model: Model) : ExternalMsg =
+    match result with
+    | _ when model.OnPage = BudgetPageShown -> NoOp
+    | Ok (Applied _) -> NoOp
+    | Ok (PreviewChanged _) -> lineOf LineWarning "Targets nicht angewendet: Der Stand hat sich geändert. Im Budget prüfen."
+    | Error (ApplyRefused message) -> lineOf LineError $"Targets nicht angewendet: {message}"
+    | Error ApplyLost ->
+        lineOf LineWarning "Ob Targets angewendet wurden, ist unklar: keine Antwort vom Server. Im Budget prüfen."
 
 /// Nach einer Bewegung oder Zuweisung: Monat neu lesen, ohne `Loading`. Die Liste bleibt stehen, die
 /// Zeilen springen nicht nach oben, und die neuen Beträge erscheinen, sobald sie da sind. Scheitert es,
@@ -825,7 +831,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | model', None -> model', Cmd.none, NoOp
     | TargetsApplied result ->
         let applied = applyApplied result model
-        let external = applyAwayExternal (result |> Result.mapError ApplyRefused) model
+        let external = applyAwayLine (result |> Result.mapError ApplyRefused) model
         // Nur ein angewendeter Lauf bewegt Geld. Ein Probelauf ändert nichts, und eine Ablehnung schrieb nichts: der
         // Dialog zeigt sie rot über „Schließen“ (`applyFailureLine`), die Historie bleibt, wie sie ist.
         match result with
@@ -833,7 +839,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Ok (PreviewChanged _) -> applied, Cmd.none, external
         | Error _ -> applied, frameRefreshCmd (frameDueAfterLostCall model), external
     | TargetsApplyLost _ ->
-        applyLost model, frameRefreshCmd (frameDueAfterLostCall model), applyAwayExternal (Error ApplyLost) model
+        applyLost model, frameRefreshCmd (frameDueAfterLostCall model), applyAwayLine (Error ApplyLost) model
     | CloseTargets ->
         match closeTargets model with
         | model', Some reread -> model', rereadCmd reread model', NoOp
@@ -919,7 +925,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Lief noch ein Laden der Prüfung, liest sie neu: seine Antwort kann älter sein als diese.
         let checked, checkRead = applyCheckAnswered origin categoryId month result answered
         let placed =
-            feedbackWhereSeen origin formOpen model (fun shown -> targetAnswerFeedback origin shown result)
+            feedbackWhereSeen origin formOpen model (fun formSeen -> targetAnswerFeedback origin formSeen result)
             |> placeTargetFeedback categoryId model checked
         let model', cmd, external = afterTargetAnswer shown reread placed
         // Ein angenommenes Target ändert die Hinweise: das Feld Targets prüfen der Leiste liest neu (budgeting-gvajj).
@@ -939,7 +945,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Steht das Formular offen (Tab oder Panel), steht der Satz dort, von der Seite in der Zeile, sonst in der Zeile
         // im Sheet bzw. der Leiste.
         let placed =
-            feedbackWhereSeen origin formOpen model (fun shown -> targetCallLostFeedback origin shown checkRead.IsSome reread message)
+            feedbackWhereSeen origin formOpen model (fun formSeen -> targetCallLostFeedback origin formSeen checkRead.IsSome reread message)
             |> placeTargetFeedback categoryId model checked
         let model', cmd, external' = afterTargetAnswer shown reread placed
         // Vielleicht geschrieben: auch die Leiste liest neu (budgeting-gvajj).
@@ -1340,15 +1346,14 @@ let private rememberNames (before: Model) (after: Model) : Model =
     else
         { after with LeftNames = loadedNames before |> List.fold (fun names (id, name) -> Map.add id name names) after.LeftNames }
 
-/// Die Meldung zu einer Kategorie, die gerade nicht gezeigt wird: mit ihrem Namen davor.
+/// Die Meldung zu einer Kategorie, die gerade nicht gezeigt wird: erst die Aktion, dann ihr Name und der Grund, „Nicht
+/// zugewiesen · Essen: <Grund>“. Am „ · “ teilt die Leiste ihre zwei Zeilen (Styleguide §7.13 Platz 3).
 let private namedLine (categoryId: System.Guid) (model: Model) (line: SheetLine) : SheetLine =
-    let name =
-        loadedNames model
-        |> List.tryFind (fun (id, _) -> id = categoryId)
-        |> Option.map snd
-        |> Option.orElse (model.LeftNames |> Map.tryFind categoryId)
-    match name with
-    | Some name -> { line with Text = $"{name}: {line.Text}" }
+    match targetCategoryName model categoryId |> Option.orElse (model.LeftNames |> Map.tryFind categoryId) with
+    | Some name ->
+        match FeedbackSlot.splitText line.Text with
+        | action, Some reason -> { line with Text = $"{action} · {name}: {reason}" }
+        | action, None -> { line with Text = $"{action.TrimEnd '.'} · {name}" }
     | None -> line
 
 /// Setzt die Meldung mit Ort an ihren Platz: bei offenem Sheet die Zeile, sonst die Leiste. Gilt sie einer Kategorie

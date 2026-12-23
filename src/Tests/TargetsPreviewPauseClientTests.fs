@@ -216,9 +216,9 @@ let private flowTests =
             Expect.equal (pauseOf ok clothes) (Some PausedInBb) "Pause im Monat"
             Expect.equal ok.Targets TargetsClosed "Dialog bleibt zu"
             let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, PauseTarget, Error "nein")) closed
-            Expect.equal rejected (ShowToast ("Kleidung: " + pauseRejectedText "nein", ToastError)) "Ablehnung in der Leiste"
+            Expect.equal rejected (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (pauseRejectedText "nein"), ToastError)) "Ablehnung in der Leiste"
             let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, PauseTarget, "weg")) closed
-            Expect.equal lost (ShowToast ("Kleidung: " + pauseCallLostText true "weg", ToastError)) "Abbruch in der Leiste"
+            Expect.equal lost (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (pauseCallLostText true "weg"), ToastError)) "Abbruch in der Leiste"
         }
 
         test "Eine Antwort einer früheren Öffnung ändert den Dialog nicht, bis dahin bleiben Pausieren und Anwenden gesperrt" {
@@ -301,9 +301,9 @@ let private reviewTests =
         test "Wird der Dialog geschlossen, während Rückgängig läuft, meldet sich Ablehnung oder Abbruch als Aufheben" {
             let closed = clothesPaused |> run [ UndoPreviewPause; CloseTargets ]
             let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, LiftPause, Error "nein")) closed
-            Expect.equal rejected (ShowToast ("Kleidung: Pause nicht aufgehoben: nein", ToastError)) "Ablehnung nennt das Aufheben"
+            Expect.equal rejected (ShowToast ("Pause nicht aufgehoben · Kleidung: nein", ToastError)) "Ablehnung nennt das Aufheben"
             let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, LiftPause, "weg")) closed
-            Expect.equal lost (ShowToast ("Kleidung: " + previewLiftLostText true "weg", ToastError)) "Abbruch nennt das Aufheben"
+            Expect.equal lost (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (previewLiftLostText true "weg"), ToastError)) "Abbruch nennt das Aufheben"
         }
 
         test "„Rückgängig“ ist gesperrt, solange eine andere Pause läuft, aus dem Dialog oder aus dem Inspektor" {
