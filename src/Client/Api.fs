@@ -73,7 +73,7 @@ let users : UsersApi =
     |> Remoting.withRouteBuilder (fun typeName methodName -> $"/api/{typeName}/{methodName}")
     |> Remoting.buildProxy<UsersApi>
 
-/// Fable.Remoting-Proxy für die Nachrichten über ntfy, mit dem Nutzer dieses Geräts (ledger-g47hp)
+/// Fable.Remoting-Proxy für die Nachrichten auf diesem Gerät, mit seinem Nutzer (ledger-fkbqw)
 let notifications : NotificationsApi =
     Remoting.createApi()
     |> Remoting.withRouteBuilder (fun typeName methodName -> $"/api/{typeName}/{methodName}")

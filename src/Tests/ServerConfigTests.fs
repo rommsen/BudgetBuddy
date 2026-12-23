@@ -114,20 +114,19 @@ let private botMaxAmountTests =
         }
     ]
 
-/// `BB_PUBLIC_URL` (ledger-g47hp): ohne brauchbare Adresse sendet BB nichts über ntfy.
+/// `BB_PUBLIC_URL` (ledger-fkbqw): ohne brauchbare Adresse sendet BB keine Nachrichten.
 let private publicUrlTests =
-    testList "Adresse für die Nachrichten über ntfy" [
-        test "nur eine http(s)-Adresse gilt, ohne Rand" {
+    testList "Adresse für die Nachrichten" [
+        test "nur eine https-Adresse gilt, ohne Rand" {
             Expect.equal (resolvePublicUrl " https://bb.example ") (Some "https://bb.example") "gültig"
-            Expect.equal (resolvePublicUrl "http://bb.example") (Some "http://bb.example") "auch http"
-            for value in [ null; ""; "  "; "bb.example"; "ftp://bb.example"; "/pfad" ] do
+            for value in [ null; ""; "  "; "bb.example"; "http://bb.example"; "ftp://bb.example"; "/pfad" ] do
                 Expect.isNone (resolvePublicUrl value) $"„{value}“"
         }
 
         test "das Startlog sagt an oder aus und warum" {
-            Expect.equal (publicUrlLogLine "https://bb.example") "Nachrichten über ntfy: an, Adresse https://bb.example" "an"
-            Expect.equal (publicUrlLogLine null) "Nachrichten über ntfy: aus, BB_PUBLIC_URL fehlt." "fehlt"
-            Expect.equal (publicUrlLogLine "bb.example") "Nachrichten über ntfy: aus, BB_PUBLIC_URL ist keine http(s)-Adresse." "unbrauchbar"
+            Expect.equal (publicUrlLogLine "https://bb.example") "Nachrichten über Web-Push: an, Adresse https://bb.example" "an"
+            Expect.equal (publicUrlLogLine null) "Nachrichten über Web-Push: aus, BB_PUBLIC_URL fehlt." "fehlt"
+            Expect.equal (publicUrlLogLine "bb.example") "Nachrichten über Web-Push: aus, BB_PUBLIC_URL ist keine https-Adresse." "unbrauchbar"
         }
     ]
 

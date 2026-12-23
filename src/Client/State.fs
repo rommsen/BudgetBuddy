@@ -94,6 +94,9 @@ type Msg =
     // wenn ihr Stand alt ist (ledger-etfe2). `today` ist der Berliner Kalendertag.
     | VisibilityChanged of now: DateTime * today: DateTime
 
+    /// Tipp auf eine Nachricht bei offener App (ledger-fkbqw): der Service Worker nennt die Route, etwa `#/fragen`.
+    | NotificationTapped of route: string
+
     // Installierte PWA übernimmt einen neuen Deploy (infrastructure-bnbdc, ADR 0057).
     // Die PWA kam in den Vordergrund; Parameter: `Date.now()` in ms.
     | PwaForegrounded of nowMs: int64
@@ -475,7 +478,7 @@ let isPageReady (model: Model) : bool =
     | Settings ->
         notLoading model.Settings.Settings
         && notLoading model.Settings.Users.Users
-        && notLoading model.Settings.Notifications.Settings
+        && notLoading model.Settings.Notifications.Device
     | Ledger -> ledgerReady ()
     | LedgerEntry _ -> ledgerReady () && model.Ledger.PendingRouteEntry.IsNone
     | Budget -> notLoading model.Budget.Month
@@ -614,6 +617,9 @@ let init () : Model * Cmd<Msg> =
         if initialLoadsOverviewCount initialPage then
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.PinsNeeded)
         checkDeployFlightCmd
+        // Hat der Browser das Abo ersetzt oder gehört das Gerät jetzt einem anderen Nutzer, zieht der Start es nach
+        // (ledger-fkbqw).
+        [ fun _ -> PushDevice.handOverAtStart () |> Async.StartImmediate ]
     ]
     model, cmd
 
@@ -906,6 +912,14 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             model, Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.QuietReloadRequested)
         | Settings -> model, Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
         | _ -> model, Cmd.none
+
+    // Die normale Navigation: eine angefangene Eingabe bleibt wie bei jedem Seitenwechsel. Steht die Seite schon da, liest
+    // BB sie neu, die Frage aus der Nachricht fehlt dort sonst; nicht mitten in einer Eingabe.
+    | NotificationTapped route ->
+        let page = route.TrimStart('#', '/').Split '/' |> List.ofArray |> Routing.parseUrl
+        if page <> model.CurrentPage then model, Cmd.ofMsg (NavigateTo page)
+        elif isInputActive model then model, Cmd.none
+        else model, pageLoadCmd page
 
     // Installierte PWA übernimmt einen neuen Deploy (ADR 0057). Geprüft wird höchstens
     // alle fünf Minuten; wartet schon ein Worker, wird zusätzlich `decide` ausgewertet,

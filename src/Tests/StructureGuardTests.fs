@@ -600,37 +600,40 @@ let isAutoFetchWorkerWired (program: string) : bool =
         fst (lex program),
         @"AddHostedService[\s\S]*?AutoFetchWorker\(\s*Server\.Api\.runAutoFetch\s*,\s*Server\.AutoFetchWorker\.tickPeriod\s*\)")
 
-/// Der Dienst für die Nachrichten über ntfy (ledger-g47hp) bekommt den Takt mit den Live-Ports und den Minutentakt.
-let isNtfyWorkerWired (program: string) : bool =
+/// Der Dienst für die Nachrichten (ledger-fkbqw) bekommt den Takt mit den Live-Ports und den Minutentakt.
+let isNotificationWorkerWired (program: string) : bool =
     Regex.IsMatch(
         fst (lex program),
-        @"AddHostedService[\s\S]*?NtfyWorker\(\s*Server\.NtfyWorker\.runTick\s*,\s*Server\.NtfyWorker\.tickPeriod\s*\)")
+        @"AddHostedService[\s\S]*?NotificationWorker\(\s*Server\.NotificationWorker\.runTick\s*,\s*Server\.NotificationWorker\.tickPeriod\s*\)")
 
 /// Die Live-Ports des Versands: die Uhr, der echte Lesezugriff, das Eintragen und der echte Client. Ein Test darf sie nicht
 /// aufrufen (`NetworkCallGuardTests.fs`), ein leerer Ersatz kompilierte. `runTick` gibt ihnen die Adresse aus der Umgebung
 /// und das Gedächtnis, das auch die Einstellungen lesen.
-let isNtfyTickWired (worker: string) : bool =
+let isNotificationTickWired (worker: string) : bool =
     let code = fst (lex worker)
-    [ @"\blivePorts\s*:\s*ReportPorts\s*=\s*\{\s*UtcNow\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoadPending\s*=\s*Notifications\.loadPendingWith\s+Persistence\.getConnection\s+StillCurrent\s*=\s*Notifications\.isCurrentWith\s+Persistence\.getConnection\s+MarkNotified\s*=\s*Notifications\.markNotifiedWith\s+Persistence\.getConnection\s+Send\s*=\s*Notifications\.liveSend\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
+    [ @"\blivePorts\s*:\s*ReportPorts\s*=\s*\{\s*UtcNow\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoadPending\s*=\s*Notifications\.loadPendingWith\s+Persistence\.getConnection\s+StillCurrent\s*=\s*Notifications\.isCurrentWith\s+Persistence\.getConnection\s+MarkNotified\s*=\s*Notifications\.markNotifiedWith\s+Persistence\.getConnection\s+RemoveDevice\s*=\s*Notifications\.removeDeviceWith\s+Persistence\.getConnection\s+Send\s*=\s*Notifications\.liveSend\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
       @"\brunTick\s*\(\)\s*:\s*Async<unit>\s*=\s*reportQuestionsWith\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+Notifications\.liveMemory\s+livePorts\b" ]
     |> List.forall (fun pattern -> Regex.IsMatch(code, pattern))
 
-/// Der Versand an ntfy in `Notifications.fs`: Das Thema ist ein Secret (ADR 0123). Es kommt aus dem kryptografischen Zufall,
-/// und der echte Client folgt keiner Umleitung, sonst ginge der Rumpf samt Thema an einen fremden Host. Kein Test darf den
-/// echten Client benutzen, deshalb hier.
-let isNtfySecretKept (notifications: string) : bool =
+/// Der echte Versand in `Notifications.fs` (ADR 0124): Der Client folgt keiner Umleitung, sonst ginge die Anfrage an eine
+/// Adresse, die `validateDeviceSubscription` nie geprüft hat. Die Schlüssel kommen aus der Datenbank der Anwendung. Kein Test
+/// darf den echten Client benutzen, deshalb hier.
+let isLiveSendWired (notifications: string) : bool =
     let code = fst (lex notifications)
-    [ @"\bnewTopic\s*\(\)\s*:\s*Topic\s*=\s*Topic\s*\(RandomNumberGenerator\.GetString\s*\(topicAlphabet,\s*22\)\)"
-      @"\bliveHttp\s*=\s*lazy\s*\(httpClientOn\s*\(new SocketsHttpHandler\s*\(AllowAutoRedirect\s*=\s*false\)\)\)"
-      @"\bliveSend\s*\(message:\s*NtfyMessage\)\s*:\s*Async<SendResult>\s*=\s*sendWith\s+liveHttp\.Value\s+message\b" ]
+    [ @"\bliveHttp\s*=\s*lazy\s*\(httpClientOn\s*\(new SocketsHttpHandler\s*\(AllowAutoRedirect\s*=\s*false\)\)\)"
+      @"\bliveSend\s*\(notice:\s*PushNotice\)\s*:\s*Async<SendResult>\s*=\s*async\s*\{\s*match!\s*loadKeysWith\s+Persistence\.getConnection\s+\(eprintfn\s+\x01\d+\x02\)\s+with\s*\|\s*Ok\s+keys\s*->\s*return!\s*sendWith\s+liveHttp\.Value\s+keys\s+notice\b" ]
     |> List.forall (fun pattern -> Regex.IsMatch(code, pattern))
+
+/// Der Server liefert die App mit `StaticFiles.optionsFor` aus, das Service Worker und Zusatzdatei nie veralten lässt.
+let isStaticFilesWired (program: string) : bool =
+    Regex.IsMatch(fst (lex program), @"\bUseStaticFiles\s*\(\s*Server\.StaticFiles\.optionsFor\s+fileProvider\s*\)")
 
 /// Die Einstellungen lesen dasselbe Gedächtnis wie der Takt: Mit einem eigenen zeigten sie nie eine Ablehnung, und eine
 /// Testnachricht höbe sie nicht auf.
 let isNotificationsApiWired (api: string) : bool =
     Regex.IsMatch(
         fst (lex api),
-        @"\bnotificationsApi\s*\(user:\s*RequestUser\)\s*:\s*NotificationsApi\s*=\s*notificationsApiWith\s+Persistence\.getConnection\s+Notifications\.liveMemory\s+Notifications\.liveSend\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+user\b")
+        @"\bnotificationsApi\s*\(user:\s*RequestUser\)\s*:\s*NotificationsApi\s*=\s*notificationsApiWith\s+Persistence\.getConnection\s+\(eprintfn\s+\x01\d+\x02\)\s+Notifications\.liveMemory\s+Notifications\.liveSend\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+user\b")
 
 /// `Program.fs` legt die Tabellen der Nachrichten nach der Datenbank und vor `app.Run` an. Die Tests legen sie selbst an.
 let isNotificationsSchemaWired (program: string) : bool =
@@ -830,44 +833,51 @@ let hostedServiceGuardTests =
             Expect.isFalse (isAutoFetchWorkerWired (registered tick "System.TimeSpan.FromDays 365.0")) "anderer Abstand"
             Expect.isFalse (isAutoFetchWorkerWired $"// {registered tick period}") "nur im Kommentar"
 
-        testCase "Program.fs registriert die Nachrichten über ntfy mit dem Takt des Servers und dem Minutentakt" <| fun () ->
+        testCase "Program.fs registriert die Nachrichten mit dem Takt des Servers und dem Minutentakt" <| fun () ->
             let program = serverSources "Program.fs" |> List.exactlyOne |> snd
-            Expect.isTrue (isNtfyWorkerWired program) "sonst meldet niemand eine Frage"
+            Expect.isTrue (isNotificationWorkerWired program) "sonst meldet niemand eine Frage"
 
-        testCase "Gegenbeweis: falsch verdrahtete Nachrichten über ntfy werden erkannt" <| fun () ->
+        testCase "Gegenbeweis: falsch verdrahtete Nachrichten werden erkannt" <| fun () ->
             let registered (tick: string) (period: string) =
-                $"builder.Services.AddHostedService(fun _ ->\n    new Server.NtfyWorker.NtfyWorker({tick}, {period}))"
-            let tick = "Server.NtfyWorker.runTick"
-            let period = "Server.NtfyWorker.tickPeriod"
-            Expect.isTrue (isNtfyWorkerWired (registered tick period)) "richtig verdrahtet"
-            Expect.isFalse (isNtfyWorkerWired (registered "(fun () -> async.Return ())" period)) "leerer Takt"
-            Expect.isFalse (isNtfyWorkerWired (registered tick "System.TimeSpan.FromDays 365.0")) "anderer Abstand"
-            Expect.isFalse (isNtfyWorkerWired $"// {registered tick period}") "nur im Kommentar"
+                $"builder.Services.AddHostedService(fun _ ->\n    new Server.NotificationWorker.NotificationWorker({tick}, {period}))"
+            let tick = "Server.NotificationWorker.runTick"
+            let period = "Server.NotificationWorker.tickPeriod"
+            Expect.isTrue (isNotificationWorkerWired (registered tick period)) "richtig verdrahtet"
+            Expect.isFalse (isNotificationWorkerWired (registered "(fun () -> async.Return ())" period)) "leerer Takt"
+            Expect.isFalse (isNotificationWorkerWired (registered tick "System.TimeSpan.FromDays 365.0")) "anderer Abstand"
+            Expect.isFalse (isNotificationWorkerWired $"// {registered tick period}") "nur im Kommentar"
 
         testCase "der Takt der Nachrichten liest, trägt ein und sendet mit den echten Ports" <| fun () ->
-            let worker = serverSources "NtfyWorker.fs" |> List.exactlyOne |> snd
-            Expect.isTrue (isNtfyTickWired worker) "sonst geht keine Nachricht raus oder jede mehrmals"
+            let worker = serverSources "NotificationWorker.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isNotificationTickWired worker) "sonst geht keine Nachricht raus oder jede mehrmals"
             for real, fake in
                 [ "Notifications.liveSend", "(fun _ -> async.Return Notifications.Delivered)"
                   "Notifications.isCurrentWith Persistence.getConnection", "(fun _ -> async.Return true)"
                   "Notifications.markNotifiedWith Persistence.getConnection", "(fun _ _ -> async.Return ())"
+                  "Notifications.removeDeviceWith Persistence.getConnection", "(fun _ -> async.Return ())"
                   "Notifications.liveMemory", "(Notifications.DeliveryMemory())"
                   "Notifications.livePublicUrl ()", "Some fest" ] do
                 let changed = worker.Replace(real, fake)
                 Expect.notEqual changed worker $"{real} steht im Quelltext"
-                Expect.isFalse (isNtfyTickWired changed) $"Gegenbeweis: {fake} statt {real}"
+                Expect.isFalse (isNotificationTickWired changed) $"Gegenbeweis: {fake} statt {real}"
 
-        testCase "das Thema bei ntfy ist kryptografischer Zufall und folgt keiner Umleitung" <| fun () ->
+        testCase "der echte Versand folgt keiner Umleitung und nimmt die gespeicherten Schlüssel" <| fun () ->
             let notifications = serverSources "Notifications.fs" |> List.exactlyOne |> snd
-            Expect.isTrue (isNtfySecretKept notifications) "sonst lässt sich das Thema erraten oder geht an einen fremden Host"
+            Expect.isTrue (isLiveSendWired notifications) "sonst geht eine Anfrage an einen ungeprüften Host"
             for real, broken in
                 [ "AllowAutoRedirect = false", "AllowAutoRedirect = true"
-                  "RandomNumberGenerator.GetString (topicAlphabet, 22)", "Random.Shared.GetString (topicAlphabet, 22)"
-                  "(topicAlphabet, 22)", "(topicAlphabet, 6)"
-                  "sendWith liveHttp.Value message", "sendWith otherClient message" ] do
+                  "loadKeysWith Persistence.getConnection (eprintfn", "loadKeysWith otherDatabase (eprintfn"
+                  "sendWith liveHttp.Value keys notice", "sendWith otherClient keys notice" ] do
                 let changed = notifications.Replace(real, broken)
                 Expect.notEqual changed notifications $"{real} steht im Quelltext"
-                Expect.isFalse (isNtfySecretKept changed) $"Gegenbeweis: {broken}"
+                Expect.isFalse (isLiveSendWired changed) $"Gegenbeweis: {broken}"
+
+        testCase "Program.fs liefert die App mit den Regeln für den Service Worker aus" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isStaticFilesWired program) "sonst läuft nach einem Deploy eine alte Zusatzdatei"
+            let changed = program.Replace("Server.StaticFiles.optionsFor fileProvider", "StaticFileOptions(FileProvider = fileProvider)")
+            Expect.notEqual changed program "der Aufruf steht im Quelltext"
+            Expect.isFalse (isStaticFilesWired changed) "Gegenbeweis"
 
         testCase "die Einstellungen der Nachrichten teilen Gedächtnis und Versand mit dem Takt" <| fun () ->
             let api = serverSources "Api.fs" |> List.exactlyOne |> snd

@@ -1588,31 +1588,32 @@ let usersApi : UsersApi = usersApiWith Persistence.getConnection Guid.NewGuid
 /// Der Satz, wenn eine Anfrage ohne bekannten Nutzer nichts gespeichert hätte.
 let noUserText = "BudgetBuddy weiß nicht, wer du bist. Bitte die Seite neu laden."
 
-/// Die Nachrichten des Nutzers der Anfrage (ledger-g47hp). Auch das Lesen verlangt ihn: das Thema geht nur an seinen Nutzer.
+/// Die Nachrichten für den Nutzer der Anfrage, je Gerät (ledger-fkbqw).
 let notificationsApiWith
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (log: string -> unit)
     (memory: Notifications.DeliveryMemory)
-    (send: Notifications.NtfyMessage -> Async<Notifications.SendResult>)
+    (send: Notifications.PushNotice -> Async<Notifications.SendResult>)
     (publicUrl: string option)
     (utcNow: unit -> DateTime)
     (user: RequestUser)
     : NotificationsApi = {
-    getNotificationSettings = fun () ->
-        asUserOr noUserText user utcNow (fun by -> Notifications.getSettingsWith connect memory publicUrl by.User)
-    setNotificationsEnabled = fun enabled ->
-        asUser user utcNow (fun by ->
-            Notifications.setEnabledWith connect memory Notifications.newTopic publicUrl by.At by.User enabled)
-    renewNotificationTopic = fun () ->
-        asUser user utcNow (fun by -> Notifications.renewTopicWith connect memory Notifications.newTopic publicUrl by.User)
-    sendTestMessage = fun () ->
+    getNotificationSettings = fun endpoint ->
+        asUserOr noUserText user utcNow (fun by -> Notifications.getSettingsWith connect log memory publicUrl by.User endpoint)
+    subscribeDevice = fun device ->
+        asUser user utcNow (fun by -> Notifications.subscribeWith connect log memory publicUrl by.At by.User device)
+    unsubscribeDevice = fun endpoint ->
+        asUser user utcNow (fun by -> Notifications.unsubscribeWith connect log memory publicUrl by.User endpoint)
+    sendTestMessage = fun endpoint ->
         asUserOr (TestNotSent noUserText) user utcNow (fun by ->
-            Notifications.sendTestMessageWith connect memory send publicUrl by.User)
+            Notifications.sendTestMessageWith connect log memory send publicUrl by.User endpoint)
 }
 
 /// Die Nachrichten der laufenden App.
 let notificationsApi (user: RequestUser) : NotificationsApi =
     notificationsApiWith
-        Persistence.getConnection Notifications.liveMemory Notifications.liveSend (Notifications.livePublicUrl ()) (fun () -> DateTime.UtcNow) user
+        Persistence.getConnection (eprintfn "%s") Notifications.liveMemory Notifications.liveSend (Notifications.livePublicUrl ())
+        (fun () -> DateTime.UtcNow) user
 
 /// Der Nutzer der Anfrage aus dem Header `X-BB-User`, geprüft gegen die Liste in `users`.
 let private requestUser (ctx: Microsoft.AspNetCore.Http.HttpContext) : RequestUser =

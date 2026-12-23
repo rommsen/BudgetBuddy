@@ -1322,3 +1322,50 @@ let validateIngDepots
     let errors = countErrors @ (results |> List.collect (function Error e -> e | Ok _ -> []))
     if errors.IsEmpty then Ok (results |> List.choose (function Ok d -> Some d | Error _ -> None))
     else Error errors
+
+// ============================================
+// Abo eines Geräts für Nachrichten (ledger-fkbqw)
+// ============================================
+
+/// Die Bytes eines base64url-Texts ohne Auffüllung, `None`, wenn er keiner ist.
+let private base64UrlBytes (text: string) : byte[] option =
+    try Some (Buffers.Text.Base64Url.DecodeFromChars ((text |> Option.ofObj |> Option.defaultValue "").AsSpan ()))
+    with _ -> None
+
+/// Wie viele Bytes ein base64url-Text trägt.
+let base64UrlLength (text: string) : int option = base64UrlBytes text |> Option.map Array.length
+
+/// Ist das ein öffentlicher Schlüssel auf P-256, unkomprimiert, wie ihn ein Browser liefert?
+let private isP256PublicKey (text: string) : bool =
+    match base64UrlBytes text with
+    | Some bytes when bytes.Length = 65 && bytes[0] = 4uy ->
+        try
+            let point = Security.Cryptography.ECPoint (X = bytes[1..32], Y = bytes[33..64])
+            let parameters = Security.Cryptography.ECParameters (Curve = Security.Cryptography.ECCurve.NamedCurves.nistP256, Q = point)
+            use _ = Security.Cryptography.ECDiffieHellman.Create parameters
+            true
+        with _ -> false
+    | _ -> false
+
+/// Die Push-Dienste, an die BB sendet: Chrome (Android und PC) und Firefox.
+let pushServiceHosts = set [ "fcm.googleapis.com"; "updates.push.services.mozilla.com" ]
+
+let EndpointNotHttpsText = "Die Adresse des Push-Dienstes ist keine https-Adresse."
+let EndpointUnknownHostText = "Den Push-Dienst dieses Browsers kennt BudgetBuddy nicht. Es geht mit Chrome und Firefox."
+let SubscriptionKeysInvalidText = "Die Schlüssel des Abos sind unvollständig oder beschädigt."
+
+/// Das Abo eines Geräts. Der Server schickt Anfragen an diese Adresse, deshalb nur https an bekannte Dienste. Kein Satz nennt
+/// Adresse oder Schlüssel.
+let validateDeviceSubscription (device: Shared.Api.DeviceSubscription) : Result<Shared.Api.DeviceSubscription, string list> =
+    let endpointError =
+        match Uri.TryCreate (device.Endpoint, UriKind.Absolute) with
+        | true, uri when uri.Scheme = Uri.UriSchemeHttps ->
+            if pushServiceHosts.Contains uri.Host && uri.IsDefaultPort && uri.UserInfo = "" then None
+            else Some EndpointUnknownHostText
+        | _ -> Some EndpointNotHttpsText
+    let keysError =
+        if isP256PublicKey device.P256dh && base64UrlLength device.Auth = Some 16 then None
+        else Some SubscriptionKeysInvalidText
+    match List.choose id [ endpointError; keysError ] with
+    | [] -> Ok device
+    | errors -> Error errors

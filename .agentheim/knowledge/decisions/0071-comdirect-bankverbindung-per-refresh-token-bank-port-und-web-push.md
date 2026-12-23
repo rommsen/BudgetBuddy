@@ -165,3 +165,7 @@ Punkt 2 gilt mit einer Änderung. Ein Verbindungstest bei `Connected` liest die 
 ## Nachtrag
 
 **Nachtrag 2026-12-23 (ledger-g47hp, ADR 0123):** Punkt 9 (Web-Push-Kanal in `infrastructure`) gilt nicht mehr. Nachrichten gehen über ntfy (ADR 0123): kein VAPID, keine Abos in SQLite, kein Handler im Service Worker. Es bleibt dabei, dass der Text fest ist und keine Beträge oder Bankdaten nennt. Den Verlust der Bankverbindung meldet BB weiterhin nicht, das ist banking-import-r9tfx; diese Task baut dann auf dem Kanal aus ADR 0123 auf. infrastructure-jsys4 ist damit abgelöst.
+
+## Nachtrag
+
+**Nachtrag 2026-12-23 (ledger-fkbqw, ADR 0124):** Der Nachtrag zu ledger-g47hp gilt nicht mehr, ntfy ist verworfen. Punkt 9 gilt wieder in der Form von ADR 0124: ein Web-Push-Kanal in `infrastructure` mit VAPID-Schlüsseln und Abos je Gerät in SQLite und einer Zusatzdatei im Service Worker. Der Text bleibt fest und nennt keine Beträge oder Bankdaten. Gemeldet werden heute nur neue Fragen. Den Verlust der Bankverbindung meldet BB weiterhin nicht, das baut banking-import-r9tfx auf diesem Kanal. Die iOS-Eignung ist kein Ziel mehr, Roman und Lena haben nur Android.

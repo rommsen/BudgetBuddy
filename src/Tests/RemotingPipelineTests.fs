@@ -64,7 +64,7 @@ let private pipelineCalls : Map<string, HttpMethod * string * string option> =
         // infrastructure-hndrc: die Nutzer, ohne Header lesbar.
         "UsersApi", (HttpMethod.Post, "/api/UsersApi/getUsers", Some "[]")
         // ledger-g47hp: die eigenen Nachrichten, ohne `BB_PUBLIC_URL` nicht eingerichtet.
-        "NotificationsApi", (HttpMethod.Post, "/api/NotificationsApi/getNotificationSettings", Some "[]")
+        "NotificationsApi", (HttpMethod.Post, "/api/NotificationsApi/getNotificationSettings", Some "[null]")
     ]
 
 let withTestHost (body: HttpClient -> unit) =

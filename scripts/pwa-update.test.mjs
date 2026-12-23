@@ -96,6 +96,22 @@ test("sw.js registriert für /api/ je eine NetworkOnly-Route für POST und GET",
   assert.ok(routes.every((r) => !r.cacheName), "keine /api/-Route mit cacheName");
 });
 
+// ledger-fkbqw (ADR 0124): Nachrichten zeigt und öffnet eine Zusatzdatei. Netz und Cache bleiben bei Workbox.
+const extraFile = () => fs.readFileSync(path.join(outDir, "push-sw.js"), "utf8");
+const listeners = (source) => [...source.matchAll(/addEventListener\(\s*["'`](\w+)["'`]/g)].map((m) => m[1]);
+
+test("sw.js importiert die Zusatzdatei für Nachrichten und legt sie nicht in den Precache", () => {
+  assert.match(sw, /importScripts\("push-sw\.js"\)/);
+  assert.equal(sw.match(/push-sw\.js/g).length, 1, "kein Eintrag im Precache");
+});
+
+test("die Zusatzdatei hört nur auf Nachricht und Tipp, nie auf fetch, und rührt keinen Cache an", () => {
+  const source = extraFile();
+  assert.deepEqual(listeners(source).sort(), ["notificationclick", "push"]);
+  assert.doesNotMatch(source, /onfetch|respondWith|\bcaches\b|\bfetch\s*\(/);
+  assert.deepEqual(listeners(`self.addEventListener('fetch', f)`), ["fetch"], "Gegenbeweis: ein fetch-Listener fiele auf");
+});
+
 test("sw.js enthält keine Cache-Strategie", () => {
   for (const strategy of ["CacheFirst", "StaleWhileRevalidate", "NetworkFirst", "CacheOnly"]) {
     assert.ok(!sw.includes(strategy), `${strategy} im Worker gefunden`);

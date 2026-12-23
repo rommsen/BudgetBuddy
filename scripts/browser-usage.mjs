@@ -128,7 +128,7 @@ export const FLOWS = {
   "buddy-runde": "Am PC den Zeiger eine Sekunde auf Buddys Kopf in der Seitenleiste ruhen lassen, Buddy fliegt eine Runde, die Seite bleibt bedienbar, danach steht der Kopf wieder in der Kachel.",
   "buddy-deploy": "Am PC die App nach einem Deploy laden, Buddy fliegt einmal vorbei, beim nächsten Laden nicht mehr.",
   "wer-bist-du": "Am Handy ohne gemerkten Nutzer Lena wählen, nach dem Neuladen nicht mehr gefragt werden, in den Einstellungen auf Roman wechseln (gilt auch im zweiten Tab), einen Nutzer umbenennen.",
-  "nachrichten": "Am Handy in den Einstellungen die Nachrichten einschalten, das Thema kopieren, „In ntfy abonnieren“ (öffnet die App über ntfy://) und eine Testnachricht senden.",
+  "nachrichten": "Am Handy in den Einstellungen die Nachrichten für dieses Gerät einschalten, eine Testnachricht senden und wieder ausschalten.",
   "design-system-export": "Das Design-System als Bundle exportieren.",
 };
 

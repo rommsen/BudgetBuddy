@@ -1,14 +1,16 @@
 module NetworkCallGuardTests
 
 // Netz-Wächter (infrastructure-am805, Souls W1): ein Testfall, der Comdirect, den FinTS-Dienst
-// der ING oder ntfy (ledger-g47hp) wirklich erreicht, muss hinter dem Schalter `RUN_INTEGRATION_TESTS` stehen. YNAB ist
+// der ING oder einen Push-Dienst (ledger-fkbqw) wirklich erreicht, muss hinter dem Schalter `RUN_INTEGRATION_TESTS` stehen. YNAB ist
 // seit ynab-sync-h9s8f ausgebaut (ADR 0119): seine Hosts bleiben als Verbot, kein Quelltext unter
 // `src/` darf sie nennen.
 //
 // Was als Netzaufruf zählt:
 //   * ein HttpClient ohne eingespeisten Handler (`new HttpClient()`), ein echter
 //     `HttpClientHandler`/`SocketsHttpHandler`, `Request.sendAsync` (FsHttp),
-//   * die echten Hosts von Comdirect, dem FinTS-Dienst und ntfy als Text, dazu die Hosts von YNAB,
+//   * ein Push-Client ohne eingespeisten `HttpClient` (`PushServiceClient()`, ledger-fkbqw). Die Hosts der Push-Dienste
+//     zählen nicht: sie stehen in jedem Abo, auch in einem erfundenen,
+//   * die echten Hosts von Comdirect und dem FinTS-Dienst als Text, dazu die Hosts von YNAB,
 //   * ein Aufruf einer Client-Funktion, die selbst ins Netz geht. Diese Menge wird aus
 //     den Quellen der Module aus `clientModules` abgeleitet: eine Funktion geht ins Netz, wenn ihr Rumpf eine der Markierungen oben
 //     enthält oder eine solche Funktion aufruft (transitiv). Funktionen mit eingespeistem
@@ -45,8 +47,8 @@ let private clientModules =
       "FintsSidecarClient"; "IngSettings"
       // banking-import-pf5n2: der ING-Abruf mit Buchen je Konto.
       "IngImport"
-      // ledger-g47hp: der Versand an ntfy (ADR 0123).
-      "Notifications"; "NtfyWorker" ]
+      // ledger-fkbqw: der Versand an die Push-Dienste (ADR 0124).
+      "Notifications"; "NotificationWorker" ]
 
 /// Pfad der Quelle eines Client-Moduls unter `src/Server`.
 let private clientModulePath (moduleName: string) =
@@ -56,14 +58,14 @@ let private clientModulePath (moduleName: string) =
 
 let private directMarker =
     Regex(
-        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\(|api\.youneedabudget\.com|api\.ynab\.com|api\.comdirect\.de|fints\.ing\.de|budgetbuddy-fints|ntfy\.sh"
+        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\(|api\.youneedabudget\.com|api\.ynab\.com|api\.comdirect\.de|fints\.ing\.de|budgetbuddy-fints|PushServiceClient\s*\(\s*(?:\)|\w+\s*=)"
     )
 
 /// Markierungen für die Ableitung in den Client-Quellen: ohne die Hosts, denn dort steht
 /// der Host als Konstante (`baseUrl`), die auch Funktionen mit eingespeistem Client lesen.
 let private clientSendMarker =
     Regex(
-        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\("
+        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\(|PushServiceClient\s*\(\s*(?:\)|\w+\s*=)"
     )
 
 let private topLevelLet = Regex(@"^let\s+((?:private\s+|internal\s+|inline\s+|rec\s+)*)([A-Za-z_][A-Za-z0-9_']*)")
@@ -259,12 +261,12 @@ let networkGuardTests =
             for name in [ "runIngFetchWith"; "fetchIngWith" ] do
                 Expect.isFalse (ingImport.Contains name) $"IngImport.{name} nutzt eingespeiste Ports"
             let notifications = net |> Map.tryFind "Notifications" |> Option.defaultValue Set.empty
-            Expect.contains notifications "liveSend" "Notifications.liveSend schickt an ntfy"
+            Expect.contains notifications "liveSend" "Notifications.liveSend schickt an den Push-Dienst"
             for name in [ "sendWith"; "httpClientOn"; "sendTestMessageWith" ] do
                 Expect.isFalse (notifications.Contains name) $"Notifications.{name} nutzt den eingespeisten Client"
-            let ntfyWorker = net |> Map.tryFind "NtfyWorker" |> Option.defaultValue Set.empty
-            Expect.contains ntfyWorker "runTick" "NtfyWorker.runTick schließt den echten Versand an"
-            Expect.isFalse (ntfyWorker.Contains "reportQuestionsWith") "NtfyWorker.reportQuestionsWith nutzt eingespeiste Ports"
+            let notificationWorker = net |> Map.tryFind "NotificationWorker" |> Option.defaultValue Set.empty
+            Expect.contains notificationWorker "runTick" "NotificationWorker.runTick schließt den echten Versand an"
+            Expect.isFalse (notificationWorker.Contains "reportQuestionsWith") "NotificationWorker.reportQuestionsWith nutzt eingespeiste Ports"
 
         testCase "Gegenbeweis: ein Testfall mit Netzaufruf ohne Schalter wird gemeldet" <| fun () ->
             let net = Map.ofList [ "ComdirectClient", Set.ofList [ "getFirstTransactionsPage" ] ]
@@ -313,20 +315,20 @@ let networkGuardTests =
             let violations = findViolations Map.empty source
             Expect.equal (violations |> List.map fst) [ 7; 8 ] "nur der Testfall ohne Handler"
 
-        testCase "Gegenbeweis: der Host von ntfy und der echte Versand werden ohne Schalter gemeldet" <| fun () ->
+        testCase "Gegenbeweis: ein Push-Client ohne Attrappe und der echte Versand werden ohne Schalter gemeldet" <| fun () ->
             let net = Map.ofList [ "Notifications", Set.ofList [ "liveSend" ] ]
             let source =
                 String.concat "\n" [
                     "let tests ="
                     "    testList \"x\" ["
                     "        testCase \"Versand\" <| fun () ->"
-                    "            Server.Notifications.liveSend message |> Async.RunSynchronously |> ignore"
-                    "        testCase \"Host\" <| fun () ->"
-                    "            client.PostAsync(\"https://" + "ntfy.sh/\", body) |> ignore"
+                    "            Server.Notifications.liveSend notice |> Async.RunSynchronously |> ignore"
+                    "        testCase \"Eigener Client\" <| fun () ->"
+                    "            let push = PushServiceClient (AutoRetryAfter = false)"
                     "        testCase \"Attrappe\" <| fun () ->"
-                    "            Server.Notifications.sendWith client message |> ignore"
+                    "            Server.Notifications.sendWith client keys notice |> ignore"
                     "    ]" ]
-            Expect.equal (findViolations net source |> List.map fst) [ 4; 6 ] "Versand und Host, nicht die Attrappe"
+            Expect.equal (findViolations net source |> List.map fst) [ 4; 6 ] "Versand und eigener Client, nicht die Attrappe"
 
         testCase "Funktionsnamen in Testnamen und in Blockkommentaren sind keine Aufrufe" <| fun () ->
             let net = Map.ofList [ "ComdirectClient", Set.ofList [ "getFirstTransactionsPage" ] ]
@@ -343,7 +345,7 @@ let networkGuardTests =
                     "    ]" ]
             Expect.isEmpty (findViolations net source) "kein Verstoß"
 
-        testCase "kein Test unter src/Tests erreicht Comdirect, die ING oder ntfy ohne Schalter" <| fun () ->
+        testCase "kein Test unter src/Tests erreicht Comdirect, die ING oder einen Push-Dienst ohne Schalter" <| fun () ->
             let net = liveNetworkFunctions ()
             let violations =
                 Directory.GetFiles(Path.Combine(repoRoot, "src", "Tests"), "*.fs")

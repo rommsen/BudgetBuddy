@@ -1,17 +1,24 @@
 // scripts/nachrichten.test.mjs
 //
-// ledger-g47hp: die Karte „Nachrichten an <Name>“ in den Einstellungen. Was nur der Browser zeigt: die Zwischenablage, der
-// Aufruf der App über `ntfy://` und der Header am eigenen Proxy. Sperren, Ablehnungen und verlorene Antworten prüft .NET
-// (`SettingsNotificationsTests.fs`), den Server `NotificationTests.fs`. Nichts hier erreicht ntfy.
+// ledger-fkbqw: Nachrichten auf diesem Gerät. Was nur der Browser zeigt: die Karte über einem Ersatz für Web-Push
+// (`mockPush`) mit dem Header am eigenen Proxy, und der gebaute Service Worker, der eine Nachricht zeigt und beim Tipp die Seite
+// öffnet. Zustände, Ablehnungen und verlorene Antworten prüft .NET (`PushDeviceTests.fs`, `SettingsNotificationsTests.fs`),
+// den Server `NotificationTests.fs`. Nichts hier erreicht einen Push-Dienst.
+//
+// Den Tipp auf eine Nachricht des Betriebssystems kann Playwright nicht auslösen. Der Test stellt dem echten Worker dieselben
+// Ereignisse zu (`push`, `notificationclick`), mit der Nachricht, die er selbst gezeigt hat.
 //
 // Ausführen: npm run test:scripts -- scripts/nachrichten.test.mjs
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { stateNamed } from "./layout-states.mjs";
-import { mockUsers, notifications, rememberUser, ROMAN_ID } from "./user-fixture.mjs";
+import { mockUsers, notifications, PUSH_ENDPOINT, rememberUser, ROMAN_ID } from "./user-fixture.mjs";
 
 const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
 
@@ -29,10 +36,8 @@ after(async () => {
   await stopServer(frontend, port);
 });
 
-test("[flow:nachrichten] Einschalten, Thema kopieren, in ntfy abonnieren und eine Testnachricht senden", async () => {
-  const context = await browser.newContext({
-    viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true, permissions: ["clipboard-read", "clipboard-write"],
-  });
+test("[flow:nachrichten] Am Handy die Nachrichten einschalten, eine Testnachricht senden und wieder ausschalten", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
@@ -42,8 +47,9 @@ test("[flow:nachrichten] Einschalten, Thema kopieren, in ntfy abonnieren und ein
     await stateNamed("einstellungen").mock(page);
     await mockUsers(page);
     for (const [method, answer] of [
-      ["setNotificationsEnabled", notifications()],
+      ["subscribeDevice", notifications()],
       ["sendTestMessage", notifications()],
+      ["unsubscribeDevice", notifications({ Subscribed: false })],
     ]) {
       await page.route(`**/api/NotificationsApi/${method}`, (r) => {
         calls.push([method, r.request().postDataJSON()?.[0]]);
@@ -51,32 +57,122 @@ test("[flow:nachrichten] Einschalten, Thema kopieren, in ntfy abonnieren und ein
         return json(r, { Ok: answer });
       });
     }
-    // Chromium meldet den Aufruf einer App als Anfrage des Dokuments, auch wenn keine sie öffnet.
-    const cdp = await context.newCDPSession(page);
-    await cdp.send("Page.enable");
-    const opened = [];
-    cdp.on("Page.frameRequestedNavigation", (e) => opened.push(e.url));
-
     await page.goto(`http://127.0.0.1:${port}/#/settings`, { waitUntil: "load" });
     await page.getByRole("heading", { name: "Nachrichten an Roman" }).waitFor();
     const toggle = page.getByTestId("notify-switch");
     assert.equal(await toggle.getAttribute("aria-checked"), "false");
-    assert.equal(await page.getByTestId("notify-setup").count(), 0, "ausgeschaltet steht kein Thema da");
     await toggle.tap();
-    await page.getByTestId("notify-topic").getByText(notifications().Topic).waitFor();
-
-    await page.getByTestId("notify-copy").tap();
-    await page.getByText("Kopiert").waitFor();
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), notifications().Topic);
-
-    await page.getByTestId("notify-open").tap();
-    await page.getByText("Kopiert").waitFor({ state: "detached" });
+    await page.getByText("Ein Tipp auf die Nachricht öffnet deine Fragen.").waitFor();
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
+    assert.deepEqual(
+      await page.evaluate(() => window.pushOptions),
+      { userVisibleOnly: true, applicationServerKey: notifications().PublicKey },
+      "das Abo gilt BBs Schlüssel",
+    );
     await page.getByTestId("notify-test").tap();
     await page.getByText("Testnachricht gesendet").waitFor();
-    assert.deepEqual(opened, [`ntfy://ntfy.sh/${notifications().Topic}`], "die App, keine Seite im Netz");
-    assert.deepEqual(calls, [["setNotificationsEnabled", true], ["sendTestMessage", undefined]]);
-    assert.deepEqual(users, [ROMAN_ID, ROMAN_ID], "beide mit dem Nutzer dieses Geräts");
+    await toggle.tap();
+    await page.getByTestId("notify-setup").waitFor({ state: "detached" });
+    assert.equal(await toggle.getAttribute("aria-checked"), "false");
+    assert.deepEqual(calls, [
+      ["subscribeDevice", { Endpoint: PUSH_ENDPOINT, P256dh: "p256dh-erfunden", Auth: "auth-erfunden" }],
+      ["sendTestMessage", PUSH_ENDPOINT],
+      ["unsubscribeDevice", PUSH_ENDPOINT],
+    ]);
+    assert.deepEqual(users, [ROMAN_ID, ROMAN_ID, ROMAN_ID], "alle mit dem Nutzer dieses Geräts");
   } finally {
     await context.close();
+  }
+});
+
+// Der gebaute Worker, ausgeliefert von einem eigenen Server: `static-serve.mjs` hält ihn zurück, weil Playwright seine Anfragen
+// nicht abfängt. Die App bekommt auf jeden API-Aufruf einen Fehler, sie zeigt trotzdem die Seite.
+test("[worker] Der Tipp auf eine Nachricht führt die offene App zu „Fragen an dich“, ohne Bestätigung ihr Fenster, ohne App ein neues", async (t) => {
+  const dist = process.env.BB_GUARD_DIST;
+  assert.ok(dist, "BB_GUARD_DIST setzt scripts/run-guards.mjs");
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, "http://localhost").pathname;
+    const file = path.join(dist, pathname === "/" ? "index.html" : pathname);
+    if (!file.startsWith(dist) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
+    res.writeHead(200, { "Content-Type": types[path.extname(file)] ?? "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  // Die abgespeckte Headless-Shell verweigert Benachrichtigungen immer, das ganze Chromium zeigt sie auch ohne Fenster.
+  const fullBrowser = await chromium.launch({ channel: "chromium" });
+  const context = await fullBrowser.newContext({ permissions: ["notifications"] });
+  try {
+    await rememberUser(context);
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    await page.goto(`${origin}/#/settings`);
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+    await page.evaluate(() => navigator.serviceWorker.ready);
+
+    /// Stellt dem Worker eine Nachricht zu und liefert, was danach zu sehen ist.
+    const push = (content) =>
+      worker.evaluate(async (content) => {
+        const waits = [];
+        const event = new PushEvent("push", { data: JSON.stringify(content) });
+        event.waitUntil = (work) => waits.push(work);
+        self.dispatchEvent(event);
+        await Promise.all(waits);
+        const shown = await self.registration.getNotifications();
+        return shown.map((n) => ({ title: n.title, body: n.body, icon: new URL(n.icon).pathname, target: n.data.target }));
+      }, content);
+
+    /// Der Tipp auf die gezeigte Nachricht. `openWindow` verlangt einen echten Tipp, hier wird nur die Adresse festgehalten.
+    const tap = () =>
+      worker.evaluate(async () => {
+        const opened = [];
+        self.clients.openWindow = async (url) => void opened.push(new URL(url, self.location.origin).href);
+        const [notification] = await self.registration.getNotifications();
+        const waits = [];
+        const event = new NotificationEvent("notificationclick", { notification });
+        event.waitUntil = (work) => waits.push(work);
+        self.dispatchEvent(event);
+        await Promise.all(waits);
+        return { opened, left: (await self.registration.getNotifications()).length };
+      });
+
+    const icon = "/icons/icon-192.png";
+    const first = { sentence: "Roman hat dir eine Frage gestellt", target: "#/fragen" };
+    const second = { sentence: "Roman hat dir 2 Fragen gestellt", target: "#/fragen" };
+
+    await t.test("[worker] eine neuere Nachricht ersetzt die ältere, der Satz ist der Titel", async () => {
+      assert.deepEqual(await push(first), [{ title: first.sentence, body: "", icon, target: "#/fragen" }]);
+      assert.deepEqual(await push(second), [{ title: second.sentence, body: "", icon, target: "#/fragen" }]);
+    });
+
+    await t.test("[worker] die offene App geht ohne Neuladen zu „Fragen an dich“", async () => {
+      await page.evaluate(() => (window.stillTheSame = true));
+      assert.deepEqual(await tap(), { opened: [], left: 0 });
+      await page.waitForURL(`${origin}/#/fragen`);
+      assert.equal(await page.evaluate(() => window.stillTheSame), true, "nicht neu geladen");
+    });
+
+    await t.test("[worker] ohne Bestätigung schickt der Worker das Fenster selbst dorthin", async () => {
+      // offline.html ist eine Seite von BB ohne App, sie bestätigt nichts.
+      await page.goto(`${origin}/offline.html`);
+      await push(first);
+      assert.deepEqual(await tap(), { opened: [], left: 0 });
+      await page.waitForURL(`${origin}/#/fragen`);
+    });
+
+    await t.test("[worker] ohne offene App öffnet der Tipp ein Fenster bei „Fragen an dich“, nie eine fremde Adresse", async () => {
+      // Eine Seite außerhalb von BB hält den Kontext offen.
+      const other = await context.newPage();
+      await page.close();
+      for (const target of ["#/fragen", "https://boese.example/"]) {
+        await push({ ...first, target });
+        assert.deepEqual(await tap(), { opened: [`${origin}/#/fragen`], left: 0 }, target);
+      }
+      await other.close();
+    });
+  } finally {
+    await fullBrowser.close();
+    await new Promise((resolve) => server.close(resolve));
   }
 });

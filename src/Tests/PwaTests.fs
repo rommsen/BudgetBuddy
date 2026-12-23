@@ -379,3 +379,32 @@ let inputActiveTests =
                 let m' = { m with Fetch = { m.Fetch with Phase = phase } }
                 Expect.equal (State.isInputActive m') expected "Sheet zu"
     ]
+
+// ============================================
+// Tipp auf eine Nachricht (ledger-fkbqw)
+// ============================================
+
+[<Tests>]
+let tapTests =
+    testList "Tipp auf eine Nachricht bei offener App" [
+        let messagesOf cmd =
+            let messages = ResizeArray<State.Msg> ()
+            cmd |> List.iter (fun effect -> effect messages.Add)
+            List.ofSeq messages
+        let modelOn page = { baseModel () with CurrentPage = page }
+        let tapped model = State.update (State.NotificationTapped "#/fragen") model
+        let opened = State.LedgerMsg Components.Ledger.Types.QuestionsOpened
+
+        testCase "führt über die normale Navigation zu „Fragen an dich“" <| fun () ->
+            let model = modelOn Types.Page.Ledger
+            let next, cmd = tapped model
+            Expect.equal (messagesOf cmd) [ State.NavigateTo Types.Page.Questions ] "wie ein Tipp in BB"
+            Expect.equal next.CurrentPage Types.Page.Ledger "die Seite wechselt erst mit der Adresse"
+
+        testCase "steht die Seite schon da, liest BB die Fragen neu, mitten in einer Eingabe nicht" <| fun () ->
+            let model = modelOn Types.Page.Questions
+            Expect.contains (tapped model |> snd |> messagesOf) opened "neu gelesen"
+            let editing = { model with Settings = { model.Settings with EditingSection = Some Components.Settings.Types.ComdirectSection } }
+            Expect.isTrue (State.isInputActive editing) "eine Eingabe läuft"
+            Expect.isEmpty (tapped editing |> snd |> messagesOf) "nichts"
+    ]

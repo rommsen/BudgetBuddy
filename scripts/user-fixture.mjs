@@ -23,8 +23,49 @@ export const openQuestion = (questionId, by, asked, askedAt = new Date().toISOSt
   AskedAt: askedAt,
 });
 
-/// Die Nachrichten eines Nutzers als `NotificationSettings` (ledger-g47hp), eingeschaltet mit dem erfundenen Thema der Skizze.
-export const notifications = (over = {}) => ({ Configured: true, Enabled: true, Topic: "bb-beispiel-7f3kq9x2m4", Problem: null, ...over });
+/// Die Nachrichten eines Geräts als `NotificationSettings` (ledger-fkbqw), eingeschaltet. Der Schlüssel ist erfunden.
+export const notifications = (over = {}) => ({ PublicKey: "oeffentlicher-schluessel-erfunden", Subscribed: true, Problem: null, ...over });
+
+/// Das erfundene Abo aus `mockPush`.
+export const PUSH_ENDPOINT = "https://fcm.googleapis.com/fcm/send/erfunden";
+
+/// Ersetzt Web-Push im Browser: Headless gibt es keine Erlaubnis, und ein echtes Abo spräche mit einem Push-Dienst.
+/// `permission` wie `Notification.permission`, `subscribed`: das Abo besteht schon, `user`: dieses Gerät war für ihn
+/// eingeschaltet. Die Frage nach der Erlaubnis bejaht er. `target` ist Seite oder Kontext.
+export const mockPush = (target, { permission = "default", subscribed = false, user = null } = {}) =>
+  target.addInitScript(
+    ({ permission, subscribed, user, endpoint }) => {
+      if (user) window.localStorage.setItem("bb-push", `${user} ${endpoint}`);
+      let granted = permission;
+      const subscription = {
+        toJSON: () => ({ endpoint, keys: { p256dh: "p256dh-erfunden", auth: "auth-erfunden" } }),
+        unsubscribe: async () => {
+          current = null;
+          return true;
+        },
+      };
+      let current = subscribed ? subscription : null;
+      const registration = {
+        update: async () => undefined,
+        installing: null,
+        waiting: null,
+        active: {},
+        pushManager: {
+          getSubscription: async () => current,
+          subscribe: async (options) => {
+            window.pushOptions = options;
+            current = subscription;
+            return current;
+          },
+        },
+      };
+      Object.defineProperty(Notification, "permission", { configurable: true, get: () => granted });
+      Notification.requestPermission = async () => (granted = granted === "default" ? "granted" : granted);
+      Object.defineProperty(navigator.serviceWorker, "ready", { configurable: true, get: () => Promise.resolve(registration) });
+      navigator.serviceWorker.getRegistration = async () => registration;
+    },
+    { permission, subscribed, user, endpoint: PUSH_ENDPOINT },
+  );
 
 /// Die Zähler je Gefragtem einer Seite (`LedgerEntryPage.QuestionCounts`, eine Map als Liste von Paaren).
 export const questionCounts = (entries) => {
@@ -47,8 +88,9 @@ export const rememberUser = (target, id = ROMAN_ID) =>
 
 /// Mockt `getUsers` und merkt Roman auf dem Gerät. Die Karte „Nachrichten“ der Einstellungen ist aus.
 export async function mockUsers(page, users = USERS) {
+  await mockPush(page);
   await page.route("**/api/NotificationsApi/getNotificationSettings", (r) =>
-    r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: notifications({ Enabled: false, Topic: null }) }) }),
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: notifications({ Subscribed: false }) }) }),
   );
   await page.route("**/api/UsersApi/getUsers", (r) =>
     r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: users }) }),

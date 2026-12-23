@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 09:57 -- Task verified and completed: ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
+
+**Type:** Work / Task completion
+**Task:** ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
+**Summary:** Neue Fragen meldet BudgetBuddy jetzt selbst über Web-Push auf jedem Gerät, das der Gefragte eingeschaltet hat, und ein Tipp öffnet „Fragen an dich“. ntfy, das Thema und seine Einstellungen sind entfernt.
+**Duration:** 56m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 44
+**Tests added:** 72
+**ADRs written:** 0124
+
+---
+
 ## 2026-12-23 09:21 -- Batch started: [ledger-xh9mz]
 
 **Type:** Work / Batch start
