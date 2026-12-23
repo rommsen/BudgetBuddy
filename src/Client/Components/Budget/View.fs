@@ -120,7 +120,7 @@ let private searchRow (model: Model) (month: BudgetMonth) (wide: bool) (dispatch
     Html.div [
         prop.className $"flex items-center gap-2 md:gap-3 {monthChangeClass model}"
         prop.children [
-            categorySearchField model.CategorySearch dispatch
+            categorySearchField wide model.CategorySearch dispatch
             if wide then filterChips model month dispatch
         ]
     ]
@@ -139,8 +139,8 @@ let private staleHintView (model: Model) (dispatch: Msg -> unit) =
     | None -> Html.none
 
 /// Am Handy der Block Zu verteilen (budgeting-xq9zb), dann der Hinweis „nicht neu gelesen“, die
-/// Zeile Monatserster und darunter die Suchzeile, 10 px Abstand wie die Skizze. Ohne geladenen Monat fällt alles weg
-/// (die Zeile steht nur mit geladenem Monat).
+/// Zeile Monatserster und darunter die Suchzeile, 10 px Abstand wie die Skizze. Solange der Monat lädt, hält ein
+/// Platzhalter den Platz (`belowHeadPlaceholder`, budgeting-wnkgj); nach einem Ladefehler fällt alles weg.
 let private belowHead (bar: Components.Budget.MonthStart.MonthStartFieldView list option) (model: Model) (panel: bool) (wide: bool) (dispatch: Msg -> unit) =
     match model.Month with
     | Success month ->
@@ -161,7 +161,9 @@ let private belowHead (bar: Components.Budget.MonthStart.MonthStartFieldView lis
                 searchRow model month wide dispatch
             ]
         ]
-    | _ -> Html.none
+    | NotAsked
+    | Loading -> belowHeadPlaceholder wide model
+    | Failure _ -> Html.none
 
 let private listArea (model: Model) (listGroups: ListGroup list) (wide: bool) (dispatch: Msg -> unit) =
     Html.div [
@@ -171,7 +173,9 @@ let private listArea (model: Model) (listGroups: ListGroup list) (wide: bool) (d
         prop.children [
             match model.Month with
             | NotAsked
-            | Loading -> Loading.centered "Lade Budget ..."
+            | Loading ->
+                if not wide then filterChipsPlaceholder ()
+                categoriesPlaceholder ()
             | Failure message -> ErrorDisplay.card message (Some (fun () -> dispatch Load))
             | Success month ->
                 if not wide then filterChips model month dispatch

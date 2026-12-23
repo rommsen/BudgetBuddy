@@ -164,7 +164,10 @@ let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
 /// steht.
 let monthStartButton (expanded: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
-    | Success _ ->
+    // Auch beim Laden hält der unsichtbare Knopf seinen Platz: sonst rückten Historie und Kategorien, wenn der Monat kommt.
+    | Success _
+    | NotAsked
+    | Loading ->
         Html.div [
             prop.className (if monthStartButtonVisible model then "shrink-0" else "shrink-0 invisible")
             prop.children [
@@ -172,7 +175,7 @@ let monthStartButton (expanded: bool) (model: Model) (dispatch: Msg -> unit) =
                     dispatch ToggleMonthStart)
             ]
         ]
-    | _ -> Html.none
+    | Failure _ -> Html.none
 
 let headStepper (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Frame, shownMonth model with
@@ -362,13 +365,15 @@ let private targetCell (c: BudgetCategory) =
 
 let private desktopRow (selectedId: System.Guid option) (dispatch: Msg -> unit) (c: BudgetCategory) =
     let isSelected = selectedId = Some c.Id
-    let rowColor = if isSelected then Backgrounds.accentSubtle else "hover:bg-surface-hover"
     Html.tr [
         prop.key (string c.Id)
         prop.custom ("data-testid", "budget-category-row")
         if isSelected then prop.custom ("aria-current", "true")
         // `budget-row-anchor`: die sticky Leisten verdecken sonst die Zeile, die per Pfeiltaste ins Bild rückt.
-        prop.className $"{ListRoles.denseRowHeight} border-b border-border-subtle cursor-pointer budget-row-anchor {rowColor}"
+        prop.className (
+            $"{ListRoles.denseRowHeight} border-b border-border-subtle cursor-pointer budget-row-anchor "
+            + (if isSelected then ListRoles.selectedRow else "hover:bg-surface-hover")
+        )
         // Ein Klick auf die gewählte Zeile wählt ab (budgeting-me13q).
         prop.onClick (fun _ -> dispatch (CategoryRowClicked c.Id))
         prop.children [
@@ -463,32 +468,17 @@ let private desktopTable (selectedId: System.Guid option) (dispatch: Msg -> unit
         ]
     ]
 
-let categorySearchField (search: string) (dispatch: Msg -> unit) =
-    Html.div [
-        prop.custom ("data-testid", "budget-category-search")
-        // Am PC 256 px in der eigenen Zeile unter Kopf und Leiste wie die Skizze (budgeting-m3x7f), am Handy die volle Zeile.
-        prop.className "relative flex-1 min-w-0 md:flex-none md:w-64"
-        prop.children [
-            Input.text
-                { Input.textInputDefaults with
-                    Value = search
-                    OnChange = CategorySearchChanged >> dispatch
-                    Placeholder = "Kategorie suchen…"
-                    AriaLabel = Some "Kategorie suchen"
-                    Size = Input.Small
-                    ClassName = Some "w-full pr-12" }
-            if search <> "" then
-                Button.view
-                    { Button.defaultProps with
-                        Variant = Button.Ghost
-                        Size = Button.Small
-                        Icon = Some (Icons.x Icons.SM Icons.Default)
-                        OnClick = fun () -> dispatch ClearCategorySearch
-                        Title = Some "Suche leeren"
-                        AriaLabel = Some "Suche leeren"
-                        ClassName = Some "absolute right-0 top-1/2 -translate-y-1/2" }
-        ]
-    ]
+/// Die Suche mit Lupe und „Suche leeren“ (`Input.searchFieldClearable`, budgeting-wnkgj). `compact`: am PC 256 px in der
+/// eigenen Zeile unter Kopf und Leiste wie die Skizze (budgeting-m3x7f), am Handy die volle Zeile.
+let categorySearchField (compact: bool) (search: string) (dispatch: Msg -> unit) =
+    Input.searchFieldClearable
+        compact
+        "budget-category-search"
+        "Kategorie suchen"
+        "Kategorie suchen…"
+        search
+        (CategorySearchChanged >> dispatch)
+        (fun () -> dispatch ClearCategorySearch)
 
 /// Alle, Fehlt, Überzogen neben der Suche. Die Zahlen zählen den ganzen Monat, unabhängig von der Suche.
 let filterChips (model: Model) (month: BudgetMonth) (dispatch: Msg -> unit) =
@@ -571,6 +561,118 @@ let categories (model: Model) (month: BudgetMonth) (shown: ListGroup list) (disp
                 desktopTable selectedId dispatch shown
             )
         ]
+
+// ============================================
+// Platzhalter beim Laden (budgeting-wnkgj)
+// ============================================
+
+/// Die Chips als Platzhalter, so hoch wie die echten (`filterChips`).
+let filterChipsPlaceholder () =
+    Html.div [
+        prop.className "budget-filter-chips flex shrink-0 items-center gap-2"
+        prop.children [
+            Loading.bar "h-[50px] w-[52px] md:h-[30px] rounded-full"
+            Loading.bar "h-[50px] w-[78px] md:h-[30px] rounded-full"
+            Loading.bar "h-[50px] w-[111px] md:h-[30px] rounded-full"
+        ]
+    ]
+
+/// Was zwischen Kopf und Liste steht, solange der Monat lädt: am Handy der Block Zu verteilen (64 px), die Zeile
+/// Monatserster, wenn sie zu erwarten ist (`monthStartExpected`), und die Suche (am PC mit den Chips). Jede Zeile ist so
+/// hoch wie die echte, damit die Liste danach an derselben Stelle steht. Ob eine Überziehung oder „nicht neu gelesen“
+/// dazukommt, ist vorher nicht bekannt.
+let belowHeadPlaceholder (wide: bool) (model: Model) =
+    Html.div [
+        prop.ariaHidden true
+        prop.className "flex flex-col gap-2.5"
+        prop.children [
+            if not wide then Loading.bar "h-16 w-full rounded-[12px]"
+            if monthStartExpected model then
+                Html.div [ prop.className "flex items-center h-12 md:h-9"; prop.children [ Loading.bar "h-4 w-3/4 md:w-96" ] ]
+            Html.div [
+                prop.className "flex items-center gap-2 md:gap-3"
+                prop.children [
+                    Loading.bar "h-12 flex-1 md:h-[42px] md:w-64 md:flex-none"
+                    if wide then filterChipsPlaceholder ()
+                ]
+            ]
+        ]
+    ]
+
+/// Die Liste, solange der Monat lädt: zwei Gruppen in der Form der echten, Tabelle oder Zeilen wie am Handy nach derselben
+/// Container-Abfrage wie `categories`.
+let categoriesPlaceholder () =
+    let groups = [ 1, 5; 2, 7 ]
+    let mobileGroup (rows: int) =
+        [ Html.div [
+              prop.className $"flex h-12 items-center gap-2 px-4 {ListRoles.budgetGroupHead}"
+              prop.children [ Html.div [ prop.className "flex-1"; prop.children [ Loading.barOnElevated "h-4 w-28" ] ]; Loading.barOnElevated "h-3 w-16"; Loading.barOnElevated "h-3 w-20" ]
+          ]
+          for row in 1..rows do
+              Html.div [
+                  prop.key row
+                  prop.className $"{ListRoles.budgetRowPadding} border-b border-border-subtle"
+                  prop.children [
+                      Html.div [ prop.className ListRoles.mobileLine1; prop.children [ Loading.bar "h-4 w-32"; Loading.bar "h-5 w-20 rounded-[13px]" ] ]
+                      Html.div [ prop.className ListRoles.mobileLine2; prop.children [ Loading.bar "h-3 w-56" ] ]
+                      Html.div [ prop.className ListRoles.mobileLine2; prop.children [ Loading.bar "h-3 w-40" ] ]
+                  ]
+              ] ]
+    let cell (paint: string -> ReactElement) (align: string option) (width: string) =
+        Table.cell { Table.defaultCellProps with Align = align } [
+            Html.div [ prop.className (if align.IsSome then "flex justify-end" else "flex"); prop.children [ paint width ] ]
+        ]
+    let headerCell (align: string option) =
+        Html.th [
+            prop.className $"{ListRoles.columnHeader} bg-surface-elevated {ListRoles.cellPaddingX}"
+            prop.children [ Html.div [ prop.className (if align.IsSome then "flex justify-end" else "flex"); prop.children [ Loading.barOnElevated "h-2.5 w-16" ] ] ]
+        ]
+    Html.div [
+        prop.custom ("data-testid", "budget-list-placeholder")
+        prop.role "status"
+        prop.ariaLabel "Budget wird geladen"
+        prop.children [
+            Html.div [
+                prop.className "-mx-4 md:mx-0 md:@min-[40rem]:hidden"
+                prop.children [ for key, rows in groups -> Html.div [ prop.key key; prop.children (mobileGroup rows) ] ]
+            ]
+            Html.div [
+                prop.className "hidden md:@min-[40rem]:block rounded-xl border border-border-subtle bg-surface-card overflow-clip"
+                prop.children [
+                    Table.view { Table.defaultTableProps with Variant = Table.Default; Responsive = false; Sticky = true } [
+                        Table.thead [
+                            headerCell None
+                            for _ in 1 .. amountColumns.Length + 1 do
+                                headerCell (Some "right")
+                        ]
+                        Table.tbody [
+                            for key, rows in groups do
+                                Html.tr [
+                                    prop.key $"group-{key}"
+                                    prop.className $"h-10 {ListRoles.budgetGroupHead}"
+                                    prop.children [
+                                        Html.td [ prop.colSpan 2; prop.className ListRoles.cellPaddingX; prop.children [ Loading.barOnElevated "h-4 w-40" ] ]
+                                        for _ in amountColumns do
+                                            cell Loading.barOnElevated (Some "right") "h-3 w-20"
+                                    ]
+                                ]
+                                for row in 1..rows do
+                                    Html.tr [
+                                        prop.key $"{key}-{row}"
+                                        prop.className $"{ListRoles.denseRowHeight} border-b border-border-subtle"
+                                        prop.children [
+                                            Table.cell { Table.defaultCellProps with ClassName = Some "w-full" } [ Loading.bar "h-4 w-40" ]
+                                            cell Loading.bar (Some "right") "h-3.5 w-28"
+                                            for column in amountColumns do
+                                                cell Loading.bar (Some "right") (if column.IsAvailable then "h-5 w-24 rounded-xl" else "h-3.5 w-20")
+                                        ]
+                                    ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
 
 // ============================================
 // Zeile Monatserster (budgeting-m3x7f, als Zeile seit budgeting-xq9zb)

@@ -1,7 +1,7 @@
 /// Die Seite Targets prüfen `#/budget/target-check` (budgeting-q4v8n, Form nach der Skizze budgeting-c4ve4,
 /// ADR 0082): ein Kopf mit Erklärung und Zählern, darunter die Kategorien des laufenden Monats in fünf Gruppen,
 /// je Gruppe eine Karte, die auf- und zuklappt. Eine Zeile zeigt Name und Target, Mini-Balken, Ø und Monate,
-/// "<Betrag> übernehmen" und "Anpassen …". Ist die Liste mindestens 720 px breit, steht die Zeile in vier Spalten
+/// "<Betrag> übernehmen" und "Anpassen …". Ist die Liste mindestens 840 px breit, steht die Zeile in vier Spalten
 /// (Container-Abfrage auf der Liste), sonst wie am Handy untereinander. "Anpassen …" öffnet ab 1024 px ein Panel
 /// rechts, darunter ein `BottomSheet`. Was erscheint und was gesperrt ist, sagen `TargetCheck` und der Kern
 /// `TargetFormCore`.
@@ -53,35 +53,36 @@ let private rowViewOf (model: Model) (data: TargetCheckData) (selected: System.G
       Flash = model.TargetCheck.Flash }
 
 // Die Zeile ist ein Raster. Schmal: Name und Ø in Zeile 1, die Balken über die volle Breite, darunter Zusatz und
-// Knöpfe. Breit (Liste ab 720 px): vier Spalten wie in der Skizze, der Zusatz unter dem Namen.
+// Knöpfe. Breit (Liste ab 840 px): vier Spalten wie in der Skizze, der Zusatz unter dem Namen.
+// Die Spalte Ø ist dort mindestens 10,5 rem breit („Ø 12.346 € im Monat“): auf der Seitenbreite von 860 px liefe der Betrag
+// sonst unter den Knopf „<Betrag> übernehmen“. Unter 840 px bliebe dabei vom Namen fast nichts (budgeting-wnkgj).
 
-let private rowClass (selected: bool) =
-    let back = if selected then "bg-surface-hover" else ""
-    $"grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 items-start px-3 py-3 border-t border-border-subtle @min-[720px]:grid-cols-[minmax(0,1.3fr)_132px_minmax(0,1fr)_auto] @min-[720px]:gap-x-4 @min-[720px]:items-center @min-[720px]:gap-y-0.5 @min-[720px]:px-4 @min-[720px]:py-2.5 {back}"
+let private rowGrid =
+    "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 items-start px-3 py-3 border-t border-border-subtle @min-[840px]:grid-cols-[minmax(0,1.3fr)_132px_minmax(10.5rem,1fr)_auto] @min-[840px]:gap-x-4 @min-[840px]:items-center @min-[840px]:gap-y-0.5 @min-[840px]:px-4 @min-[840px]:py-2.5"
 
 let private nameClass (hasNote: bool) =
-    let self = if hasNote then "@min-[720px]:self-end" else ""
+    let self = if hasNote then "@min-[840px]:self-end" else ""
     $"col-start-1 row-start-1 flex min-w-0 flex-col gap-0.5 {self}"
 
 let private averageClass (hasNote: bool) =
-    let span = if hasNote then "@min-[720px]:row-span-2" else ""
-    $"col-start-2 row-start-1 flex flex-col items-end gap-0.5 text-right @min-[720px]:col-start-3 @min-[720px]:items-start @min-[720px]:text-left {span}"
+    let span = if hasNote then "@min-[840px]:row-span-2" else ""
+    $"col-start-2 row-start-1 flex flex-col items-end gap-0.5 text-right @min-[840px]:col-start-3 @min-[840px]:items-start @min-[840px]:text-left {span}"
 
 /// Die Balken füllen ihre Zelle: schmal 28 px hoch über die volle Breite, breit 32 px in der Spalte von 132 px.
 let private barsClass (hasNote: bool) =
-    let span = if hasNote then "@min-[720px]:row-span-2" else ""
-    $"col-span-2 row-start-2 h-7 @min-[720px]:col-span-1 @min-[720px]:col-start-2 @min-[720px]:row-start-1 @min-[720px]:h-8 @min-[720px]:self-center {span}"
+    let span = if hasNote then "@min-[840px]:row-span-2" else ""
+    $"col-span-2 row-start-2 h-7 @min-[840px]:col-span-1 @min-[840px]:col-start-2 @min-[840px]:row-start-1 @min-[840px]:h-8 @min-[840px]:self-center {span}"
 
 let private noteClass =
-    $"col-span-2 row-start-3 {ListRoles.secondary} @min-[720px]:col-span-1 @min-[720px]:col-start-1 @min-[720px]:row-start-2 @min-[720px]:self-start"
+    $"col-span-2 row-start-3 {ListRoles.secondary} @min-[840px]:col-span-1 @min-[840px]:col-start-1 @min-[840px]:row-start-2 @min-[840px]:self-start"
 
 let private actionsClass (hasNote: bool) =
-    let row = if hasNote then "row-start-4 @min-[720px]:row-span-2" else "row-start-3"
-    $"col-span-2 {row} flex gap-2 @min-[720px]:col-span-1 @min-[720px]:col-start-4 @min-[720px]:row-start-1 @min-[720px]:justify-end"
+    let row = if hasNote then "row-start-4 @min-[840px]:row-span-2" else "row-start-3"
+    $"col-span-2 {row} flex gap-2 @min-[840px]:col-span-1 @min-[840px]:col-start-4 @min-[840px]:row-start-1 @min-[840px]:justify-end"
 
 /// Schmal sichtbar, breit verborgen, und umgekehrt.
-let private narrowOnly = "@min-[720px]:hidden"
-let private wideOnly = "hidden @min-[720px]:inline"
+let private narrowOnly = "@min-[840px]:hidden"
+let private wideOnly = "hidden @min-[840px]:inline"
 
 /// Ein Text in zwei Fassungen: schmal und breit.
 let private twoWidths (narrow: string) (wide: string) =
@@ -89,8 +90,8 @@ let private twoWidths (narrow: string) (wide: string) =
       Html.span [ prop.className wideOnly; prop.text wide ] ]
 
 /// Ein Knopf der Zeile: schmal halbe Breite mit 48 px, breit so breit wie sein Text.
-let private rowButtonClass = $"w-full text-center {TouchTargets.sheetMinHeight} @max-[720px]:px-3 @min-[720px]:w-auto @min-[720px]:px-3.5 @min-[720px]:whitespace-nowrap"
-let private rowButtonWrap = "flex min-w-0 flex-1 @min-[720px]:flex-none"
+let private rowButtonClass = $"w-full text-center {TouchTargets.sheetMinHeight} @max-[840px]:px-3 @min-[840px]:w-auto @min-[840px]:px-3.5 @min-[840px]:whitespace-nowrap"
+let private rowButtonWrap = "flex min-w-0 flex-1 @min-[840px]:flex-none"
 
 let private rowView (dispatch: Msg -> unit) (view: RowView) =
     let row = view.Row
@@ -102,7 +103,7 @@ let private rowView (dispatch: Msg -> unit) (view: RowView) =
         prop.key (if view.Note.IsSome then $"{row.CategoryId}-{view.Flash.Count}" else string row.CategoryId)
         prop.custom ("data-testid", "target-check-row")
         prop.custom ("data-flash", lit)
-        prop.className (rowClass view.Selected + " " + (if lit then Feedback.flash else ""))
+        prop.className $"""{rowGrid} {if view.Selected then ListRoles.selectedRow else ""} {if lit then Feedback.flash else ""}"""
         prop.children [
             Html.div [
                 prop.className (nameClass hasNote)
@@ -184,7 +185,7 @@ let private rowView (dispatch: Msg -> unit) (view: RowView) =
 let private movedNoteRow (bordered: bool) (note: CheckRowNote) =
     Html.div [
         prop.key $"moved-{note.CategoryId}"
-        prop.className ("px-3 py-1 @min-[720px]:px-4" + (if bordered then " border-t border-border-subtle" else ""))
+        prop.className ("px-3 py-1 @min-[840px]:px-4" + (if bordered then " border-t border-border-subtle" else ""))
         prop.children [ noteLine "target-check-moved-line" note.Tone (checkNoteMovedText note) ]
     ]
 
@@ -317,12 +318,12 @@ let private skeleton () =
                         for row in 1..3 do
                             Html.div [
                                 prop.key row
-                                prop.className (rowClass false)
+                                prop.className rowGrid
                                 prop.children [
                                     Html.div [ prop.className (nameClass false); prop.children [ Html.div [ prop.className $"w-32 h-4 {pulse}" ]; Html.div [ prop.className $"w-40 h-3 {pulse}" ] ] ]
                                     Html.div [ prop.className (averageClass false); prop.children [ Html.div [ prop.className $"w-20 h-4 {pulse}" ]; Html.div [ prop.className $"w-28 h-3 {pulse}" ] ] ]
                                     Html.div [ prop.className (barsClass false); prop.children [ Stats.sparkBarsPlaceholder () ] ]
-                                    Html.div [ prop.className (actionsClass false); prop.children [ Html.div [ prop.className $"flex-1 h-10 @min-[720px]:flex-none @min-[720px]:w-32 {pulse}" ] ] ]
+                                    Html.div [ prop.className (actionsClass false); prop.children [ Html.div [ prop.className $"flex-1 h-10 @min-[840px]:flex-none @min-[840px]:w-32 {pulse}" ] ] ]
                                 ]
                             ]
                     ]
@@ -385,7 +386,7 @@ let private panelBody (row: TargetCheckRow) (props: TargetFormView.TargetFormPro
                         Button.view
                             { Button.defaultProps with
                                 Text = "Abbrechen"
-                                Variant = Button.Secondary
+                                Variant = Button.Outline
                                 ClassName = Some $"w-full {TouchTargets.sheetMinHeight}"
                                 OnClick = fun () -> dispatch CloseCheckPanel }
                     ]
@@ -393,35 +394,16 @@ let private panelBody (row: TargetCheckRow) (props: TargetFormView.TargetFormPro
         ]
     ]
 
-/// Das Panel ab 1024 px: Name und "Schließen" oben, darunter Satz, große Balken und Formular.
+/// Das Panel ab 1024 px: Name und Schließen (✕) oben, darunter Satz, große Balken und Formular.
 let private sidePanel (model: Model) (dispatch: Msg -> unit) =
     match panelRow model with
     | Some (row, form) ->
         // Die Hülle wie in Kassenbuch und Budget (design-system-gcpws, §7.6): unter dem Seitenkopf, ohne Karte.
         Detail.panelWith "target-check-panel" "Target anpassen" [
+          Detail.sheetHead row.Name None "Panel schließen" "target-check-close" false (fun () -> dispatch CloseCheckPanel)
           Html.div [
-            prop.className "flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4"
-            prop.children [
-                Html.div [
-                    prop.className "flex items-baseline justify-between gap-3"
-                    prop.children [
-                        Html.h2 (Truncate.textProps $"text-lg {FontWeights.semibold} {Colors.textPrimary}" row.Name)
-                        Html.div [
-                            prop.custom ("data-testid", "target-check-close")
-                            prop.children [
-                                Button.view
-                                    { Button.defaultProps with
-                                        Text = "Schließen"
-                                        Variant = Button.Ghost
-                                        Size = Button.Small
-                                        AriaLabel = Some "Panel schließen"
-                                        OnClick = fun () -> dispatch CloseCheckPanel }
-                            ]
-                        ]
-                    ]
-                ]
-                panelBody row (formProps model row form true dispatch) dispatch
-            ]
+            prop.className "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-1 pb-4"
+            prop.children [ panelBody row (formProps model row form true dispatch) dispatch ]
           ]
         ]
     | None -> Html.none
@@ -504,7 +486,8 @@ let view (model: Model) (dispatch: Msg -> unit) =
     Primitives.Container.full [
         Html.div [
             prop.custom ("data-testid", "target-check-page")
-            prop.className "budget-page flex flex-col gap-3 py-2"
+            // Ohne Panel höchstens 860 px, neben dem Panel nimmt die Liste den Rest (§7.15).
+            prop.className ("budget-page flex flex-col gap-3 py-2 " + (if isPanel && (panelRow model).IsSome then "" else PageWidths.subPage))
             prop.children [
                 header (loaded |> Option.map (snd >> checkCounts)) dispatch
                 // Ein gescheitertes stilles Neuladen ist ein Zustand der Seite (ADR 0098): Hinweis in allen Breiten, bis

@@ -5,6 +5,39 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 22:54 -- Task verified and completed: budgeting-wnkgj - "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche"
+
+**Type:** Work / Task completion
+**Task:** budgeting-wnkgj - "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche"
+**Summary:** Historie, Targets prüfen und Kategorien sind ohne Panel höchstens 860 px breit und haben denselben Kopf
+**Duration:** 55m
+**Verification:** PASS (iteration 3)
+**Files changed:** 30
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
+## 2026-12-23 22:53 -- Verification failed: budgeting-wnkgj (iteration 2)
+
+**Type:** Work / Verification failure
+**Task:** budgeting-wnkgj - "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche"
+**Verdict:** FAIL
+**Reasons:** README-Satz in design-system nennt noch die alte Grenze von 720 px
+**Next:** vom Conductor nachgezogen, Verifier prüft nur diesen Satz
+
+---
+
+## 2026-12-23 22:51 -- Verification failed: budgeting-wnkgj (iteration 1)
+
+**Type:** Work / Verification failure
+**Task:** budgeting-wnkgj - "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche"
+**Verdict:** FAIL
+**Reasons:** Kategoriename in Targets prüfen bei 1024 px unlesbar; Styleguide-Eintrag `sheetHead` nicht nachgezogen
+**Next:** vom Conductor behoben (vier Spalten erst ab 840 px, Sweep-Zustand mit 1024 px), Verifier prüft nur die geänderten Stellen
+
+---
+
 ## 2026-12-23 22:38 -- Task verified and completed: banking-import-r9tfx - "Verlust der Bankverbindung per Web-Push melden"
 
 **Type:** Work / Task completion

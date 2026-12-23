@@ -82,6 +82,17 @@ let private openTests =
             Expect.equal m.Targets PreviewLoading "lädt"
             Expect.isTrue load "Vorschau holen"
         }
+        // budgeting-wnkgj: so viele Zeilen hat der Platzhalter, damit der Dialog beim Laden nicht springt.
+        test "Beim Laden der Vorschau zählt der geladene Monat die Kategorien mit Fehlbetrag ohne Pause" {
+            let category under pause : BudgetCategory =
+                { Id = Guid.NewGuid(); Name = "K"; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
+                  Underfunded = under |> Option.map eur; Target = None; Pause = pause; Deactivated = None }
+            let groups =
+                [ { Name = "A"; Categories = [ category (Some 30m) None; category (Some 0m) None; category None None ] }
+                  { Name = "B"; Categories = [ category (Some 5m) None; category (Some 9m) (Some PausedInBb) ] } ]
+            Expect.equal (expectedPreviewLines { loaded with Month = Success { month with Groups = groups } }) 2 "zwei Zeilen"
+            Expect.equal (expectedPreviewLines loaded) 0 "kein Fehlbetrag"
+        }
         test "In einem vergangenen Monat holt auch Wiederholen keine Vorschau" {
             let failed = { loaded with ChosenMonth = Some "2026-10-01"; Targets = PreviewFailed "kaputt" }
             let m, load = openTargets failed

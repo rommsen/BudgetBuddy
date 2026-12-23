@@ -94,7 +94,7 @@ let private head (actions: Actions) (importStands: (Shared.Domain.ImportBank * s
 
 let private amountText (amount: decimal) = Money.formatAmountText false true amount "EUR"
 
-/// Die Karte „Monat“ hat je Breite genau eine Höhe, geladen wie beim Laden und mit oder ohne „Im Minus“ (Styleguide
+/// Die Karte „Monat“ hat je Breite genau eine Höhe, geladen wie beim Laden und mit oder ohne „Überzogen“ (Styleguide
 /// §7.14, feste Höhe vor variabler): Kopf 24 px, Ausgegeben samt Balken und Marke 46 px, untere Zeile am Handy 48 px
 /// (Trefferfläche, §7.15), am PC 24 px, dazwischen 8 px, innen 12 px, Rand 1 px. Alle Höhen in rem.
 /// In rem, damit die Karte mit einer größeren Grundschrift mitwächst (160 und 136 px bei 16 px).
@@ -192,7 +192,7 @@ let private monthCard (actions: Actions) (summary: MonthSummary) =
                             prop.className $"inline-flex shrink-0 items-center gap-1.5 px-1.5 {Radius.sm} {rowHover}"
                             prop.onClick (fun _ -> actions.OpenOverdrawn ())
                             prop.children [
-                                Html.span [ prop.className Colors.textMuted; prop.text "Im Minus" ]
+                                Html.span [ prop.className Colors.textMuted; prop.text "Überzogen" ]
                                 Html.span [ prop.className $"{Fonts.mono} {Colors.error}"; prop.text (string summary.OverdrawnCount) ]
                             ]
                         ]

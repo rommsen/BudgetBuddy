@@ -152,22 +152,25 @@ let view (history: GeneralHistory) (dispatch: Msg -> unit) =
     Primitives.Container.full [
         Html.div [
             prop.custom ("data-testid", "general-history-page")
-            prop.className "flex flex-col gap-4 py-2"
+            prop.className $"flex flex-col py-2 {PageWidths.subPage}"
             prop.children [
-                PageHeader.screenReaderTitle "Budget-Historie"
+                // Den Abstand nach unten setzt der Kopf (12 px), wie auf Targets prüfen und Kategorien.
+                PageHeader.top
+                    (Some (PageHeader.backButtonFor (Some "Zurück zum Budget") (fun () -> dispatch LeaveGeneralHistory)))
+                    "Historie"
+                    None
+                    []
                 Html.div [
-                    prop.className "flex items-center gap-3"
+                    prop.className "flex flex-col gap-4"
                     prop.children [
-                        PageHeader.backButtonFor (Some "Zurück zum Budget") (fun () -> dispatch LeaveGeneralHistory)
-                        Html.span [ prop.className ListRoles.primary; prop.text "Historie" ]
+                        filterField history dispatch
+                        match history.Rows with
+                        | NotAsked
+                        | Loading -> Loading.txListSkeleton 5
+                        | Failure message -> ErrorDisplay.card message (Some (fun () -> dispatch RetryGeneralHistory))
+                        | Success rows -> rowList history rows dispatch
                     ]
                 ]
-                filterField history dispatch
-                match history.Rows with
-                | NotAsked
-                | Loading -> Loading.txListSkeleton 5
-                | Failure message -> ErrorDisplay.card message (Some (fun () -> dispatch RetryGeneralHistory))
-                | Success rows -> rowList history rows dispatch
             ]
         ]
     ]

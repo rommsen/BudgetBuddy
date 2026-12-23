@@ -409,7 +409,7 @@ type Model = {
     /// bleibt beim Monatswechsel und beim Verlassen der Seite, ein Neuladen der App klappt alles auf. Steht eine Suche
     /// oder ein Filter, sind alle Gruppen offen (`visibleGroups`), der Zustand bleibt hier.
     CollapsedGroups: Set<string>
-    /// Der Filter, mit dem das nächste Betreten der Seite beginnt, etwa „Im Minus“ aus der Übersicht
+    /// Der Filter, mit dem das nächste Betreten der Seite beginnt, etwa „Überzogen“ aus der Übersicht
     /// (design-system-k6kfw). Das Betreten verbraucht ihn.
     EntryFilter: CategoryFilter option
     /// Was das nächste Betreten der Seite tut, sobald der Monat frisch gelesen ist: ein Eintrag aus „Zu tun“ der
@@ -565,7 +565,7 @@ type Msg =
     | SelectFilter of CategoryFilter
     /// Klick oder Tipp auf einen Gruppenkopf der Liste: klappt die Gruppe zu oder auf (budgeting-c9z7h).
     | ToggleGroup of name: string
-    /// Die Seite wird gleich mit diesem Filter betreten (Übersicht, „Im Minus“).
+    /// Die Seite wird gleich mit diesem Filter betreten (Übersicht, „Überzogen“).
     | EnterWithFilter of CategoryFilter
     /// Die Seite wird gleich für einen Eintrag aus „Zu tun“ betreten (ledger-s1weh).
     | EnterWithAction of EntryAction

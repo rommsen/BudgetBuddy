@@ -151,6 +151,15 @@ let skeleton (props: SkeletonProps) =
 let amountSkeleton () =
     skeleton { defaultSkeleton with Shape = Custom; ClassName = Some "w-20 h-5 md:h-6" }
 
+/// Ein Balken mit eigenen Maßen (`className`) auf der Seite oder einer Karte.
+let bar (className: string) =
+    skeleton { defaultSkeleton with Shape = Custom; ClassName = Some className }
+
+/// Derselbe Balken auf `surface-elevated` oder `surface-hover` (Dialog, Gruppen- und Spaltenkopf): dort hebt sich
+/// `surface-elevated` nicht ab, er steht im Ton des Rahmens.
+let barOnElevated (className: string) =
+    Html.div [ prop.className $"rounded bg-border-default animate-pulse {className}" ]
+
 /// Line skeleton (text placeholder)
 let line width =
     skeleton { defaultSkeleton with Width = Some width }

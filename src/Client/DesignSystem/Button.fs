@@ -457,7 +457,7 @@ let listRow (key: string) (testId: string) (ariaLabel: string) (onClick: unit ->
         prop.children children
     ]
 
-/// Wie `listRow`, die Zeile wählt etwas aus: die gewählte trägt `aria-current` und den Akzent (ADR 0087).
+/// Wie `listRow`, die Zeile wählt etwas aus: die gewählte trägt `aria-current` und `ListRoles.selectedRow` (ADR 0087).
 /// `aria-selected` gilt nur in Rollen wie `option` oder `tab`, nicht an einem `button`.
 let private budgetRowClass =
     $"block w-full text-left cursor-pointer touch-manipulation {ListRoles.budgetRowPadding} border-b border-border-subtle"
@@ -469,7 +469,7 @@ let private selectableRow (dense: bool) (key: string) (testId: string) (ariaLabe
         prop.custom ("data-testid", testId)
         if isSelected then prop.custom ("aria-current", "true")
         prop.ariaLabel ariaLabel
-        prop.className $"""{if dense then budgetRowClass else listRowClass} {if isSelected then Backgrounds.accentSubtle else "hover:bg-surface-hover"}"""
+        prop.className $"""{if dense then budgetRowClass else listRowClass} {if isSelected then ListRoles.selectedRow else "hover:bg-surface-hover"}"""
         prop.onClick (fun _ -> onClick ())
         prop.children children
     ]

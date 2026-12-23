@@ -358,7 +358,7 @@ let private buttonSection =
                             ]
                         ]
                         subTitle "Wählbare Zeile"
-                        note "Selectable: die gewählte Zeile trägt aria-current und den Akzent (ADR 0087). fehlt steht in ListRoles.missing."
+                        note "Selectable: die gewählte Zeile trägt aria-current und ListRoles.selectedRow (Grund und Kante im Akzent, ADR 0087). fehlt steht in ListRoles.missing."
                         for selected, name in [ false, "Lebensmittel"; true, "Urlaub" ] do
                             Button.selectableListRow $"styleguide-selectable-{name}" "styleguide-selectable-row" $"{name} wählen" selected ignore [
                                 Html.span [
@@ -988,13 +988,13 @@ let private statsSection =
                                         50, Stats.SparkOver; 100, Stats.SparkOver; 75, Stats.SparkOver; 38, Stats.SparkWithin
                                         96, Stats.SparkOver; 0, Stats.SparkWithin; 67, Stats.SparkOver; 96, Stats.SparkOver ] ->
                                   spark i percent tone ]
-                        // Die PC-Fassung braucht einen Container ab 720 px, erst dort greift der Abstand von 3 px.
+                        // Die PC-Fassung braucht einen Container ab 840 px, erst dort greift der Abstand von 3 px.
                         Html.div [
                             prop.className "overflow-x-auto"
                             prop.children [
                                 Html.div [
                                     prop.custom ("data-testid", "styleguide-spark-bars-wide")
-                                    prop.className "@container w-[720px]"
+                                    prop.className "@container w-[840px]"
                                     prop.children [
                                         Html.div [
                                             prop.className "h-8 w-[132px]"
@@ -1004,7 +1004,7 @@ let private statsSection =
                                 ]
                             ]
                         ]
-                        caption "Stats.sparkBars am PC: Mini-Balken einer Listenzeile (Seite Targets prüfen), 32 px hoch in einer Spalte von 132 px, in einem Container ab 720 px mit 3 px Abstand. Gelb über dem Target, gedämpft darunter, dunkler vor der letzten Änderung, gestrichelt die Target-Linie. Ein Bild ohne Tab-Stopp"
+                        caption "Stats.sparkBars am PC: Mini-Balken einer Listenzeile (Seite Targets prüfen), 32 px hoch in einer Spalte von 132 px, in einem Container ab 840 px mit 3 px Abstand. Gelb über dem Target, gedämpft darunter, dunkler vor der letzten Änderung, gestrichelt die Target-Linie. Ein Bild ohne Tab-Stopp"
                         Html.div [
                             prop.className "@container h-7 w-full"
                             prop.children [ Stats.sparkBars "Ausgaben der letzten 12 Monate, 8 über dem Target" (Some 42) sparks ]
@@ -1491,6 +1491,9 @@ let private loadingSection =
                     prop.className "max-w-sm"
                     prop.children [ Loading.firstItemListSkeleton 1 ]
                 ]
+                Html.div [ prop.className "max-w-sm rounded-xl bg-surface-card p-4"; prop.children [ Loading.bar "h-4 w-40" ] ]
+                Html.div [ prop.className "max-w-sm rounded-xl bg-surface-elevated p-4"; prop.children [ Loading.barOnElevated "h-4 w-40" ] ]
+                caption "bar auf einer Karte, barOnElevated auf surface-elevated (Budget-Liste und Vorschau beim Laden, budgeting-wnkgj)"
                 caption "firstItemListSkeleton: großer erster Eintrag mit Knopf und eine Zeile, „Zu tun“ beim Laden (ledger-s1weh)"
             ]
         ]
@@ -1775,6 +1778,9 @@ let private InputDemo () =
                 Input.requiredSelectField true "styleguide-required-select-locked" "Wochentag" (Some "Montag") "Wochentag wählen" false ignore
                 // searchField: Suche mit Lupe (Kassenbuch, ledger-d9z3n).
                 Input.searchField "styleguide-search-field" "Buchungen durchsuchen" "Suchen…" "" ignore
+                // searchFieldClearable: dieselbe Suche mit „Suche leeren“ (Budget-Seite, budgeting-wnkgj), am Handy und am PC.
+                Input.searchFieldClearable false "styleguide-search-clearable" "Kategorie suchen" "Kategorie suchen…" "Haus" ignore ignore
+                Input.searchFieldClearable true "styleguide-search-clearable-compact" "Kategorie suchen" "Kategorie suchen…" "Haus" ignore ignore
                 // countSwitchRow und valueRow: Zeilen des Filter-Sheets im Kassenbuch (ledger-d9z3n).
                 Html.div [
                     prop.children [
@@ -3601,7 +3607,9 @@ let private DetailDemo () =
             // Kopf eines Formulars im Panel („Neue Buchung“, ledger-zf6zg): ohne Unterzeile, Schließen mit eigenem Namen.
             Detail.formHead "Neue Buchung" "Formular schließen" false ignore
             // Kopf eines Panels, das am Handy ein Sheet ist (Minus ausgleichen, budgeting-q8m4z): wie der Kopf von BottomSheet.
-            Detail.sheetHead "Minus ausgleichen" "Geld aus Kategorien nach „Zu verteilen“ zurücknehmen" "Schließen" "styleguide-sheet-head-close" ignore
+            Detail.sheetHead "Minus ausgleichen" (Some "Geld aus Kategorien nach „Zu verteilen“ zurücknehmen") "Schließen" "styleguide-sheet-head-close" false ignore
+            // Ohne Unterzeile, Schließen gesperrt, solange das Formular speichert (Kategorien, Targets prüfen, budgeting-wnkgj).
+            Detail.sheetHead "Kategorie bearbeiten" None "Schließen" "styleguide-sheet-head-closing" true ignore
             // Rückweg oben im Panel (design-system-y63wj): zurück zur Monatsübersicht im Budget und zur Übersicht im Kassenbuch.
             Detail.backRow "Dezember 2026" "Panel schließen" ignore
             Detail.backRow "Übersicht" "Panel schließen" ignore

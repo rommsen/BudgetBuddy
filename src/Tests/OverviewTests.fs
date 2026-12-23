@@ -56,7 +56,7 @@ let monthSummaryTests =
             Expect.equal leap.DaysLeft 1 "2028"
             Expect.equal (daysLeftText leap.DaysLeft) "noch 1 Tag" "Einzahl"
 
-        testCase "Im Minus zählt die Kategorien mit Verfügbar unter null" <| fun () ->
+        testCase "Überzogen zählt die Kategorien mit Verfügbar unter null" <| fun () ->
             let summary = monthSummary november (DateTime(2026, 11, 7))
             Expect.equal summary.OverdrawnCount 1 "die Kategorie mit -0,10"
             Expect.equal (monthSummary (monthOf "2026-11-01" [ category 10m 0m 10m ]) (DateTime(2026, 11, 7))).OverdrawnCount 0 "keine"
@@ -118,7 +118,7 @@ let transitionTests =
             let messages = dispatched cmd
             Expect.equal messages [ State.FetchMsg Components.Fetch.Types.Opened ] "nur das Sheet"
 
-        testCase "Im Minus öffnet das Budget mit dem Filter Überzogen" <| fun () ->
+        testCase "Überzogen öffnet das Budget mit dem Filter Überzogen" <| fun () ->
             let model, _ = State.update State.OpenBudgetOverdrawn (rootModel Overview)
             let entered, _ = Components.Budget.Inspector.enterPage model.Budget
             Expect.equal entered.Filter Components.Budget.Types.OverdrawnOnly "Filter beim Betreten"

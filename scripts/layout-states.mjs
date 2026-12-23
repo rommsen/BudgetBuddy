@@ -163,7 +163,7 @@ const budgetMonth = (key) => ({
   ],
 });
 const BUDGET_ORDER = budgetMonth(CURRENT).Groups.flatMap((g) => g.Categories.map((c) => c.Id));
-/// Derselbe Monat ohne Kategorie im Minus: die Übersicht zeigt dann kein „Im Minus“.
+/// Derselbe Monat ohne Kategorie im Minus: die Übersicht zeigt dann kein „Überzogen“.
 const budgetMonthWithoutOverdrawn = (key) => {
   const month = budgetMonth(key);
   return {
@@ -1276,10 +1276,12 @@ export const STATES = [
   // Minus wie in der Skizze; den fünfstelligen Betrag zeigt `budget-kopf-bb-rechnet`, auch bei 1024 px.
   // budgeting-px4n7: im Kopf steht der Knopf „Kategorien verwalten“ (am Handy nur das Symbol, ab 768 px mit „Kategorien“).
   // budgeting-c9z7h: bei 1280 px stehen neben dem Panel die Zeilen wie am Handy, mit Pille und Handy-Gruppenkopf.
+  // budgeting-wnkgj: der Monat kommt verzögert, Kopf und Liste stehen danach, wo der Platzhalter stand (Invariante 9); bei
+  // 1440 px ist es die Tabelle.
   {
     name: "budget-kopf-minus",
     route: "/budget",
-    widths: [390, HANDY_WIDTH, 1024, 1280],
+    widths: [390, HANDY_WIDTH, 1024, 1280, PC_WIDTH],
     mock: async (page) => {
       await mockBudget(page);
       await page.route("**/api/SettingsApi/getSettings", (r) =>
@@ -1290,11 +1292,25 @@ export const STATES = [
         return json(r, { Ok: { ...budgetMonth(key), ToBeBudgeted: eur(-182.9) } });
       });
     },
-    open: async (page) => {
-      await openBudget(page);
-      await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›").waitFor();
+    open: async (page, { deferred }) => {
+      if (deferred) {
+        await page.locator('[data-testid="budget-list-placeholder"]').waitFor();
+        await page.locator('[data-testid="budget-month-name"]:visible').waitFor();
+      } else {
+        await openBudget(page);
+        await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›").waitFor();
+      }
       await page.locator('[data-testid="budget-categories-button"]:visible').waitFor();
     },
+    deferred: {
+      api: "**/api/BudgetApi/getBudgetMonth",
+      body: { Ok: { ...budgetMonth(CURRENT), ToBeBudgeted: eur(-182.9) } },
+      loaded: (page) => page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›"),
+      holds: (page) => page.locator('[data-testid="budget-list-area"]'),
+    },
+    // Bei 390 px bricht die Zeile Monatserster mit „14.060,00 anwenden ›“ in zwei Reihen um, der Platzhalter hält eine: die
+    // Beträge kennt er vorher nicht. Bei 412 px steht alles in einer Reihe.
+    exceptions: [{ width: 390, inv: 9, selector: '[data-testid="budget-list-area"]' }],
     oneRow: budgetHeadRow,
   },
   // budgeting-q8m4z: das Sheet „Minus ausgleichen“ in der Eingabe, ein Betrag über Verfügbar (Fehler am Feld), am
@@ -1511,15 +1527,23 @@ export const STATES = [
     },
   },
   // budgeting-h2zfn, budgeting-kjsht: Targets anwenden, Summe und Anwenden ohne Scrollen bei langer Liste.
+  // budgeting-wnkgj: die Vorschau kommt verzögert, Titel und Knöpfe des Dialogs bleiben stehen (Invariante 9). Die Zahl der
+  // Zeilen kennt der Platzhalter aus dem Monat, die Antwort trägt deshalb dieselben acht Kategorien.
   {
     name: "budget-targets-anwenden",
     route: "/budget",
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockBudget,
-    open: async (page) => {
+    open: async (page, { deferred }) => {
       await openBudget(page);
       await page.locator('[data-testid="month-start-apply"]:visible').click();
-      await page.locator('[data-testid="targets-total"]:visible').waitFor();
+      await page.locator(deferred ? '[data-testid="targets-placeholder"]' : '[data-testid="targets-total"]:visible').waitFor();
+    },
+    deferred: {
+      api: "**/api/BudgetApi/previewTargets",
+      body: { Ok: { ...targetsPreview, Lines: [previewLine(1, "Essen"), previewLine(2, LONG_CATEGORY), ...Array.from({ length: 6 }, (_, i) => previewLine(34 + i, `Kategorie ${i + 25}`))] } },
+      loaded: (page) => page.locator('[data-testid="targets-total"]:visible'),
+      holds: (page) => page.locator('[data-testid="targets-dialog"]'),
     },
     primary: (page) => page.getByRole("button", { name: "Anwenden", exact: true }).locator("visible=true"),
     reach: (page) => page.locator('[data-testid="targets-total"]:visible, [data-testid="targets-after"]:visible'),
@@ -1750,9 +1774,23 @@ export const STATES = [
   {
     name: "targets-pruefen",
     route: "/budget/target-check",
-    widths: [HANDY_WIDTH, PC_WIDTH],
+    widths: [HANDY_WIDTH, 1024, PC_WIDTH],
     mock: mockTargetCheck,
-    open: async (page) => page.locator('[data-testid="target-check-row"]').first().waitFor(),
+    open: async (page) => {
+      const rows = page.locator('[data-testid="target-check-row"]');
+      await rows.first().waitFor();
+      // budgeting-wnkgj: Bei 1024 px (Liste 744 px) blieb in vier Spalten vom Namen ein Buchstabe, oder Ø lief unter den Knopf.
+      const tight = await rows.evaluateAll((all) =>
+        all.flatMap((row) => {
+          const name = row.querySelector('[data-testid="target-check-name"]').parentElement.getBoundingClientRect();
+          const average = [...row.querySelectorAll('[data-testid="target-check-average"] span')].map((e) => e.getBoundingClientRect());
+          const button = row.querySelector("button").getBoundingClientRect();
+          const covered = average.some((a) => a.width && a.right > button.left && a.bottom > button.top && a.top < button.bottom);
+          return name.width < 96 || covered ? [`Name ${Math.round(name.width)} px, Ø unter dem Knopf: ${covered}`] : [];
+        })
+      );
+      if (tight.length) throw new Error(`Zeile in Targets prüfen zu eng: ${tight.join("; ")}`);
+    },
   },
   // budgeting-c4ve4: Anpassen öffnet am PC das Panel rechts, am Handy ein Sheet.
   {
@@ -1779,14 +1817,21 @@ export const STATES = [
     open: async (page) => page.locator('[data-testid="categories-row"]').first().waitFor(),
   },
   // budgeting-pscgb: Tipp auf eine Kategorie öffnet das Formular, am PC als Panel rechts, am Handy im Sheet.
+  // budgeting-wnkgj: der Server lehnt den Namen ab, das Feld trägt `aria-invalid` und den roten Rand (Invariante 14).
   {
     name: "kategorien-bearbeiten",
     route: "/budget/categories",
     widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: mockCategoryAdmin,
+    mock: async (page) => {
+      await mockCategoryAdmin(page);
+      await page.route("**/api/CategoryApi/saveCategory", (r) => json(r, { Error: "In der Gruppe Alltag gibt es schon eine Kategorie Fitnessstudio." }));
+    },
     open: async (page) => {
       await page.locator('[data-testid="categories-row"]').filter({ hasText: "Essen" }).click();
-      await page.locator('[data-testid="categories-form"]:visible').first().waitFor();
+      const form = page.locator('[data-testid="categories-form"]:visible').first();
+      await form.getByLabel("Name", { exact: true }).fill("Fitnessstudio");
+      await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").click();
+      await form.locator('input[aria-label="Name"][aria-invalid="true"]').waitFor();
     },
   },
   // design-system-gcpws (G13): die Auswahl der Gruppe, am PC als Dialog über dem Panel, am Handy im Sheet.
@@ -2652,7 +2697,7 @@ export const STATES = [
       await allHints(mobile ? page.getByTestId("overview-page") : page.locator("aside").filter({ visible: true }));
     },
     // design-system-k6kfw, Verifier iteration 1: die Karte „Monat“ hat eine feste Höhe, beim Laden rutschen Konten
-    // (Handy) und Neueste Buchungen (PC) nicht nach unten. Der Monat kommt mit „Im Minus“.
+    // (Handy) und Neueste Buchungen (PC) nicht nach unten. Der Monat kommt mit „Überzogen“.
     // Zu verteilen über 0 (budgeting-q8m4z): mit „Zu verteilen ist im Minus“ stünde ein Eintrag mehr als im Platzhalter,
     // den Eintrag zeigt `uebersicht-zu-tun-minus`.
     deferred: {
@@ -2885,7 +2930,7 @@ export const STATES = [
       reach: (page) => page.locator(".bottom-sheet.active").first().getByRole("button", { name: "Buchung anlegen", exact: true }),
     },
   },
-  // Gegenstück zu `uebersicht`: der Monat ohne Kategorie im Minus. Die Karte ist gleich hoch mit oder ohne „Im Minus“.
+  // Gegenstück zu `uebersicht`: der Monat ohne Kategorie im Minus. Die Karte ist gleich hoch mit oder ohne „Überzogen“.
   {
     name: "uebersicht-ohne-minus",
     route: "/",
@@ -2897,7 +2942,7 @@ export const STATES = [
       body: { Ok: budgetMonthWithoutOverdrawn(CURRENT) },
       loaded: (page) => page.locator('[data-testid="overview-month"]'),
     },
-    // Ohne „Im Minus“ steht in „Zu tun“ nur ein Eintrag, die Liste ist eine Zeile kürzer als der Platzhalter (§7.4,
+    // Ohne „Überzogen“ steht in „Zu tun“ nur ein Eintrag, die Liste ist eine Zeile kürzer als der Platzhalter (§7.4,
     // „Zu tun“ wächst mit seinem Inhalt). Unter 1024 px rutschen Konten und neueste Buchungen nach oben. Kann-Sammlung ledger.
     exceptions: [
       { width: HANDY_WIDTH, inv: 9, selector: '[data-testid="overview-account"]' },

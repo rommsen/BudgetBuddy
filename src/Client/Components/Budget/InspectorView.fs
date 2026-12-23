@@ -45,7 +45,7 @@ let private detailFigures (flash: AvailableFlash) (category: BudgetCategory) =
     ]
 
 let private detailEntryLine (entry: CategoryMonthEntry) (dispatch: Msg -> unit) =
-    let payee = entry.Payee |> Option.defaultValue "Ohne Empfänger"
+    let payee = entry.Payee |> Option.defaultValue "ohne Payee"
     let date = entry.Date.ToString "dd.MM.yyyy"
     let label = $"{payee}, {moneyText entry.Amount}, {date}, im Kassenbuch öffnen"
     Button.listRow (string entry.EntryId) "detail-entry" label (fun () -> dispatch (OpenEntryInLedger entry.EntryId)) [

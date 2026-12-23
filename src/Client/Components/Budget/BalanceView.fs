@@ -282,7 +282,7 @@ let balancePanel (model: Model) (dispatch: Msg -> unit) =
           PinnedPanel [
             Html.div [
                 prop.className "shrink-0"
-                prop.children [ Detail.sheetHead Title Subtitle "Schließen" "balance-close" (fun () -> dispatch (BalanceMsg Close)) ]
+                prop.children [ Detail.sheetHead Title (Some Subtitle) "Schließen" "balance-close" false (fun () -> dispatch (BalanceMsg Close)) ]
             ]
             Html.div [ prop.className "px-4 pb-2 shrink-0"; prop.children [ statusBox (status month sheet) ] ]
             Html.div [

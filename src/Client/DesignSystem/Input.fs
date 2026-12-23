@@ -1054,7 +1054,9 @@ let requiredSelectField
             ]
     selectFieldButton locked testId label text isOpen onClick
 
-let private searchFieldWith (autoFocus: bool) (size: InputSize) (widthClass: string) (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
+/// `onClear`: mit „Suche leeren“ am Ende des Felds. Das Feld ist dann `type=text` mit Rolle `searchbox`, weil `type=search` im
+/// Browser ein eigenes ✕ zeigt und bei Esc selbst leert.
+let private searchFieldWith (autoFocus: bool) (size: InputSize) (widthClass: string) (onClear: (unit -> unit) option) (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
     Html.label [
         prop.custom ("data-testid", testId)
         prop.className ("relative flex min-w-0 items-center " + widthClass)
@@ -1064,9 +1066,14 @@ let private searchFieldWith (autoFocus: bool) (size: InputSize) (widthClass: str
                 prop.children [ Icons.search Icons.SM Icons.Muted ]
             ]
             Html.input [
-                prop.type' "search"
+                if onClear.IsSome then
+                    prop.type' "text"
+                    prop.role "searchbox"
+                else
+                    prop.type' "search"
                 // `input-search` (styles.css) rückt den Text hinter die Lupe; `.input-field` setzt das Padding ohne Layer.
-                prop.className $"{baseInputClass} input-search {sizeToClass size} w-full"
+                // `input-search-clear` hält am Ende den Platz für „Suche leeren“ frei.
+                prop.className $"""{baseInputClass} input-search {if onClear.IsSome then "input-search-clear" else ""} {sizeToClass size} w-full"""
                 prop.value value
                 prop.onChange (onChange: string -> unit)
                 prop.placeholder placeholder
@@ -1074,23 +1081,41 @@ let private searchFieldWith (autoFocus: bool) (size: InputSize) (widthClass: str
                 prop.custom ("enterKeyHint", "search")
                 if autoFocus then prop.autoFocus true
             ]
+            match onClear with
+            | Some clear when value <> "" ->
+                Button.view
+                    { Button.defaultProps with
+                        Variant = Button.Ghost
+                        Size = Button.Small
+                        Icon = Some (Icons.x Icons.SM Icons.Default)
+                        OnClick = clear
+                        Title = Some "Suche leeren"
+                        AriaLabel = Some "Suche leeren"
+                        ClassName = Some "absolute right-0 top-1/2 -translate-y-1/2" }
+            | _ -> ()
         ]
     ]
 
 /// Ein Suchfeld mit Lupe (ledger-d9z3n, Prototyp `.search`): `type=search`, 48 px am Handy, die Lupe links
 /// im Feld. `ariaLabel` benennt das Feld, der Platzhalter allein reicht nicht.
 let searchField (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
-    searchFieldWith false Medium "flex-1" testId ariaLabel placeholder value onChange
+    searchFieldWith false Medium "flex-1" None testId ariaLabel placeholder value onChange
 
 /// `searchField` mit Fokus beim Erscheinen, wenn `autoFocus` gilt. Der Aufrufer gibt `Viewport.isFinePointer ()`
 /// herein: am PC steht der Fokus sofort in der Suche, am Handy kommt die Tastatur erst beim Tippen (§7.9).
 let searchFieldAutoFocus (autoFocus: bool) (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
-    searchFieldWith autoFocus Medium "flex-1" testId ariaLabel placeholder value onChange
+    searchFieldWith autoFocus Medium "flex-1" None testId ariaLabel placeholder value onChange
 
 /// Das Suchfeld am Ende einer Filterleiste am PC (ledger-cnaz3, Prototyp `.fbar .search`): 36 px hoch, Text 14 px,
 /// höchstens 280 px breit und rechtsbündig (`ml-auto`), es schrumpft vor den Chips.
 let searchFieldCompact (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
-    searchFieldWith false Small "ml-auto w-[280px] shrink" testId ariaLabel placeholder value onChange
+    searchFieldWith false Small "ml-auto w-[280px] shrink" None testId ariaLabel placeholder value onChange
+
+/// `searchField` mit „Suche leeren“, sobald etwas darin steht (Budget-Seite, budgeting-wnkgj). Am Handy 48 px über die
+/// volle Breite, am PC (`compact`) kompakt mit Text 14 px und 256 px breit am Anfang der Zeile.
+let searchFieldClearable (compact: bool) (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) (onClear: unit -> unit) : ReactElement =
+    let size, width = if compact then Small, "w-64 flex-none" else Medium, "flex-1"
+    searchFieldWith false size width (Some onClear) testId ariaLabel placeholder value onChange
 
 /// Ein Schalter als ganze Zeile mit kurzer Bezeichnung und gedämpfter Anzahl dahinter (ledger-d9z3n,
 /// Prototyp `.kv` mit `.toggle`, Filter-Sheet im Kassenbuch: „Zu prüfen 4“). Wie `switchRow`, nur ohne
