@@ -11,19 +11,19 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 1
+- **Doing:** 1
 - **Done:** 117
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
 - **budgeting-wnkgj** — "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche" (feature) — `todo/budgeting-wnkgj-budget-angleichen.md`
-- **budgeting-nv1td** — "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht" (bug) — `todo/budgeting-nv1td-ablehnung-geht-beim-verlassen-verloren.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-nv1td** — "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht" (bug) — `doing/budgeting-nv1td-ablehnung-geht-beim-verlassen-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

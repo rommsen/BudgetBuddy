@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 15:52 -- Batch started: [budgeting-nv1td, infrastructure-h9xj7]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-nv1td - "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht", infrastructure-h9xj7 - "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt"
+**Parallel:** yes (2 workers, die fünf übrigen warten über depends_on)
+
+---
+
 ## 2026-12-23 15:37 -- Modeling / Promoted: infrastructure-wk8wp, infrastructure-pdp2v, design-system-cz7w7, budgeting-wnkgj, banking-import-r9tfx
 
 **Type:** Modeling / Promote

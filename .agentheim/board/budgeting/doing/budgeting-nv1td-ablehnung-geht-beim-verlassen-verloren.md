@@ -1,7 +1,7 @@
 ---
 id: budgeting-nv1td
 title: "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht"
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-23
