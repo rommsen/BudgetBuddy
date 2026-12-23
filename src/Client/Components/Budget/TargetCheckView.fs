@@ -303,7 +303,8 @@ let private skeleton () =
     let pulse = "rounded bg-surface-elevated animate-pulse"
     Html.div [
         prop.custom ("data-testid", "target-check-skeleton")
-        prop.ariaLabel "Lade die Prüfung"
+        prop.role "status"
+        prop.ariaLabel "Prüfung wird geladen"
         prop.className "@container flex flex-col gap-3 min-w-0"
         prop.children [
             for card in 1..2 do

@@ -300,6 +300,12 @@ test("[layout] Gegenbeweis Invariante 9: eine Zeile, die erst nach der Antwort w
   assert.ok(hits.some((v) => v.selector.includes("overview-recent")), hits.map(formatViolation).join("\n"));
 });
 
+test("[layout] Gegenbeweis Invariante 9: ein Dialog, dessen Platzhalter höher ist als der Inhalt danach, meldet den Sprung", async () => {
+  // budgeting-wnkgj: der Dialog „Targets anwenden“ hatte beim Laden eine andere Höhe. Er selbst hängt an `deferred.holds`.
+  const hits = await brokenFinds("budget-targets-anwenden", PC_WIDTH, 9, '[data-testid="targets-placeholder"] { padding-bottom: 200px !important; }');
+  assert.ok(hits.some((v) => v.selector.startsWith('[data-testid="targets-dialog"] div')), hits.map(formatViolation).join("\n"));
+});
+
 test("[layout] Gegenbeweis Invariante 10: Text mit halber Deckkraft meldet den Kontrast", async () => {
   // Wie die ausgegraute Zeile vor ledger-dn4vy (`opacity-50`): `text-muted` fiel auf 2,23:1.
   const hits = await brokenFinds("kassenbuch-ausgegraut", PC_WIDTH, 10, ".filtered-out-text { opacity: .5 !important; }");

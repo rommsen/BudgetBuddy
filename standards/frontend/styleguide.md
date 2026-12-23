@@ -331,6 +331,7 @@ Module in [`Tokens.fs`](../../src/Client/DesignSystem/Tokens.fs):
   `Padding.cardMobile = "p-4 md:p-6"`).
 - `NavWidths` und `PanelWidths` (Breite des Panels rechts neben einer Liste, der rechte Rand der festen Leisten
   daneben und der Innenabstand der Spalte, alle über die CSS-Variable `--panel-w` aus `PanelWidths.panelWidthFor`, §7.6).
+- `PageWidths` (`subPage`): Breite einer Unterseite ohne Panel am PC, höchstens 860 px (§7.15, budgeting-wnkgj).
 - `BudgetHead` (`rowMinHeight` 58 px und `rowHeight`): Höhe der Kopfzeile der Budget-Seite am PC, eine Quelle für
   den Block Zu verteilen und den Knopf zur Überziehung, Monat und Werkzeuge stehen auf ihrer Mitte (budgeting-hv4t8).
 - `Radius`, `ZIndex`, `TouchTargets` (`minSize = "min-h-[48px] min-w-[48px]"`; `minHeight` 48 px nur am Handy;
@@ -627,7 +628,7 @@ ohne eigene Farbe. Gelb steht dort nur am Titel „Gibst du mehr aus?“, an den
 (budgeting-ht88a). Die Gruppen sind Karten, jede klappt
 auf und zu (`Button.disclosureListRow` in einer `h2`), beim Betreten offen, "Passt" zu. Eine Zeile steht ab 840 px
 Breite der Liste (Container-Abfrage) in vier Spalten wie die Skizze (Name und Target, Mini-Balken 132 px, Ø und
-Monate, Knöpfe; Verhältnis 1,3 zu 1), schmaler wie am Handy untereinander. "<Betrag> übernehmen" und "Anpassen …"
+Monate, Knöpfe; Name und Ø im Verhältnis 1,3 zu 1, Ø mindestens 10,5 rem), schmaler wie am Handy untereinander. "<Betrag> übernehmen" und "Anpassen …"
 sind neutrale Knöpfe (`Button.Secondary`, ADR 0075 Punkt 3). "Anpassen …" öffnet das Target-Formular ab 1024 px als
 Panel rechts (Breite nach §7.6), darunter als `BottomSheet.inspector`. In der Budget-Historie `#/budget/history` steht unter Zurück und Titel
 das Feld „Zeigen“ (`Input.selectField`), es öffnet die kurze Auswahl „Historie zeigen“ (am Handy Sheet, sonst Dialog);
@@ -653,7 +654,8 @@ behalten ihn; in der Navigation ist an beiden „Reports“ aktiv.
 Was an den Orten steht:
 
 - **Übersicht (Variante A):** zuerst „Zu tun“ als geordnete Liste mit genau einem Hauptknopf, dann
-  der Monat mit fester Höhe, dann Angepinnt (wächst mit), am Handy danach die Konten.
+  der Monat mit fester Höhe, dann Angepinnt (wächst mit), am Handy danach die Konten. Sind mindestens zwei Kategorien
+  überzogen und deckt Zu verteilen die Summe, steht vor den einzelnen Einträgen einer für alle (budgeting-c6t9m).
 - **Durchgehen:** Neue Buchungen geht man von der Übersicht aus durch, Karte für Karte.
 - **Fragen an dich:** Offene Fragen an den Nutzer des Geräts stehen zuerst in „Zu tun“ und gehen auf derselben Karte
   durch, älteste zuerst, Hauptknopf „Erledigt, weiter“ ohne Prüfvermerk (ledger-g6jy5).
