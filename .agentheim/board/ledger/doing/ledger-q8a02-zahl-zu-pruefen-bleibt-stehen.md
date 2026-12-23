@@ -1,7 +1,7 @@
 ---
 id: ledger-q8a02
 title: "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-23
