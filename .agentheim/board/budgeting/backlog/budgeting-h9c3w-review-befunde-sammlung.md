@@ -23,12 +23,13 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 2. Die Übersicht liest den ganzen Budget-Monat samt Kette (`getBudgetMonth`, am 2026-12-22 im Median 574 ms). Nach der nächsten Messung entscheiden, ob sie einen Weg ohne Kette braucht.
 3. Reports, Kategorien-Menü: Der Gruppenknopf schaltet bei aktiver Suche auch die ausgeblendeten Kategorien der Gruppe.
 4. README budgeting, Bullet „Targets prüfen“: „Zurück“ statt „← Budget“.
+5. Bewegungen und Pausen der Budget-Historie zeigen nach dem Umbenennen einer Kategorie den alten Namen, Target-Zeilen seit budgeting-nnn6y den heutigen.
 
 **Umbau, wenn die Stelle ohnehin angefasst wird**
 
-5. Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“ (`Balance.fs`, `Overspent.fs`).
-6. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
-7. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
+6. Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“ (`Balance.fs`, `Overspent.fs`).
+7. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
+8. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
 
 ## Zu prüfen
 - **Kann Geld betreffen:** Ein Target „Zurücklegen“ mit Fälligkeit rechnet BB nicht, wenn seine Periode einen Monat bis November 2026 ohne Ereignis enthält (`NotComputed`). „Targets anwenden“ lässt es dann still weg. Ob es solche Targets gibt, zeigt nur eine Abfrage in einer Sicherung der Produktion. Bei Treffern wird es eine eigene Bug-Task, sonst streichen.

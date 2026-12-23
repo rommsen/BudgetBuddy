@@ -50,6 +50,10 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 19. `entryViewsOf` liest für jede Listenseite die Herkunft aller Buchungen. Vorher messen.
 20. Kassenbuch und Regeln laden die Kategorien ohne Warten auf die Einstellungen (`CategoriesAwaitSettings` entfällt).
 
+**Aufteilung**
+
+21. Wird im selben Speichern eine Übertragszeile entfernt und eine andere auf ein drittes Konto umgestellt, ordnet BB die freien Gegenbuchungen nach Reihenfolge zu. Dann kann die Gegenbuchung der umgestellten Zeile samt eigenem Memo wegfallen. Die Salden stimmen (Worker ledger-k5g7c).
+
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
 - **Abgeglichene andere Seite eines alten Übertrags:** Löschen, Aufheben und Zielwechsel nehmen sie mit, obwohl BB sie an ihrem eigenen Konto sperrt. Nur Altbestand aus YNAB, „Rückgängig“ holt sie zurück. Sperren oder so lassen? Vorher in einer Sicherung zählen, ob es solche Paare gibt.
