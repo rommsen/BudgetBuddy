@@ -7,7 +7,7 @@ context: banking-import
 created: 2026-10-30
 completed:
 depends_on: [banking-import-cx4b7]
-blocks: [banking-import-tshq9, infrastructure-jsys4]
+blocks: [banking-import-tshq9]
 tags: [comdirect, session, owner-run, live]
 related_adrs: [0071]
 related_research: []
