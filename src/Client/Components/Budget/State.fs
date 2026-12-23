@@ -388,18 +388,27 @@ let private checkReadCmd (read: CheckRead option) (model: Model) : Cmd<Msg> =
     | None -> Cmd.none
 
 /// Setzt die Rückmeldung einer Target-Antwort an ihren Ort (Regel R3, budgeting-sx9v5): in die Zeile auf Targets prüfen
-/// oder als `ShowLine` in die Zeile im Sheet bzw. die Leiste. `before`: das Modell vor der Antwort.
+/// oder in die Zeile im Sheet bzw. die Leiste. Ist die Seite Targets prüfen verlassen, steht eine Ablehnung oder ein
+/// unklarer Ausgang auch von dort an diesem zweiten Ort (budgeting-nv1td). `before`: das Modell vor der Antwort.
 let private placeTargetFeedback (categoryId: System.Guid) (before: Model) (model: Model) (feedback: TargetFeedback) : Model * ExternalMsg =
     match feedback with
     | NoFeedback -> model, NoOp
-    | InCheckRow (tone, text) -> noteInCheckRow categoryId (tone, text) before model, NoOp
-    | FeedbackLine (tone, text) -> model, ShowLine { Tone = tone; Text = text; Undo = None }
+    | InCheckRow (tone, text) when tone = LineOk || model.OnPage = TargetCheckShown ->
+        noteInCheckRow categoryId (tone, text) before model, NoOp
+    | InCheckRow (tone, text)
+    | FeedbackLine (tone, text) -> model, lineOf tone text |> aboutCategory (Some categoryId)
 
 /// Startet den Kopf der Schlange, wenn keiner läuft.
 let private flushAssign (model: Model) : Model * Cmd<Msg> =
     match startNextAssign model with
     | model', Some write -> model', assignCmd write
     | model', None -> model', Cmd.none
+
+/// Was „Übernehmen“ meldet: nichts, solange die Budget-Seite mit dem Dialog steht, sonst `applyAwayLine`.
+let private applyAwayExternal (result: Result<ApplyResult, ApplyFailure>) (model: Model) : ExternalMsg =
+    match applyAwayLine result with
+    | Some (tone, text) when model.OnPage <> BudgetPageShown -> lineOf tone text
+    | _ -> NoOp
 
 /// Nach einer Bewegung oder Zuweisung: Monat neu lesen, ohne `Loading`. Die Liste bleibt stehen, die
 /// Zeilen springen nicht nach oben, und die neuen Beträge erscheinen, sobald sie da sind. Scheitert es,
@@ -682,7 +691,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Der Monat rückt weiter: Die Eingabe gilt dem alten und wird wie beim Verlassen gesichert.
         let left, outcome = if frameMovesMonth result model then leaveInspector model else model, NothingOpen
         match applyFrameRefreshed result left with
-        | model', true -> model', loadCmd model', leaveLine outcome
+        | model', true -> model', loadCmd model', leaveLine outcome |> aboutCategory (entryCategory model)
         | model', false -> model', Cmd.none, NoOp
     | SelectMonth month ->
         match select month model with
@@ -700,11 +709,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | CloseInspector
     | ReturnAbandoned -> { model with Selected = None }, Cmd.none, NoOp
     | PageLeft ->
-        let away =
-            match model.MoveInFlight with
-            | MoveCallRunning -> MoveCallRunningAway
-            | call -> call
-        leaveMonthStart { model with MoveInFlight = away; EntryAction = None }, Cmd.none, NoOp
+        leaveMonthStart { model with OnPage = OtherPageShown; EntryAction = None }, Cmd.none, NoOp
     | OpenGeneralHistory -> openGeneralHistory model, Cmd.none, ShowGeneralHistory
     | OpenCategoryAdmin -> model, Cmd.none, ShowCategoryAdmin
     | RereadStale ->
@@ -754,9 +759,11 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | model', None -> model', Cmd.none, NoOp
     | AssignAnswered result ->
         let model', external, reload = applyAssignAnswered result model
+        let external = aboutCategory (runningAssignCategory model) external
         afterMovementWhen reload (model', afterAnswer reload (frameDueAfterAnswer result model) model', external)
     | AssignCallLost message ->
         let model', external, reload = applyAssignCallLost message model
+        let external = aboutCategory (runningAssignCategory model) external
         afterMovementWhen reload (model', afterAnswer reload (frameDueAfterLostCall model) model', external)
     | TransferAmountChanged text -> updateTransfer (fun f -> { f with AmountInput = Some text }) model, Cmd.none, NoOp
     | TransferAmountReset -> updateTransfer (fun f -> { f with AmountInput = None }) model, Cmd.none, NoOp
@@ -818,13 +825,15 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | model', None -> model', Cmd.none, NoOp
     | TargetsApplied result ->
         let applied = applyApplied result model
+        let external = applyAwayExternal (result |> Result.mapError ApplyRefused) model
         // Nur ein angewendeter Lauf bewegt Geld. Ein Probelauf ändert nichts, und eine Ablehnung schrieb nichts: der
         // Dialog zeigt sie rot über „Schließen“ (`applyFailureLine`), die Historie bleibt, wie sie ist.
         match result with
-        | Ok (Applied report) -> afterMovement (applied, frameRefreshCmd (frameDueAfterReport report model), NoOp)
-        | Ok (PreviewChanged _) -> applied, Cmd.none, NoOp
-        | Error _ -> applied, frameRefreshCmd (frameDueAfterLostCall model), NoOp
-    | TargetsApplyLost _ -> applyLost model, frameRefreshCmd (frameDueAfterLostCall model), NoOp
+        | Ok (Applied report) -> afterMovement (applied, frameRefreshCmd (frameDueAfterReport report model), external)
+        | Ok (PreviewChanged _) -> applied, Cmd.none, external
+        | Error _ -> applied, frameRefreshCmd (frameDueAfterLostCall model), external
+    | TargetsApplyLost _ ->
+        applyLost model, frameRefreshCmd (frameDueAfterLostCall model), applyAwayExternal (Error ApplyLost) model
     | CloseTargets ->
         match closeTargets model with
         | model', Some reread -> model', rereadCmd reread model', NoOp
@@ -841,7 +850,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Error message ->
             // Rot in der Zeile über dem Hauptknopf des Tabs, bei geschlossenem Sheet in der Leiste (budgeting-gtrgk,
             // budgeting-kyxjj: eine Meldung je Sheet, auch wenn der Pause-Knopf im offenen Tab steht).
-            answered, Cmd.none, lineOf LineError (pauseRejectedText message)
+            answered, Cmd.none, lineOf LineError (pauseRejectedText message) |> aboutCategory (Some categoryId)
         | Ok _ ->
             // Ein Lesen, das die Pause verpasst haben kann, nähme sie zurück: dann noch einmal lesen.
             afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, NoOp)
@@ -850,7 +859,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let lost = applyPauseCallLost categoryId month model
         // Die Meldung steht in der Zeile im Sheet oder in der Leiste. Der Monat wird still neu gelesen, wenn er gewählt
         // ist (`pauseCallLostRereads`).
-        let external = lineOf LineError (pauseCallLostText reread message)
+        let external = lineOf LineError (pauseCallLostText reread message) |> aboutCategory (Some categoryId)
         afterPauseAnswered categoryId month reread (lost, external)
     | PausePreviewLine categoryId ->
         match startPreviewPause categoryId model with
@@ -865,23 +874,26 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let inDialog = previewAnswerInDialog generation categoryId intent model
         let answered = applyPreviewPauseAnswered generation month categoryId intent result model
         let focus = previewFocusCmd (previewPauseFocus inDialog categoryId intent (Some result))
+        // Im Dialog steht ein Fehlschlag an der Zeile. Sieht ihn dort niemand (Dialog geschlossen oder neu geöffnet, Seite
+        // verlassen), meldet er sich wie im Inspektor in der Zeile im Sheet oder in der Leiste.
+        let external =
+            match previewPauseAwayText intent result with
+            | Some text when not (inDialog && model.OnPage = BudgetPageShown) ->
+                lineOf LineError text |> aboutCategory (Some categoryId)
+            | _ -> NoOp
         match result with
-        | Error message ->
-            // Steht der Dialog nicht mehr (geschlossen oder neu geöffnet), meldet sich die Ablehnung wie im Inspektor: in
-            // der Zeile im Sheet oder in der Leiste. Im Dialog steht sie an der Zeile, weder Toast noch Leiste.
-            let external =
-                if inDialog then NoOp
-                else lineOf LineError (previewPauseRejectedAwayText intent (categoryNameOf model categoryId) message)
-            answered, focus, external
+        | Error _ -> answered, focus, external
         | Ok _ ->
             let model', cmd, external =
-                afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, NoOp)
+                afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, external)
             model', Cmd.batch [ cmd; focus ], external
     | PreviewPauseCallLost (generation, month, categoryId, intent, message) ->
         let inDialog = previewAnswerInDialog generation categoryId intent model
         let reread = pauseCallLostRereads month model
         let lost = applyPreviewPauseCallLost generation month categoryId intent reread message model
-        let external = if inDialog then NoOp else lineOf LineError (previewPauseLostAwayText intent reread message)
+        let external =
+            if inDialog && model.OnPage = BudgetPageShown then NoOp
+            else lineOf LineError (previewPauseLostAwayText intent reread message) |> aboutCategory (Some categoryId)
         let model', cmd, external = afterPauseAnswered categoryId month reread (lost, external)
         model', Cmd.batch [ cmd; previewFocusCmd (previewPauseFocus inDialog categoryId intent None) ], external
     | TargetAmountChanged text -> typeTargetAmount text model, Cmd.none, NoOp
@@ -906,7 +918,9 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let answered, reread = applyTargetAnswered categoryId month result model
         // Lief noch ein Laden der Prüfung, liest sie neu: seine Antwort kann älter sein als diese.
         let checked, checkRead = applyCheckAnswered origin categoryId month result answered
-        let placed = placeTargetFeedback categoryId model checked (targetAnswerFeedback origin formOpen result)
+        let placed =
+            feedbackWhereSeen origin formOpen model (fun shown -> targetAnswerFeedback origin shown result)
+            |> placeTargetFeedback categoryId model checked
         let model', cmd, external = afterTargetAnswer shown reread placed
         // Ein angenommenes Target ändert die Hinweise: das Feld Targets prüfen der Leiste liest neu (budgeting-gvajj).
         // Eine Ablehnung schrieb nichts.
@@ -925,7 +939,8 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Steht das Formular offen (Tab oder Panel), steht der Satz dort, von der Seite in der Zeile, sonst in der Zeile
         // im Sheet bzw. der Leiste.
         let placed =
-            placeTargetFeedback categoryId model checked (targetCallLostFeedback origin formOpen checkRead.IsSome reread message)
+            feedbackWhereSeen origin formOpen model (fun shown -> targetCallLostFeedback origin shown checkRead.IsSome reread message)
+            |> placeTargetFeedback categoryId model checked
         let model', cmd, external' = afterTargetAnswer shown reread placed
         // Vielleicht geschrieben: auch die Leiste liest neu (budgeting-gvajj).
         let model', barCmd = rereadMonthStartCheck model'
@@ -1040,9 +1055,11 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ExplanationGoToMonth month -> transition (SelectMonth month) model
     | MoveAnswered result ->
         let model', external, reload = applyMoveAnswered result model
+        let external = aboutCategory (sentMoveCategory model) external
         afterMovementWhen reload (model', afterAnswer reload (frameDueAfterAnswer result model) model', external)
     | MoveCallLost message ->
         let model', external = applyMoveCallLost message model
+        let external = aboutCategory (sentMoveCategory model) external
         afterMovement (model', afterAnswer true (frameDueAfterLostCall model) model', external)
     // Gewinnt `Reloaded` den Lauf gegen `Loaded`, ist nur hier die Stelle, die Tab-Daten zu holen.
     | Reloaded (generation, result) ->
@@ -1207,7 +1224,7 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
 let private leaveThen (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let left, outcome = leaveInspector model
     let moved, cmd, external = transition msg left
-    moved, cmd, (match leaveLine outcome with NoOp -> external | line -> line)
+    moved, cmd, (match leaveLine outcome with NoOp -> external | line -> aboutCategory (entryCategory model) line)
 
 /// Eine Bewegung startet nur, wenn Zuweisen ruht. Sonst ist der Tipp ein Verlassen: Die Eingabe geht in
 /// die Schlange und die Bewegung startet nicht, auch nicht von selbst danach. Wer sie will, sieht die
@@ -1231,7 +1248,7 @@ let private startMove (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg
         match leaveInspector model with
         | left, Queued when startsAssignMany msg left -> blocked left
         | left, Queued -> left, Cmd.none, NoOp
-        | left, DroppedInvalid -> left, Cmd.none, leaveLine DroppedInvalid
+        | left, DroppedInvalid -> left, Cmd.none, leaveLine DroppedInvalid |> aboutCategory (entryCategory model)
         | left, (NothingOpen | Unchanged) ->
             if List.isEmpty left.AssignQueue then start left else blocked left
     | Blocked ReportOpen
@@ -1287,9 +1304,14 @@ let endsSheetLine (msg: Msg) : bool =
     | ExplanationMsg inner -> Components.Budget.Overspent.startsCall inner
     | _ -> false
 
-/// Steht das Sheet (am PC das Panel) offen? Die Auswahl wartet nicht auf eine Rückkehr von einer anderen Seite.
-let sheetOpen (model: Model) : bool =
+/// Eine gewählte Kategorie, die nicht auf eine Rückkehr von einer anderen Seite wartet.
+let private categoryChosen (model: Model) : bool =
     model.Selected |> Option.exists (fun s -> not s.ReturnPending)
+
+/// Steht das Sheet (am PC das Panel) offen? Nur auf der Budget-Seite: beim Verlassen bleibt die Auswahl stehen, das Panel
+/// sieht niemand (budgeting-nv1td).
+let sheetOpen (model: Model) : bool =
+    model.OnPage = BudgetPageShown && categoryChosen model
 
 /// Kategorie und Monat des Sheets: ändert sich einer, gilt die Zeile nicht mehr.
 let private sheetKey (model: Model) =
@@ -1302,14 +1324,47 @@ let lineToast (line: SheetLine) : ExternalMsg =
     | LineWarning -> ShowToast (line.Text, ToastWarning)
     | LineOk -> ShowToast (line.Text, ToastSuccess)
 
-/// Setzt die Meldung mit Ort an ihren Platz: bei offenem Sheet die Zeile, sonst die Leiste. Eine Zeile, deren
-/// Kategorie oder Monat nicht mehr gezeigt wird, endet.
+/// Die Kategorien mit Namen im geladenen Monat und in der geladenen Prüfung.
+let private loadedNames (model: Model) : (System.Guid * string) list =
+    [ match model.Month with
+      | Success month -> yield! categoriesOf month |> List.map (fun c -> c.Id, c.Name)
+      | _ -> ()
+      match model.TargetCheck.Data with
+      | Success data -> yield! data.Categories |> List.map (fun c -> c.CategoryId, c.Name)
+      | _ -> () ]
+
+/// Merkt sich die Namen eines Monats oder einer Prüfung, wenn etwas anderes an ihre Stelle tritt (`LeftNames`).
+let private rememberNames (before: Model) (after: Model) : Model =
+    if obj.ReferenceEquals (before.Month, after.Month) && obj.ReferenceEquals (before.TargetCheck.Data, after.TargetCheck.Data) then
+        after
+    else
+        { after with LeftNames = loadedNames before |> List.fold (fun names (id, name) -> Map.add id name names) after.LeftNames }
+
+/// Die Meldung zu einer Kategorie, die gerade nicht gezeigt wird: mit ihrem Namen davor.
+let private namedLine (categoryId: System.Guid) (model: Model) (line: SheetLine) : SheetLine =
+    let name =
+        loadedNames model
+        |> List.tryFind (fun (id, _) -> id = categoryId)
+        |> Option.map snd
+        |> Option.orElse (model.LeftNames |> Map.tryFind categoryId)
+    match name with
+    | Some name -> { line with Text = $"{name}: {line.Text}" }
+    | None -> line
+
+/// Setzt die Meldung mit Ort an ihren Platz: bei offenem Sheet die Zeile, sonst die Leiste. Gilt sie einer Kategorie
+/// (`ShowCategoryLine`), steht sie nur in deren Sheet, sonst mit ihrem Namen in der Leiste. Ein Erfolg bei verlassener
+/// Seite, der in der Zeile gestanden hätte, meldet nichts. Eine Zeile, deren Kategorie oder Monat nicht mehr gezeigt
+/// wird, endet.
 let routeSheetLine (before: Model) (after: Model, external: ExternalMsg) : Model * ExternalMsg =
     let kept =
         if sheetKey before <> sheetKey after || not (sheetOpen after) then { after with SheetLine = None } else after
     match external with
     | ShowLine line when sheetOpen kept -> { kept with SheetLine = Some line }, NoOp
+    | ShowLine { Tone = LineOk } when categoryChosen kept -> kept, NoOp
     | ShowLine line -> kept, lineToast line
+    | ShowCategoryLine (categoryId, line) when sheetOpen kept && kept.Selected |> Option.exists (fun s -> s.CategoryId = categoryId) ->
+        { kept with SheetLine = Some line }, NoOp
+    | ShowCategoryLine (categoryId, line) -> kept, lineToast (namedLine categoryId kept line)
     | other -> kept, other
 
 /// Das Sheet „Minus ausgleichen“ gilt nur dem gezeigten Monat (ADR 0104, budgeting-vk926). Rückt der gezeigte Monat
@@ -1356,8 +1411,10 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | MsgRoute.TouchesField
         | MsgRoute.Free -> transition msg model
     let synced = syncTargetForm (syncMoneyTab model')
-    let external' = if entryDropped model' synced && external = NoOp then droppedEntryLine else external
-    let flushed, sendCmd = flushAssign synced
+    let external' =
+        if entryDropped model' synced && external = NoOp then aboutCategory (entryCategory model') droppedEntryLine
+        else external
+    let flushed, sendCmd = flushAssign (rememberNames model synced)
     let routed, external'' = routeSheetLine model (flushed, external')
     let routed = closeBalanceOfOtherMonth routed
     // Die Erklärung gilt nur dem gezeigten Monat, wie „Minus ausgleichen“.

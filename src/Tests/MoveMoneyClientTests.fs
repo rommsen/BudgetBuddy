@@ -43,7 +43,7 @@ let private frame : BudgetFrame =
       CategoryOrder = []
       MonthStartHidden = [] }
 
-let private loaded = { init () with Frame = Success frame; Month = Success month }
+let private loaded = { init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success month }
 
 let private update msg model =
     let model', _, external = Components.Budget.State.update msg model
@@ -159,16 +159,16 @@ let private fieldTests =
             let warning = { Tone = LineWarning; Text = "Zugewiesen nicht gespeichert: keine gültige Rechnung"; Undo = None }
             for name, msg in
                 [ "Tab", SelectInspectorTab EntriesTab
-                  "Kategorie", SelectCategory trip.Id
                   "Monat", SelectMonth "2026-10-01"
                   "Modus", SwitchMoneyMode TakeMode ] do
                 let model, external = update msg invalid
                 Expect.isEmpty model.AssignQueue name
                 Expect.equal (model.TabMoney |> Option.bind (fun t -> t.Entry)) None name
                 Expect.equal (model.SheetLine, external) (Some warning, NoOp) $"{name}: in der Zeile"
-            let closed, external = update CloseInspector invalid
-            Expect.isEmpty closed.AssignQueue "Schließen"
-            Expect.equal (closed.SheetLine, external) (None, ShowToast (warning.Text, ToastWarning)) "Schließen: in der Leiste"
+            for name, msg in [ "Kategorie", SelectCategory trip.Id; "Schließen", CloseInspector ] do
+                let model, external = update msg invalid
+                Expect.isEmpty model.AssignQueue name
+                Expect.equal (model.SheetLine, external) (None, ShowToast ("Lebensmittel: " + warning.Text, ToastWarning)) $"{name}: in der Leiste"
         }
     ]
 
@@ -241,7 +241,7 @@ let private leaveTests =
             let model, external = update (Loaded (edited.MonthGeneration, Ok without)) edited
             Expect.isNone model.TabMoney "weg"
             Expect.isEmpty model.AssignQueue "nichts geschrieben"
-            Expect.equal external (ShowToast ("Zugewiesen nicht gespeichert: die Kategorie gibt es nicht mehr", ToastWarning)) "Leiste"
+            Expect.equal external (ShowToast ("Lebensmittel: Zugewiesen nicht gespeichert: die Kategorie gibt es nicht mehr", ToastWarning)) "Leiste"
         }
         test "Während eines Monatswechsels nimmt das Feld keine Eingabe an, Schritte und Knöpfe tun nichts" {
             // Über `update`: seit budgeting-xp46a hat auch eine Kategorie ohne Target im laufenden Monat ein
@@ -288,10 +288,10 @@ let private queueTests =
             let red = { selected trip loaded with AssignQueue = [ write food 1m WriteRunning ] }
             Expect.equal (commands CoverMissing { red with TabMoney = red.TabMoney |> Option.map (fun t -> { t with Mode = AssignMode }) }) 0 "Fehlbetrag"
         }
-        test "Error: die rote Zeile nennt den Grund, die Schlange läuft weiter, der Monat wird neu gelesen" {
+        test "Error: die rote Meldung nennt Kategorie und Grund, die Schlange läuft weiter, der Monat wird neu gelesen" {
             let model = onFood |> saved food "+1" |> saved trip "1"
             let next, external = update (AssignAnswered (Error "Monat nicht offen")) model
-            Expect.equal (notice (next, external)) (Some (LineError, "Nicht zugewiesen: Monat nicht offen")) "Grund"
+            Expect.equal (notice (next, external)) (Some (LineError, "Lebensmittel: Nicht zugewiesen: Monat nicht offen")) "gezeigt ist Urlaub"
             Expect.equal (next.AssignQueue |> List.map (fun w -> w.State)) [ WriteRunning ] "weiter"
             let last, _ = update (AssignAnswered (Error "x")) next
             Expect.equal last.MonthGeneration (next.MonthGeneration + 1) "neu gelesen"
@@ -742,7 +742,6 @@ let private reviewTests =
     let gapReport = { ApplicationId = "gap"; Month = monthKey; Lines = [ line gap 200m 300m Written ]; ActualToBeBudgeted = None }
     let gapFilled = monthOf 400m [ { gap with Assigned = eur 300m; Available = eur 100m; Underfunded = Some (eur 0m) }; food ]
     let rejected = run [ ConfirmTransfer; MoveAnswered (Error "abgelehnt") ] takeReady
-    let submission (model: Model) = (tabOf model).Transfer.Submission
     testList "Review-Funde" [
         // A1, Doppelbuchung: `withAssigned` lässt `Underfunded` stehen, der Knopf bot nach dem Erfolg den
         // alten Betrag an, ein zweiter Tipp sendete `moveMoney` noch einmal und buchte doppelt.
@@ -802,7 +801,6 @@ let private reviewTests =
         test "Eine abgelehnte Verschiebung steht als rote Zeile über dem Hauptknopf und endet wie jede Zeile im Sheet" {
             let refusedLine = Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Undo = None }
             Expect.equal rejected.SheetLine refusedLine "rote Zeile"
-            Expect.equal (submission rejected) Editing "die Form merkt sich keine Absage"
             for msg in [ TransferAmountChanged "21"; TransferAmountReset; PickCounterpart ToBeBudgetedSide ] do
                 Expect.isNone (run [ msg ] rejected).SheetLine $"{msg} beendet sie"
             for msg in [ SwitchMoneyMode AssignMode; SwitchMoneyMode GiveMode ] do
@@ -821,38 +819,14 @@ let private reviewTests =
             Expect.isNone model.TabMoney "weg"
             Expect.isNone model.Selected "die Seite beginnt neu"
         }
-        // budgeting-kyxjj: beim Wiederkommen in der Zeile über dem Hauptknopf, wie eine Absage bei offener Seite.
-        test "Eine Absage, die kam, während die Seite verlassen war, steht beim Wiederkommen einmal in der Zeile" {
-            let once = run [ ConfirmTransfer; PageLeft; MoveAnswered (Error "abgelehnt"); PageEntered ] takeReady
-            Expect.equal
-                once.SheetLine
-                (Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Undo = None })
-                "in der Zeile"
-            Expect.equal (submission once) Editing "gelesen"
-            Expect.isSome once.Selected "zu sehen"
-            Expect.isNone (run [ PageLeft; PageEntered ] once).TabMoney "beim nächsten Mal nicht mehr"
-        }
-        // Review zu budgeting-kyxjj: hält fest, was heute geschieht, wenn sich die Lage ändert, während die Seite verlassen
-        // ist und eine Absage wartet. `syncMoneyTab` ersetzt den Tab, sobald Kategorie oder Monat nicht mehr passen.
-        // Heutiger Stand, kein Sollverhalten: die Absage geht ohne Meldung verloren (Kann-Sammlung budgeting).
-        test "Fällt die Kategorie weg oder rückt der Monat weiter, während die Seite verlassen ist, geht die wartende Absage heute ohne Meldung verloren" {
-            let away = run [ ConfirmTransfer; PageLeft; MoveAnswered (Error "abgelehnt") ] takeReady
-            Expect.equal (submission away) (RejectedAway "Nicht verschoben: abgelehnt") "Vorbedingung: die Absage wartet"
-            let dropped, droppedExternal = update (Reloaded (away.MonthGeneration, Ok (monthOf 100m [ trip; clothes ]))) away
-            Expect.isNone dropped.TabMoney "Kategorie weg: der Tab ist fort"
-            Expect.equal droppedExternal NoOp "keine Meldung beim Neu-Lesen"
-            let backDropped, backDroppedExternal = update PageEntered dropped
-            Expect.equal (backDropped.SheetLine, backDroppedExternal) (None, NoOp) "keine Meldung beim Wiederkommen"
-            let moved, movedExternal =
-                run [ FrameRefreshed (Ok { frame with CurrentMonth = "2026-12-01" }) ] away
-                |> fun m -> update (Loaded (m.MonthGeneration, Ok { month with Month = "2026-12-01" })) m
-            Expect.equal (submission moved) Editing "Monat weiter: der Tab beginnt neu"
-            Expect.equal movedExternal NoOp "keine Meldung beim Monatswechsel"
-            let backMoved, backMovedExternal = update PageEntered moved
-            Expect.equal (backMoved.SheetLine, backMovedExternal) (None, NoOp) "keine Meldung beim Wiederkommen"
-            // Kommt Roman zurück, bevor der neue Monat steht, ist die Absage noch da.
-            let early = run [ FrameRefreshed (Ok { frame with CurrentMonth = "2026-12-01" }); PageEntered ] away
-            Expect.equal (early.SheetLine |> Option.map (fun l -> l.Tone, l.Text)) (Some (LineError, "Nicht verschoben: abgelehnt")) "vor dem neuen Monat noch in der Zeile"
+        // budgeting-nv1td: die Absage wartete bis zum Wiederkommen und ging verloren, wenn die Kategorie inzwischen wegfiel.
+        test "Fällt die Kategorie weg, während die Seite verlassen ist, nennt die Absage sie trotzdem" {
+            let away = run [ ConfirmTransfer; PageLeft ] takeReady
+            let dropped = run [ Reloaded (away.MonthGeneration, Ok (monthOf 100m [ trip; clothes ])) ] away
+            Expect.isNone dropped.Selected "Vorbedingung: die Kategorie ist weg"
+            let refused, external = update (MoveAnswered (Error "abgelehnt")) dropped
+            Expect.equal external (ShowToast ("Lebensmittel: Nicht verschoben: abgelehnt", ToastError)) "Meldung mit Namen"
+            Expect.isNone refused.SheetLine "keine Zeile"
         }
         // A6: `ReturnAbandoned` fiel unter die Sperre, die Auswahl wartete für immer auf die Rückkehr.
         test "ReturnAbandoned speichert die Eingabe" {
@@ -1105,9 +1079,8 @@ let private transferTests =
             Expect.equal (tabOf model).Mode TakeMode "Modus"
             Expect.isNone (tabOf model).Transfer.AmountInput "Betrag"
             Expect.isNone (tabOf model).Transfer.Counterpart "Gegenseite"
-            Expect.equal (tabOf model).Transfer.Submission Editing "wieder bereit"
             Expect.isTrue reload "neu lesen"
-            let offer = Some { Month = monthKey; Request = { Source = CategorySide trip.Id; Target = CategorySide food.Id; Amount = eur 20m; CommandId = None } }
+            let offer = Some { CategoryId = food.Id; Month = monthKey; Request = { Source = CategorySide trip.Id; Target = CategorySide food.Id; Amount = eur 20m; CommandId = None } }
             Expect.equal external (ShowLine { Tone = LineOk; Text = "20,00 € von Urlaub"; Undo = offer }) "aus Sicht von Lebensmittel, mit Rückgängig"
             Expect.isTrue model.AvailableFlash.On "Verfügbar leuchtet"
         }
@@ -1257,7 +1230,7 @@ let private pageChangeTests =
         test "Kommt die Absage nach der Rückkehr, nennt ein Toast den Grund: die Form ist fort" {
             let model, external = update (MoveAnswered (Error "abgelehnt")) (run [ PageLeft; PageEntered ] (sending ()))
             Expect.isNone model.TabMoney "weg"
-            Expect.equal external (ShowToast ("Nicht verschoben: abgelehnt", ToastError)) "sichtbar"
+            Expect.equal external (ShowToast ("Lebensmittel: Nicht verschoben: abgelehnt", ToastError)) "sichtbar"
         }
         test "Ist der Tab weg, weil die Kategorie wegfiel, nennt die rote Meldung die Absage" {
             let _, external, _ = applyMoveAnswered (Error "abgelehnt") { sending () with TabMoney = None }
@@ -1375,7 +1348,7 @@ let private fieldKeyTests =
 
 /// Das Abgeben aus `givingToTrip`, wie gesendet: das Angebot „Rückgängig“ der Zeile (budgeting-y1kkr).
 let private gaveOffer : SentMove =
-    { Month = monthKey; Request = { Source = CategorySide food.Id; Target = CategorySide trip.Id; Amount = eur 5m; CommandId = None } }
+    { CategoryId = food.Id; Month = monthKey; Request = { Source = CategorySide food.Id; Target = CategorySide trip.Id; Amount = eur 5m; CommandId = None } }
 
 /// Die grüne Zeile nach `afterGive`, mit „Rückgängig“.
 let private okLine text = Some { Tone = LineOk; Text = text; Undo = Some gaveOffer }
@@ -1410,7 +1383,7 @@ let private sheetLineRouteTests =
                 "Zeile"
             Expect.equal external NoOp "kein Toast"
             let _, closed = update failed { givingToTrip with Selected = None }
-            Expect.equal closed (ShowToast ("Nicht vollständig verschoben: Rate-Limit", ToastError)) "Leiste"
+            Expect.equal closed (ShowToast ("Lebensmittel: Nicht vollständig verschoben: Rate-Limit", ToastError)) "Leiste"
         }
         test "Wartet die Auswahl auf die Rückkehr aus dem Kassenbuch, gilt das Sheet als zu" {
             let away = { givingToTrip with Selected = givingToTrip.Selected |> Option.map (fun s -> { s with ReturnPending = true }) }
@@ -1561,7 +1534,7 @@ let private undoRequestTests =
     let a = Guid.NewGuid()
     let b = Guid.NewGuid()
     let id = Guid.NewGuid()
-    let sent source target = { Month = "2026-10-01"; Request = { Source = source; Target = target; Amount = eur 50m; CommandId = None } }
+    let sent source target = { CategoryId = a; Month = "2026-10-01"; Request = { Source = source; Target = target; Amount = eur 50m; CommandId = None } }
     testList "Rückgängig: Auftrag" [
         test "Kategorie zu Kategorie: Quelle und Ziel vertauscht, Betrag und Monat bleiben, die Befehls-Id ist die übergebene" {
             Expect.equal
@@ -1604,7 +1577,7 @@ let private undoOfferTests =
             Expect.isNone (undoOffer forward { written with Lines = [] }) "leer"
         }
         test "Nach dem Rückgängig selbst und ohne Auftrag aus dem Tab: kein Angebot" {
-            Expect.isNone (undoOffer (Some UndoingMove) written) "kein Rückgängig des Rückgängig"
+            Expect.isNone (undoOffer (Some (UndoingMove gaveOffer)) written) "kein Rückgängig des Rückgängig"
             Expect.isNone (undoOffer None written) "ohne Auftrag"
         }
         test "Die Zeile nach Abgeben trägt das Angebot mit dem gesendeten Auftrag" {
@@ -1615,7 +1588,7 @@ let private undoOfferTests =
             let covered = run [ CoverMissing; answered [ line rent 900m 912.3m Written ] ] onRent
             Expect.equal
                 (offerOf covered)
-                (Some { Month = monthKey; Request = { Source = ToBeBudgetedSide; Target = CategorySide rent.Id; Amount = eur 12.3m; CommandId = None } })
+                (Some { CategoryId = rent.Id; Month = monthKey; Request = { Source = ToBeBudgetedSide; Target = CategorySide rent.Id; Amount = eur 12.3m; CommandId = None } })
                 "Fehlbetrag"
         }
         test "Das Feld Zugewiesen bietet kein Rückgängig an" {
@@ -1652,7 +1625,7 @@ let private undoFlowTests =
         test "Rückgängig sendet genau einen Auftrag, die Zeile endet, ein Doppeltipp sendet nicht noch einmal" {
             let undoing, cmd, _ = Components.Budget.State.update UndoMove afterGive
             Expect.isNonEmpty cmd "gesendet"
-            Expect.equal undoing.TabSend (Some UndoingMove) "Rückgängig läuft"
+            Expect.equal undoing.TabSend (Some (UndoingMove gaveOffer)) "Rückgängig läuft"
             Expect.isTrue (undoing.SheetLine |> Option.forall (fun l -> l.Undo.IsNone)) "kein Angebot mehr"
             Expect.equal (commands UndoMove undoing) 0 "der zweite Tipp sendet nicht"
             Expect.isNone (offerOf (run [ UndoMove ] undoing)) "auch danach kein Angebot"
@@ -1723,20 +1696,9 @@ let private undoFlowTests =
                 (rejected.SheetLine |> Option.map (fun l -> l.Tone, l.Text, l.Undo))
                 (Some (LineError, $"Nicht verschoben: {Server.Budgeting.Domain.CategoryNotVisibleText}", None))
                 "Ablehnung des Servers"
-            Expect.equal (tabOf rejected).Transfer.Submission Editing "keine Absage im Formular"
             let lost = run [ MoveCallLost "Timeout" ] undoing
             Expect.equal (lost.SheetLine |> Option.map (fun l -> l.Tone, l.Undo)) (Some (LineError, None)) "Abbruch"
             Expect.isNone lost.TabSend "nichts mehr unterwegs"
-        }
-        // budgeting-kyxjj (vom Worker entschieden): ein abgelehntes Rückgängig, während die Seite verlassen war, ging beim
-        // Wiederkommen verloren. Jetzt hält es den Tab fest wie jede Absage und steht beim Wiederkommen in der Zeile.
-        test "Wird das Rückgängig abgelehnt, während die Seite verlassen ist, steht die Absage beim Wiederkommen rot in der Zeile" {
-            let back = run [ UndoMove; PageLeft; MoveAnswered (Error "abgelehnt"); PageEntered ] afterGive
-            Expect.equal
-                (back.SheetLine |> Option.map (fun l -> l.Tone, l.Text))
-                (Some (LineError, "Nicht verschoben: abgelehnt"))
-                "in der Zeile"
-            Expect.isSome back.Selected "zu sehen"
         }
     ]
 
@@ -1788,7 +1750,7 @@ let private undoEvents (model: Model) (state: UndoWalk) : (string * Msg list * U
 
 /// Der Auftrag eines Wegs, wie der Test ihn kennt.
 let private sentBy (name: string) : SentMove option =
-    let request source target = { Month = monthKey; Request = { Source = source; Target = target; Amount = eur 5m; CommandId = None } }
+    let request source target = { CategoryId = food.Id; Month = monthKey; Request = { Source = source; Target = target; Amount = eur 5m; CommandId = None } }
     match name with
     | "Abgeben" -> Some (request (CategorySide food.Id) (CategorySide trip.Id))
     | "Holen" -> Some (request (CategorySide trip.Id) (CategorySide food.Id))
@@ -1861,7 +1823,7 @@ let private busyEvents (model: Model) (pending: RunningCall option) : (string * 
       "Modus Zuweisen", [ SwitchMoneyMode AssignMode ], None
       "Modus Holen", [ SwitchMoneyMode TakeMode ], None
       "Neu-Lesen", [ Reloaded (model.MonthGeneration, Ok rentMonth) ], None
-      // Ein Aufruf, der beim Verlassen lief, läuft weiter (`MoveCallRunningAway`) und dreht beim Wiederkommen weiter.
+      // Ein Aufruf, der beim Verlassen lief, läuft weiter und dreht beim Wiederkommen weiter.
       "Seite verlassen", [ PageLeft ], None
       "Seite betreten", [ PageEntered ], None
       // Während eines Aufrufs ist der Kategoriewechsel gesperrt (`inspectorBusy`), der laufende Auftrag bleibt.

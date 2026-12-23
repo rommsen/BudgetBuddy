@@ -184,6 +184,7 @@ let private monthOf (key: string) : BudgetMonth =
 /// Das Budget im November mit offenem Kategorie-Detail im Tab Historie, der laufende Monat ist Dezember.
 let private budgetOnCategory () : Components.Budget.Types.Model =
     { Components.Budget.Types.init () with
+        OnPage = Components.Budget.Types.BudgetPageShown
         Frame =
             Success { CurrentMonth = "2026-12-01"; Months = [ "2026-11-01"; "2026-12-01" ]; CategoryOrder = [ household ]; MonthStartHidden = [] }
         ChosenMonth = Some "2026-11-01"

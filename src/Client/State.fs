@@ -1468,7 +1468,8 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Components.Budget.Types.ShowToastWithAction (message, toastType, action) ->
                 Cmd.ofMsg (ShowToastWithAction (message, toastType, action))
             // `Budget.update` löst eine Meldung mit Ort selbst auf (`routeSheetLine`, budgeting-gtrgk), hier kommt keine an.
-            | Components.Budget.Types.ShowLine _ -> Cmd.none
+            | Components.Budget.Types.ShowLine _
+            | Components.Budget.Types.ShowCategoryLine _ -> Cmd.none
             | Components.Budget.Types.JumpToEntry entryId -> Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
             | Components.Budget.Types.ShowGeneralHistory -> Cmd.ofMsg (NavigateTo BudgetHistory)
             | Components.Budget.Types.ShowTargetCheck -> Cmd.ofMsg (NavigateTo BudgetTargetCheck)

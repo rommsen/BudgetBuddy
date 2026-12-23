@@ -239,6 +239,7 @@
     <Compile Include="TargetsApplyClientTests.fs" />
     <Compile Include="MonthStartClientTests.fs" />
     <Compile Include="MoveMoneyClientTests.fs" />
+    <Compile Include="BudgetAnswerPlaceTests.fs" />
     <Compile Include="BalanceClientTests.fs" />
     <Compile Include="OverspentClientTests.fs" />
     <Compile Include="BudgetPageEntryClientTests.fs" />

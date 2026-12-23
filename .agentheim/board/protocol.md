@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 17:02 -- Task verified and completed: budgeting-nv1td - "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht"
+
+**Type:** Work / Task completion
+**Task:** budgeting-nv1td - "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht"
+**Summary:** Eine Ablehnung oder ein unklarer Ausgang erscheint jetzt sofort als Meldung mit Kategorie und Grund, wenn Roman die Budget-Seite oder Targets prüfen verlassen oder nur die Kategorie gewechselt hat
+**Duration:** 1h05m
+**Verification:** PASS (iteration 2)
+**Files changed:** 24
+**Tests added:** 15
+**ADRs written:** none
+
+---
+
+## 2026-12-23 17:01 -- Verification failed: budgeting-nv1td - Ablehnung geht beim Verlassen verloren
+
+**Type:** Work / Verification failure
+**Task:** budgeting-nv1td - Ablehnung geht beim Verlassen der Seite oder Kategorie verloren
+**Iteration:** 1 of 3
+**Reasons:** vier README-Sätze zu Decken und Zurücknehmen falsch, Code ohne Fund
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor behoben, Verifier prüft die Sätze
+
+---
+
 ## 2026-12-23 16:37 -- Task verified and completed: infrastructure-h9xj7 - "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt"
 
 **Type:** Work / Task completion

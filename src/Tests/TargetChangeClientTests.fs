@@ -69,6 +69,7 @@ let private sends (msg: Msg) (model: Model) : bool =
 
 let private pageIn (month: string) : Model =
     { Components.Budget.Types.init () with
+        OnPage = BudgetPageShown
         Frame = Success frame
         ChosenMonth = Some month
         Month = Success (monthWith month 50m)
@@ -289,14 +290,14 @@ let private flowTests =
             Expect.equal external NoOp "Satz im Tab"
         }
         // budgeting-sx9v5 (Regel R3): bei offenem Sheet rot in der Zeile im Sheet, kein Toast; geschlossen die Leiste.
-        test "Bricht der Aufruf ab, während eine andere Kategorie gezeigt wird, steht der Satz rot in der Zeile im Sheet" {
+        test "Bricht der Aufruf ab, während eine andere Kategorie gezeigt wird, steht der Satz rot mit Namen in der Leiste" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectCategory holidayId)
             let lost, _, external = update (TargetChangeCallLost (tripId, current, "Netz weg.")) running
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal (sheetLineOf lost) (Some (LineError, targetCallLostText true "Netz weg.")) "Zeile im Sheet"
+            let named = ShowToast ("Ausflug: " + targetCallLostText true "Netz weg.", ToastError)
+            Expect.equal (sheetLineOf lost, external) (None, named) "nicht im Panel der anderen Kategorie"
             let closed = running |> step CloseInspector
             let _, _, away = update (TargetChangeCallLost (tripId, current, "Netz weg.")) closed
-            Expect.equal away (ShowToast (targetCallLostText true "Netz weg.", ToastError)) "Sheet zu: Leiste, am PC Toast"
+            Expect.equal away named "Sheet zu: Leiste, am PC Toast"
             Expect.equal lost.TargetCall TargetIdle "Aufruf frei"
         }
         test "Bricht der Aufruf ab, während ein anderer Monat gewählt ist, wird nichts neu gelesen und der Satz verspricht es nicht" {
@@ -340,13 +341,13 @@ let private flowTests =
             let saving = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget
             Expect.isTrue (formRemoveLocked (locksOf saving) (formOf saving)) "Aufruf läuft"
         }
-        test "Ein Fehler, während eine andere Kategorie gezeigt wird, steht gelb in der Zeile im Sheet, bei geschlossenem Sheet in der Leiste" {
+        test "Ein Fehler, während eine andere Kategorie gezeigt wird oder das Sheet zu ist, steht gelb mit Namen in der Leiste" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectCategory holidayId)
             let answered, _, external = update (TargetChangeAnswered (tripId, current, Error "kaputt")) running
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal (sheetLineOf answered) (Some (LineWarning, targetRejectedText "kaputt")) "Zeile im Sheet"
+            let named = ShowToast ("Ausflug: " + targetRejectedText "kaputt", ToastWarning)
+            Expect.equal (sheetLineOf answered, external) (None, named) "nicht im Panel der anderen Kategorie"
             let _, _, away = update (TargetChangeAnswered (tripId, current, Error "kaputt")) (running |> step CloseInspector)
-            Expect.equal away (ShowToast (targetRejectedText "kaputt", ToastWarning)) "Sheet zu: Leiste, am PC Toast"
+            Expect.equal away named "Sheet zu: Leiste, am PC Toast"
         }
     ]
 
@@ -431,6 +432,7 @@ let private onHolidayWithout (month: string) : Model =
     let loaded = monthWith month 50m
     let groups = loaded.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> if c.Id = holidayId then { c with Target = None } else c) })
     { Components.Budget.Types.init () with
+        OnPage = BudgetPageShown
         Frame = Success frame
         ChosenMonth = Some month
         Month = Success { loaded with Groups = groups }

@@ -48,7 +48,7 @@ let private frame : BudgetFrame =
     { CurrentMonth = current; Months = [ "2026-10-01"; current; next ]; CategoryOrder = [ paused; other ]; MonthStartHidden = [] }
 
 let private page : Model =
-    { Components.Budget.Types.init () with Frame = Success frame; Month = Success (monthWith current None) }
+    { Components.Budget.Types.init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success (monthWith current None) }
 
 let private update (msg: Msg) (model: Model) =
     let model', cmd, _ = Components.Budget.State.update msg model
@@ -252,11 +252,11 @@ let private flowTests =
             Expect.isNonEmpty cmd "der Monat wird gelesen"
         }
         // budgeting-gtrgk: bei offenem Sheet die rote Zeile, bei geschlossenem die Leiste (am PC der Toast).
-        test "GIVEN eine andere Kategorie ist gezeigt WHEN der Aufruf abbricht THEN nennt es die rote Zeile, bei geschlossenem Sheet die Leiste" {
+        test "GIVEN eine andere Kategorie ist gezeigt WHEN der Aufruf abbricht THEN nennt es die Leiste mit Namen, auch bei geschlossenem Sheet" {
             let away = onTrip |> step (SetTargetPause PauseTarget) |> step (SelectCategory other)
-            let text = "Ob die Pause gespeichert ist, ist unklar: Netz weg. Der Stand wird gleich neu gelesen."
+            let text = "Ausflug: Ob die Pause gespeichert ist, ist unklar: Netz weg. Der Stand wird gleich neu gelesen."
             let lost, _, external = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg")) away
-            Expect.equal (lost.SheetLine, external) (Some { Tone = LineError; Text = text; Undo = None }, NoOp) "Zeile"
+            Expect.equal (lost.SheetLine, external) (None, ShowToast (text, ToastError)) "nicht im Panel der anderen Kategorie"
             let closed = away |> step CloseInspector
             let lostClosed, _, externalClosed = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg")) closed
             Expect.equal (lostClosed.SheetLine, externalClosed) (None, ShowToast (text, ToastError)) "Leiste"
@@ -275,13 +275,13 @@ let private flowTests =
             Expect.equal lost.MonthGeneration elsewhere.MonthGeneration "kein Neu-Lesen"
         }
         // budgeting-c6vn4 (P2): eine Ablehnung zu einer nicht gezeigten Kategorie blieb ohne Rückmeldung.
-        test "GIVEN eine andere Kategorie ist gezeigt WHEN der Server ablehnt THEN nennt die rote Zeile den Grund" {
+        test "GIVEN eine andere Kategorie ist gezeigt WHEN der Server ablehnt THEN nennt die Leiste Kategorie und Grund" {
             let away = onTrip |> step (SetTargetPause PauseTarget) |> step (SelectCategory other)
             let rejected, _, external = Components.Budget.State.update (TargetPauseAnswered (paused, current, Error "Ausflug hat kein Target.")) away
             Expect.equal
                 (rejected.SheetLine, external)
-                (Some { Tone = LineError; Text = "Pause nicht gespeichert: Ausflug hat kein Target."; Undo = None }, NoOp)
-                "Zeile"
+                (None, ShowToast ("Ausflug: Pause nicht gespeichert: Ausflug hat kein Target.", ToastError))
+                "nicht im Panel der anderen Kategorie"
         }
         // budgeting-kyxjj: im Tab Target und im Tab Geld beim Zuweisen stand die Meldung als Karte unter dem Pause-Knopf.
         // Jetzt steht sie in jedem Tab und Modus in der einen Zeile über dem Hauptknopf (Styleguide §7.13 Platz 2).

@@ -459,7 +459,7 @@ let private wayTests =
 // „Zu tun“ prüft `OverviewTodoTests`.
 let private frame : BudgetFrame =
     { CurrentMonth = monthKey; Months = [ monthKey; "2026-12-01" ]; CategoryOrder = []; MonthStartHidden = [] }
-let private loaded = { Components.Budget.Types.init () with Frame = Success frame; Month = Success month }
+let private loaded = { Components.Budget.Types.init () with OnPage = Components.Budget.Types.BudgetPageShown; Frame = Success frame; Month = Success month }
 let private budgetRun (msgs: Components.Budget.Types.Msg list) model =
     msgs |> List.fold (fun m msg -> let next, _, _ = Components.Budget.State.update msg m in next) model
 

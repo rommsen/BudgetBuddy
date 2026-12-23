@@ -58,6 +58,7 @@ let private checkData (hints: bool) : TargetCheckData =
 /// Die Seite im gezeigten Monat, mit geladener Prüfung.
 let private pageWith (frame: BudgetFrame) (month: BudgetMonth) (check: TargetCheckData) : Model =
     { Components.Budget.Types.init () with
+        OnPage = BudgetPageShown
         Frame = Success frame
         Month = Success month
         ChosenMonth = Some month.Month

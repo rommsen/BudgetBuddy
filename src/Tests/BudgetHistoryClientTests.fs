@@ -41,7 +41,7 @@ let private frame : BudgetFrame =
       CategoryOrder = [ categoryA; categoryB ]
       MonthStartHidden = [] }
 
-let private page : Model = { Components.Budget.Types.init () with Frame = Success frame; Month = Success october }
+let private page : Model = { Components.Budget.Types.init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success october }
 
 let private step (msg: Msg) (model: Model) : Model =
     let next, _, _ = Components.Budget.State.update msg model

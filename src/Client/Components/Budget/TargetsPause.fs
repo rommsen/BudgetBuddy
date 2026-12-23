@@ -92,14 +92,17 @@ let previewLiftLostText (rereads: bool) (message: string) : string =
     if rereads then $"Ob die Pause aufgehoben ist, ist unklar: {reason}. Der Stand wird gleich neu gelesen."
     else $"Ob die Pause aufgehoben ist, ist unklar: {reason}."
 
-/// Die Meldung in der Zeile im Sheet oder in der Leiste, wenn der Server ablehnte und der Dialog nicht mehr steht
-/// (geschlossen oder neu geöffnet). Pausieren wie im Inspektor (`pauseRejectedText`), Aufheben wie die Zeile über den
-/// Knöpfen, mit dem Namen aus dem geladenen Monat.
-let previewPauseRejectedAwayText (intent: PauseIntent) (categoryName: string option) (message: string) : string =
-    match intent, categoryName with
-    | PauseTarget, _ -> pauseRejectedText message
-    | LiftPause, Some name -> $"Pause bei {name} nicht aufgehoben: {message}"
-    | LiftPause, None -> $"Pause nicht aufgehoben: {message}"
+/// Die Meldung in der Zeile im Sheet oder in der Leiste, wenn der Aufruf nicht wirkte und den Dialog niemand sieht
+/// (geschlossen, neu geöffnet oder Seite verlassen): abgelehnt, oder die Pause steht danach nicht wie gewollt. Den Namen
+/// der Kategorie setzt `routeSheetLine` davor, wenn sie nicht gezeigt wird. `None`: es hat geklappt.
+let previewPauseAwayText (intent: PauseIntent) (result: Result<PauseSource option, string>) : string option =
+    match intent, result with
+    | PauseTarget, Error message -> Some (pauseRejectedText message)
+    | LiftPause, Error message -> Some $"Pause nicht aufgehoben: {message}"
+    | PauseTarget, Ok None -> Some (previewPauseFailureText None)
+    | LiftPause, Ok (Some _) -> Some PauseStillStandsText
+    | PauseTarget, Ok (Some _)
+    | LiftPause, Ok None -> None
 
 /// Die Meldung, wenn der Aufruf abbrach und der Dialog nicht mehr steht. `rereads` wie bei `pauseCallLostText`.
 let previewPauseLostAwayText (intent: PauseIntent) (rereads: bool) (message: string) : string =
