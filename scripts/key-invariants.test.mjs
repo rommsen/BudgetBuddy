@@ -292,7 +292,7 @@ const DIALOGS = [
   },
   {
     name: "Payee im Durchgehen",
-    state: "durchgehen-karte",
+    state: "durchgehen-memo-lang",
     width: 900,
     mock: async (page) => {
       await page.route("**/api/LedgerApi/getLedgerPayeeSuggestions", (r) =>
