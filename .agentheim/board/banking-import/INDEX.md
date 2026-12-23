@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
-- **Todo:** 0
+- **Backlog:** 1
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 46
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `todo/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -63,7 +64,6 @@ research touching this BC, and concept synthesis pages.
 ### Backlog
 <!-- backlog-list:start -->
 - **banking-import-krjey** — "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist" (spike) — `backlog/banking-import-krjey-consors-depot-sonde.md`
-- **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- backlog-list:end -->
 
 

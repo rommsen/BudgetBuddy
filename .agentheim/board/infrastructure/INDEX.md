@@ -10,14 +10,16 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
-- **Todo:** 1
+- **Backlog:** 1
+- **Todo:** 3
 - **Doing:** 0
 - **Done:** 73
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `todo/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
+- **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `todo/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
 - **infrastructure-h9xj7** — "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt" (feature) — `todo/infrastructure-h9xj7-readme-gate-geloeschte-bezeichner.md`
 <!-- todo-list:end -->
 
@@ -52,8 +54,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `backlog/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
-- **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `backlog/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
 - **infrastructure-hgbey** — "Kann-Sammlung infrastructure" (chore) — `backlog/infrastructure-hgbey-kann-sammlung-infrastructure.md`
 <!-- backlog-list:end -->
 
