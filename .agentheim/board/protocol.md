@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 21:59 -- Review-Lauf: 17b40e92..6a36aa81
+
+**Type:** Review / Review-Lauf
+**Bereich:** 17b40e92..6a36aa81 (design-system-cz7w7, budgeting-v7e3k)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 18, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Commits:** 6398fa5a, 6a36aa81
+**Verworfen:** doppelte Abfrage der Breite in `otherLineView` und `inspectorContent` (derselbe Wert im selben Rendern); `Expect.isNone line.Undo` in `BudgetAnswerPlaceTests` (bleibt stehen)
+**Verifikation:** VERIFY: PASS (dotnet 7413, node 590). Sweeps 63 von 63 grün
+
+---
+
 ## 2026-12-23 21:31 -- Task verified and completed: budgeting-v7e3k - "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
 
 **Type:** Work / Task completion
