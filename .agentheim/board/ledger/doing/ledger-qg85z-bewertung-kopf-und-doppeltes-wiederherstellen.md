@@ -1,7 +1,7 @@
 ---
 id: ledger-qg85z
 title: "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-22

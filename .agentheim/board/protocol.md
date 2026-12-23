@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 12:03 -- Batch started: [ledger-qg85z]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-23 11:54 -- Modeling / Promoted: ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
 
 **Type:** Modeling / Promote
