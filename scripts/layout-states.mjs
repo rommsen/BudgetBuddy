@@ -2327,11 +2327,13 @@ export const STATES = [
     route: "/settings",
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockSettings,
-    open: async (page) => {
+    open: async (page, { mobile }) => {
       // factsheets-pqk6h: erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES`): in der Karte „Personen“ steht der
       // gelbe Hinweis zum gesperrten Löschen, und eine Zeile ist im Umbenennen (Feld mit abgelehntem Namen, „Speichern“,
       // „Abbrechen“).
       await openSettings(page);
+      // Der Name des Nutzers steht ab `lg` am Eintrag „Einstellungen“.
+      if (!mobile) await page.getByTestId("nav-user").filter({ hasText: LONG_USER }).waitFor();
       // infrastructure-hndrc: ebenso in der Karte „Nutzer“, dazu der Fehler am Feld „Neuer Nutzer“.
       const users = page.getByTestId("settings-users");
       await page.route("**/api/UsersApi/renameUser", (r) => json(r, { Error: ["Diesen Namen hat schon ein anderer Nutzer."] }));

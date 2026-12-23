@@ -303,13 +303,31 @@ let requestUserTests =
 
         testCase "gleichzeitige Anfragen mit verschiedenen Headern halten je ihren Nutzer fest" <| fun () ->
             onHost (fun client ->
-                let entries = [ for i in 1..12 -> guidOf (cash ()), (if i % 2 = 0 then romanUserId else lenaUserId) ]
-                entries
-                |> List.map (fun (entry, user) -> async {
-                    return post client (Some (userIdText user)) "LedgerApi.setEntryMemo" [ box entry; box "Eis" ] |> ignore })
-                |> Async.Parallel
-                |> run
-                |> ignore
+                let entries = [ guidOf (cash ()), romanUserId; guidOf (cash ()), lenaUserId ]
+                let memo (entry: Guid, user: UserId) =
+                    post client (Some (userIdText user)) "LedgerApi.setEntryMemo" [ box entry; box "Eis" ] |> ignore
+                // Beide Anfragen haben ihren Nutzer bestimmt und warten auf die Schreib-Sperre, bevor eine schreibt: Ein
+                // prozessweit gemerkter Nutzer stünde danach an beiden.
+                LedgerWriteGuardProbe.serialized (fun () ->
+                    let held = Threading.Tasks.TaskCompletionSource<unit> ()
+                    let release = Threading.Tasks.TaskCompletionSource<unit> ()
+                    let holder =
+                        Ledger.CommandHandlers.WriteGuard.exclusive (async {
+                            held.TrySetResult () |> ignore
+                            do! Async.AwaitTask release.Task })
+                        |> Async.StartAsTask
+                    try
+                        Expect.isTrue (held.Task.Wait 5000) "die Sperre ist gehalten"
+                        let waiting = Ledger.CommandHandlers.WriteGuard.waitingCount ()
+                        let requests = entries |> List.map (fun e -> Threading.Tasks.Task.Run (fun () -> memo e))
+                        Expect.isTrue
+                            (Threading.SpinWait.SpinUntil ((fun () -> Ledger.CommandHandlers.WriteGuard.waitingCount () >= waiting + 2), 10000))
+                            "beide warten"
+                        release.TrySetResult () |> ignore
+                        Expect.isTrue (Threading.Tasks.Task.WaitAll (List.toArray requests, 10000)) "beide fertig"
+                        Expect.isTrue (holder.Wait 5000) "Sperre frei"
+                    finally
+                        release.TrySetResult () |> ignore)
                 use conn = global.Persistence.getConnection ()
                 for entry, user in entries do
                     Expect.equal
