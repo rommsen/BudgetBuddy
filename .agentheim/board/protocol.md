@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 09:21 -- Batch started: [ledger-xh9mz]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-xh9mz - "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen"
+**Parallel:** yes (2 workers, ledger-fkbqw läuft bereits; Auftrag aus Romans Antworten in der Prüfliste)
+
+---
+
 ## 2026-12-23 09:21 -- Modeling / Captured: ledger-xh9mz - "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen"
 
 **Type:** Modeling / Capture
