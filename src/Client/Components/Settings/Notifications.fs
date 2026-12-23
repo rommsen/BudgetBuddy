@@ -64,7 +64,7 @@ let answerMissingText = "Keine Antwort vom Server. Der Stand ist neu gelesen, bi
 let testAnswerMissingText = "Keine Antwort. Ob die Testnachricht ankommt, ist offen."
 let offWithoutServerText = "Auf diesem Gerät ausgeschaltet, hier kommt nichts mehr an. Die Bestätigung des Servers fehlt."
 let blockedText = "Dieses Gerät blockiert Nachrichten von BudgetBuddy. Erlaube sie in den Einstellungen des Browsers und öffne diese Seite neu."
-let lostText = "Auf diesem Gerät kommen keine Nachrichten mehr an. Bitte wieder einschalten."
+let lostText = "Auf diesem Gerät kommen keine Nachrichten mehr an. Schalte die gewünschten Nachrichten wieder ein."
 let unsupportedText = "Dieser Browser kann keine Nachrichten empfangen."
 let notConfiguredText = "Auf diesem Server nicht eingerichtet."
 
@@ -77,7 +77,7 @@ let title (user: Shared.Domain.User option) : string =
 /// Was ein Tipp auf eine Nachricht dieses Geräts öffnet.
 let tapText (notices: DeviceNotices) : string =
     match notices with
-    | { Questions = true; BankLoss = true } -> "Ein Tipp auf die Nachricht öffnet deine Fragen, bei der Bankverbindung die Übersicht zum Abrufen."
+    | { Questions = true; BankLoss = true } -> "Ein Tipp auf die Nachricht öffnet deine Fragen oder, bei der Bankverbindung, die Übersicht."
     | { BankLoss = true } -> "Ein Tipp auf die Nachricht öffnet die Übersicht zum Abrufen."
     | _ -> "Ein Tipp auf die Nachricht öffnet deine Fragen."
 
@@ -102,6 +102,15 @@ let switchingText (notice: Notice) (model: Model) : string option =
     | Some (Switching (running, enabled)) when running = notice -> Some (if enabled then "Wird eingeschaltet …" else "Wird ausgeschaltet …")
     | _ -> None
 
+/// Die Schalter dieses Geräts. Die Bankmeldung gibt es nur, wenn der Server sie anbietet.
+let offered (device: Device) : Notice list =
+    [ Notice.Questions
+      if device.BankLossOffered then Notice.BankLoss ]
+
+/// Steht unter den Schaltern, dass das Abo verloren ist? Während des Umschaltens und neben seiner Rückmeldung wäre „wieder
+/// einschalten“ ein zweiter Auftrag.
+let showsLost (model: Model) (device: Device) : bool = device.State = Lost && model.Running.IsNone && model.Note.IsNone
+
 let noteAt (place: NotePlace) (model: Model) : Note option = model.Note |> Option.filter (fun note -> note.Place = place)
 
 let private placeOf (action: Action) : NotePlace =
@@ -109,11 +118,12 @@ let private placeOf (action: Action) : NotePlace =
     | Switching (notice, _) -> AtSwitch notice
     | Testing -> AtTest
 
-/// Die grüne Rückmeldung. Nach einem abgelehnten Einschalten steht stattdessen der Satz zum Zustand da.
+/// Die grüne Rückmeldung. Nach einem abgelehnten Einschalten oder bei verlorenem Abo steht stattdessen der Satz zum Zustand da.
 let private doneNote (action: Action) (device: Device) : Note option =
     let text =
         match action with
         | Switching (notice, true) when not (isOn notice device.Notices) -> None
+        | Switching _ when device.State = Lost -> None
         | Switching _ -> Some "Gespeichert"
         | Testing -> Some "Testnachricht gesendet"
     text |> Option.map (fun text -> { Place = placeOf action; Tone = Done; Text = text })
