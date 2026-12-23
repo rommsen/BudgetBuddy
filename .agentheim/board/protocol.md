@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 15:37 -- Modeling / Promoted: budgeting-nv1td - "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-23 15:37 -- Modeling / Refined: budgeting-nv1td, infrastructure-h9xj7, infrastructure-wk8wp, infrastructure-pdp2v, design-system-cz7w7, budgeting-wnkgj, banking-import-r9tfx
 
 **Type:** Modeling / Refine
