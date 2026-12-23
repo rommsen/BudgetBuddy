@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 23:14 -- Capture / Captured: banking-import-w5k8r - "Kann-Sammlung banking-import"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Sammelstelle für kleine Befunde in banking-import, zwei Zeilen aus dem Review zu banking-import-r9tfx
+
+---
+
 ## 2026-12-23 22:54 -- Task verified and completed: budgeting-wnkgj - "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche"
 
 **Type:** Work / Task completion
