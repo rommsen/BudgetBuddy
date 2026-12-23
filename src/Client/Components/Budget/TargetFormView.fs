@@ -28,6 +28,9 @@ type TargetFormProps = {
     /// Die Zeile des Sheets über "Target speichern" (budgeting-kyxjj), `None` ohne. Sie geht einer Absage des Formulars
     /// vor (`formSaveLine`).
     SheetLine: ReactElement option
+    /// Die Meldung zu einer anderen Kategorie davor (budgeting-v7e3k), `Html.none` ohne. Sie verdrängt keine Absage des
+    /// Formulars.
+    OtherLine: ReactElement
     /// Ein Satz unter Betrag und Datum über die volle Breite, etwa der Vorschlag auf der Seite Targets prüfen
     /// (budgeting-c4ve4).
     AmountNote: string option
@@ -369,7 +372,8 @@ let private saveLine (props: TargetFormProps) : ReactElement =
 /// Die Zeile über dem Hauptknopf, dann „Target speichern“ oder „Target anlegen“ mit seinen Hinweisen. Am PC im Fluss
 /// des Formulars, am Handy im festen Fuß des Sheets (`sheetFooter`, Entscheidung Roman 2026-12-11, budgeting-m4r3z).
 let private saveSection (props: TargetFormProps) : ReactElement list =
-    [ saveLine props
+    [ props.OtherLine
+      saveLine props
       Html.div [
           prop.custom ("data-testid", "target-save")
           prop.className "flex flex-col gap-2"

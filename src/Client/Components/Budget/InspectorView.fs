@@ -279,9 +279,9 @@ let private inspectorContent
     // Im Tab Geld steht die Zeile über dem Hauptknopf (`MovesView`), im Tab Target mit Formular über "Target speichern"
     // (`sheetLineAboveSave`, budgeting-kyxjj); in den anderen Tabs steht sie oben.
     let lineOnTop =
-        if model.Tab <> MoneyTab && model.SheetLine.IsSome
+        if model.Tab <> MoneyTab && (model.SheetLine.IsSome || (otherLineShown isPanel model).IsSome)
            && not (Components.Budget.TargetEdit.sheetLineAboveSave model category) then
-            Html.div [ prop.className "px-4 pt-3"; prop.children [ sheetLineView model dispatch ] ]
+            Html.div [ prop.className "flex flex-col gap-2 px-4 pt-3"; prop.children [ sheetLinesView model dispatch ] ]
         else
             Html.none
     Tabs.panel "inspector-tabs" activeIndex [

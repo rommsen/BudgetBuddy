@@ -642,9 +642,11 @@ let pinErrorRootTests =
                     Overview = { start.Overview with Pins = Success [ food ]; PinsConfirmed = [ food ] }
                     Budget =
                         { inspectorOpen start.Budget with
-                            SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = "Nicht gespeichert: x"; Undo = None } } }
+                            SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = "Nicht gespeichert: x"; Undo = None }
+                            OtherLine = Some { Tone = Components.Budget.Types.LineError; Text = "Nicht zugewiesen · Reise: x"; Undo = None } } }
             let model, _ = State.update (State.TogglePinFromInspector kids) withLine
             Expect.isNone model.Budget.SheetLine "beendet"
+            Expect.isNone model.Budget.OtherLine "auch die Zeile zu einer anderen Kategorie (budgeting-v7e3k)"
 
         testCase "Auf der Übersicht steht er im Bereich „Angepinnt“, kein Toast, auch am PC nicht" <| fun () ->
             let start = rootModel Overview

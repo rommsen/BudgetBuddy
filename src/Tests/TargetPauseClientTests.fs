@@ -256,7 +256,7 @@ let private flowTests =
             let away = onTrip |> step (SetTargetPause PauseTarget) |> step (SelectCategory other)
             let text = "Ob die Pause gespeichert ist, ist unklar · Ausflug: Netz weg. Der Stand wird gleich neu gelesen."
             let lost, _, external = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg")) away
-            Expect.equal (lost.SheetLine, external) (None, ShowToast (text, ToastWarning)) "nicht im Panel der anderen Kategorie"
+            Expect.equal (lost.SheetLine, external) (None, ShowToast (text, ToastWarning)) "nicht als eigene Zeile der anderen Kategorie"
             let closed = away |> step CloseInspector
             let lostClosed, _, externalClosed = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg")) closed
             Expect.equal (lostClosed.SheetLine, externalClosed) (None, ShowToast (text, ToastWarning)) "Leiste"
@@ -281,7 +281,7 @@ let private flowTests =
             Expect.equal
                 (rejected.SheetLine, external)
                 (None, ShowToast ("Pause nicht gespeichert · Ausflug: Ausflug hat kein Target.", ToastError))
-                "nicht im Panel der anderen Kategorie"
+                "nicht als eigene Zeile der anderen Kategorie"
         }
         // budgeting-kyxjj: im Tab Target und im Tab Geld beim Zuweisen stand die Meldung als Karte unter dem Pause-Knopf.
         // Jetzt steht sie in jedem Tab und Modus in der einen Zeile über dem Hauptknopf (Styleguide §7.13 Platz 2).

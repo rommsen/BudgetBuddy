@@ -493,11 +493,19 @@ let sheetLineAction (line: SheetLine) : (string * Msg) option =
     | Some _ -> Some (undoMoveLabel, UndoMove)
     | None -> None
 
+/// Die Zeile zu einer anderen Kategorie (`OtherLine`), wie die Hülle sie zeigt: im Sheet unter 1024 px. Am PC (`isPanel`)
+/// verdeckt das Panel den Toast nicht, dort steht sie nie. Die Breite gilt je Render, auch nach einem Wechsel des Fensters.
+let otherLineShown (isPanel: bool) (model: Model) : SheetLine option =
+    if isPanel then None else model.OtherLine
+
+/// Beendet die Zeilen im Sheet, die eigene und die zu einer anderen Kategorie.
+let endSheetLines (model: Model) : Model = { model with SheetLine = None; OtherLine = None }
+
 /// „Rückgängig“: nimmt das Angebot aus der Zeile, die Zeile endet. Genau ein Auftrag geht hinaus; die Sperre prüft der
 /// Aufrufer (`canSend`). Ohne Angebot geschieht nichts.
 let confirmUndo (model: Model) : Model * SentMove option =
     match model.SheetLine |> Option.bind (fun line -> line.Undo) with
-    | Some sent -> { model with TabSend = Some (UndoingMove sent); SheetLine = None }, Some sent
+    | Some sent -> { endSheetLines model with TabSend = Some (UndoingMove sent) }, Some sent
     | None -> model, None
 
 /// Die gewählte Kategorie, aus deren Sicht die Zeile spricht. Wartet die Auswahl auf die Rückkehr von einer anderen

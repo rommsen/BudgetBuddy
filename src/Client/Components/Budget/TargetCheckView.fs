@@ -339,6 +339,7 @@ let private formProps (model: Model) (row: TargetCheckRow) (form: TargetForm) (i
       Status = Html.none
       Pause = Html.none
       SheetLine = None
+      OtherLine = Html.none
       AmountNote = checkSuggestionHint row
       OnAmountChanged = CheckAmountChanged >> dispatch
       OnDateChanged = CheckDateChanged >> dispatch
