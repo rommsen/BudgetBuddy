@@ -1,7 +1,7 @@
 ---
 id: design-system-b4k7r
 title: "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
-status: todo
+status: doing
 type: bug
 context: design-system
 created: 2026-12-23
