@@ -21,21 +21,23 @@ let syncErrorText (error: SyncError) : string =
     | SyncError.InvalidSessionState _ -> "Der Abruf steht nicht mehr an dieser Stelle. Bitte neu abrufen."
     | SyncError.DatabaseError (_, message) -> message
 
-/// Fehlertext, wenn nach verlorener Antwort kein Ergebnis auf dem Server liegt.
+/// Fehlertext, wenn nach verlorener Antwort kein Ergebnis auf dem Server liegt. Der Grund nennt, was ankam: keine
+/// Verbindung, einen Fehler des Servers oder eine Antwort, die BB nicht lesen kann (`Retry.failureText`). Ein Punkt am
+/// Ende des Grunds fällt weg, hier und in den drei Sätzen darunter.
 let interruptedStartMessage (reason: string) : string =
-    $"Die Verbindung zum Server brach ab ({reason}). Bitte neu abrufen."
+    $"Der Abruf brach ab: {reason.TrimEnd '.'}. Bitte neu abrufen."
 
 /// Fehlertext, wenn der Server bis zum Ablauf der Frist kein Ergebnis hat.
 let interruptedStartTimeoutMessage (reason: string) : string =
-    $"Die Verbindung zum Server brach ab ({reason}), und der Server hat auch nach {interruptedStartLimitMinutes} Minuten kein Ergebnis. Bitte neu abrufen."
+    $"Der Abruf brach ab: {reason.TrimEnd '.'}. Der Server hat auch nach {interruptedStartLimitMinutes} Minuten kein Ergebnis. Bitte neu abrufen."
 
 /// Fehlertext, wenn das Lesen der Sitzung vor dem Start scheitert: gestartet wurde noch nichts.
 let sessionReadFailedMessage (reason: string) : string =
-    $"Der Stand des Abrufs ließ sich nicht lesen ({reason}). Es wurde nichts abgerufen. Bitte neu abrufen."
+    $"Der Stand des Abrufs ließ sich nicht lesen: {reason.TrimEnd '.'}. Es wurde nichts abgerufen. Bitte neu abrufen."
 
 /// Fehlertext, wenn das Nachlesen einer laufenden Sitzung (beim Öffnen gelesen) scheitert. Gestartet hat das Sheet nichts.
 let runningSessionReadFailedMessage (reason: string) : string =
-    $"Der Stand des laufenden Abrufs ließ sich nicht lesen ({reason}). Öffne „Abrufen“ gleich noch einmal."
+    $"Der Stand des laufenden Abrufs ließ sich nicht lesen: {reason.TrimEnd '.'}. Öffne „Abrufen“ gleich noch einmal."
 
 /// Die Meldung nach einem Abruf, während das Sheet zu war. Ohne Problem: Aktion „Abgerufen“ (das ✓ setzt die Leiste),
 /// darunter der Titel. Ohne neue Buchung, aber mit Umsätzen in der Zukunft, sagt „Nichts Neues“ allein zu wenig; der
@@ -83,7 +85,7 @@ let private readSession (ports: FetchPorts) (model: Model) : Model * Cmd<Msg> =
         (fun () -> call)
         ()
         (fun session -> SessionReadAnswered (version, Ok session))
-        (fun ex -> SessionReadAnswered (version, Error ex.Message))
+        (fun ex -> SessionReadAnswered (version, Error (Retry.failureText ex)))
 
 /// Der eine Weg zu `startSync`: Lesevorgänge von davor verfallen, ein zweiter Start wartet auf die Antwort.
 let private startWith (ports: FetchPorts) (model: Model) : Model * Cmd<Msg> =
@@ -91,7 +93,7 @@ let private startWith (ports: FetchPorts) (model: Model) : Model * Cmd<Msg> =
     { model with
         Phase = FetchStarting (currentSessionId model)
         SessionReadVersion = model.SessionReadVersion + 1 },
-    Cmd.OfAsync.either (fun () -> call) () SyncStarted (fun ex -> SyncStartInterrupted ex.Message)
+    Cmd.OfAsync.either (fun () -> call) () SyncStarted (fun ex -> SyncStartInterrupted (Retry.failureText ex))
 
 /// Was Roman jetzt tun oder lesen muss (Push-TAN, Fehler), holt das Sheet nach vorn, auch wenn er es
 /// während des Abrufs geschlossen hat: die Push-TAN läuft sonst unbemerkt ab.
@@ -239,7 +241,7 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
                 Phase = FetchConfirmingTan
                 SessionReadVersion = model.SessionReadVersion + 1
                 Session = Success (Some { session with Status = FetchingTransactions }) },
-            Cmd.OfAsync.either (fun () -> call) () TanConfirmed (fun ex -> TanConfirmInterrupted ex.Message),
+            Cmd.OfAsync.either (fun () -> call) () TanConfirmed (fun ex -> TanConfirmInterrupted (Retry.failureText ex)),
             NoOp
         | _ -> model, Cmd.none, NoOp
 
@@ -259,7 +261,7 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         | Success (Some session) ->
             let call = ports.CancelSync session.Id
             { model with IsOpen = false; Session = Success None; SessionReadVersion = model.SessionReadVersion + 1 },
-            Cmd.OfAsync.either (fun () -> call) () SyncCancelled (fun ex -> SyncCancelled (Error (SyncError.DatabaseError ("cancel_sync", ex.Message)))),
+            Cmd.OfAsync.either (fun () -> call) () SyncCancelled (fun ex -> SyncCancelled (Error (SyncError.DatabaseError ("cancel_sync", Retry.failureText ex)))),
             NoOp
         | _ -> { model with IsOpen = false }, Cmd.none, NoOp
 

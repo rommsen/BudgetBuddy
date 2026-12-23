@@ -258,6 +258,8 @@ let private flowTests =
             Expect.equal (formSaveLine false (formOf refused).Notice) (RejectionAbove "Target nicht gespeichert: Targets nicht lesbar") "ohne Zeile rot über dem Knopf"
             let withPauseRefused = { refused with SheetLine = Some { Tone = LineError; Text = "Pause nicht gespeichert: nein"; Undo = None } }
             Expect.equal (formSaveLine withPauseRefused.SheetLine.IsSome (formOf withPauseRefused).Notice) SheetLineAbove "eine Meldung: die jüngere"
+            let lost = running |> step (TargetChangeCallLost (tripId, current, "weg"))
+            Expect.equal (formSaveLine false (formOf lost).Notice) (LostCallAbove (targetCallLostText true "weg")) "ein Abbruch steht gelb da"
             Expect.equal (formSaveLine false (Some TargetChangedMeanwhileNotice)) NothingAbove "inzwischen geändert bleibt gelber Hinweis unter dem Knopf"
             Expect.equal (formSaveLine false None) NothingAbove "ohne Meldung"
         }
@@ -284,16 +286,16 @@ let private flowTests =
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget
             let lost, cmd, external = update (TargetChangeCallLost (tripId, current, "Http error (0)")) running
             Expect.equal lost.TargetCall TargetIdle "Aufruf frei"
-            Expect.equal ((formOf lost).AmountInput, (formOf lost).Notice) (Some "60", Some (TargetRejectedNotice (targetCallLostText true "Http error (0)"))) "Eingabe und Satz"
+            Expect.equal ((formOf lost).AmountInput, (formOf lost).Notice) (Some "60", Some (TargetLostNotice (targetCallLostText true "Http error (0)"))) "Eingabe und Satz"
             Expect.isGreaterThan lost.MonthGeneration running.MonthGeneration "neu gelesen"
             Expect.isNonEmpty cmd "Aufruf"
             Expect.equal external NoOp "Satz im Tab"
         }
         // budgeting-sx9v5 (Regel R3): bei offenem Sheet rot in der Zeile im Sheet, kein Toast; geschlossen die Leiste.
-        test "Bricht der Aufruf ab, während eine andere Kategorie gezeigt wird, steht der Satz rot mit Namen in der Leiste" {
+        test "Bricht der Aufruf ab, während eine andere Kategorie gezeigt wird, steht der Satz gelb mit Namen in der Leiste" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectCategory holidayId)
             let lost, _, external = update (TargetChangeCallLost (tripId, current, "Netz weg.")) running
-            let named = ShowToast (Tests.MoveMoneyClientTests.namedText "Ausflug" (targetCallLostText true "Netz weg."), ToastError)
+            let named = ShowToast (Tests.MoveMoneyClientTests.namedText "Ausflug" (targetCallLostText true "Netz weg."), ToastWarning)
             Expect.equal (sheetLineOf lost, external) (None, named) "nicht im Panel der anderen Kategorie"
             let closed = running |> step CloseInspector
             let _, _, away = update (TargetChangeCallLost (tripId, current, "Netz weg.")) closed
@@ -308,7 +310,7 @@ let private flowTests =
             Expect.equal lost.MonthStartCheckGeneration (running.MonthStartCheckGeneration + 1) "die Leiste liest neu"
             Expect.equal cmd.Length 1 "kein weiterer Aufruf"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (sheetLineOf lost) (Some (LineError, targetCallLostText false "weg")) "Zeile ohne Versprechen"
+            Expect.equal (sheetLineOf lost) (Some (LineWarning, targetCallLostText false "weg")) "Zeile ohne Versprechen"
         }
         // budgeting-r3wq8, Bug: während des Speicherns ließen sich Betrag und Datum weiter bearbeiten. Die
         // Antwort setzte das Formular zurück, die nachgetippte Eingabe war still weg.
@@ -326,11 +328,11 @@ let private flowTests =
             Expect.isFalse (formFieldsLocked (locksOf away)) "frei"
             Expect.equal (formOf (away |> step (TargetAmountChanged "30"))).AmountInput (Some "30") "Eingabe"
         }
-        test "Ein Fehler, während der Tab Historie offen ist, steht gelb in der Zeile im Sheet, die Meldung bleibt im Formular" {
+        test "Ein Fehler, während der Tab Historie offen ist, steht rot in der Zeile im Sheet, die Meldung bleibt im Formular" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectInspectorTab HistoryTab)
             let answered, _, external = update (TargetChangeAnswered (tripId, current, Error "kaputt")) running
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (sheetLineOf answered) (Some (LineWarning, targetRejectedText "kaputt")) "Zeile im Sheet"
+            Expect.equal (sheetLineOf answered) (Some (LineError, targetRejectedText "kaputt")) "Zeile im Sheet"
             Expect.equal (formOf answered).Notice (Some (TargetRejectedNotice (targetRejectedText "kaputt"))) "Meldung im Formular"
         }
         test "Target entfernen ist gesperrt, solange die Bestätigung offen ist" {
@@ -341,10 +343,10 @@ let private flowTests =
             let saving = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget
             Expect.isTrue (formRemoveLocked (locksOf saving) (formOf saving)) "Aufruf läuft"
         }
-        test "Ein Fehler, während eine andere Kategorie gezeigt wird oder das Sheet zu ist, steht gelb mit Namen in der Leiste" {
+        test "Ein Fehler, während eine andere Kategorie gezeigt wird oder das Sheet zu ist, steht rot mit Namen in der Leiste" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectCategory holidayId)
             let answered, _, external = update (TargetChangeAnswered (tripId, current, Error "kaputt")) running
-            let named = ShowToast (Tests.MoveMoneyClientTests.namedText "Ausflug" (targetRejectedText "kaputt"), ToastWarning)
+            let named = ShowToast (Tests.MoveMoneyClientTests.namedText "Ausflug" (targetRejectedText "kaputt"), ToastError)
             Expect.equal (sheetLineOf answered, external) (None, named) "nicht im Panel der anderen Kategorie"
             let _, _, away = update (TargetChangeAnswered (tripId, current, Error "kaputt")) (running |> step CloseInspector)
             Expect.equal away named "Sheet zu: Leiste, am PC Toast"

@@ -137,7 +137,7 @@ let private reload (ports: NotificationsPorts) (model: Model) : Model * Cmd<Msg>
     // Ein Port wird schon beim Bauen des Cmd aufgerufen, das Async startet erst mit dem Cmd (wie `UsersPorts`).
     let pending = ports.LoadDevice ()
     { model with ReadVersion = version },
-    Cmd.OfAsync.either (fun () -> pending) () (fun result -> Loaded (version, result)) (fun ex -> Loaded (version, Error ex.Message))
+    Cmd.OfAsync.either (fun () -> pending) () (fun result -> Loaded (version, result)) (fun ex -> Loaded (version, Error (Client.Retry.failureText ex)))
 
 /// Startet ein Schreiben. Es wird nie wiederholt; ohne Antwort ist der Ausgang offen.
 let private start (action: Action) (pending: Async<Result<Device, Failure>>) (model: Model) : Model * Cmd<Msg> =

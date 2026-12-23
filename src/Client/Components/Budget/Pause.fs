@@ -203,8 +203,8 @@ let pauseNeedsReread (month: string) (startGeneration: int option) (model: Model
     shownMonth model = Some month
     && (model.Freshness <> MonthRead || generationMoved || notLoaded)
 
-/// Der Aufruf brach ab: ob die Pause gespeichert ist, ist unbekannt. Die Meldung steht in der Zeile wie eine
-/// Ablehnung, der Aufrufer liest den Monat still neu, wenn er ihn zeigt (Vorbild `applyMoveCallLost`).
+/// Der Aufruf brach ab: ob die Pause gespeichert ist, ist unbekannt. Die Meldung steht gelb in der Zeile, wo
+/// eine Ablehnung rot stünde, der Aufrufer liest den Monat still neu, wenn er ihn zeigt (Vorbild `applyMoveCallLost`).
 /// Nur dann verspricht der Text das Neu-Lesen (budgeting-c6vn4, P2). Ein Punkt am Ende der Meldung
 /// fällt weg, sonst stünden zwei.
 let pauseCallLostText (rereads: bool) (message: string) : string =

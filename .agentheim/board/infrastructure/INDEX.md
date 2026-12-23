@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 74
+- **Doing:** 0
+- **Done:** 75
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `doing/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `done/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
 - **infrastructure-h9xj7** — "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt" (feature) — `done/infrastructure-h9xj7-readme-gate-geloeschte-bezeichner.md`
 - **infrastructure-hndrc** — "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie" (feature) — `done/infrastructure-hndrc-wer-bist-du-und-nutzer-in-den-einstellungen.md`
 - **infrastructure-dt2ta** — "Nutzer anlegen und den Urheber durch alle Befehle führen" (feature) — `done/infrastructure-dt2ta-nutzer-und-urheber.md`

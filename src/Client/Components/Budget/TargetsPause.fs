@@ -17,7 +17,8 @@ let private dialogRunning (shown: PreviewShown) : bool =
     match shown.PauseCall with
     | PreviewPauseRunning _ -> true
     | PreviewPauseIdle
-    | PreviewPauseFailed _ -> false
+    | PreviewPauseFailed _
+    | PreviewPauseLost _ -> false
 
 /// Darf der Dialog jetzt einen Aufruf starten? Nur für den gezeigten Monat, nicht während eines Monatswechsels und nicht,
 /// solange im Dialog schon einer läuft.
@@ -87,10 +88,13 @@ let previewPauseFailureText (reason: string option) : string =
 let PauseStillStandsText = "Die Pause besteht weiter."
 
 /// Der Grund, wenn das Aufheben abbrach. Nur mit Neu-Lesen verspricht der Text es (wie `pauseCallLostText`).
-let previewLiftLostText (rereads: bool) (message: string) : string =
+let previewLiftLostReason (rereads: bool) (message: string) : string =
     let reason = message.TrimEnd('.')
-    if rereads then $"Ob die Pause aufgehoben ist, ist unklar: {reason}. Der Stand wird gleich neu gelesen."
-    else $"Ob die Pause aufgehoben ist, ist unklar: {reason}."
+    if rereads then $"{reason}. Der Stand wird gleich neu gelesen." else $"{reason}."
+
+/// Der ganze Satz dazu, außerhalb des Dialogs.
+let previewLiftLostText (rereads: bool) (message: string) : string =
+    $"Ob die Pause aufgehoben ist, ist unklar: {previewLiftLostReason rereads message}"
 
 /// Die Meldung in der Zeile im Sheet oder in der Leiste, wenn der Aufruf nicht wirkte und den Dialog niemand sieht
 /// (geschlossen, neu geöffnet oder Seite verlassen): abgelehnt, oder die Pause steht danach nicht wie gewollt. Den Namen
@@ -181,8 +185,8 @@ let applyPreviewPauseCallLost
         let text =
             match intent with
             | PauseTarget -> pauseCallLostText rereads message
-            | LiftPause -> previewLiftLostText rereads message
-        { released with Targets = PreviewReady { shown with PauseCall = PreviewPauseFailed (categoryId, intent, text) } }
+            | LiftPause -> previewLiftLostReason rereads message
+        { released with Targets = PreviewReady { shown with PauseCall = PreviewPauseLost (categoryId, intent, text) } }
     | _ -> released
 
 /// Wohin der Fokus nach einer Antwort im Dialog geht, wenn sein Knopf verschwand (§7.8 Punkt 6): nach dem Pausieren auf
@@ -224,11 +228,14 @@ type PreviewRowState =
     | RowLocked
     /// Pausieren scheiterte: der Satz steht unter der Zeile.
     | RowFailed of text: string
+    /// Der Aufruf brach ab: gelb unter der Zeile, ob die Pause steht, ist offen.
+    | RowLost of text: string
 
 let previewRowState (model: Model) (shown: PreviewShown) (categoryId: System.Guid) : PreviewRowState =
     match shown.PauseCall with
     | PreviewPauseRunning (c, PauseTarget) when c = categoryId -> RowRunning
     | PreviewPauseFailed (c, PauseTarget, text) when c = categoryId -> RowFailed text
+    | PreviewPauseLost (c, PauseTarget, text) when c = categoryId -> RowLost text
     | _ when previewPauseLocked model shown categoryId -> RowLocked
     | _ -> RowIdle
 
@@ -238,8 +245,10 @@ let previewIconState (model: Model) (shown: PreviewShown) (categoryId: System.Gu
     match previewRowState model shown categoryId with
     | RowRunning -> Button.RowIconBusy
     | RowLocked -> Button.RowIconLocked
-    | RowFailed _ when previewPauseLocked model shown categoryId -> Button.RowIconLocked
     | RowFailed _
+    | RowLost _ when previewPauseLocked model shown categoryId -> Button.RowIconLocked
+    | RowFailed _
+    | RowLost _
     | RowIdle -> Button.RowIconIdle
 
 /// Name des Pause-Symbols: „<Name> für <Monat> pausieren“, der Monat ohne Jahr.
@@ -265,7 +274,8 @@ type PreviewPauseLine = {
 }
 
 /// Was über den Knöpfen steht. Läuft das Aufheben: „Pause bei <Name> wird aufgehoben …“ ohne Knopf. Scheiterte es: rot
-/// „Pause bei <Name> nicht aufgehoben:“ mit Grund und „Erneut“. Sonst nach einer Pause „<Name> für <Monat> pausiert“ mit
+/// „Pause bei <Name> nicht aufgehoben:“ mit Grund und „Erneut“, brach es ab, gelb „Unklar, ob die Pause bei <Name>
+/// aufgehoben ist:“. Sonst nach einer Pause „<Name> für <Monat> pausiert“ mit
 /// „Rückgängig“; der Knopf ist gesperrt, solange etwas anderes läuft.
 let previewPauseLine (model: Model) (shown: PreviewShown) : PreviewPauseLine option =
     match shown.LastPause with
@@ -284,6 +294,13 @@ let previewPauseLine (model: Model) (shown: PreviewShown) : PreviewPauseLine opt
             Some
                 { Tone = Feedback.Tone.Error
                   Action = $"Pause bei {last.CategoryName} nicht aufgehoben:"
+                  Detail = Some message
+                  Act = RetryLiftAct
+                  ActLocked = locked }
+        | PreviewPauseLost (c, LiftPause, message) when c = last.CategoryId ->
+            Some
+                { Tone = Feedback.Tone.Warning
+                  Action = $"Unklar, ob die Pause bei {last.CategoryName} aufgehoben ist:"
                   Detail = Some message
                   Act = RetryLiftAct
                   ActLocked = locked }

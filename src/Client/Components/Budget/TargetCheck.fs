@@ -569,44 +569,40 @@ let takeAnswerNote (result: Result<TargetChangeResult, string>) : SheetLineTone 
     | Error message -> LineError, targetRejectedText message
 
 /// Wo eine Target-Antwort steht. Festgehalten von der Seite (Zeile und Panel): grün in der Zeile, auch aus dem Panel,
-/// das dabei schließt. Eine Ablehnung im offenen Tab Target steht rot in der Zeile des Sheets über „Target speichern“,
-/// eine Meldung je Sheet, die jüngste (budgeting-kyxjj, wie die Pause). Sonst: `formOpen`, das Formular des Aufrufs
-/// (Panel, im Tab Target inzwischen geändert) steht noch offen und zeigt die Antwort selbst, dann nichts. Aufrufe von
-/// der Seite melden in der Zeile wie "übernehmen" (`takeAnswerNote`), solange man sie sieht, alle anderen eine Ablehnung gelb in der Zeile im
-/// Sheet (bei geschlossenem Sheet die Leiste).
-let targetAnswerFeedback (origin: TargetOrigin option) (formOpen: bool) (result: Result<TargetChangeResult, string>) : TargetFeedback =
+/// das dabei schließt. Eine Ablehnung aus dem Tab Target steht rot in der Zeile des Sheets über „Target speichern“, eine
+/// Meldung je Sheet, die jüngste (budgeting-kyxjj, wie die Pause), bei geschlossenem Sheet rot in der Leiste. Sonst:
+/// `formSeen`, das Formular des Aufrufs (Panel, im Tab Target inzwischen geändert) steht noch da und zeigt die Antwort
+/// selbst, dann nichts. Aufrufe von der Seite melden in der Zeile wie "übernehmen" (`takeAnswerNote`), solange man sie
+/// sieht.
+let targetAnswerFeedback (origin: TargetOrigin option) (formSeen: bool) (result: Result<TargetChangeResult, string>) : TargetFeedback =
     match result with
     | Ok (TargetWritten _) when fromCheckPage origin -> InCheckRow (takeAnswerNote result)
-    | Error message when formOpen && origin = Some FromTargetTab -> FeedbackLine (LineError, targetRejectedText message)
-    | _ when formOpen -> NoFeedback
+    | Error message when not (fromCheckPage origin) -> FeedbackLine (LineError, targetRejectedText message)
+    | _ when formSeen -> NoFeedback
+    | Error _ -> InCheckRow (takeAnswerNote result)
     | _ when fromCheckPage origin -> InCheckRow (takeAnswerNote result)
-    | Error message -> FeedbackLine (LineWarning, targetRejectedText message)
     | Ok (TargetChangedMeanwhile _) -> FeedbackLine (LineWarning, targetRejectedText TargetChangedMeanwhileText)
     | Ok (TargetWritten _) -> NoFeedback
 
-/// Wo ein abgebrochener Target-Aufruf steht: im offenen Panel dort, von der Seite rot in der Zeile, sonst rot in der
+/// Wo ein abgebrochener Target-Aufruf steht, immer gelb: im offenen Panel dort, von der Seite in der Zeile, sonst in der
 /// Zeile im Sheet (bei geschlossenem Sheet die Leiste), auch bei offenem Tab Target: dort steht die Zeile über
 /// „Target speichern“ (budgeting-kyxjj). Der Satz verspricht das Neulesen nur, wenn es läuft: von der Seite das
 /// Neuladen der Prüfung (`checkReads`), sonst auch das Neulesen des Monats (`monthRereads`).
 let targetCallLostFeedback
     (origin: TargetOrigin option)
-    (formOpen: bool)
+    (formSeen: bool)
     (checkReads: bool)
     (monthRereads: bool)
     (message: string)
     : TargetFeedback =
-    if formOpen && origin <> Some FromTargetTab then NoFeedback
-    elif fromCheckPage origin then InCheckRow (LineError, targetCallLostText checkReads message)
-    else FeedbackLine (LineError, targetCallLostText (checkReads || monthRereads) message)
+    if formSeen && origin <> Some FromTargetTab then NoFeedback
+    elif fromCheckPage origin then InCheckRow (LineWarning, targetCallLostText checkReads message)
+    else FeedbackLine (LineWarning, targetCallLostText (checkReads || monthRereads) message)
 
-/// Eine Antwort, die nur das offene Formular zeigen würde (`NoFeedback`), braucht eine Meldung, wenn seine Seite
-/// verlassen ist (budgeting-nv1td): dann gilt, was bei geschlossenem Formular steht. `feedback`: der Ort je nach
-/// offenem Formular (`targetAnswerFeedback`, `targetCallLostFeedback`).
-let feedbackWhereSeen (origin: TargetOrigin option) (formOpen: bool) (model: Model) (feedback: bool -> TargetFeedback) : TargetFeedback =
-    let formPage = if fromCheckPage origin then TargetCheckShown else BudgetPageShown
-    match feedback formOpen with
-    | NoFeedback when formOpen && model.OnPage <> formPage -> feedback false
-    | placed -> placed
+/// Sieht man das offene Formular eines Aufrufs? Ist seine Seite verlassen, braucht die Antwort eine Meldung wie bei
+/// geschlossenem Formular (budgeting-nv1td).
+let formSeen (origin: TargetOrigin option) (formOpen: bool) (model: Model) : bool =
+    formOpen && model.OnPage = (if fromCheckPage origin then TargetCheckShown else BudgetPageShown)
 
 /// Gruppe und Platz der Zeile einer Kategorie in der geladenen Prüfung, `None` ohne Rohdaten oder Zeile.
 let checkRowPlace (categoryId: System.Guid) (model: Model) : (CheckGroup * int) option =

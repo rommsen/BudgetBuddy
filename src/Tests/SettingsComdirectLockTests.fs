@@ -314,7 +314,7 @@ let comdirectAnswerTests =
             let waiting, _, _ = SettingsState.update (ComdirectAuthStarted (Ok (TanChallengeStarted "c"))) (loaded ())
             let confirming, cmd, _ = SettingsState.updateWith lostPorts ConfirmComdirectTan waiting
             let answer = firstDispatched cmd
-            Expect.equal answer (ComdirectTanAnswerLost "Http error (0)") "verlorene Antwort"
+            Expect.equal answer (ComdirectTanAnswerLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") "verlorene Antwort"
             let model, next, _ = SettingsState.update answer confirming
             Expect.equal model.Feedback (Some (BankBlock, SettingsNote.Uncertain tanAnswerLostText)) "eigener Satz gelb im Block Bankverbindung"
             Expect.isFalse (comdirectTestLocked model) "Verbindung testen wieder frei"
@@ -325,7 +325,7 @@ let comdirectAnswerTests =
             let editing = { loaded () with EditingSection = Some ComdirectSection; ComdirectAccountIdInput = "konto-b" }
             let saving, cmd, _ = SettingsState.updateWith lostPorts SaveComdirectCredentials editing
             let answer = firstDispatched cmd
-            Expect.equal answer (ComdirectCredentialsSaved (sentWith "konto-b", Error (SaveFailure.AnswerMissing "Http error (0)"))) "verlorene Antwort"
+            Expect.equal answer (ComdirectCredentialsSaved (sentWith "konto-b", Error (SaveFailure.AnswerMissing "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."))) "verlorene Antwort"
             let model, next, _ = SettingsState.update answer saving
             Expect.equal model.Feedback (Some (FormField ComdirectSection, SettingsNote.Uncertain saveAnswerMissingText)) "eigener Satz gelb, kein Datenbankfehler"
             Expect.isFalse (comdirectCredentialsSaveLocked model) "wieder frei"
@@ -349,7 +349,7 @@ let comdirectAnswerTests =
             let editing = { loaded () with EditingSection = Some SyncSection; SyncDaysInput = 30 }
             let saving, cmd, _ = SettingsState.updateWith lostPorts SaveSyncSettings editing
             let answer = firstDispatched cmd
-            Expect.equal answer (SyncSettingsSaved ({ view.Sync with DaysToFetch = 30 }, Error (SaveFailure.AnswerMissing "Http error (0)"))) "verlorene Antwort"
+            Expect.equal answer (SyncSettingsSaved ({ view.Sync with DaysToFetch = 30 }, Error (SaveFailure.AnswerMissing "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."))) "verlorene Antwort"
             let model, next, _ = SettingsState.update answer saving
             Expect.equal model.Feedback (Some (FormField SyncSection, SettingsNote.Uncertain saveAnswerMissingText)) "eigener Satz gelb, kein Datenbankfehler"
             Expect.isFalse (syncSaveLocked model) "wieder frei"
@@ -445,7 +445,7 @@ let comdirectAnswerTests =
         test "fehlt die Antwort auf „Verbindung testen“, steht der Satz gelb im Block Bankverbindung und der Bankstatus wird gelesen" {
             let testing, cmd, _ = SettingsState.updateWith lostPorts TestComdirectConnection (loaded ())
             let answer = firstDispatched cmd
-            Expect.equal answer (ComdirectTestAnswerLost "Http error (0)") "eigene Nachricht, kein Fehler des Servers"
+            Expect.equal answer (ComdirectTestAnswerLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") "eigene Nachricht, kein Fehler des Servers"
             let model, next, _ = SettingsState.updateWith lostPorts answer testing
             Expect.equal model.Feedback (Some (BankBlock, SettingsNote.Uncertain comdirectTestAnswerLostText)) "gelb mit dem festen Satz"
             Expect.equal (dispatchedBy next) [ LoadBankStatus ] "der Bankstatus wird gelesen"

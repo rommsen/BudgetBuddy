@@ -127,14 +127,14 @@ let startDepotViews (securities: Set<Guid>) (model: Model) : Model * Cmd<Msg> =
                     let! result = Retry.reading Api.ledger.getDepotAccountView id
                     return id, result
                 with ex ->
-                    return id, Error ex.Message
+                    return id, Error (Retry.failureText ex)
             }
         let cmd =
             Cmd.OfAsync.either
                 (fun () -> ids |> List.map loadOne |> Async.Parallel)
                 ()
                 (fun results -> DepotViewsLoaded (generation, List.ofArray results))
-                (fun ex -> DepotViewsLoaded (generation, ids |> List.map (fun id -> id, Error ex.Message)))
+                (fun ex -> DepotViewsLoaded (generation, ids |> List.map (fun id -> id, Error (Retry.failureText ex))))
         let views =
             ids
             |> List.fold
@@ -2563,7 +2563,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccounts () })
                 ()
                 (Ok >> answer)
-                (fun ex -> answer (Error ex.Message))
+                (fun ex -> answer (Error (Retry.failureText ex)))
         started, cmd, NoOp
 
     | AccountsLoaded (generation, _)
@@ -2610,7 +2610,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccounts () })
                 ()
                 (Ok >> answer)
-                (fun ex -> answer (Error ex.Message))
+                (fun ex -> answer (Error (Retry.failureText ex)))
         started, cmd, NoOp
 
     | AccountsRefreshed (generation, Ok accounts) ->
@@ -2638,7 +2638,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (fun () -> Retry.reading Api.ledger.getLedgerAccountBalances ())
                 ()
                 (fun balances -> BalancesLoaded (generation, Ok balances))
-                (fun ex -> BalancesLoaded (generation, Error ex.Message))
+                (fun ex -> BalancesLoaded (generation, Error (Retry.failureText ex)))
         // Geladene Stände bleiben stehen, bis die neuen da sind (wie die Kategorien, ledger-kwwxz):
         // sonst flackern nach „Abrufen“ alle Kontostände zu Platzhaltern. Ein Hinweis auf ein
         // gescheitertes Nachladen bleibt bis zur Antwort stehen.
@@ -2660,7 +2660,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (fun () -> Retry.reading Api.ledger.getBankComparison ())
                 ()
                 (fun comparisons -> BankComparisonLoaded (generation, Ok comparisons))
-                (fun ex -> BankComparisonLoaded (generation, Error ex.Message))
+                (fun ex -> BankComparisonLoaded (generation, Error (Retry.failureText ex)))
         // Ein geladener Stand bleibt bis zur Antwort stehen: kein Sprung im Kopf und in der Seitenleiste.
         let comparison =
             match model.BankComparison with
@@ -2759,7 +2759,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     (fun () -> Api.ledger.classifySecurity input)
                     ()
                     (fun result -> SecurityClassified (request, result))
-                    (fun ex -> SecurityClassified (request, Error [ ex.Message ]))
+                    (fun ex -> SecurityClassified (request, Error [ Retry.failureText ex ]))
             { model with
                 Classify = Some { draft with Send = ClassifySending (request, choice) }
                 ClassifyRequests = request },
@@ -2805,7 +2805,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     (fun () -> Retry.reading Api.ledger.getLedgerMonthFlow query)
                     ()
                     (fun result -> MonthFlowLoaded (generation, result))
-                    (fun ex -> MonthFlowLoaded (generation, Error ex.Message))
+                    (fun ex -> MonthFlowLoaded (generation, Error (Retry.failureText ex)))
             // Geladene Summen bleiben bis zur Antwort stehen: kein Flackern der Kacheln beim Nachladen. Beim Kontowechsel
             // stehen sie schon auf `Loading` (`monthFlowAfterSelect`).
             let flow =
@@ -2831,7 +2831,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (fun () -> Retry.reading Api.sync.getSyncHistory syncHistoryCount)
                 ()
                 (fun sessions -> SyncHistoryLoaded (generation, Ok sessions))
-                (fun ex -> SyncHistoryLoaded (generation, Error ex.Message))
+                (fun ex -> SyncHistoryLoaded (generation, Error (Retry.failureText ex)))
         let history =
             match model.SyncHistory with
             | Success _ -> model.SyncHistory
@@ -2939,7 +2939,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     (Retry.reading Api.ledger.getLedgerEntriesPage)
                     query
                     (Ok >> answer)
-                    (fun ex -> answer (Error ex.Message))
+                    (fun ex -> answer (Error (Retry.failureText ex)))
             model, cmd, NoOp
 
     // Die Antwort auf eine Liste, die es nicht mehr gibt (Filter oder Sortierung haben gewechselt,
@@ -3038,7 +3038,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     (Retry.reading Api.ledger.getLedgerEntriesPage)
                     query
                     (Ok >> answer)
-                    (fun ex -> answer (Error ex.Message))
+                    (fun ex -> answer (Error (Retry.failureText ex)))
             model, cmd, NoOp
 
     // Die Antwort eines abgelösten Nachladens oder einer neu aufgebauten Liste: verwerfen.
@@ -3137,7 +3137,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (fun id -> Retry.reading Api.ledger.getEntryHistory id)
                 entryId
                 (fun lines -> answer (Ok lines))
-                (fun ex -> answer (Error ex.Message))
+                (fun ex -> answer (Error (Retry.failureText ex)))
         let history =
             match model.History with
             | Success _ -> model.History
@@ -3433,7 +3433,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setReviewMark entryId)
                 target
                 (fun result -> ReviewMarkSet (entryId, target, result))
-                (fun ex -> ReviewMarkSet (entryId, target, Error ex.Message))
+                (fun ex -> ReviewMarkSet (entryId, target, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | ReviewMarkSet (entryId, target, Ok outcome) ->
@@ -3477,7 +3477,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setReviewMark entryId)
                 Reviewed
                 (fun result -> SwipeReviewedDone (entryId, payee, result))
-                (fun ex -> SwipeReviewedDone (entryId, payee, Error ex.Message))
+                (fun ex -> SwipeReviewedDone (entryId, payee, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | SwipeReviewedDone (entryId, payee, Ok outcome) ->
@@ -3505,7 +3505,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.restoreReviewMark entryId)
                 previous
                 (fun result -> ReviewMarkRestored (entryId, previous, result))
-                (fun ex -> ReviewMarkRestored (entryId, previous, Error ex.Message))
+                (fun ex -> ReviewMarkRestored (entryId, previous, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | ReviewMarkRestored (entryId, previous, Ok outcome) ->
@@ -3559,7 +3559,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Retry.reading (Api.ledger.getPayeeCategorySuggestions payee))
                 current
                 (fun ids -> CategorySuggestionsLoaded (entryId, Ok ids))
-                (fun ex -> CategorySuggestionsLoaded (entryId, Error ex.Message))
+                (fun ex -> CategorySuggestionsLoaded (entryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | CategorySuggestionsLoaded (entryId, result) when model.CategoryPickerFor = Some entryId ->
@@ -3594,7 +3594,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryCategory entryId)
                 newId
                 (fun result -> EntryCategorySet (entryId, newId, result))
-                (fun ex -> EntryCategorySet (entryId, newId, Error ex.Message))
+                (fun ex -> EntryCategorySet (entryId, newId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | EntryCategorySet (entryId, newId, Ok outcome) ->
@@ -3646,7 +3646,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryCategory entryId)
                 (previous |> Option.map (fun p -> p.CategoryId))
                 (fun result -> EntryCategoryRestored (entryId, previous, result))
-                (fun ex -> EntryCategoryRestored (entryId, previous, Error ex.Message))
+                (fun ex -> EntryCategoryRestored (entryId, previous, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | EntryCategoryRestored (entryId, previous, Ok outcome) ->
@@ -3697,7 +3697,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryTransfer entryId)
                 account
                 (fun result -> EntryTransferSet (entryId, account, undo, result))
-                (fun ex -> EntryTransferSet (entryId, account, undo, Error ex.Message))
+                (fun ex -> EntryTransferSet (entryId, account, undo, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | EntryTransferSet (entryId, account, undo, Ok outcome) ->
@@ -3921,7 +3921,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryMemo entryId)
                 text
                 (fun result -> MemoSet (entryId, result))
-                (fun ex -> MemoSet (entryId, Error ex.Message))
+                (fun ex -> MemoSet (entryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | MemoSet (entryId, Ok outcome) ->
@@ -3973,7 +3973,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryMemo entryId)
                 (previous |> Option.defaultValue "")
                 (fun result -> MemoRestored (entryId, result))
-                (fun ex -> MemoRestored (entryId, Error ex.Message))
+                (fun ex -> MemoRestored (entryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | MemoRestored (entryId, Ok outcome) ->
@@ -4075,7 +4075,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryAmount entryId)
                 request
                 (fun result -> AmountSet (entryId, result))
-                (fun ex -> AmountSet (entryId, Error ex.Message))
+                (fun ex -> AmountSet (entryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | AmountSet (entryId, Ok outcome) ->
@@ -4121,7 +4121,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryAmount entryId)
                 (amountRequestOf previous)
                 (fun result -> AmountRestored (entryId, result))
-                (fun ex -> AmountRestored (entryId, Error ex.Message))
+                (fun ex -> AmountRestored (entryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | AmountRestored (entryId, Ok outcome) ->
@@ -4180,7 +4180,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Retry.reading Api.ledger.getLedgerPayeeSuggestions)
                 query
                 (Ok >> answer)
-                (fun ex -> answer (Error ex.Message))
+                (fun ex -> answer (Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | PayeeChoicesLoaded (generation, _) when generation <> model.PayeeChoicesGeneration -> model, Cmd.none, NoOp
@@ -4253,7 +4253,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryPayee entryId)
                 payee
                 (fun result -> PayeeSet (entryId, result))
-                (fun ex -> PayeeSet (entryId, Error ex.Message))
+                (fun ex -> PayeeSet (entryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | PayeeSet (entryId, Ok outcome) ->
@@ -4325,7 +4325,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryPayee entryId)
                 previous
                 (fun result -> PayeeRestored (entryId, result))
-                (fun ex -> PayeeRestored (entryId, Error ex.Message))
+                (fun ex -> PayeeRestored (entryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | PayeeRestored (entryId, Ok outcome) ->
@@ -4437,7 +4437,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Retry.reading Api.ledger.getLedgerBookingDefaults)
             ()
             (fun defaults -> CaptureDefaultsLoaded (Ok defaults))
-            (fun ex -> CaptureDefaultsLoaded (Error ex.Message)),
+            (fun ex -> CaptureDefaultsLoaded (Error (Retry.failureText ex))),
         NoOp
 
     | RetryCaptureDefaults ->
@@ -4490,7 +4490,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Retry.reading Api.ledger.getBookingCategoryForPayee)
             payee
             (fun category -> CapturePayeeCategoryLoaded (payee, Ok category))
-            (fun ex -> CapturePayeeCategoryLoaded (payee, Error ex.Message)),
+            (fun ex -> CapturePayeeCategoryLoaded (payee, Error (Retry.failureText ex))),
         NoOp
 
     | CapturePayeeCategoryLoaded (payee, result) ->
@@ -4582,7 +4582,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.addLedgerBooking
             request
             CaptureSubmitted
-            (fun ex -> CaptureSubmitted (Error ex.Message)),
+            (fun ex -> CaptureSubmitted (Error (Retry.failureText ex))),
         NoOp
 
     | CaptureSubmitted (Ok created) ->
@@ -4631,7 +4631,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.discardCapturedBooking
             entryId
             (fun result -> CapturedDiscarded (entryId, result))
-            (fun ex -> CapturedDiscarded (entryId, Error ex.Message)),
+            (fun ex -> CapturedDiscarded (entryId, Error (Retry.failureText ex))),
         NoOp
 
     | CapturedDiscarded (entryId, Ok ()) ->
@@ -4662,7 +4662,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.deleteEntry
             entryId
             (fun result -> EntryDeleteFinished (entryId, result))
-            (fun ex -> EntryDeleteFinished (entryId, Error ex.Message)),
+            (fun ex -> EntryDeleteFinished (entryId, Error (Retry.failureText ex))),
         NoOp
 
     | EntryDeleteFinished (entryId, Ok ()) ->
@@ -4712,7 +4712,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.restoreDeletedEntry
             entryId
             (fun result -> EntryRestoreFinished (entryId, result))
-            (fun ex -> EntryRestoreFinished (entryId, Error ex.Message)),
+            (fun ex -> EntryRestoreFinished (entryId, Error (Retry.failureText ex))),
         NoOp
 
     | EntryRestoreFinished (entryId, Ok ()) ->
@@ -4749,7 +4749,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Retry.reading Api.ledger.getTransferTargets)
             ()
             (fun targets -> TransferTargetsLoaded (Ok targets))
-            (fun ex -> TransferTargetsLoaded (Error ex.Message)),
+            (fun ex -> TransferTargetsLoaded (Error (Retry.failureText ex))),
         NoOp
 
     | TransferTargetsLoaded (Ok targets) ->
@@ -4818,7 +4818,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntrySplits entryId)
                 lines
                 (fun result -> SplitsSaved (entryId, lines, result))
-                (fun ex -> SplitsSaved (entryId, lines, Error ex.Message))
+                (fun ex -> SplitsSaved (entryId, lines, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | SplitsSaved (entryId, lines, Ok outcome) ->
@@ -4843,7 +4843,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntrySplitsWithAmount entryId)
                 { Amount = amountRequestOf amount.Amount; Lines = lines }
                 (fun result -> SplitsWithAmountSaved (entryId, lines, amount, result))
-                (fun ex -> SplitsWithAmountSaved (entryId, lines, amount, Error ex.Message))
+                (fun ex -> SplitsWithAmountSaved (entryId, lines, amount, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     // Betrag und Aufteilung zusammen (ADR 0092 Punkt 3). Kein "Rückgängig": die alte Aufteilung
@@ -4877,7 +4877,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntrySplits entryId)
                 lines
                 (fun result -> SplitsRestored (entryId, lines, result))
-                (fun ex -> SplitsRestored (entryId, lines, Error ex.Message))
+                (fun ex -> SplitsRestored (entryId, lines, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | SplitsRestored (entryId, lines, Ok outcome) ->
@@ -4910,7 +4910,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Retry.reading Api.ledger.getLedgerEntry)
             entryId
             (Ok >> answer)
-            (fun ex -> answer (Error ex.Message)),
+            (fun ex -> answer (Error (Retry.failureText ex))),
         NoOp
 
     | EntryRefreshed (entryId, basis, Ok fresh) ->
@@ -4933,7 +4933,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (fun id -> Retry.reading Api.ledger.getLedgerEntry id)
             entryId
             (fun result -> RouteEntryLoaded (entryId, Ok result))
-            (fun ex -> RouteEntryLoaded (entryId, Error ex.Message)),
+            (fun ex -> RouteEntryLoaded (entryId, Error (Retry.failureText ex))),
         NoOp
 
     // Die Route bleibt über `PendingRouteEntry` stehen, bis die Frage beantwortet ist.
@@ -5000,7 +5000,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Retry.reading Api.rules.ruleCategoryFor)
                 (payee, memo)
                 (fun result -> RuleOfferChecked (entryId, categoryId, Ok result))
-                (fun ex -> RuleOfferChecked (entryId, categoryId, Error ex.Message))
+                (fun ex -> RuleOfferChecked (entryId, categoryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     // Nur die Antwort auf die laufende Frage zählt. Gibt schon eine Regel die Kategorie, kein Angebot; ohne Urteil
@@ -5036,7 +5036,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     (Retry.reading Api.ledger.getLedgerEntriesPage)
                     query
                     (Ok >> answer)
-                    (fun ex -> answer (Error ex.Message))
+                    (fun ex -> answer (Error (Retry.failureText ex)))
             started, cmd, NoOp
 
     // Nur die Antwort der zuletzt gestarteten Abfrage derselben Liste, und nur, wenn seitdem keine Einzeländerung
@@ -5141,7 +5141,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 Api.ledger.setReviewMarkBatch
                 selection
                 ReviewMarkBatchDone
-                (fun ex -> ReviewMarkBatchDone (Error ex.Message))
+                (fun ex -> ReviewMarkBatchDone (Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | ReviewMarkBatchDone (Ok outcome) ->
@@ -5166,7 +5166,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 Api.ledger.restoreReviewMarkBatch
                 items
                 (fun result -> ReviewMarkBatchRestored (items, result))
-                (fun ex -> ReviewMarkBatchRestored (items, Error ex.Message))
+                (fun ex -> ReviewMarkBatchRestored (items, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | ReviewMarkBatchRestored (items, Ok outcome) ->
@@ -5218,7 +5218,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Api.ledger.setEntryCategoryBatch selection)
                 target
                 (fun result -> CategoryBatchDone (target, result))
-                (fun ex -> CategoryBatchDone (target, Error ex.Message))
+                (fun ex -> CategoryBatchDone (target, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     | CategoryBatchDone (target, Ok outcome) ->
@@ -5261,7 +5261,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 run
                 ()
                 CategoryBatchRestored
-                (fun ex -> CategoryBatchRestored (groups |> List.map (fun (previous, _) -> previous, Error ex.Message)))
+                (fun ex -> CategoryBatchRestored (groups |> List.map (fun (previous, _) -> previous, Error (Retry.failureText ex))))
         model, cmd, NoOp
 
     | CategoryBatchRestored results ->
@@ -5528,7 +5528,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             load
             ()
             (fun entries -> ReviewQueueLoaded (generation, Ok entries))
-            (fun ex -> ReviewQueueLoaded (generation, Error ex.Message)),
+            (fun ex -> ReviewQueueLoaded (generation, Error (Retry.failureText ex))),
         NoOp
 
     // Nur die Antwort des jüngsten Öffnens: eine späte frühere setzt die laufende Sitzung nicht zurück.
@@ -5571,7 +5571,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (Retry.reading Api.ledger.getOpenQuestionEntries)
                 ()
                 (fun entries -> NewQuestionsLoaded (generation, Ok entries))
-                (fun ex -> NewQuestionsLoaded (generation, Error ex.Message)),
+                (fun ex -> NewQuestionsLoaded (generation, Error (Retry.failureText ex))),
             NoOp
         | Some { Kind = QuestionWalk; Queue = Loading } -> model, Cmd.none, NoOp
         | _ -> model, Cmd.ofMsg QuestionsOpened, NoOp
@@ -5604,7 +5604,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Retry.reading Api.ledger.getLedgerEntry)
             entryId
             (fun result -> ReviewEntryRefreshed (entryId, basis, Ok result))
-            (fun ex -> ReviewEntryRefreshed (entryId, basis, Error ex.Message)),
+            (fun ex -> ReviewEntryRefreshed (entryId, basis, Error (Retry.failureText ex))),
         NoOp
 
     // Nur für die gezeigte Karte und nur, wenn sie sich seit dem Start der Abfrage nicht geändert hat.
@@ -5646,7 +5646,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Retry.reading (Api.ledger.getPayeeCategorySuggestions payee))
             None
             (fun ids -> ReviewSuggestionsLoaded (entryId, Ok ids))
-            (fun ex -> ReviewSuggestionsLoaded (entryId, Error ex.Message)),
+            (fun ex -> ReviewSuggestionsLoaded (entryId, Error (Retry.failureText ex))),
         NoOp
 
     // Ohne Antwort bleiben die Vorschläge leer, die Karte geht ohne sie weiter.
@@ -5662,7 +5662,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Retry.reading Api.ledger.getLedgerEntry)
             matchId
             (fun found -> ReviewMatchLoaded (matchId, Ok found))
-            (fun ex -> ReviewMatchLoaded (matchId, Error ex.Message)),
+            (fun ex -> ReviewMatchLoaded (matchId, Error (Retry.failureText ex))),
         NoOp
 
     // Ohne Antwort (Fehler oder keine Buchung) bleibt der Schnappschuss aus dem Ereignis.
@@ -5704,7 +5704,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (Api.ledger.setReviewMark entryId)
             Reviewed
             (fun result -> ReviewConfirmed (entryId, result))
-            (fun ex -> ReviewConfirmed (entryId, Error ex.Message)),
+            (fun ex -> ReviewConfirmed (entryId, Error (Retry.failureText ex))),
         NoOp
 
     | ReviewConfirmed (entryId, Ok outcome) ->
@@ -5804,7 +5804,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.confirmEntryIsNew
             entryId
             (fun result -> ReviewConfirmedNew (entryId, result))
-            (fun ex -> ReviewConfirmedNew (entryId, Error ex.Message)),
+            (fun ex -> ReviewConfirmedNew (entryId, Error (Retry.failureText ex))),
         NoOp
 
     // Die Buchung wartet nicht mehr: dieselbe Stelle zeigt jetzt ihre normale Karte.
@@ -5845,7 +5845,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.discardDuplicateEntry
             entryId
             (fun result -> ReviewDiscarded (entryId, result))
-            (fun ex -> ReviewDiscarded (entryId, Error ex.Message)),
+            (fun ex -> ReviewDiscarded (entryId, Error (Retry.failureText ex))),
         NoOp
 
     | ReviewDiscarded (entryId, Ok ()) ->
@@ -5888,7 +5888,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.restoreDiscardedDuplicate
             entryId
             (fun result -> DiscardedDuplicateRestored (entryId, result))
-            (fun ex -> DiscardedDuplicateRestored (entryId, Error ex.Message)),
+            (fun ex -> DiscardedDuplicateRestored (entryId, Error (Retry.failureText ex))),
         NoOp
 
     // Die Duplikat-Karte steht wieder da; das Neulesen bringt die Wartemarke zurück.
@@ -5937,7 +5937,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Api.ledger.revokeCounterpartTakeover
             entryId
             (fun result -> CounterpartTakeoverRevoked (entryId, result))
-            (fun ex -> CounterpartTakeoverRevoked (entryId, Error ex.Message)),
+            (fun ex -> CounterpartTakeoverRevoked (entryId, Error (Retry.failureText ex))),
         NoOp
 
     // Auf der Karte liest die Buchung neu und wird zur Duplikat-Karte, ohne Meldung. Im offenen Detail außerhalb des

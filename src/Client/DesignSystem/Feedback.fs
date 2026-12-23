@@ -426,6 +426,15 @@ let rowFailure (text: string) : ReactElement =
         prop.text text
     ]
 
+/// Wie `rowFailure`, gelb: der Aufruf brach ab, der Ausgang ist offen (infrastructure-wk8wp).
+let rowLost (text: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "feedback-row-lost")
+        prop.role "alert"
+        prop.className $"break-words {FontSizes.compact} {Colors.attention}"
+        prop.text text
+    ]
+
 /// Eine gescheiterte Zeile in `sheetBlock`: „<Name>: <Grund>“ 13 px in `error`, bricht um.
 let sheetFailure (text: string) : ReactElement =
     Html.span [ prop.className $"break-words {FontSizes.compact} {Colors.error}"; prop.text text ]
@@ -490,7 +499,7 @@ let stateHint (testId: string) (text: string) (reasons: string list) (act: Act o
                             Html.span [ prop.className "min-w-0 break-words"; prop.text text ]
                         ]
                     ]
-                    for reason in reasons do
+                    for reason in reasons |> List.map ErrorDisplay.sentenceStart do
                         Html.span [
                             prop.custom ("data-testid", $"{testId}-reason")
                             prop.className $"{FontSizes.xs} {Colors.textSecondary} line-clamp-2 break-words"
@@ -671,7 +680,7 @@ let private removedRowWith (title: ReactElement) (phase: RemovedPhase) : ReactEl
                         Html.span [
                             prop.custom ("data-testid", "feedback-removed-reason")
                             prop.className $"{FontSizes.xs} {Colors.textSecondary} break-words"
-                            prop.text reason
+                            prop.text (ErrorDisplay.sentenceStart reason)
                         ]
                     | _ -> Html.none
                 ]

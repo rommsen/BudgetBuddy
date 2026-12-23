@@ -32,7 +32,7 @@ let private frameCmd () : Cmd<Msg> =
         (fun () -> Retry.reading Api.budget.getBudgetFrame ())
         ()
         FrameLoaded
-        (fun ex -> FrameLoaded (Error ex.Message))
+        (fun ex -> FrameLoaded (Error (Retry.failureText ex)))
 
 /// Das stille Nachlesen, wenn das Fenster gewachsen sein kann. Kein `Loading`, kein Toast.
 let private frameRefreshCmd (due: bool) : Cmd<Msg> =
@@ -41,7 +41,7 @@ let private frameRefreshCmd (due: bool) : Cmd<Msg> =
             (fun () -> Retry.reading Api.budget.getBudgetFrame ())
             ()
             FrameRefreshed
-            (fun ex -> FrameRefreshed (Error ex.Message))
+            (fun ex -> FrameRefreshed (Error (Retry.failureText ex)))
     else
         Cmd.none
 
@@ -56,7 +56,7 @@ let private monthRequestCmd (month: string, answer: Result<BudgetMonth, string> 
         (fun key -> Retry.reading Api.budget.getBudgetMonth key)
         month
         answer
-        (fun ex -> answer (Error ex.Message))
+        (fun ex -> answer (Error (Retry.failureText ex)))
 
 let private monthCmd (reread: MonthReread) (model: Model) : Cmd<Msg> =
     monthRequest reread model |> Option.map monthRequestCmd |> Option.defaultValue Cmd.none
@@ -75,7 +75,7 @@ let private previewCmd (month: string) (generation: int) : Cmd<Msg> =
         (fun key -> Retry.reading Api.budget.previewTargets key)
         month
         (fun result -> PreviewLoaded (month, generation, result))
-        (fun ex -> PreviewLoaded (month, generation, Error ex.Message))
+        (fun ex -> PreviewLoaded (month, generation, Error (Retry.failureText ex)))
 
 // Budget-Entscheidungen tragen eine Befehls-Id je Absicht (ADR 0084 Punkt 8) und laufen über
 // `Retry.command`: nach Status 0 höchstens ein zweiter Versuch mit derselben Id, den der Server als
@@ -90,7 +90,7 @@ let applyCmdWith
         (fun () -> Retry.command (fun id -> call preview.Month { preview with CommandId = Some id }))
         ()
         TargetsApplied
-        (fun ex -> TargetsApplyLost ex.Message)
+        (fun ex -> TargetsApplyLost (Retry.failureText ex))
 
 let private applyCmd (preview: TargetPreview) : Cmd<Msg> =
     applyCmdWith (fun month preview -> Api.budget.applyTargets month preview) preview
@@ -106,7 +106,7 @@ let moveCmdWith
         (fun () -> Retry.command (fun id -> call monthKey { request with CommandId = Some id }))
         ()
         MoveAnswered
-        (fun ex -> MoveCallLost ex.Message)
+        (fun ex -> MoveCallLost (Retry.failureText ex))
 
 let private moveCmd (monthKey: string) (request: MoveRequest) : Cmd<Msg> =
     moveCmdWith (fun month request -> Api.budget.moveMoney month request) monthKey request
@@ -124,7 +124,7 @@ let undoCmdWith
                 call month request))
         ()
         MoveAnswered
-        (fun ex -> MoveCallLost ex.Message)
+        (fun ex -> MoveCallLost (Retry.failureText ex))
 
 let private undoCmd (sent: SentMove) : Cmd<Msg> =
     undoCmdWith (fun month request -> Api.budget.moveMoney month request) sent
@@ -141,7 +141,7 @@ let assignManyCmdWith
         (fun () -> Retry.command (fun id -> call monthKey { request with CommandId = Some id }))
         ()
         (fun result -> BalanceMsg (Components.Budget.Balance.Answered (callNo, result)))
-        (fun ex -> BalanceMsg (Components.Budget.Balance.CallLost (callNo, ex.Message)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.CallLost (callNo, Retry.failureText ex)))
 
 /// Das Rückgängig eines Laufs: derselbe Befehl in die Gegenrichtung, eigene Befehls-Id (`Balance.undoRequest`).
 let balanceUndoCmdWith
@@ -156,7 +156,7 @@ let balanceUndoCmdWith
                 call month request))
         ()
         (fun result -> BalanceMsg (Components.Budget.Balance.UndoAnswered (callNo, result)))
-        (fun ex -> BalanceMsg (Components.Budget.Balance.UndoLost (callNo, ex.Message)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.UndoLost (callNo, Retry.failureText ex)))
 
 /// Die Aufrufe zu den Wirkungen des Sheets. `assignMany` kommt als Lambda, weil schon das Lesen von `Api.budget` den
 /// Remoting-Proxy lädt, der unter .NET wirft: so läuft `update` in den Tests, nur der Aufruf nicht.
@@ -239,7 +239,7 @@ let assignCmdWith
                 call write.Month { CategoryId = write.CategoryId; Assigned = write.Assigned; CommandId = Some id }))
         ()
         AssignAnswered
-        (fun ex -> AssignCallLost ex.Message)
+        (fun ex -> AssignCallLost (Retry.failureText ex))
 
 let private assignCmd (write: AssignWrite) : Cmd<Msg> =
     assignCmdWith (fun month request -> Api.budget.assignMoney month request) write
@@ -258,7 +258,7 @@ let pauseCallCmdWith
         (fun () -> Retry.command (fun id -> call monthKey { request with CommandId = Some id }))
         ()
         onAnswer
-        (fun ex -> onLost ex.Message)
+        (fun ex -> onLost (Retry.failureText ex))
 
 /// Pausieren und Aufheben im Inspektor.
 let pauseCmdWith
@@ -321,7 +321,7 @@ let targetChangeCmdWith
         (fun () -> Retry.command (fun id -> call monthKey { request with CommandId = Some id }))
         ()
         (fun result -> TargetChangeAnswered (request.CategoryId, monthKey, result))
-        (fun ex -> TargetChangeCallLost (request.CategoryId, monthKey, ex.Message))
+        (fun ex -> TargetChangeCallLost (request.CategoryId, monthKey, Retry.failureText ex))
 
 let private targetChangeCmd (monthKey: string) (request: TargetChangeRequest) : Cmd<Msg> =
     targetChangeCmdWith (fun month request -> Api.budget.changeCategoryTarget month request) monthKey request
@@ -333,7 +333,7 @@ let private recentCmd (answer: Result<System.Guid list, string> -> Msg) : Cmd<Ms
         (fun () -> Retry.reading Api.budget.getRecentMoveCategories ())
         ()
         answer
-        (fun ex -> answer (Error ex.Message))
+        (fun ex -> answer (Error (Retry.failureText ex)))
 
 /// Die allgemeine Historie (budgeting-h7q4v): alle Bewegungen, lesend.
 /// Die Antwort trägt die Generation beim Start: eine späte Antwort eines früheren Ladens ersetzt nichts.
@@ -342,7 +342,7 @@ let private generalHistoryCmd (generation: int) : Cmd<Msg> =
         (fun () -> Retry.reading Api.budget.getBudgetHistory ())
         ()
         (fun result -> GeneralHistoryLoaded (generation, result))
-        (fun ex -> GeneralHistoryLoaded (generation, Error ex.Message))
+        (fun ex -> GeneralHistoryLoaded (generation, Error (Retry.failureText ex)))
 
 /// Die Seite Targets prüfen (budgeting-q4v8n): die Rohdaten des laufenden Monats, lesend. Die Antwort trägt
 /// die Generation beim Start, `answer` wählt zwischen Laden und stillem Neuladen.
@@ -351,7 +351,7 @@ let private targetCheckCmd (answer: int * Result<TargetCheckData, string> -> Msg
         (fun () -> Retry.reading Api.budget.getTargetCheck ())
         ()
         (fun result -> answer (generation, result))
-        (fun ex -> answer (generation, Error ex.Message))
+        (fun ex -> answer (generation, Error (Retry.failureText ex)))
 
 /// Das Feld Targets prüfen der Leiste (budgeting-m3x7f): dieselben Rohdaten im Hintergrund, mit der Generation beim Start.
 let private monthStartCheckCmd (generation: int) : Cmd<Msg> =
@@ -359,7 +359,7 @@ let private monthStartCheckCmd (generation: int) : Cmd<Msg> =
         (fun () -> Retry.reading Api.budget.getTargetCheck ())
         ()
         (fun result -> MonthStartCheckLoaded (generation, result))
-        (fun ex -> MonthStartCheckLoaded (generation, Error ex.Message))
+        (fun ex -> MonthStartCheckLoaded (generation, Error (Retry.failureText ex)))
 
 /// Die Leiste beginnt eine neue Prüfung (Generation zählt hoch, der geladene Stand bleibt bis zur Antwort) und holt sie.
 let private rereadMonthStartCheck (model: Model) : Model * Cmd<Msg> =
@@ -372,7 +372,7 @@ let private hideMonthStartCmd (month: string) : Cmd<Msg> =
         (fun key -> Api.budget.hideMonthStart key)
         month
         MonthStartHideAnswered
-        (fun ex -> MonthStartHideAnswered (Error ex.Message))
+        (fun ex -> MonthStartHideLost (Retry.failureText ex))
 
 /// Ein Übergang, der einen Target-Aufruf starten kann (Tab und Seite Targets prüfen): mit Auftrag geht er los.
 let private sendTargetChange (model: Model, request: (string * TargetChangeRequest) option) : Model * Cmd<Msg> * ExternalMsg =
@@ -445,7 +445,7 @@ let private tabDataCmd (request: TabRequest) : Cmd<Msg> =
             (fun q -> Retry.reading Api.budget.getCategoryHistory q)
             query
             answer
-            (fun ex -> answer (Error ex.Message))
+            (fun ex -> answer (Error (Retry.failureText ex)))
     | EntriesTab
     | MoneyTab
     | TargetTab ->
@@ -454,7 +454,7 @@ let private tabDataCmd (request: TabRequest) : Cmd<Msg> =
             (fun q -> Retry.reading Api.ledger.getCategoryMonthEntries q)
             query
             answer
-            (fun ex -> answer (Error ex.Message))
+            (fun ex -> answer (Error (Retry.failureText ex)))
 
 /// Holt die Daten des sichtbaren Tabs, wenn der Übergang sie fällig gemacht hat (`tabDataDue`).
 let private withTabData (model: Model) : Model * Cmd<Msg> =
@@ -818,11 +818,11 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | model', Some month -> model', hideMonthStartCmd month, NoOp
         | model', None -> model', Cmd.none, NoOp
     | MonthStartHideAnswered (Ok ()) -> model, Cmd.none, NoOp
-    | MonthStartHideAnswered (Error message) ->
-        // Auf dieser Seite bleibt die Leiste ausgeblendet; auf einem anderen Gerät stünde sie wieder.
-        // Der Server meldet schon den ganzen Satz ("Ausblenden nicht gespeichert."), ein Netzfehler nur seinen Grund.
-        let text = if message.StartsWith "Ausblenden" then message else $"Ausblenden nicht gespeichert: {message}"
-        model, Cmd.none, ShowToast (text, ToastWarning)
+    // Auf dieser Seite bleibt die Leiste ausgeblendet; auf einem anderen Gerät stünde sie wieder. Der Server meldet den
+    // ganzen Satz („Ausblenden nicht gespeichert.“).
+    | MonthStartHideAnswered (Error message) -> model, Cmd.none, ShowToast (message, ToastError)
+    | MonthStartHideLost message ->
+        model, Cmd.none, ShowToast ($"Ob das Ausblenden gespeichert ist, ist unklar: {message.TrimEnd '.'}.", ToastWarning)
     | CoverOverdrawn panel -> quiet (withTabData (coverOverdrawn panel model))
     | MonthStartCheckLoaded (generation, result) -> applyMonthStartCheck generation result model, Cmd.none, NoOp
     | ConfirmTargets ->
@@ -865,7 +865,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let lost = applyPauseCallLost categoryId month model
         // Die Meldung steht in der Zeile im Sheet oder in der Leiste. Der Monat wird still neu gelesen, wenn er gewählt
         // ist (`pauseCallLostRereads`).
-        let external = lineOf LineError (pauseCallLostText reread message) |> aboutCategory (Some categoryId)
+        let external = lineOf LineWarning (pauseCallLostText reread message) |> aboutCategory (Some categoryId)
         afterPauseAnswered categoryId month reread (lost, external)
     | PausePreviewLine categoryId ->
         match startPreviewPause categoryId model with
@@ -899,7 +899,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let lost = applyPreviewPauseCallLost generation month categoryId intent reread message model
         let external =
             if inDialog && model.OnPage = BudgetPageShown then NoOp
-            else lineOf LineError (previewPauseLostAwayText intent reread message) |> aboutCategory (Some categoryId)
+            else lineOf LineWarning (previewPauseLostAwayText intent reread message) |> aboutCategory (Some categoryId)
         let model', cmd, external = afterPauseAnswered categoryId month reread (lost, external)
         model', Cmd.batch [ cmd; previewFocusCmd (previewPauseFocus inDialog categoryId intent None) ], external
     | TargetAmountChanged text -> typeTargetAmount text model, Cmd.none, NoOp
@@ -925,7 +925,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Lief noch ein Laden der Prüfung, liest sie neu: seine Antwort kann älter sein als diese.
         let checked, checkRead = applyCheckAnswered origin categoryId month result answered
         let placed =
-            feedbackWhereSeen origin formOpen model (fun formSeen -> targetAnswerFeedback origin formSeen result)
+            targetAnswerFeedback origin (formSeen origin formOpen model) result
             |> placeTargetFeedback categoryId model checked
         let model', cmd, external = afterTargetAnswer shown reread placed
         // Ein angenommenes Target ändert die Hinweise: das Feld Targets prüfen der Leiste liest neu (budgeting-gvajj).
@@ -942,10 +942,10 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let lost, reread = applyTargetCallLost categoryId month message model
         // Der Ausgang ist offen: die Prüfung liest neu, wenn sie zum Monat des Aufrufs steht oder noch lädt.
         let checked, checkRead = applyCheckCallLost origin categoryId month message lost
-        // Steht das Formular offen (Tab oder Panel), steht der Satz dort, von der Seite in der Zeile, sonst in der Zeile
-        // im Sheet bzw. der Leiste.
+        // Steht das Panel auf Targets prüfen offen, steht der Satz dort, von der Seite in der Zeile, sonst in der Zeile im
+        // Sheet bzw. der Leiste.
         let placed =
-            feedbackWhereSeen origin formOpen model (fun formSeen -> targetCallLostFeedback origin formSeen checkRead.IsSome reread message)
+            targetCallLostFeedback origin (formSeen origin formOpen model) checkRead.IsSome reread message
             |> placeTargetFeedback categoryId model checked
         let model', cmd, external' = afterTargetAnswer shown reread placed
         // Vielleicht geschrieben: auch die Leiste liest neu (budgeting-gvajj).
@@ -1146,6 +1146,7 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | ToggleMonthStart
     | HideMonthStart
     | MonthStartHideAnswered _
+    | MonthStartHideLost _
     | CoverOverdrawn false
     | MonthStartCheckLoaded _
     | PreviewLoaded _

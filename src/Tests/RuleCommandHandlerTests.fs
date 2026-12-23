@@ -564,8 +564,49 @@ let errorMessageTests =
               RulesError.CategoryNotFound id, $"Kategorie nicht gefunden: {id}"
               RulesError.CategoryLookupFailed "Rate-Limit", "Kategorie konnte nicht nachgeschlagen werden: Rate-Limit"
               RulesError.ValidationFailed [ "a"; "b" ], "a; b"
-              RulesError.DatabaseError ("import_rules", "voll"), "Datenbankfehler bei import_rules: voll" ] do
+              RulesError.DatabaseError ("create_rule", "Die Datenbank ist voll."), "Die Datenbank ist voll." ] do
             testCase expected <| fun () -> Expect.equal (rulesErrorToString error) expected "Meldung"
+    ]
+
+/// Führt `work` aus, während die Datenbank jede Änderung `event` an Regeln mit diesem Namensanfang abbricht. Andere
+/// Regeln und Tests merken davon nichts.
+let private whileBroken (event: string) (row: string) (prefix: string) (secret: string) (work: unit -> 'a) : 'a =
+    let execute (sql: string) = Dapper.SqlMapper.Execute(Persistence.getConnection (), sql) |> ignore
+    execute $"CREATE TRIGGER rules_broken BEFORE {event} ON rules WHEN {row}.name LIKE '{prefix}%%' BEGIN SELECT RAISE(ABORT, '{secret}'); END"
+    try work () finally execute "DROP TRIGGER rules_broken"
+
+[<Tests>]
+let databaseFailureTests =
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb <| testList "Scheitert die Datenbank, bekommt der Client nur einen festen Satz" [
+        // infrastructure-wk8wp. Bug: Der Text der SQLite-Ausnahme ging an den Client, im Server-Log stand nichts.
+        let secret = "geheimer Text der Datenbank"
+        let api = Server.Api.rulesApi
+        let answerOf (result: RulesResult<'T>) = result |> Result.map ignore
+        for operation, event, row, call in
+            [ "create_rule", "INSERT", "NEW", (fun (rule: Rule) ->
+                  let source, _ = portAnswering (Ok [ category rule.CategoryId "Lebensmittel" ])
+                  createRule source now (newRule rule.Name rule.CategoryId) |> run |> answerOf)
+              "update_rule", "UPDATE", "OLD", (fun rule ->
+                  let source, _ = neverCalledPort ()
+                  changeRule source now { unchangedApart rule.Id with Enabled = Some false } |> run |> answerOf)
+              "restore_rule", "INSERT", "NEW", (fun rule ->
+                  restoreRule { Rule = { rule with Id = RuleId (Guid.NewGuid()) }; Position = 0 } |> run |> answerOf)
+              "delete_rule", "DELETE", "OLD", (fun rule -> api.deleteRule rule.Id |> run |> answerOf)
+              "reorder_rules", "UPDATE", "OLD", (fun rule -> api.reorderRules [ rule.Id ] |> run |> answerOf) ] do
+            testCase $"{operation}: fester Satz an den Client, die Ausnahme mit Stack im Server-Log" <| fun () ->
+                let prefix = uniquePrefix ()
+                let rule = insert (savedRule prefix 1 None)
+                let before = rulesNamed prefix
+
+                let answer, log = Tests.ServerLog.capture (fun () -> whileBroken event row prefix secret (fun () -> call rule))
+
+                Expect.equal answer (Error (RulesError.DatabaseError (operation, "BB konnte die Regeln nicht speichern. Der Grund steht im Server-Log."))) "nur der feste Satz"
+                Expect.stringContains log $"[Regeln] {operation} fehlgeschlagen" "Vorgang im Log"
+                Expect.stringContains log secret "Text der Ausnahme im Log"
+                Expect.stringContains log "   at " "mit Stack"
+                Expect.equal (rulesNamed prefix) before "die Regel steht unverändert da"
     ]
 
 [<Tests>]

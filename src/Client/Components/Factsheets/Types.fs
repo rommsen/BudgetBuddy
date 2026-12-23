@@ -1048,7 +1048,7 @@ type PersonFieldState =
 let personFieldState (persons: RemoteData<Person list>) : PersonFieldState =
     match persons with
     | Success list -> PersonsReady list
-    | Failure message -> PersonsFailed $"Die Personen ließen sich nicht laden. {message}"
+    | Failure message -> PersonsFailed $"Die Personen ließen sich nicht laden. {Client.DesignSystem.ErrorDisplay.sentenceStart message}"
     | NotAsked
     | Loading -> PersonsPending
 

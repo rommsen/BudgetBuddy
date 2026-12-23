@@ -275,9 +275,10 @@ let private flowTests =
         // Review-Fund budgeting-q8m4z: der Abbruch stand als „Nicht zurückgenommen: Ob zurückgenommen wurde, ist
         // unklar …“ da, eine falsche Aussage über Geld.
         test "Bricht das Senden ab, steht gelb, dass es unklar ist, die Felder bleiben, der Monat wird gelesen, der Knopf wartet darauf" {
-            match steps [ Submit; CallLost (1, "Http error (0)") ] filled with
+            // Der Grund endet mit einem Punkt, der Satz hat trotzdem nur einen (infrastructure-wk8wp).
+            match steps [ Submit; CallLost (1, "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") ] filled with
             | Some sheet, effects ->
-                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgenommen wurde: Http error (0).")) "Ergebnis"
+                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgenommen wurde: Die Antwort des Servers ließ sich nicht lesen. BB neu laden.")) "Ergebnis"
                 Expect.equal sheet.Texts filled.Value.Texts "Felder"
                 Expect.isTrue (stale effects) "neu lesen"
                 Expect.isFalse (submitButton false month sheet).Enabled "gesperrt bis zum Neu-Lesen"
@@ -286,10 +287,10 @@ let private flowTests =
         }
         // Review-Fund budgeting-q8m4z: „Nicht zurückgeholt: Ob zurückgeholt wurde, ist unklar …“.
         test "Bricht das Rückgängig ab, steht gelb, dass es unklar ist, der Monat wird gelesen, ein zweites Rückgängig gibt es nicht" {
-            match stepsWith (ctxAt 2) [ UndoRun; UndoLost (2, "Http error (0)"); UndoRun ] (fst (steps [ Submit; written ] filled)) with
+            match stepsWith (ctxAt 2) [ UndoRun; UndoLost (2, "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."); UndoRun ] (fst (steps [ Submit; written ] filled)) with
             | Some sheet, effects ->
-                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgeholt wurde: Http error (0).")) "Ergebnis"
-                Expect.equal (sheet.Run |> Option.bind (fun r -> r.FollowUp)) (Some (CallBroken "Http error (0)")) "Grund am Lauf"
+                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgeholt wurde: Die Antwort des Servers ließ sich nicht lesen. BB neu laden.")) "Ergebnis"
+                Expect.equal (sheet.Run |> Option.bind (fun r -> r.FollowUp)) (Some (CallBroken "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.")) "Grund am Lauf"
                 Expect.equal (undos effects) 1 "kein zweites Rückgängig"
                 Expect.isTrue (stale effects) "neu lesen"
                 Expect.equal sheet.Call BalanceIdle "Knopf frei"
@@ -569,8 +570,10 @@ let private closedAnswerTests =
                   Components.Budget.Types.FrameRefreshed (Ok decemberFrame) ] do
                 for answer, expected in
                     [ Answered (call, Error "Monat nicht lesbar"), toast "Nicht zurückgenommen: Monat nicht lesbar" ToastError
-                      CallLost (call, "Http error (0)"),
-                      toast "Unklar, ob zurückgenommen wurde: Http error (0). Der Stand wird neu gelesen." ToastWarning
+                      CallLost (call, "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."),
+                      toast "Unklar, ob zurückgenommen wurde: Die Antwort des Servers ließ sich nicht lesen. BB neu laden. Der Stand wird neu gelesen." ToastWarning
+                      UndoLost (call, "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."),
+                      toast "Unklar, ob zurückgeholt wurde: Die Antwort des Servers ließ sich nicht lesen. BB neu laden. Der Stand wird neu gelesen." ToastWarning
                       Answered (call, Ok (reportOf [ restaurant, 92m, Written; holiday, 40m, Failed "weg" ])),
                       toast "1 von 2 zurückgenommen, 92,00 €: Urlaub: weg" ToastWarning
                       Answered (call, Ok (reportOf [ restaurant, 92m, Written ])), toast "92,00 € aus 1 Kategorie zurückgenommen" ToastSuccess ] do

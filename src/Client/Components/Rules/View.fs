@@ -532,7 +532,7 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                     prop.custom ("data-testid", "rule-form-error")
                     prop.role "alert"
                     prop.className $"text-sm {Colors.error}"
-                    prop.text message
+                    prop.text (ErrorDisplay.sentenceStart message)
                 ]
             | _ -> ()
             match panel.Editor with

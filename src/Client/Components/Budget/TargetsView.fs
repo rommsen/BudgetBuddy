@@ -87,6 +87,8 @@ let private previewLine (model: Model) (shown: PreviewShown) (dispatch: Msg -> u
             match state with
             | RowFailed text ->
                 Html.div [ prop.className "pl-[30px] md:pl-7 pb-2"; prop.children [ Feedback.rowFailure text ] ]
+            | RowLost text ->
+                Html.div [ prop.className "pl-[30px] md:pl-7 pb-2"; prop.children [ Feedback.rowLost text ] ]
             | _ -> ()
         ]
     ]

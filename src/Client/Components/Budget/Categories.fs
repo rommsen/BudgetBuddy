@@ -40,15 +40,36 @@ type SaveCall =
     /// Gruppe aktivieren oder deaktivieren aus dem Gruppen-Formular (budgeting-nyx75).
     | SavingGroupActive
 
-/// Das offene Formular. `Saving`: der Aufruf läuft, Speichern und Schließen sind gesperrt. `Error`: die Meldung
-/// des Servers, sie bleibt im Formular am Feld (`FailedCall`), bis etwas geändert wird. `Deactivated`: Deaktivieren
+/// Warum ein Speichern nicht gelang (infrastructure-wk8wp): rot die Ablehnung, gelb der unklare Ausgang.
+type SaveFailure =
+    /// Der Server lehnte ab, mit Grund.
+    | SaveRefused of message: string
+    /// Der Aufruf brach ab, ob gespeichert ist, ist unbekannt.
+    | SaveLost of message: string
+
+/// Die Meldung zu einem Fehlschlag: `refused` steht vor dem Grund der Ablehnung, `unclear` ist der Satzteil nach „Ob“.
+let failureText (refused: string) (unclear: string) (failure: SaveFailure) : string =
+    match failure with
+    | SaveRefused message -> $"{refused}: {message}"
+    | SaveLost message -> $"Ob {unclear}, ist unklar: {message.TrimEnd '.'}."
+
+let private notSavedText = failureText "Nicht gespeichert" "gespeichert wurde"
+
+/// Die Meldung im Formular: am Feld genügt der Grund der Ablehnung.
+let formFailureText (failure: SaveFailure) : string =
+    match failure with
+    | SaveRefused message -> message
+    | SaveLost _ -> notSavedText failure
+
+/// Das offene Formular. `Saving`: der Aufruf läuft, Speichern und Schließen sind gesperrt. `Error`: der
+/// Fehlschlag, er bleibt im Formular am Feld (`FailedCall`), bis etwas geändert wird. `Deactivated`: Deaktivieren
 /// gelang, Name und Gruppe gehen noch hinaus; schließt das Formular, steht die Zeile im Bereich Deaktiviert mit dem Satz
 /// zu YNAB. `GroupChoiceOpen`: die Auswahl der Gruppe steht offen über dem Formular (oberste Ebene, §7.8 Punkt 6).
 type Form =
     { Editor: Editor
       Saving: SaveCall option
-      Error: string option
-      /// Welcher Aufruf abgelehnt wurde: Name und Gruppe stehen am Feld Name, Aktiv am Schalter.
+      Error: SaveFailure option
+      /// Welcher Aufruf scheiterte: Name und Gruppe stehen am Feld Name, Aktiv am Schalter.
       FailedCall: SaveCall option
       Deactivated: bool
       GroupChoiceOpen: bool
@@ -73,10 +94,14 @@ type Mark =
     | GroupLit of Guid
     /// Das Feld Gruppe im Kategorie-Formular leuchtet (neue Gruppe aus „Neue Gruppe“ angelegt).
     | GroupFieldLit
-    /// Rot am Eintrag im Bereich Deaktiviert (Aktivieren einer Kategorie oder Gruppe abgelehnt).
-    | ReactivateFailed of Guid * string
-    /// Rot unter dem Kopf der Gruppe (Reihenfolge abgelehnt).
-    | OrderFailed of Guid * string
+    /// Am Eintrag im Bereich Deaktiviert (Aktivieren einer Kategorie oder Gruppe scheiterte).
+    | ReactivateFailed of Guid * SaveFailure
+    /// Unter dem Kopf der Gruppe (Reihenfolge scheiterte).
+    | OrderFailed of Guid * SaveFailure
+
+/// Der Satz unter dem Kopf der Gruppe und am Eintrag im Bereich Deaktiviert.
+let orderFailureText = failureText "Reihenfolge nicht gespeichert" "die Reihenfolge gespeichert ist"
+let reactivateFailureText = failureText "Nicht aktiviert" "aktiviert wurde"
 
 /// Das stille Neuladen der Liste scheiterte: Hinweis oben auf der Seite, bis ein Neu-Lesen gelingt.
 type ListStale = { Reason: string; Rereading: bool }
@@ -125,27 +150,27 @@ type Msg =
     | Save
     /// "Abbrechen", Schließen oder Esc. Im Gruppen-Formular aus "Neue Gruppe" zurück zum Kategorie-Formular.
     | CloseForm
-    | CategorySaved of Result<Guid, string>
-    | GroupSaved of name: string * Result<Guid, string>
+    | CategorySaved of Result<Guid, SaveFailure>
+    | GroupSaved of name: string * Result<Guid, SaveFailure>
     /// "Zurück": zur Budget-Seite.
     | Leave
     /// Der Schalter "Aktiv" im Kategorie- oder Gruppen-Formular.
     | ActiveToggled of bool
     /// Antwort auf Deaktivieren oder Aktivieren aus dem Formular.
-    | ActiveSaved of Result<unit, string>
+    | ActiveSaved of Result<unit, SaveFailure>
     /// Pfeil hoch oder runter (oder Alt+↑/↓ am PC) an einer Kategorie.
     | MoveCategory of Guid * OrderStep
-    | OrderSaved of groupId: Guid * Result<unit, string>
+    | OrderSaved of groupId: Guid * Result<unit, SaveFailure>
     /// Den Abschnitt "Deaktiviert (n)" auf- oder zuklappen.
     | ToggleInactive
     /// "Aktivieren" im Abschnitt Deaktiviert.
     | Reactivate of Guid
-    | Reactivated of categoryId: Guid * Result<unit, string>
+    | Reactivated of categoryId: Guid * Result<unit, SaveFailure>
     /// Antwort auf Deaktivieren oder Aktivieren einer Gruppe aus dem Formular (budgeting-nyx75).
-    | GroupActiveSaved of Result<unit, string>
+    | GroupActiveSaved of Result<unit, SaveFailure>
     /// "Aktivieren" an einer Gruppe im Abschnitt Deaktiviert.
     | ReactivateGroup of Guid
-    | GroupReactivated of groupId: Guid * Result<unit, string>
+    | GroupReactivated of groupId: Guid * Result<unit, SaveFailure>
     /// „Neu laden“ am Hinweis „Liste nicht neu geladen“.
     | RereadList
     /// Das Leuchten endet, mit seiner Zählung.
@@ -172,30 +197,30 @@ let private loadCmd (generation: int) (answer: int * Result<ManagedCategoryGroup
         (fun () -> Client.Retry.reading Api.categories.getCategoryGroups ())
         ()
         (fun result -> answer (generation, result))
-        (fun ex -> answer (generation, Error ex.Message))
+        (fun ex -> answer (generation, Error (Client.Retry.failureText ex)))
+
+/// Ein Aufruf, der etwas speichert: eine Ablehnung des Servers und ein Abbruch kommen getrennt an.
+let saveCmdWith (call: 'save -> Async<Result<'ok, string>>) (save: 'save) (answer: Result<'ok, SaveFailure> -> Msg) : Cmd<Msg> =
+    Cmd.OfAsync.either
+        call
+        save
+        (Result.mapError SaveRefused >> answer)
+        (fun ex -> answer (Error (SaveLost (Client.Retry.failureText ex))))
 
 let private saveCategoryCmd (save: CategorySave) : Cmd<Msg> =
-    Cmd.OfAsync.either (fun s -> Api.categories.saveCategory s) save CategorySaved (fun ex -> CategorySaved (Error ex.Message))
+    saveCmdWith (fun s -> Api.categories.saveCategory s) save CategorySaved
 
 let private saveGroupCmd (save: CategoryGroupSave) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        (fun s -> Api.categories.saveCategoryGroup s)
-        save
-        (fun result -> GroupSaved (save.Name.Trim(), result))
-        (fun ex -> GroupSaved (save.Name.Trim(), Error ex.Message))
+    saveCmdWith (fun s -> Api.categories.saveCategoryGroup s) save (fun result -> GroupSaved (save.Name.Trim(), result))
 
-let private setActiveCmd (save: CategoryActiveSave) (answer: Result<unit, string> -> Msg) : Cmd<Msg> =
-    Cmd.OfAsync.either (fun s -> Api.categories.setCategoryActive s) save answer (fun ex -> answer (Error ex.Message))
+let private setActiveCmd (save: CategoryActiveSave) (answer: Result<unit, SaveFailure> -> Msg) : Cmd<Msg> =
+    saveCmdWith (fun s -> Api.categories.setCategoryActive s) save answer
 
-let private setGroupActiveCmd (save: CategoryGroupActiveSave) (answer: Result<unit, string> -> Msg) : Cmd<Msg> =
-    Cmd.OfAsync.either (fun s -> Api.categories.setCategoryGroupActive s) save answer (fun ex -> answer (Error ex.Message))
+let private setGroupActiveCmd (save: CategoryGroupActiveSave) (answer: Result<unit, SaveFailure> -> Msg) : Cmd<Msg> =
+    saveCmdWith (fun s -> Api.categories.setCategoryGroupActive s) save answer
 
 let private saveOrderCmd (save: CategoryOrderSave) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        (fun s -> Api.categories.setCategoryOrder s)
-        save
-        (fun result -> OrderSaved (save.GroupId, result))
-        (fun ex -> OrderSaved (save.GroupId, Error ex.Message))
+    saveCmdWith (fun s -> Api.categories.setCategoryOrder s) save (fun result -> OrderSaved (save.GroupId, result))
 
 let private groupsOf (model: Model) : ManagedCategoryGroup list =
     match model.Groups with
@@ -578,9 +603,13 @@ let endsMark (msg: Msg) : bool =
 let private saving (model: Model) : bool =
     model.Form |> Option.exists (fun f -> f.IsSaving)
 
-/// Der Fehler des Servers im eigenen Formular, am Feld des abgelehnten Aufrufs.
-let private failedIn (call: SaveCall) (message: string) (model: Model) : Model =
-    { model with Form = model.Form |> Option.map (fun f -> { f with Saving = None; Error = Some message; FailedCall = Some call }) }
+/// Der Fehlschlag im eigenen Formular, am Feld des gescheiterten Aufrufs.
+let private failedIn (call: SaveCall) (failure: SaveFailure) (model: Model) : Model =
+    { model with Form = model.Form |> Option.map (fun f -> { f with Saving = None; Error = Some failure; FailedCall = Some call }) }
+
+/// Ohne eigenes Formular (etwa nach „Zurück“) steht der Fehlschlag in der Leiste, am PC als Toast.
+let private failedAway (failure: SaveFailure) : ExternalMsg =
+    ShowToast (notSavedText failure, (match failure with SaveRefused _ -> ToastError | SaveLost _ -> ToastWarning))
 
 /// Das Leuchten, wenn das Formular nach dem Umschalten (oder dem Speichern danach) schließt (Regel R3, budgeting-sx9v5,
 /// budgeting-nyx75): aktiv leuchtet `lit` an ihrem Platz (Zeile der Kategorie oder Kopf der Gruppe), deaktiviert der
@@ -702,8 +731,8 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         | Ok _, _ ->
             let reloaded, cmd = reload model
             reloaded, cmd, ShowToast ("Gespeichert", ToastSuccess)
-        | Error message, _ when isOwn -> failedIn SavingCategory message model, Cmd.none, NoOp
-        | Error message, _ -> model, Cmd.none, ShowToast ($"Nicht gespeichert: {message}", ToastError)
+        | Error failure, _ when isOwn -> failedIn SavingCategory failure model, Cmd.none, NoOp
+        | Error failure, _ -> model, Cmd.none, failedAway failure
     | GroupSaved (name, result) ->
         let own =
             match model.Form with
@@ -725,8 +754,8 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         | Ok id, None ->
             let reloaded, cmd = reload (withGroup id name model)
             reloaded, cmd, ShowToast ("Gruppe gespeichert", ToastSuccess)
-        | Error message, Some _ -> failedIn SavingGroup message model, Cmd.none, NoOp
-        | Error message, None -> model, Cmd.none, ShowToast ($"Nicht gespeichert: {message}", ToastError)
+        | Error failure, Some _ -> failedIn SavingGroup failure model, Cmd.none, NoOp
+        | Error failure, None -> model, Cmd.none, failedAway failure
     | Leave -> { model with Form = None }, Cmd.none, BackToBudget
     | ActiveToggled active ->
         let toggled =
@@ -763,14 +792,14 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
                 | _, None ->
                     let reloaded, cmd = reload { changed with Form = None }
                     reloaded, cmd, NoOp
-            | Error message -> failedIn SavingActive message model, Cmd.none, NoOp
+            | Error failure -> failedIn SavingActive failure model, Cmd.none, NoOp
         | _ ->
             match result with
             // Ohne eigenes Formular (etwa nach "Zurück"): BB hat geändert, die Liste holt den Stand.
             | Ok () ->
                 let reloaded, cmd = reload model
                 reloaded, cmd, NoOp
-            | Error message -> model, Cmd.none, ShowToast ($"Nicht gespeichert: {message}", ToastError)
+            | Error failure -> model, Cmd.none, failedAway failure
     | MoveCategory (categoryId, step) ->
         let target =
             groupsOf model
@@ -794,11 +823,11 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
             saveOrderCmd { GroupId = groupId; CategoryIds = order },
             NoOp
         | _ -> { model with OrderCalls = Map.remove groupId model.OrderCalls }, Cmd.none, NoOp
-    | OrderSaved (groupId, Error message) ->
+    | OrderSaved (groupId, Error failure) ->
         // Die wartende Reihenfolge fällt weg, das Neuladen zeigt den Stand von BB.
-        // Rot unter dem Kopf der Gruppe, bis zur nächsten Aktion.
+        // Unter dem Kopf der Gruppe, bis zur nächsten Aktion.
         let failed, _ =
-            marked (OrderFailed (groupId, $"Reihenfolge nicht gespeichert: {message}")) { model with OrderCalls = Map.remove groupId model.OrderCalls }
+            marked (OrderFailed (groupId, failure)) { model with OrderCalls = Map.remove groupId model.OrderCalls }
         let reloaded, cmd = reload failed
         reloaded, cmd, NoOp
     | ToggleInactive -> { model with InactiveOpen = not model.InactiveOpen }, Cmd.none, NoOp
@@ -815,10 +844,10 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         let lit, flashCmd = marked (CategoryLit categoryId) model
         let reloaded, cmd = reload lit
         reloaded, Cmd.batch [ cmd; flashCmd ], NoOp
-    | Reactivated (categoryId, Error message) ->
-        // Zurück in den Bereich Deaktiviert, rot an ihrer Zeile.
+    | Reactivated (categoryId, Error failure) ->
+        // Zurück in den Bereich Deaktiviert, der Fehlschlag an ihrer Zeile.
         let back = { withActive categoryId false model with InactiveOpen = true }
-        let failed, _ = marked (ReactivateFailed (categoryId, $"Nicht aktiviert: {message}")) back
+        let failed, _ = marked (ReactivateFailed (categoryId, failure)) back
         let reloaded, cmd = reload failed
         reloaded, cmd, NoOp
     | GroupActiveSaved result ->
@@ -845,14 +874,14 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
                 let reloaded, cmd = reload { model with Form = None }
                 reloaded, cmd, NoOp
             // Die Ablehnung steht am Schalter, nie als Toast.
-            | Error message, _ -> failedIn SavingGroupActive message model, Cmd.none, NoOp
+            | Error failure, _ -> failedIn SavingGroupActive failure model, Cmd.none, NoOp
         | _ ->
             match result with
             // Ohne eigenes Formular (etwa nach "Zurück"): BB hat geändert, die Liste holt den Stand.
             | Ok () ->
                 let reloaded, cmd = reload model
                 reloaded, cmd, NoOp
-            | Error message -> model, Cmd.none, ShowToast ($"Nicht gespeichert: {message}", ToastError)
+            | Error failure -> model, Cmd.none, failedAway failure
     | ReactivateGroup groupId ->
         let known = groupsOf model |> List.exists (fun g -> g.Id = groupId && not g.Active)
         if known then
@@ -867,10 +896,10 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         let lit, flashCmd = marked (GroupLit groupId) model
         let reloaded, cmd = reload lit
         reloaded, Cmd.batch [ cmd; flashCmd ], NoOp
-    | GroupReactivated (groupId, Error message) ->
-        // Zurück in den Bereich Deaktiviert, rot am Eintrag.
+    | GroupReactivated (groupId, Error failure) ->
+        // Zurück in den Bereich Deaktiviert, der Fehlschlag am Eintrag.
         let back = { withGroupActive groupId false model with InactiveOpen = true }
-        let failed, _ = marked (ReactivateFailed (groupId, $"Nicht aktiviert: {message}")) back
+        let failed, _ = marked (ReactivateFailed (groupId, failure)) back
         let reloaded, cmd = reload failed
         reloaded, cmd, NoOp
 

@@ -542,7 +542,7 @@ let private reviewMarkHintView (hint: ReviewMarkHint) : ReactElement =
                 prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.attention} font-medium shrink-0"
                 prop.text hint.Title
             ]
-            Truncate.text Tokens.ListRoles.muted hint.Reason
+            Truncate.text Tokens.ListRoles.muted (ErrorDisplay.sentenceStart hint.Reason)
         ]
     ]
 
@@ -1186,7 +1186,7 @@ let detailReviewButtonFor (model: Model) (entry: LedgerEntryView) : DetailReview
 
 let private noticeView (notice: DetailNotice) : ReactElement =
     let yellow (title: string) (reason: string) =
-        Detail.notice { Tone = Detail.NoticeYellow; Badge = title; Reason = reason; Action = None }
+        Detail.notice { Tone = Detail.NoticeYellow; Badge = title; Reason = ErrorDisplay.sentenceStart reason; Action = None }
     match notice with
     | RemovedNotice (removal, reason) ->
         Detail.notice { Tone = Detail.NoticeNeutral; Badge = removalWordAtStart removal; Reason = reason; Action = None }
@@ -1755,7 +1755,7 @@ let private memoEditorFor
     let problem =
         match memoDraftProblem edit.MemoDraft, memoRow with
         | Some problem, _ -> Some problem
-        | None, Some (MemoCommandFailed message) -> Some message
+        | None, Some (MemoCommandFailed message) -> Some (ErrorDisplay.sentenceStart message)
         | None, _ -> None
     let busy = (memoRow = Some MemoSending)
     Detail.memoEditor
@@ -6084,7 +6084,7 @@ let private classifyBody (dispatch: Msg -> unit) (accountName: string) (draft: C
               prop.custom ("data-testid", "depot-classify-error")
               prop.role "alert"
               prop.className $"pt-2 {Tokens.FontSizes.xs} {Tokens.Colors.error}"
-              prop.children [ for index, reason in List.indexed reasons -> Html.p [ prop.key index; prop.text reason ] ]
+              prop.children [ for index, reason in List.indexed reasons -> Html.p [ prop.key index; prop.text (ErrorDisplay.sentenceStart reason) ] ]
           ]
       | ClassifyIdle
       | ClassifySending _

@@ -1594,3 +1594,64 @@ let settingRemovalWiringTests =
                 Expect.isFalse (isWired $"{init}\n{run}\n{call}") "nach app.Run"
                 Expect.isFalse (isWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
     ]
+
+// ============================================================================
+// Roher Text einer Ausnahme im Client (infrastructure-wk8wp)
+// ============================================================================
+
+/// Records mit einem Feld `Message`, das ein Text für Roman ist (Props der DS-Bausteine, `Toast`).
+let private messageRecords = set [ "props"; "item" ]
+
+/// Stellen, die den Text einer Ausnahme verwenden statt `Retry.failureText`: `<name>.Message` an einem Wert, der kein
+/// Record aus `messageRecords` ist, `_.Message`, und eine als Text gesetzte Ausnahme `ex` (`string ex`, `ex.ToString()`,
+/// `$"{ex}"`, `%A`). Auch in den Löchern interpolierter Texte.
+let rawExceptionTexts (source: string) : string list =
+    let code, literals = lex source
+    let holes =
+        literals
+        |> List.filter (fun l -> l.Dollars > 0)
+        |> List.collect (fun l -> [ for m in Regex.Matches(l.Text, @"\{[^{}]*\}") -> m.Value ])
+    [ for text in code :: holes do
+          for m in Regex.Matches(text, @"(?<![\w.])([a-z_][\w']*)\??\.Message\b") do
+              if not (messageRecords.Contains m.Groups[1].Value) then m.Value
+          for m in Regex.Matches(text, @"\bstring\s+\(?ex\b|\bex\.(ToString|StackTrace|InnerException|GetBaseException)\b|\bex\s*\|>\s*string\b|\{\s*ex\s*[:}]") do
+              m.Value ]
+
+[<Tests>]
+let clientExceptionTextTests =
+    testList "Client: kein roher Text einer Ausnahme" [
+        test "Der Text einer Ausnahme geht nur über Retry.failureText in die Seite" {
+            // Gegenbeweis: jede Schreibweise, die das englische „Http error (0) …“ zeigte, wird gemeldet.
+            for bad in
+                [ "(fun ex -> Loaded (Error ex.Message))"
+                  "(fun error -> Lost error.Message)"
+                  "with e -> Error (e.Message)"
+                  "Result.mapError _.Message"
+                  "Error $\"Nicht geladen: {ex.Message}\""
+                  "Error $\"Nicht geladen: {ex}\""
+                  "Error (string ex)"
+                  "Error (ex.ToString ())" ] do
+                Expect.equal (rawExceptionTexts bad).Length 1 $"erkannt: {bad}"
+            for good in
+                [ "(fun ex -> Loaded (Error (Retry.failureText ex)))"
+                  "prop.text props.Message"
+                  "Message = item.Message"
+                  "(line: Feedback.Message)"
+                  "// ex.Message"
+                  "let text = \"ex.Message\"" ] do
+                Expect.isEmpty (rawExceptionTexts good) $"erlaubt: {good}"
+
+            let clientDir = Path.Combine(repoRoot, "src", "Client")
+            let files =
+                Directory.EnumerateFiles(clientDir, "*.fs", SearchOption.AllDirectories)
+                |> Seq.map (fun p -> Path.GetRelativePath(clientDir, p).Replace('\\', '/'), File.ReadAllText p)
+                |> Seq.filter (fun (rel, _) -> not ([ "bin/"; "obj/"; "fable_modules/" ] |> List.exists (fun (dir: string) -> rel.StartsWith dir)))
+                |> Seq.toList
+            Expect.isGreaterThan files.Length 50 "der Wächter sieht den Client"
+            // `Retry.fs` schreibt den rohen Text in die Konsole, sonst nirgends hin.
+            let retry, others = files |> List.partition (fun (rel, _) -> rel = "Retry.fs")
+            Expect.equal (retry |> List.collect (snd >> rawExceptionTexts)) [ "ex.Message" ] "nur `logRaw`"
+            let found = others |> List.collect (fun (rel, source) -> rawExceptionTexts source |> List.map (fun hit -> $"{rel}: {hit}"))
+            Expect.isEmpty found "stattdessen Retry.failureText"
+        }
+    ]

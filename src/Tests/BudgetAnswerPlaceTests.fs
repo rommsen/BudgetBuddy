@@ -85,9 +85,6 @@ type private Call =
       Start: Msg list
       Refused: Msg * string
       Lost: Msg * string
-      /// Der Ton der Ablehnung im Meldungsplatz, ein Abbruch ist rot. `None` beim Target: rot bei offenem Tab Target, sonst
-      /// gelb, bis infrastructure-wk8wp die Farben vereinheitlicht.
-      RefusedTone: ToastType option
       Done: Msg
       /// Lässt sich die Kategorie wechseln, solange der Aufruf läuft? Eine Verschiebung hält den Inspektor fest.
       Switches: bool }
@@ -109,14 +106,12 @@ let private calls : Call list =
           Start = start
           Refused = (MoveAnswered (Error "nein"), refused)
           Lost = (MoveCallLost "weg", "Ob verschoben wurde, ist unklar: weg. Der Stand wird gleich neu gelesen.")
-          RefusedTone = Some ToastError
           Done = moved
           Switches = false }
     [ { Name = "Zuweisen"
         Start = [ AssignTextChanged "120"; AssignFieldLeft ]
         Refused = (AssignAnswered (Error "nein"), "Nicht zugewiesen: nein")
         Lost = (AssignCallLost "weg", "Ob zugewiesen wurde, ist unklar: weg. Der Stand wird gleich neu gelesen.")
-        RefusedTone = Some ToastError
         Done = AssignAnswered (Ok (reportOf [ food, "Essen", 100m, 120m ]))
         Switches = true }
       move "Fehlbetrag" [ CoverMissing ] "Nicht zugewiesen: nein"
@@ -127,14 +122,12 @@ let private calls : Call list =
         Start = [ SetTargetPause PauseTarget ]
         Refused = (TargetPauseAnswered (food, current, Error "nein"), "Pause nicht gespeichert: nein")
         Lost = (TargetPauseCallLost (food, current, "weg"), "Ob die Pause gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen.")
-        RefusedTone = Some ToastError
         Done = TargetPauseAnswered (food, current, Ok (Some PausedInBb))
         Switches = true }
       { Name = "Target speichern"
         Start = [ SelectInspectorTab TargetTab; TargetAmountChanged "120"; SaveTarget ]
         Refused = (TargetChangeAnswered (food, current, Error "nein"), "Target nicht gespeichert: nein")
         Lost = (TargetChangeCallLost (food, current, "weg"), Components.Budget.TargetFormCore.targetCallLostText true "weg")
-        RefusedTone = None
         Done = TargetChangeAnswered (food, current, Ok (TargetWritten (Some (target 120m))))
         Switches = true } ]
 
@@ -151,17 +144,18 @@ let private running (call: Call) : Model =
 /// Essen nicht gezeigt: Meldung mit Namen im Platz. Eine Ablehnung oder ein Abbruch außerhalb eines Panels von
 /// Essen darf nie in einem Panel stehen.
 let private expectNamed (way: string) (call: Call) (model: Model) =
-    for kind, (msg, text), expected in [ "Ablehnung", call.Refused, call.RefusedTone; "Abbruch", call.Lost, Some ToastError ] do
+    // infrastructure-wk8wp: Bug, ein Abbruch stand rot wie eine Ablehnung, eine Ablehnung des Targets gelb.
+    for kind, (msg, text), expected in [ "Ablehnung", call.Refused, ToastError; "Abbruch", call.Lost, ToastWarning ] do
         match placeOf (step msg model) with
         | InSlot (tone, shown) ->
             Expect.equal shown (named text) $"{call.Name}, {way}, {kind}"
-            expected |> Option.iter (fun expected -> Expect.equal tone expected $"{call.Name}, {way}, {kind}: Ton")
+            Expect.equal tone expected $"{call.Name}, {way}, {kind}: Ton"
         | other -> failtest $"{call.Name}, {way}, {kind}: Meldung im Platz erwartet, kam {other}"
 
 let private expectLine (way: string) (call: Call) (model: Model) =
-    for kind, (msg, text) in [ "Ablehnung", call.Refused; "Abbruch", call.Lost ] do
+    for kind, (msg, text), expected in [ "Ablehnung", call.Refused, LineError; "Abbruch", call.Lost, LineWarning ] do
         match placeOf (step msg model) with
-        | InPanel (_, shown) -> Expect.equal shown text $"{call.Name}, {way}, {kind}"
+        | InPanel (tone, shown) -> Expect.equal (tone, shown) (expected, text) $"{call.Name}, {way}, {kind}"
         | other -> failtest $"{call.Name}, {way}, {kind}: Zeile im Panel erwartet, kam {other}"
 
 let private budgetPageTests =
@@ -281,7 +275,7 @@ let private dialogTests =
             Expect.equal (placeOf (step refused left)) (InSlot (ToastError, "Pause nicht gespeichert · Essen: nein")) "Ablehnung"
             Expect.equal
                 (placeOf (step lost left))
-                (InSlot (ToastError, "Ob die Pause gespeichert ist, ist unklar · Essen: weg. Der Stand wird gleich neu gelesen."))
+                (InSlot (ToastWarning, "Ob die Pause gespeichert ist, ist unklar · Essen: weg. Der Stand wird gleich neu gelesen."))
                 "Abbruch"
             let ineffective = PreviewPauseAnswered (1, current, food, PauseTarget, Ok None)
             Expect.equal (placeOf (step ineffective pausing)) Silent "ohne Wirkung: im Dialog"
@@ -329,12 +323,12 @@ let private checkTests =
                 let sent = checkPage |> run msgs
                 Expect.notEqual sent.TargetCall TargetIdle $"Vorbedingung: {name} läuft"
                 let cases =
-                    [ changed (Error "nein"), ToastError, "Target nicht gespeichert: nein"
-                      changed (Ok (TargetChangedMeanwhile None)), ToastWarning, "Target nicht gespeichert: " + TargetChangedMeanwhileText
-                      TargetChangeCallLost (food, current, "weg"), ToastError, Components.Budget.TargetFormCore.targetCallLostText true "weg" ]
-                for msg, tone, text in cases do
+                    [ changed (Error "nein"), (ToastError, LineError), "Target nicht gespeichert: nein"
+                      changed (Ok (TargetChangedMeanwhile None)), (ToastWarning, LineWarning), "Target nicht gespeichert: " + TargetChangedMeanwhileText
+                      TargetChangeCallLost (food, current, "weg"), (ToastWarning, LineWarning), Components.Budget.TargetFormCore.targetCallLostText true "weg" ]
+                for msg, (tone, line), text in cases do
                     match placeOf (step msg sent) with
-                    | InRow (_, shown) when not panel -> Expect.equal shown text $"{name}: in der Zeile"
+                    | InRow (shownTone, shown) when not panel -> Expect.equal (shownTone, shown) (line, text) $"{name}: in der Zeile"
                     | Silent when panel -> ()
                     | other -> failtest $"{name}, {msg}: auf der Seite, kam {other}"
                     let named = InSlot (tone, named text)
@@ -344,7 +338,7 @@ let private checkTests =
                     Expect.equal (placeOf (step msg loading)) named $"{name}, {msg}: wieder da, die Prüfung lädt noch"
                     let loaded = loading |> run [ TargetCheckLoaded (loading.TargetCheck.Generation, Ok checkData) ]
                     match placeOf (step msg loaded) with
-                    | InRow (_, shown) -> Expect.equal shown text $"{name}: wieder da"
+                    | InRow (shownTone, shown) -> Expect.equal (shownTone, shown) (line, text) $"{name}: wieder da"
                     | other -> failtest $"{name}, {msg}: wieder auf Targets prüfen, kam {other}"
                     let folded = loaded |> run [ ToggleCheckGroup SpendsMore ]
                     Expect.equal (placeOf (step msg folded)) named $"{name}, {msg}: Gruppe zu, die Zeile sieht niemand"

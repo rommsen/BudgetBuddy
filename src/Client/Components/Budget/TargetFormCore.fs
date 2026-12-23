@@ -10,8 +10,10 @@ open Client.DesignSystem
 
 /// Was über dem Formular steht, nachdem eine Antwort kam (budgeting-k8wq3).
 type TargetNotice =
-    /// Der Server lehnte ab oder der Aufruf brach ab, mit der konkreten Meldung. Die Eingabe bleibt stehen.
+    /// Der Server lehnte ab, mit der konkreten Meldung (rot). Die Eingabe bleibt stehen.
     | TargetRejectedNotice of message: string
+    /// Der Aufruf brach ab, ob gespeichert ist, ist offen (gelb). Die Eingabe bleibt stehen.
+    | TargetLostNotice of message: string
     /// BBs Stand war ein anderer als der gezeigte (`TargetChangedMeanwhile`, budgeting-eh8xe): nichts gespeichert,
     /// der Tab zeigt BBs Stand, die Eingabe bleibt. Ein offener Hinweis, kein Fehler (gelb, ADR 0075).
     | TargetChangedMeanwhileNotice
@@ -530,7 +532,7 @@ let targetCallLostText (rereads: bool) (message: string) : string =
 
 /// Der Aufruf dieses Formulars brach ab: die Eingabe bleibt, mit dem Satz aus `targetCallLostText`.
 let formTakeCallLost (text: string) (form: TargetForm) : TargetForm =
-    { form with Notice = Some (TargetRejectedNotice text) }
+    { form with Notice = Some (TargetLostNotice text) }
 
 /// Wie ein Knopf im Formular aussieht: `Busy` dreht und behält den Fokus (`Button.IsBusy`), `Disabled`
 /// sperrt (budgeting-g2ty9, F1 und F2).
@@ -578,6 +580,8 @@ type SaveLine =
     | SheetLineAbove
     /// Die Absage des Formulars, rot.
     | RejectionAbove of text: string
+    /// Der Aufruf des Formulars brach ab, gelb: ob das Target gespeichert ist, ist offen.
+    | LostCallAbove of text: string
     | NothingAbove
 
 /// Die Zeile des Sheets geht der Absage des Formulars vor: Sie ist nie älter. Im Tab Target geht die Absage selbst als
@@ -589,13 +593,15 @@ let formSaveLine (sheetLineShown: bool) (notice: TargetNotice option) : SaveLine
     match sheetLineShown, notice with
     | true, _ -> SheetLineAbove
     | false, Some (TargetRejectedNotice text) -> RejectionAbove text
+    | false, Some (TargetLostNotice text) -> LostCallAbove text
     | false, Some TargetChangedMeanwhileNotice
     | false, None -> NothingAbove
 
 /// Der Hinweis über dem Formular oder unter dem Speichern-Knopf.
 let targetNoticeText (notice: TargetNotice) : string =
     match notice with
-    | TargetRejectedNotice message -> message
+    | TargetRejectedNotice message
+    | TargetLostNotice message -> message
     | TargetChangedMeanwhileNotice -> TargetChangedMeanwhileText
 
 /// Ein Satz je Verlust für die Warnung vor dem Wechsel der Art.

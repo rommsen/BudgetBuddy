@@ -14,7 +14,7 @@ let private loadCmd (load: int) (query: Shared.Budgeting.IncomeExpenseQuery) : C
         (fun q -> Retry.reading Api.budget.getIncomeExpenseReport q)
         query
         (fun result -> Loaded (load, result))
-        (fun ex -> Loaded (load, Error ex.Message))
+        (fun ex -> Loaded (load, Error (Retry.failureText ex)))
 
 /// Startet ein neues Laden für den Zeitraum des Modells: die Nummer steigt, eine ältere Antwort gilt danach nicht mehr.
 /// Offene Buchungen schließen, ihre Zeile und ihr Monat gehören zum alten Zeitraum.
@@ -37,13 +37,13 @@ let private drillCmd (load: int) (subject: DrillSubject) (request: DrillRequest)
             (fun q -> Retry.reading Api.ledger.getCategoryMonthEntries q)
             query
             (fun result -> answer (result |> Result.map (entriesOfMonth subject)))
-            (fun ex -> answer (Error ex.Message))
+            (fun ex -> answer (Error (Retry.failureText ex)))
     | UncategorizedRequest query ->
         Cmd.OfAsync.either
             (fun q -> Retry.reading Api.ledger.getLedgerEntriesPage q)
             query
             (fun page -> answer (Ok (entriesOfPage page)))
-            (fun ex -> answer (Error ex.Message))
+            (fun ex -> answer (Error (Retry.failureText ex)))
 
 /// Zeigt `drill` und lädt seine Buchungen mit neuer Nummer; eine Antwort zu einer früheren Zelle gilt danach nicht.
 /// Ohne bekannte Kategorie der Einnahmen steht die Meldung gleich da.

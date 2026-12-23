@@ -105,7 +105,7 @@ let tests =
             let call (_: string) (_: TargetPauseRequest) : Async<Result<PauseSource option, string>> =
                 async { return raise (statusZero ()) }
             let request : TargetPauseRequest = { CategoryId = categoryId; Intent = PauseTarget; CommandId = None }
-            expectAfter 400 (PreviewPauseCallLost (2, monthKey, categoryId, PauseTarget, "Http error (0)")) (previewPauseCmdWith call { Generation = 2; Month = monthKey; Request = request })
+            expectAfter 400 (PreviewPauseCallLost (2, monthKey, categoryId, PauseTarget, "keine Verbindung zum Server")) (previewPauseCmdWith call { Generation = 2; Month = monthKey; Request = request })
         }
 
         // budgeting-eh8xe: Target ändern bekommt seine Befehls-Id.
@@ -124,7 +124,7 @@ let tests =
                 { CategoryId = Guid.NewGuid(); Shown = None; Wanted = None; CommandId = None }
             let call (_: string) (_: TargetChangeRequest) : Async<Result<TargetChangeResult, string>> =
                 async { return raise (statusZero ()) }
-            expectAfter 400 (TargetChangeCallLost (request.CategoryId, monthKey, "Http error (0)")) (targetChangeCmdWith call monthKey request)
+            expectAfter 400 (TargetChangeCallLost (request.CategoryId, monthKey, "keine Verbindung zum Server")) (targetChangeCmdWith call monthKey request)
         }
 
         // Review-Fund budgeting-q8m4z: das Ausgleichen hatte keinen Test für die Wiederholung nach Status 0.

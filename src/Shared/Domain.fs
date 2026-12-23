@@ -826,7 +826,8 @@ let ynabErrorText (error: YnabError) : string =
     match error with
     | RateLimitExceeded seconds -> $"Rate-Limit (HTTP 429), erneut in {seconds} Sekunden"
     | Unauthorized _ -> "YNAB-Token ungültig (HTTP 401)"
-    | NetworkError message -> $"Netzwerkfehler: {message}"
+    // Nur der Client baut diesen Fall, mit dem Grund aus `Retry.failureText`: das kann auch ein Fehler des Servers sein.
+    | NetworkError message -> message
     | InvalidResponse message -> $"YNAB hat abgelehnt: {message}"
     | BudgetNotFound _ -> "Budget in YNAB nicht gefunden"
     | AccountNotFound _ -> "Konto in YNAB nicht gefunden"
@@ -906,7 +907,8 @@ let rulesErrorToString (error: RulesError) : string =
     | RulesError.CategoryNotFound categoryId -> $"Kategorie nicht gefunden: {categoryId}"
     | RulesError.CategoryLookupFailed reason -> $"Kategorie konnte nicht nachgeschlagen werden: {reason}"
     | RulesError.ValidationFailed errors -> String.concat "; " errors
-    | RulesError.DatabaseError (operation, message) -> $"Datenbankfehler bei {operation}: {message}"
+    // `message` ist schon der ganze Satz: vom Server ein fester, vom Client der Grund eines Abbruchs (infrastructure-wk8wp).
+    | RulesError.DatabaseError (_, message) -> message
 
 // ============================================
 // Manual Transaction Entry

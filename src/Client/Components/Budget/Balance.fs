@@ -333,7 +333,7 @@ let private failureReason (outcome: LineOutcome) : string option =
 let private failureLine (refused: string) (unclear: string) (failure: CallFailure) : BalanceResult =
     match failure with
     | CallRefused reason -> ResultRefused $"{refused}: {reason}"
-    | CallBroken message -> ResultUnclear $"Unklar, ob {unclear} wurde: {message}."
+    | CallBroken message -> ResultUnclear $"Unklar, ob {unclear} wurde: {message.TrimEnd '.'}."
 
 let private partial (head: string) (report: ApplyReport) : BalanceResult =
     let failures =
@@ -493,10 +493,10 @@ let closedResult (msg: Msg) : BalanceResult option =
     match msg with
     | Answered (_, Ok report) -> Some (runResult report false)
     | Answered (_, Error reason) -> Some (failureLine "Nicht zurückgenommen" "zurückgenommen" (CallRefused reason))
-    | CallLost (_, message) -> Some (ResultUnclear $"Unklar, ob zurückgenommen wurde: {message}. Der Stand wird neu gelesen.")
+    | CallLost (_, message) -> Some (ResultUnclear $"Unklar, ob zurückgenommen wurde: {message.TrimEnd '.'}. Der Stand wird neu gelesen.")
     | UndoAnswered (_, Ok report) -> Some (closedUndoResult report)
     | UndoAnswered (_, Error reason) -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" (CallRefused reason))
-    | UndoLost (_, message) -> Some (ResultUnclear $"Unklar, ob zurückgeholt wurde: {message}. Der Stand wird neu gelesen.")
+    | UndoLost (_, message) -> Some (ResultUnclear $"Unklar, ob zurückgeholt wurde: {message.TrimEnd '.'}. Der Stand wird neu gelesen.")
     | _ -> None
 
 /// Eine Antwort, die zu keinem laufenden Aufruf gehört (Sheet zu, anderer Aufruf): sie ändert kein Sheet, steht als

@@ -233,7 +233,7 @@ let private pageTests =
             Expect.isFalse (nothingToCheck (checkGroups checkData)) "mit Gruppen"
         }
         // budgeting-sx9v5 (Regel R3): kein Toast für eine Antwort mit Ort, am Handy und am PC gleich.
-        test "Der Ort einer Antwort: festgehalten von der Seite grün in der Zeile, im offenen Tab Target eine Ablehnung rot in der Zeile im Sheet, sonst offenes Formular nichts, von der Seite in der Zeile wie übernehmen, sonst gelb in der Zeile im Sheet" {
+        test "Der Ort einer Antwort: festgehalten von der Seite grün in der Zeile, aus dem Tab Target eine Ablehnung rot in der Zeile im Sheet, sonst offenes Formular nichts, von der Seite in der Zeile wie übernehmen, sonst gelb in der Zeile im Sheet" {
             let notWritten = [ Ok (TargetChangedMeanwhile None); Error "nein" ]
             for origin in [ Some FromCheckRow; Some FromCheckPanel ] do
                 for formOpen in [ true; false ] do
@@ -242,7 +242,7 @@ let private pageTests =
                         (InCheckRow (LineOk, "Target jetzt 175 € monatlich")) $"{origin}, {formOpen}: Erfolg mit Betrag"
                 for result in notWritten do
                     Expect.equal (targetAnswerFeedback origin false result) (InCheckRow (takeAnswerNote result)) $"{origin}, {result}: wie übernehmen"
-            for origin in [ Some FromCheckRow; Some FromCheckPanel; None ] do
+            for origin in [ Some FromCheckRow; Some FromCheckPanel ] do
                 for result in notWritten do
                     Expect.equal (targetAnswerFeedback origin true result) NoFeedback $"{origin}, {result}: offenes Formular"
             // budgeting-kyxjj: eine Meldung je Sheet, die jüngste. Die Ablehnung im offenen Tab Target geht in die Zeile.
@@ -251,7 +251,7 @@ let private pageTests =
             Expect.equal (takeAnswerNote (Error "nein")) (LineError, "Target nicht gespeichert: nein") "abgelehnt rot"
             Expect.equal (takeAnswerNote (Ok (TargetChangedMeanwhile None))) (LineWarning, targetRejectedText TargetChangedMeanwhileText) "inzwischen geändert gelb"
             for origin in [ Some FromTargetTab; None ] do
-                Expect.equal (targetAnswerFeedback origin false (Error "nein")) (FeedbackLine (LineWarning, "Target nicht gespeichert: nein")) $"{origin}: Warnung"
+                Expect.equal (targetAnswerFeedback origin false (Error "nein")) (FeedbackLine (LineError, "Target nicht gespeichert: nein")) $"{origin}: rot"
                 Expect.equal (targetAnswerFeedback origin false (Ok (TargetChangedMeanwhile None)))
                     (FeedbackLine (LineWarning, targetRejectedText TargetChangedMeanwhileText)) $"{origin}: inzwischen geändert"
                 Expect.equal (targetAnswerFeedback origin false (Ok (TargetWritten None))) NoFeedback $"{origin}: festgehalten ohne Meldung"
@@ -281,18 +281,18 @@ let private pageTests =
             Expect.equal (checkNoteMovedText note) "Essen auswärts: Target jetzt 175 € monatlich" "mit Namen"
             Expect.equal (checkNoteMovedText { note with Name = "" }) "Target jetzt 175 € monatlich" "ohne Namen nur der Satz"
         }
-        test "Der Ort eines Abbruchs: offenes Panel nichts, von der Seite rot in der Zeile mit dem Versprechen nur des Neuladens der Prüfung, sonst rot in der Zeile im Sheet, auch bei offenem Tab Target" {
+        test "Der Ort eines Abbruchs: offenes Panel nichts, von der Seite gelb in der Zeile mit dem Versprechen nur des Neuladens der Prüfung, sonst gelb in der Zeile im Sheet, auch bei offenem Tab Target" {
             let lost rereads = targetCallLostText rereads "weg"
             for origin in [ Some FromCheckRow; Some FromCheckPanel; None ] do
                 Expect.equal (targetCallLostFeedback origin true true true "weg") NoFeedback $"{origin}: offenes Formular"
-            Expect.equal (targetCallLostFeedback (Some FromTargetTab) true false true "weg") (FeedbackLine (LineError, lost true)) "Tab Target: in der Zeile über dem Knopf"
+            Expect.equal (targetCallLostFeedback (Some FromTargetTab) true false true "weg") (FeedbackLine (LineWarning, lost true)) "Tab Target: in der Zeile über dem Knopf"
             for origin in [ Some FromCheckRow; Some FromCheckPanel ] do
-                Expect.equal (targetCallLostFeedback origin false true false "weg") (InCheckRow (LineError, lost true)) $"{origin}: Prüfung lädt neu"
-                Expect.equal (targetCallLostFeedback origin false false true "weg") (InCheckRow (LineError, lost false)) $"{origin}: nur der Monat, kein Versprechen"
+                Expect.equal (targetCallLostFeedback origin false true false "weg") (InCheckRow (LineWarning, lost true)) $"{origin}: Prüfung lädt neu"
+                Expect.equal (targetCallLostFeedback origin false false true "weg") (InCheckRow (LineWarning, lost false)) $"{origin}: nur der Monat, kein Versprechen"
             for origin in [ Some FromTargetTab; None ] do
-                Expect.equal (targetCallLostFeedback origin false false true "weg") (FeedbackLine (LineError, lost true)) $"{origin}: Monat liest neu"
-                Expect.equal (targetCallLostFeedback origin false true false "weg") (FeedbackLine (LineError, lost true)) $"{origin}: Prüfung lädt neu"
-                Expect.equal (targetCallLostFeedback origin false false false "weg") (FeedbackLine (LineError, lost false)) $"{origin}: nichts liest neu"
+                Expect.equal (targetCallLostFeedback origin false false true "weg") (FeedbackLine (LineWarning, lost true)) $"{origin}: Monat liest neu"
+                Expect.equal (targetCallLostFeedback origin false true false "weg") (FeedbackLine (LineWarning, lost true)) $"{origin}: Prüfung lädt neu"
+                Expect.equal (targetCallLostFeedback origin false false false "weg") (FeedbackLine (LineWarning, lost false)) $"{origin}: nichts liest neu"
         }
     ]
 
@@ -379,7 +379,7 @@ let private takeTests =
             let running = loaded () |> step (TakeSuggestion moreId)
             let lost, cmd, external = update (TargetChangeCallLost (moreId, current, "Http error (0)")) running
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (noteOf lost) (Some (LineError, targetCallLostText true "Http error (0)")) "rot in der Zeile"
+            Expect.equal (noteOf lost) (Some (LineWarning, targetCallLostText true "Http error (0)")) "gelb in der Zeile"
             Expect.isGreaterThan lost.TargetCheck.Generation running.TargetCheck.Generation "lädt neu"
             Expect.equal lost.TargetCheck.Data running.TargetCheck.Data "ohne Loading"
             Expect.isNonEmpty cmd "Aufruf"
@@ -425,14 +425,14 @@ let private takeTests =
             let lost, _, external = update (TargetChangeCallLost (moreId, current, "weg")) failedRow
             Expect.equal
                 external
-                (ShowToast (Tests.MoveMoneyClientTests.namedText "Strom" (targetCallLostText false "weg"), ToastError))
+                (ShowToast (Tests.MoveMoneyClientTests.namedText "Strom" (targetCallLostText false "weg"), ToastWarning))
                 "ohne Zeile in der Leiste"
             Expect.isNone (noteOf lost) "nicht an einer Zeile, die es nicht gibt"
             Expect.equal lost.TargetCheck.Generation failedRow.TargetCheck.Generation "lädt nicht"
             let failedPanel =
                 loaded () |> step (AdjustTarget moreId) |> step SaveCheckTarget |> step RetryTargetCheck |> answer (Error "kaputt")
             let lostPanel = failedPanel |> step (TargetChangeCallLost (moreId, current, "weg"))
-            Expect.equal (panelOf lostPanel).Notice (Some (TargetRejectedNotice (targetCallLostText false "weg"))) "Satz im Panel"
+            Expect.equal (panelOf lostPanel).Notice (Some (TargetLostNotice (targetCallLostText false "weg"))) "Satz im Panel"
         }
     ]
 
@@ -519,7 +519,7 @@ let private panelTests =
             Expect.equal ((panelOf failed).AmountInput, (panelOf failed).Notice) (Some "170", Some (TargetRejectedNotice "Target nicht gespeichert: Kategorie gelöscht")) "Meldung mit der Handlung vorn"
             Expect.equal external NoOp "kein Toast"
             let lost, cmd, external = update (TargetChangeCallLost (moreId, current, "weg")) running
-            Expect.equal ((panelOf lost).AmountInput, (panelOf lost).Notice) (Some "170", Some (TargetRejectedNotice (targetCallLostText true "weg"))) "Satz"
+            Expect.equal ((panelOf lost).AmountInput, (panelOf lost).Notice) (Some "170", Some (TargetLostNotice (targetCallLostText true "weg"))) "Satz"
             Expect.equal external NoOp "kein Toast"
             Expect.isGreaterThan lost.TargetCheck.Generation running.TargetCheck.Generation "lädt still neu"
             Expect.isNonEmpty cmd "Aufruf"

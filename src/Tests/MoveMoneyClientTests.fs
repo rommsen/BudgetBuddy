@@ -303,10 +303,10 @@ let private queueTests =
             let last, _ = update (AssignAnswered (Error "x")) next
             Expect.equal last.MonthGeneration (next.MonthGeneration + 1) "neu gelesen"
         }
-        test "Aufruf abgebrochen: rot Ob zugewiesen wurde ist unklar, Monat neu lesen" {
+        test "Aufruf abgebrochen: gelb Ob zugewiesen wurde ist unklar, Monat neu lesen" {
             let model = onFood |> saved food "+1"
             let next, external = update (AssignCallLost "Timeout") model
-            Expect.equal (notice (next, external)) (Some (LineError, "Ob zugewiesen wurde, ist unklar: Timeout. Der Stand wird gleich neu gelesen.")) "ehrlich"
+            Expect.equal (notice (next, external)) (Some (LineWarning, "Ob zugewiesen wurde, ist unklar: Timeout. Der Stand wird gleich neu gelesen.")) "ehrlich"
             Expect.isEmpty next.AssignQueue "leer"
             Expect.equal next.MonthGeneration (model.MonthGeneration + 1) "neu gelesen"
         }
@@ -1098,11 +1098,11 @@ let private transferTests =
             Expect.isTrue (canTransfer model month (tabOf model)) "wieder bedienbar"
             Expect.isFalse reload "nichts geändert"
         }
-        test "Aufruf abgebrochen: Formular zurückgesetzt, rote Zeile, Monat neu lesen" {
+        test "Aufruf abgebrochen: Formular zurückgesetzt, gelbe Zeile, Monat neu lesen" {
             let busy = sending ()
             let model, external = applyMoveCallLost "Timeout" busy
             Expect.isNone (tabOf model).Transfer.AmountInput "zurückgesetzt"
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Ob verschoben wurde, ist unklar: Timeout. Der Stand wird gleich neu gelesen."; Undo = None }) "ehrlich"
+            Expect.equal external (ShowLine { Tone = LineWarning; Text = "Ob verschoben wurde, ist unklar: Timeout. Der Stand wird gleich neu gelesen."; Undo = None }) "ehrlich"
             Expect.equal model.MonthGeneration (busy.MonthGeneration + 1) "neu lesen"
         }
         test "Solange ein Aufruf läuft, wird der Inspektor nicht verlassen" {
@@ -1687,7 +1687,7 @@ let private undoFlowTests =
             let undone = run [ UndoMove; answered [ line food 905m 900m Written; line trip -5m 0m Written ] ] took
             Expect.equal (undone.SheetLine |> Option.map (fun l -> l.Text)) (Some "Rückgängig: 5,00 € zurück nach Urlaub") "Text"
         }
-        test "Scheitert das Rückgängig, steht die rote Zeile wie bei jeder Verschiebung" {
+        test "Scheitert das Rückgängig, steht die Zeile wie bei jeder Verschiebung" {
             let undoing = run [ UndoMove ] afterGive
             let failed = run [ undidGive (Failed "Rate-Limit") ] undoing
             Expect.equal
@@ -1700,7 +1700,7 @@ let private undoFlowTests =
                 (Some (LineError, $"Nicht verschoben: {Server.Budgeting.Domain.CategoryNotVisibleText}", None))
                 "Ablehnung des Servers"
             let lost = run [ MoveCallLost "Timeout" ] undoing
-            Expect.equal (lost.SheetLine |> Option.map (fun l -> l.Tone, l.Undo)) (Some (LineError, None)) "Abbruch"
+            Expect.equal (lost.SheetLine |> Option.map (fun l -> l.Tone, l.Undo)) (Some (LineWarning, None)) "Abbruch"
             Expect.isNone lost.TabSend "nichts mehr unterwegs"
         }
     ]

@@ -266,7 +266,7 @@ let patternTestTests =
             Expect.equal (panelOf (step (PatternTestLost requestA) typedA)).Test (Tested (requestA, Unreachable)) "Netzfehler"
             // Review-Fund: jeder Fehler des Servers hieß „Muster ungültig“, auch ein Datenbankfehler.
             let failed = step (PatternTested (requestA, Error (RulesError.DatabaseError ("test", "weg")))) typedA
-            Expect.equal (panelOf failed).Test (Tested (requestA, TestFailed "Datenbankfehler bei test: weg")) "Serverfehler"
+            Expect.equal (panelOf failed).Test (Tested (requestA, TestFailed "weg")) "Serverfehler"
         }
         // Review-Fund: nach einem Netz- oder Serverfehler stieß dieselbe Eingabe keinen neuen Test an. Ein Urteil
         // (Passt, Passt nicht, ungültig) bleibt dagegen für dieselbe Eingabe stehen.
@@ -315,7 +315,7 @@ let deleteTests =
             let back, _, ext = update (RuleDeleted (r2, 1, Error (RulesError.DatabaseError ("delete", "weg")))) deleted
             Expect.equal (ids back) [ r1.Id; r2.Id; r3.Id ] "zurück"
             Expect.isNone back.Removed "keine Zeile"
-            Expect.equal back.Fault (Some { RuleId = Some r2.Id; Text = "Nicht gelöscht: Datenbankfehler bei delete: weg" }) "an der Regel"
+            Expect.equal back.Fault (Some { RuleId = Some r2.Id; Text = "Nicht gelöscht: weg" }) "an der Regel"
             Expect.equal ext NoOp "kein Toast"
         }
         // GIVEN eine gelöschte Regel an Stelle 3 WHEN Roman „Rückgängig“ wählt THEN steht sie wieder an Stelle 3,
@@ -332,7 +332,7 @@ let deleteTests =
             Expect.equal restored.Flashed (Some r3.Id) "leuchtet"
             let failed, _, ext = update (RuleRestored (r3, Error (RulesError.DatabaseError ("restore_rule", "weg")))) restoring
             Expect.equal (ids failed) [ r1.Id; r2.Id ] "fehlt"
-            Expect.equal (failed.Removed |> Option.map (fun r -> r.Phase)) (Some (RestoreFailed "Datenbankfehler bei restore_rule: weg")) "rot mit Grund"
+            Expect.equal (failed.Removed |> Option.map (fun r -> r.Phase)) (Some (RestoreFailed "weg")) "rot mit Grund"
             Expect.equal ext NoOp "kein Toast"
             let retried, retryCmd, _ = update RestoreRequested failed
             Expect.equal (retried.Removed |> Option.map (fun r -> r.Phase)) (Some Restoring) "Erneut"
@@ -371,7 +371,7 @@ let deleteTests =
         test "Scheitert das Wiederherstellen, nachdem die Zeile schon weg ist, meldet es die Seite" {
             let restoring = steps [ RuleChosen r3.Id; DeleteRequested; RuleDeleted (r3, 2, Ok ()); RestoreRequested; NewRuleRequested ] shown
             let _, _, ext = update (RuleRestored (r3, Error (RulesError.DatabaseError ("restore_rule", "weg")))) restoring
-            Expect.equal ext (ShowFeedback (FeedbackError, "Regel nicht wiederhergestellt", Some "Datenbankfehler bei restore_rule: weg")) "Meldungsplatz"
+            Expect.equal ext (ShowFeedback (FeedbackError, "Regel nicht wiederhergestellt", Some "weg")) "Meldungsplatz"
         }
         // Die Nummern der Regeln ohne die Zeile „gelöscht“: die Regeln danach rücken auf (Skizze 33, „2 Regel vier“).
         test "Die Zeile „gelöscht“ steht an ihrer Stelle ohne Nummer, die Regeln danach rücken auf" {
@@ -989,7 +989,7 @@ let entryCheckTests =
             Expect.equal (lineOf invalid) (Some (FaultLine "Ungültiges Muster 'Rewe': kaputt")) "Grund"
             Expect.equal (lineOf (step (EntryTestLost requestA) opened)) (Some (FaultLine ruleTestLostText)) "Netzfehler"
             let failed = step (EntryTested (requestA, Error (RulesError.DatabaseError ("test", "weg")))) opened
-            Expect.equal (lineOf failed) (Some (FaultLine "Muster konnte nicht geprüft werden: Datenbankfehler bei test: weg")) "Serverfehler"
+            Expect.equal (lineOf failed) (Some (FaultLine "Muster konnte nicht geprüft werden: weg")) "Serverfehler"
             // Wie beim Muster-Test: nach einem Netzfehler prüft dieselbe Eingabe neu.
             let _, cmd, _ = update (PatternEntered "Rewe") (step (EntryTestLost requestA) opened)
             Expect.isNonEmpty cmd "neu geprüft"

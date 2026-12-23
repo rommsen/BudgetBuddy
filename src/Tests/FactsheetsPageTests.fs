@@ -547,7 +547,7 @@ let reenterAndErrorTests =
             let ports = fakePorts calls (fun () -> overviewOf [ v ])
             let m = step ports (loaded (overviewOf [ v ])) (Marked (Guid.NewGuid(), Ok ()))
             let m = step ports m (OverviewLoaded (m.OverviewReadVersion, Error "weg"))
-            Expect.equal m.RereadError (Some "Der neue Stand ließ sich nicht laden. weg") "seitenweit"
+            Expect.equal m.RereadError (Some "Der neue Stand ließ sich nicht laden. Weg") "seitenweit"
             Expect.isNone m.ActionError "nicht im Korb"
             Expect.equal (overviewNow m).Factsheets [ v ] "Stand bleibt"
             let retried = step ports m Reload
@@ -559,7 +559,7 @@ let reenterAndErrorTests =
             let calls = newCalls ()
             let ports = fakePorts calls (fun () -> overviewOf [])
             let m = { loaded (overviewOf []) with Persons = Types.Failure "weg" }
-            Expect.equal (personFieldState m.Persons) (PersonsFailed "Die Personen ließen sich nicht laden. weg") "Fehler am Feld"
+            Expect.equal (personFieldState m.Persons) (PersonsFailed "Die Personen ließen sich nicht laden. Weg") "Fehler am Feld"
             let m = step ports m ReloadPersons
             let m = step ports m ReloadPersons
             Expect.equal calls.PersonLoads 1 "einmal"

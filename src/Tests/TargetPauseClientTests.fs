@@ -211,7 +211,7 @@ let private flowTests =
             Expect.isNonEmpty cmd "der Monat wird gelesen"
             Expect.equal
                 (lost.SheetLine, external)
-                (Some { Tone = LineError; Text = pauseCallLostText true "Netz weg"; Undo = None }, NoOp)
+                (Some { Tone = LineWarning; Text = pauseCallLostText true "Netz weg"; Undo = None }, NoOp)
                 "die rote Zeile verspricht das Neu-Lesen"
         }
         // budgeting-m4v8t: trägt `generationMoved` in `pauseNeedsReread`. Hin und zurück vor der ersten
@@ -241,10 +241,10 @@ let private flowTests =
         }
         // budgeting-r3wq8: ein abgebrochener Aufruf ist keine Ablehnung. Ob die Pause steht, ist offen:
         // Meldung im Tab, der Monat wird still neu gelesen, die Pause bleibt, wie sie war.
-        test "GIVEN Pause läuft WHEN der Aufruf abbricht THEN rote Zeile, der Monat wird still neu gelesen" {
+        test "GIVEN Pause läuft WHEN der Aufruf abbricht THEN gelbe Zeile, der Monat wird still neu gelesen" {
             let running = onTrip |> step (SetTargetPause PauseTarget)
             let lost, cmd = update (TargetPauseCallLost (paused, current, "Netz weg")) running
-            Expect.equal (lost.SheetLine |> Option.map (fun l -> l.Tone, l.Text)) (Some (LineError, pauseCallLostText true "Netz weg")) "Meldung"
+            Expect.equal (lost.SheetLine |> Option.map (fun l -> l.Tone, l.Text)) (Some (LineWarning, pauseCallLostText true "Netz weg")) "Meldung"
             Expect.equal (categoryOf lost paused).Pause None "unverändert"
             Expect.isGreaterThan lost.MonthGeneration running.MonthGeneration "neu gelesen"
             Expect.equal lost.Freshness MonthStale "still, die Liste bleibt"
@@ -256,10 +256,10 @@ let private flowTests =
             let away = onTrip |> step (SetTargetPause PauseTarget) |> step (SelectCategory other)
             let text = "Ob die Pause gespeichert ist, ist unklar · Ausflug: Netz weg. Der Stand wird gleich neu gelesen."
             let lost, _, external = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg")) away
-            Expect.equal (lost.SheetLine, external) (None, ShowToast (text, ToastError)) "nicht im Panel der anderen Kategorie"
+            Expect.equal (lost.SheetLine, external) (None, ShowToast (text, ToastWarning)) "nicht im Panel der anderen Kategorie"
             let closed = away |> step CloseInspector
             let lostClosed, _, externalClosed = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg")) closed
-            Expect.equal (lostClosed.SheetLine, externalClosed) (None, ShowToast (text, ToastError)) "Leiste"
+            Expect.equal (lostClosed.SheetLine, externalClosed) (None, ShowToast (text, ToastWarning)) "Leiste"
         }
         // budgeting-c6vn4 (P2): der Toast versprach ein Neu-Lesen auch, wenn ein anderer Monat gezeigt wird,
         // und eine Meldung mit Punkt ergab zwei Punkte.
@@ -270,7 +270,7 @@ let private flowTests =
             let lost, _, external = Components.Budget.State.update (TargetPauseCallLost (paused, current, "Netz weg.")) elsewhere
             Expect.equal
                 (lost.SheetLine, external)
-                (Some { Tone = LineError; Text = "Ob die Pause gespeichert ist, ist unklar: Netz weg."; Undo = None }, NoOp)
+                (Some { Tone = LineWarning; Text = "Ob die Pause gespeichert ist, ist unklar: Netz weg."; Undo = None }, NoOp)
                 "Zeile"
             Expect.equal lost.MonthGeneration elsewhere.MonthGeneration "kein Neu-Lesen"
         }
@@ -285,7 +285,7 @@ let private flowTests =
         }
         // budgeting-kyxjj: im Tab Target und im Tab Geld beim Zuweisen stand die Meldung als Karte unter dem Pause-Knopf.
         // Jetzt steht sie in jedem Tab und Modus in der einen Zeile über dem Hauptknopf (Styleguide §7.13 Platz 2).
-        test "Die Meldung steht in jedem Tab und Modus als rote Zeile" {
+        test "Die Meldung steht in jedem Tab und Modus in der Zeile, die Ablehnung rot, der Abbruch gelb" {
             let running = onTrip |> step (SetTargetPause PauseTarget)
             for name, moved in [ "Tab Target", onTrip |> step (SelectInspectorTab TargetTab) |> step (SetTargetPause PauseTarget)
                                  "Tab Geld, Zuweisen", running
@@ -296,7 +296,7 @@ let private flowTests =
                 let l, _, lost = Components.Budget.State.update (TargetPauseCallLost (paused, current, "weg")) moved
                 Expect.equal
                     (l.SheetLine, lost)
-                    (Some { Tone = LineError; Text = "Ob die Pause gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen."; Undo = None }, NoOp)
+                    (Some { Tone = LineWarning; Text = "Ob die Pause gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen."; Undo = None }, NoOp)
                     $"{name}: Abbruch in der Zeile"
         }
     ]

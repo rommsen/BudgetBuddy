@@ -15,7 +15,7 @@ let private loadCmd (load: int) (query: Shared.Domain.WealthQuery) : Cmd<Msg> =
         (fun q -> Retry.reading Api.ledger.getWealth q)
         query
         (fun result -> Loaded (load, result))
-        (fun ex -> Loaded (load, Error ex.Message))
+        (fun ex -> Loaded (load, Error (Retry.failureText ex)))
 
 /// Startet ein neues Laden: die Nummer steigt, eine ältere Antwort gilt danach nicht mehr. Der gewählte Stichtag gehört
 /// zum alten Zeitraum, danach gilt wieder der letzte.

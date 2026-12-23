@@ -9,6 +9,11 @@ open Client.DesignSystem.Button
 /// Provides card, inline, and full-page variants with optional retry functionality.
 module ErrorDisplay =
 
+    /// Ein Grund, der allein steht, beginnt groß: „keine Verbindung zum Server“ steht sonst hinter „…: “
+    /// (`Retry.failureText`, infrastructure-wk8wp). Wer hier einen solchen Grund allein zeigt, nimmt diese Funktion.
+    let sentenceStart (text: string) : string =
+        if text = "" then text else text.Substring(0, 1).ToUpper() + text.Substring 1
+
     // ============================================================================
     // INLINE ERROR - For form fields and small contexts
     // ============================================================================
@@ -21,7 +26,7 @@ module ErrorDisplay =
             prop.role "alert"
             prop.children [
                 Icons.xCircle SM Error
-                Html.span [ prop.text message ]
+                Html.span [ prop.text (sentenceStart message) ]
             ]
         ]
 
@@ -34,7 +39,7 @@ module ErrorDisplay =
             prop.role "alert"
             prop.children [
                 Icons.warning SM Warning
-                Html.span [ prop.text message ]
+                Html.span [ prop.text (sentenceStart message) ]
             ]
         ]
 
@@ -101,7 +106,7 @@ module ErrorDisplay =
                     prop.children [
                         Html.p [
                             prop.className "text-text-secondary"
-                            prop.text message
+                            prop.text (sentenceStart message)
                         ]
                         match onRetry with
                         | Some retry ->
@@ -143,7 +148,7 @@ module ErrorDisplay =
                     prop.children [
                         Html.p [
                             prop.className "text-text-secondary"
-                            prop.text message
+                            prop.text (sentenceStart message)
                         ]
                         match onRetry with
                         | Some retry ->
@@ -172,7 +177,7 @@ module ErrorDisplay =
                     prop.children [
                         Html.p [
                             prop.className "text-text-secondary text-sm"
-                            prop.text message
+                            prop.text (sentenceStart message)
                         ]
                         match onRetry with
                         | Some retry ->

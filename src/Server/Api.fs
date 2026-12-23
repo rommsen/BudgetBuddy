@@ -595,17 +595,6 @@ let rulesApi : RulesApi = {
         return! Persistence.Rules.getAllRules()
     }
 
-    getRule = fun ruleId -> async {
-        try
-            match! Persistence.Rules.getRuleById ruleId with
-            | Some rule -> return Ok rule
-            | None ->
-                let (RuleId id) = ruleId
-                return Error (RulesError.RuleNotFound id)
-        with ex ->
-            return Error (RulesError.DatabaseError ("get_rule", ex.Message))
-    }
-
     createRule = fun request -> RuleCommands.createRule liveRuleCategories DateTime.UtcNow request
 
     updateRule = fun request -> RuleCommands.changeRule liveRuleCategories DateTime.UtcNow request
@@ -615,7 +604,7 @@ let rulesApi : RulesApi = {
             do! Persistence.Rules.deleteRule ruleId
             return Ok ()
         with ex ->
-            return Error (RulesError.DatabaseError ("delete_rule", ex.Message))
+            return Error (RuleCommands.storageFailed "delete_rule" ex)
     }
 
     reorderRules = fun ruleIds -> async {
@@ -623,7 +612,7 @@ let rulesApi : RulesApi = {
             do! Persistence.Rules.updatePriorities ruleIds
             return Ok ()
         with ex ->
-            return Error (RulesError.DatabaseError ("reorder_rules", ex.Message))
+            return Error (RuleCommands.storageFailed "reorder_rules" ex)
     }
 
     restoreRule = RuleCommands.restoreRule

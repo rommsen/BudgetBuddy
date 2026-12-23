@@ -55,7 +55,8 @@ let toggleTargetLine (categoryId: System.Guid) (model: Model) : Model =
             if shown.Excluded.Contains categoryId then shown.Excluded.Remove categoryId else shown.Excluded.Add categoryId
         let call =
             match shown.PauseCall with
-            | PreviewPauseFailed _ -> PreviewPauseIdle
+            | PreviewPauseFailed _
+            | PreviewPauseLost _ -> PreviewPauseIdle
             | call -> call
         { model with Targets = PreviewReady { shown with Excluded = excluded; PauseCall = call } }
     | _ -> model
@@ -120,8 +121,7 @@ let applyLost (model: Model) : Model =
     | Applying shown -> { model with Targets = ApplyFailed (selectedPreview shown, ApplyLost) }
     | _ -> model
 
-/// Die gelbe Zeile, wenn die Antwort auf „Übernehmen“ fehlt. Ein fester deutscher Grund statt des Texts der Ausnahme
-/// (Styleguide §8, Vorbild `ruleTestLostText`): der rohe Text ist englisch und machte die Zeile am Handy vier Zeilen hoch.
+/// Die gelbe Zeile, wenn die Antwort auf „Übernehmen“ fehlt, mit festem Grund (Vorbild `ruleTestLostText`).
 [<Literal>]
 let ApplyLostText = "Ob etwas geschrieben wurde, ist unklar: keine Antwort vom Server. Beim Schließen wird der Monat neu gelesen."
 

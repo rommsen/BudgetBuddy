@@ -58,10 +58,10 @@ let tests =
                   run loaded [ EditGroup kinder; ActiveToggled false ]
                   run loaded [ EditGroup kinder; ActiveToggled false; NameChanged "Familie" ] ]
             let answers =
-                [ CategorySaved (Ok drogerie); CategorySaved (Error "x")
-                  GroupSaved ("Tiere", Ok tiere); GroupSaved ("Tiere", Error "x")
-                  ActiveSaved (Ok ()); ActiveSaved (Error "x")
-                  GroupActiveSaved (Ok ()); GroupActiveSaved (Error "x") ]
+                [ CategorySaved (Ok drogerie); CategorySaved (Error (SaveRefused "x"))
+                  GroupSaved ("Tiere", Ok tiere); GroupSaved ("Tiere", Error (SaveRefused "x"))
+                  ActiveSaved (Ok ()); ActiveSaved (Error (SaveRefused "x"))
+                  GroupActiveSaved (Ok ()); GroupActiveSaved (Error (SaveRefused "x")) ]
             let inputs =
                 [ Save; CloseForm; NameChanged "X"; GroupChosen (string kinder); GroupChosen NewGroupChoice; ActiveToggled true; ActiveToggled false ]
             // Welcher Aufruf geht beim Speichern hinaus, und kehrt eine neue Gruppe ins Kategorie-Formular zurück?
@@ -134,15 +134,15 @@ let tests =
 
         testCase "ein Fehler des Servers bleibt im Formular, die Liste bleibt, eine Eingabe nimmt ihn weg" <| fun () ->
             let saving = run loaded [ NewCategory; NameChanged "Drogerie"; Save ]
-            let failed, cmd, external = update (CategorySaved (Error "In der Gruppe Alltag gibt es schon eine Kategorie Drogerie.")) saving
+            let failed, cmd, external = update (CategorySaved (Error (SaveRefused "In der Gruppe Alltag gibt es schon eine Kategorie Drogerie."))) saving
             Expect.isEmpty cmd "kein Neuladen"
             Expect.equal external NoOp "kein Toast"
             Expect.equal failed.Groups loaded.Groups "Liste unverändert"
-            Expect.equal failed.Form.Value.Error (Some "In der Gruppe Alltag gibt es schon eine Kategorie Drogerie.") "Meldung im Formular"
+            Expect.equal failed.Form.Value.Error (Some (SaveRefused "In der Gruppe Alltag gibt es schon eine Kategorie Drogerie.")) "Meldung im Formular"
             Expect.isFalse failed.Form.Value.IsSaving "wieder bedienbar"
             Expect.isNone (model' (update (NameChanged "Bad") failed)).Form.Value.Error "Eingabe nimmt die Meldung weg"
-            let groupFailed = run loaded [ EditGroup kinder; NameChanged "Alltag"; Save; GroupSaved ("Alltag", Error "Eine Gruppe Alltag gibt es schon.") ]
-            Expect.equal groupFailed.Form.Value.Error (Some "Eine Gruppe Alltag gibt es schon.") "auch im Gruppen-Formular"
+            let groupFailed = run loaded [ EditGroup kinder; NameChanged "Alltag"; Save; GroupSaved ("Alltag", Error (SaveRefused "Eine Gruppe Alltag gibt es schon.")) ]
+            Expect.equal groupFailed.Form.Value.Error (Some (SaveRefused "Eine Gruppe Alltag gibt es schon.")) "auch im Gruppen-Formular"
             Expect.equal groupFailed.Groups loaded.Groups "Liste unverändert"
 
         testCase "Neue Gruppe im Auswahlfeld öffnet das Gruppen-Formular und kehrt mit der neuen Gruppe zurück" <| fun () ->
@@ -177,8 +177,32 @@ let tests =
             | other -> failtestf "Liste erwartet, bekam %A" other
             // Schließen ist während des Speicherns gesperrt; ohne Formular ist man nur nach "Zurück".
             let closed = run loaded [ NewCategory; NameChanged "Haustier"; Save; Leave ]
-            let _, _, late = update (CategorySaved (Error "YNAB hat abgelehnt")) closed
+            let _, _, late = update (CategorySaved (Error (SaveRefused "YNAB hat abgelehnt"))) closed
             Expect.equal late (ShowToast ("Nicht gespeichert: YNAB hat abgelehnt", ToastError)) "Fehler ohne Formular"
+
+        // infrastructure-wk8wp. Bug: Ein Abbruch stand rot als „Nicht gespeichert: …“, obwohl der Ausgang offen ist.
+        testCase "bricht ein Speichern ab, ist der Ausgang offen: gelb, im Formular und nach „Zurück“ mit ganzem Satz" <| fun () ->
+            let lost = SaveLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."
+            let sentence = "Ob gespeichert wurde, ist unklar: Die Antwort des Servers ließ sich nicht lesen. BB neu laden."
+            let away = run loaded [ NewCategory; NameChanged "Haustier"; Save; Leave ]
+            for msg in [ CategorySaved (Error lost); GroupSaved ("Tiere", Error lost); ActiveSaved (Error lost); GroupActiveSaved (Error lost) ] do
+                let _, _, external = update msg away
+                Expect.equal external (ShowToast (sentence, ToastWarning)) $"{msg}: gelbe Meldung"
+            let inForm = model' (update (CategorySaved (Error lost)) (run loaded [ EditCategory drogerie; NameChanged "Bad"; Save ]))
+            Expect.equal inForm.Form.Value.Error (Some lost) "im Formular"
+            Expect.isFalse inForm.Form.Value.IsSaving "wieder frei"
+            Expect.equal (formFailureText lost) sentence "Text im Formular"
+            Expect.equal (formFailureText (SaveRefused "doppelt")) "doppelt" "die Ablehnung am Feld ohne Vorsatz"
+            Expect.equal (orderFailureText (SaveLost "weg")) "Ob die Reihenfolge gespeichert ist, ist unklar: weg." "Reihenfolge"
+            Expect.equal (reactivateFailureText (SaveLost "weg")) "Ob aktiviert wurde, ist unklar: weg." "Aktivieren"
+            Expect.equal (orderFailureText (SaveRefused "nein"), reactivateFailureText (SaveRefused "nein")) ("Reihenfolge nicht gespeichert: nein", "Nicht aktiviert: nein") "Ablehnungen"
+
+        testCase "die Antwort des Servers kommt als Ablehnung an, ein Abbruch als offener Ausgang" <| fun () ->
+            let answered (call: unit -> Async<Result<unit, string>>) (expected: Result<unit, SaveFailure>) =
+                Tests.CmdTiming.expectAfter 0 (ActiveSaved expected) (saveCmdWith call () ActiveSaved)
+            answered (fun () -> async { return Ok () }) (Ok ())
+            answered (fun () -> async { return Error "nein" }) (Error (SaveRefused "nein"))
+            answered (fun () -> async { return failwith "raw" }) (Error (SaveLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."))
 
         testCase "eine überholte Antwort beim Laden ersetzt nichts, ein Fehler beim stillen Neuladen lässt die Liste" <| fun () ->
             let entered = model' (update Entered loaded)
@@ -233,10 +257,10 @@ let tests =
         testCase "abgelehntes Deaktivieren: die Meldung mit Betrag bleibt im Formular, nichts ändert sich" <| fun () ->
             let saving = run loaded [ EditCategory drogerie; ActiveToggled false; Save ]
             let message = "Drogerie hat noch 24,50 €. Erst verschieben, dann deaktivieren."
-            let failed, cmd, external = update (ActiveSaved (Error message)) saving
+            let failed, cmd, external = update (ActiveSaved (Error (SaveRefused message))) saving
             Expect.isEmpty cmd "kein weiterer Aufruf"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal failed.Form.Value.Error (Some message) "im Formular"
+            Expect.equal failed.Form.Value.Error (Some (SaveRefused message)) "im Formular"
             Expect.isFalse failed.Form.Value.IsSaving "wieder bedienbar"
             Expect.equal failed.Groups loaded.Groups "Liste unverändert"
 
@@ -271,10 +295,10 @@ let tests =
             Expect.isNonEmpty cmd "an BB"
             Expect.equal (order moved) [ b; a; c; off ] "B vor A, die deaktivierte am Ende"
             Expect.equal (movedOrder StepDown a (match start.Groups with Success [ g ] -> g | _ -> failwith "Gruppe")) (Some [ b; a; c; off ]) "Auftrag"
-            let failed, reload, toast = update (OrderSaved (alltag, Error "weg")) moved
+            let failed, reload, toast = update (OrderSaved (alltag, Error (SaveRefused "weg"))) moved
             Expect.isNonEmpty reload "lädt den Stand neu"
             Expect.equal toast NoOp "kein Toast"
-            Expect.equal (failed.Mark, failed.MarkLit) (Some (OrderFailed (alltag, "Reihenfolge nicht gespeichert: weg")), false) "rot unter dem Kopf der Gruppe"
+            Expect.equal (failed.Mark, failed.MarkLit) (Some (OrderFailed (alltag, SaveRefused "weg")), false) "rot unter dem Kopf der Gruppe"
             Expect.equal (order failed) (order moved) "bis zum Neuladen bleibt die Liste"
 
         testCase "am PC verschiebt Alt mit Pfeil hoch oder runter, ohne Alt nicht" <| fun () ->
@@ -295,9 +319,9 @@ let tests =
             Expect.isNonEmpty reload "lädt still neu"
             Expect.equal toast NoOp "kein Toast"
             Expect.equal (back.Mark, back.MarkLit) (Some (CategoryLit drogerie), true) "die Zeile leuchtet in ihrer Gruppe"
-            let failed, _, failedToast = update (Reactivated (drogerie, Error "weg")) active
+            let failed, _, failedToast = update (Reactivated (drogerie, Error (SaveRefused "weg"))) active
             Expect.equal failedToast NoOp "kein Toast"
-            Expect.equal failed.Mark (Some (ReactivateFailed (drogerie, "Nicht aktiviert: weg"))) "rot an der Zeile"
+            Expect.equal failed.Mark (Some (ReactivateFailed (drogerie, SaveRefused "weg"))) "rot an der Zeile"
             Expect.equal (match failed.Groups with Success gs -> inactiveCategories gs |> List.map (fun (_, c) -> c.Id) | _ -> []) [ drogerie ] "wieder im Bereich Deaktiviert"
             Expect.isTrue failed.InactiveOpen "aufgeklappt"
 
@@ -344,7 +368,7 @@ let tests =
             let ids (m: Model) = match m.Groups with Success [ g ] -> g.Categories |> List.map (fun x -> x.Id) | _ -> []
             let alphabet =
                 [ MoveCategory (b, StepUp); MoveCategory (b, StepDown); MoveCategory (a, StepUp)
-                  OrderSaved (alltag, Ok ()); OrderSaved (alltag, Error "weg"); Reloaded (1, Ok before) ]
+                  OrderSaved (alltag, Ok ()); OrderSaved (alltag, Error (SaveRefused "weg")); Reloaded (1, Ok before) ]
             for msgs in sequences alphabet 4 do
                 // Orakel ohne den getesteten Code: die Liste selbst tauschen, Aufruf und Warteschlange mitzählen.
                 let mutable order, running, waiting, moved = [ a; b; c ], false, None, false
@@ -437,21 +461,21 @@ let placeTests =
             Expect.equal ListStaleText "Liste nicht neu geladen, sie kann veraltet sein." "Satz"
 
         testCase "Ein Fehler im Formular steht am Feld des abgelehnten Aufrufs: Name und Gruppe am Namen, Deaktivieren am Schalter" <| fun () ->
-            let nameFailed = model' (update (CategorySaved (Error "doppelt")) (run loaded [ EditCategory drogerie; NameChanged "Bad"; Save ]))
-            Expect.equal (nameFailed.Form.Value.Error, nameFailed.Form.Value.FailedCall) (Some "doppelt", Some SavingCategory) "am Namen"
-            let groupFailed = model' (update (GroupSaved ("Kinder", Error "doppelt")) (run loaded [ EditGroup kinder; Save ]))
+            let nameFailed = model' (update (CategorySaved (Error (SaveRefused "doppelt"))) (run loaded [ EditCategory drogerie; NameChanged "Bad"; Save ]))
+            Expect.equal (nameFailed.Form.Value.Error, nameFailed.Form.Value.FailedCall) (Some (SaveRefused "doppelt"), Some SavingCategory) "am Namen"
+            let groupFailed = model' (update (GroupSaved ("Kinder", Error (SaveRefused "doppelt"))) (run loaded [ EditGroup kinder; Save ]))
             Expect.equal groupFailed.Form.Value.FailedCall (Some SavingGroup) "Gruppe am Namen"
-            let activeFailed = model' (update (ActiveSaved (Error "Rest 24,50 €")) (run loaded [ EditCategory drogerie; ActiveToggled false; Save ]))
-            Expect.equal (activeFailed.Form.Value.Error, activeFailed.Form.Value.FailedCall) (Some "Rest 24,50 €", Some SavingActive) "am Schalter"
+            let activeFailed = model' (update (ActiveSaved (Error (SaveRefused "Rest 24,50 €"))) (run loaded [ EditCategory drogerie; ActiveToggled false; Save ]))
+            Expect.equal (activeFailed.Form.Value.Error, activeFailed.Form.Value.FailedCall) (Some (SaveRefused "Rest 24,50 €"), Some SavingActive) "am Schalter"
             Expect.isNone (model' (update (NameChanged "B") nameFailed)).Form.Value.Error "eine Eingabe nimmt ihn weg"
 
         testCase "Während gespeichert wird, öffnet kein anderes Formular: die Antwort bleibt bei ihrem" <| fun () ->
             let saving = run loaded [ EditCategory drogerie; NameChanged "Bad"; Save ]
             for msg in [ NewCategory; EditCategory drogerie; NewGroup; EditGroup kinder ] do
                 Expect.equal (model' (update msg saving)).Form saving.Form $"{msg} ändert nichts"
-            let failed, _, external = update (CategorySaved (Error "doppelt")) (run saving [ EditCategory drogerie ])
+            let failed, _, external = update (CategorySaved (Error (SaveRefused "doppelt"))) (run saving [ EditCategory drogerie ])
             Expect.equal external NoOp "kein Toast"
-            Expect.equal failed.Form.Value.Error (Some "doppelt") "am eigenen Formular"
+            Expect.equal failed.Form.Value.Error (Some (SaveRefused "doppelt")) "am eigenen Formular"
     ]
 
 // design-system-gcpws (F5): ↑↓ öffnen die nächste Kategorie im Panel, Esc schließt es, auch aus dem Feld Name. Über die
@@ -639,10 +663,10 @@ let groupDeactivationTests =
         testCase "abgelehntes Deaktivieren: die Meldung steht am Schalter, nichts ändert sich" <| fun () ->
             let saving = run withWohnen [ EditGroup wohnen; ActiveToggled false; Save ]
             let message = "Miete hat noch 24,50 €. Erst verschieben, dann deaktivieren."
-            let failed, cmd, external = update (GroupActiveSaved (Error message)) saving
+            let failed, cmd, external = update (GroupActiveSaved (Error (SaveRefused message))) saving
             Expect.isEmpty cmd "kein weiterer Aufruf"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (failed.Form.Value.Error, failed.Form.Value.FailedCall) (Some message, Some SavingGroupActive) "am Schalter"
+            Expect.equal (failed.Form.Value.Error, failed.Form.Value.FailedCall) (Some (SaveRefused message), Some SavingGroupActive) "am Schalter"
             Expect.isFalse failed.Form.Value.IsSaving "wieder bedienbar"
             Expect.equal failed.Groups withWohnen.Groups "Liste unverändert"
 
@@ -667,9 +691,9 @@ let groupDeactivationTests =
             Expect.isNonEmpty reload "lädt still neu"
             Expect.equal toast NoOp "kein Toast"
             Expect.equal (back.Mark, back.MarkLit) (Some (GroupLit wohnen), true) "der Kopf leuchtet"
-            let failed, _, failedToast = update (GroupReactivated (wohnen, Error "weg")) active
+            let failed, _, failedToast = update (GroupReactivated (wohnen, Error (SaveRefused "weg"))) active
             Expect.equal failedToast NoOp "kein Toast"
-            Expect.equal failed.Mark (Some (ReactivateFailed (wohnen, "Nicht aktiviert: weg"))) "rot am Eintrag"
+            Expect.equal failed.Mark (Some (ReactivateFailed (wohnen, SaveRefused "weg"))) "rot am Eintrag"
             Expect.isFalse (groupActive failed wohnen) "wieder deaktiviert"
             Expect.isTrue failed.InactiveOpen "aufgeklappt"
             let _, ignoredCmd, _ = update (ReactivateGroup wohnen) withWohnen

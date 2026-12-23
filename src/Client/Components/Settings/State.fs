@@ -131,7 +131,7 @@ let private saveCmd (pending: Async<SettingsResult<unit>>) (answered: Result<uni
         (fun () -> pending)
         ()
         (fun result -> answered (Result.mapError SaveFailure.Refused result))
-        (fun ex -> answered (Error (SaveFailure.AnswerMissing ex.Message)))
+        (fun ex -> answered (Error (SaveFailure.AnswerMissing (Retry.failureText ex))))
 
 /// Speichert die Sync-Einstellungen für „Automatisch abrufen“. `call` ist der Port.
 let saveAutoFetchCmd (call: SyncSettings -> Async<SettingsResult<unit>>) (settings: SyncSettings) : Cmd<Msg> =
@@ -261,7 +261,7 @@ let private reloadIngCmd (ports: SettingsPorts) : Cmd<Msg> =
         (fun () -> pending)
         ()
         (Ok >> IngSettingsReloaded)
-        (fun ex -> Error ex.Message |> IngSettingsReloaded)
+        (fun ex -> Error (Retry.failureText ex) |> IngSettingsReloaded)
 
 /// Ist das Feld noch so, wie es gesendet wurde, wird es geleert; Getipptes nach dem Senden bleibt.
 let private clearIfSent (sent: string) (current: string) : string =
@@ -284,7 +284,7 @@ let private loadIngYnabAccounts (ports: SettingsPorts) (model: Model) : Model * 
             (fun () -> pending)
             ()
             IngYnabAccountsLoaded
-            (fun ex -> Error ex.Message |> IngYnabAccountsLoaded)
+            (fun ex -> Error (Retry.failureText ex) |> IngYnabAccountsLoaded)
 
 /// Ein Konto in „Konten für den Import“ ändern.
 let private changeDraft (iban: string) (change: IngAccountDraft -> IngAccountDraft) (model: Model) : Model =
@@ -353,7 +353,7 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
             (fun () -> pending)
             ()
             (fun result -> IngConnectionTested (DateTime.Today, result))
-            (fun ex -> IngTestAnswerLost ex.Message)
+            (fun ex -> IngTestAnswerLost (Retry.failureText ex))
 
     | IngConnectionTested (today, Ok answer) ->
         let saved = ingSettingsView model |> Option.map (fun v -> v.Accounts) |> Option.defaultValue []
@@ -447,7 +447,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 (Retry.reading Api.settings.getSettings)
                 ()
                 (Ok >> SettingsLoaded)
-                (fun ex -> Error ex.Message |> SettingsLoaded)
+                (fun ex -> Error (Retry.failureText ex) |> SettingsLoaded)
         { model with Settings = Loading }, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ], NoOp
 
     | RevealIngCardRequested -> { model with RevealIngCard = true }, Cmd.none, NoOp
@@ -616,7 +616,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Api.bookingSettings.setDefaultAccount
                 accountId
                 (fun result -> DefaultAccountSet (accountId, result))
-                (fun ex -> DefaultAccountSet (accountId, Error (YnabError.NetworkError ex.Message)))
+                (fun ex -> DefaultAccountSet (accountId, Error (YnabError.NetworkError (Retry.failureText ex))))
         model, cmd, NoOp
 
     | DefaultAccountSet (accountId, Ok _) ->
@@ -633,7 +633,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Api.bookingSettings.setQuickAddAccount
                 accountId
                 (fun result -> QuickAddAccountSet (accountId, result))
-                (fun ex -> QuickAddAccountSet (accountId, Error (YnabError.NetworkError ex.Message)))
+                (fun ex -> QuickAddAccountSet (accountId, Error (YnabError.NetworkError (Retry.failureText ex))))
         model, cmd, NoOp
 
     | QuickAddAccountSet (accountId, Ok _) ->
@@ -655,7 +655,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 (fun () -> pending)
                 ()
                 ComdirectAuthStarted
-                (fun ex -> ComdirectTestAnswerLost ex.Message)
+                (fun ex -> ComdirectTestAnswerLost (Retry.failureText ex))
         { model with ComdirectConnectionValid = Loading }, cmd, NoOp
 
     | ComdirectAuthStarted (Ok BankConnectionActive) ->
@@ -694,7 +694,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 (fun () -> pending)
                 ()
                 ComdirectTanConfirmed
-                (fun ex -> ComdirectTanAnswerLost ex.Message)
+                (fun ex -> ComdirectTanAnswerLost (Retry.failureText ex))
         { model with ComdirectTanConfirm = Loading }, cmd, NoOp
 
     | ComdirectTanConfirmed (Ok _) ->
