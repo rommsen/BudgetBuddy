@@ -24,20 +24,20 @@ open Server.BotApi
 let private token = "test-token-123"
 let private accountId = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b0")
 
-let private cat name group hidden : YnabCategory =
-    { Id = YnabCategoryId (Guid.NewGuid()); Name = name; GroupName = group; Available = None; Hidden = hidden }
+let private cat name group : YnabCategory =
+    { Id = YnabCategoryId (Guid.NewGuid()); Name = name; GroupName = group; Available = None }
 
-let private haushaltshilfe = cat "Haushaltshilfe" "Haushalt" false
-let private waescheHaushalt = cat "Wäsche" "Haushalt" false
-let private waescheKleidung = cat "Wäsche" "Kleidung" false
-/// In YNAB ausgeblendet; seit budgeting-tehy1 wählbar wie jede andere.
-let private altlast = cat "Altlast" "Haushalt" true
+let private haushaltshilfe = cat "Haushaltshilfe" "Haushalt"
+let private waescheHaushalt = cat "Wäsche" "Haushalt"
+let private waescheKleidung = cat "Wäsche" "Kleidung"
+/// In YNAB ausgeblendet (`listedGroup`); seit budgeting-tehy1 wählbar wie jede andere.
+let private altlast = cat "Altlast" "Haushalt"
 let private categories =
     [ haushaltshilfe
       waescheHaushalt
       waescheKleidung
       altlast
-      cat "Inflow: Ready to Assign" internalMasterGroupName false ]
+      cat "Inflow: Ready to Assign" internalMasterGroupName ]
 
 let private guidOf (c: YnabCategory) = let (YnabCategoryId g) = c.Id in g
 
@@ -49,7 +49,7 @@ let private listedGroup (groupId: Guid) (name: string) (members: (YnabCategory *
       Categories =
         members
         |> List.mapi (fun i (c, kind) ->
-            { Id = c.Id; GroupId = Some groupId; Name = c.Name; Kind = kind; Position = i; HiddenInYnab = c.Hidden; DeletedInYnab = false }) }
+            { Id = c.Id; GroupId = Some groupId; Name = c.Name; Kind = kind; Position = i; HiddenInYnab = (c.Id = altlast.Id); DeletedInYnab = false }) }
 
 let private kindOf (c: YnabCategory) =
     if c.Name = "Inflow: Ready to Assign" then CategoryList.ReadyToAssign else CategoryList.Normal
@@ -830,7 +830,7 @@ let botApiTests =
             // leerer Liste oder der frühere YNAB-Abruf ohne Token ließe die Kategorie fehlen.
             Budgeting.Persistence.initializeBudgetingSchema ()
             let groupId = Guid.NewGuid()
-            let fresh = cat $"Bob-Liste-{Guid.NewGuid():N}" "Bob-Gruppe" false
+            let fresh = cat $"Bob-Liste-{Guid.NewGuid():N}" "Bob-Gruppe"
             do
                 use conn = global.Persistence.getConnection ()
                 CategoryList.createSchemaOn conn
@@ -1251,21 +1251,21 @@ let botApiTests =
             let groupOf name = Guid.NewGuid(), name
             let (offGroup, _), (deletedGroup, _) = groupOf "Aus", groupOf "Gelöscht"
             let mainGroup, ccpGroup, internalGroup = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
-            let normal = cat "Lebensmittel" "Alltag" false
-            let bbOff = cat "Abgeschaltet" "Alltag" false
-            let inOffGroup = cat "In abgeschalteter Gruppe" "Aus" false
-            let hidden = cat "Ausgeblendet" "Alltag" true
-            let deleted = cat "Gelöscht in YNAB" "Alltag" false
-            let inDeletedGroup = cat "In gelöschter Gruppe" "Gelöscht" false
-            let readyToAssign = cat "Inflow: Ready to Assign" internalMasterGroupName false
-            let uncategorized = cat "Uncategorized" internalMasterGroupName false
-            let card = cat "Visa" "Credit Card Payments" false
+            let normal = cat "Lebensmittel" "Alltag"
+            let bbOff = cat "Abgeschaltet" "Alltag"
+            let inOffGroup = cat "In abgeschalteter Gruppe" "Aus"
+            let hidden = cat "Ausgeblendet" "Alltag"
+            let deleted = cat "Gelöscht in YNAB" "Alltag"
+            let inDeletedGroup = cat "In gelöschter Gruppe" "Gelöscht"
+            let readyToAssign = cat "Inflow: Ready to Assign" internalMasterGroupName
+            let uncategorized = cat "Uncategorized" internalMasterGroupName
+            let card = cat "Visa" "Credit Card Payments"
             // Art ungleich `Normal` in einer gewöhnlichen Gruppe: fängt nur der Filter auf `Normal` in `botCategoriesOf` ab,
             // nicht der Gruppenname in `selectableBotCategories` (Review zu ledger-b3q6w). `ReadyToAssign`, weil
             // `CategoryList.selectableCategories` die Arten `Uncategorized` und `OtherInternal` schon selbst weglässt.
-            let otherKind = cat "Sonderart" "Alltag" false
+            let otherKind = cat "Sonderart" "Alltag"
             let entry (c: YnabCategory) groupId kind deletedInYnab position : CategoryList.ListedCategory =
-                { Id = c.Id; GroupId = Some groupId; Name = c.Name; Kind = kind; Position = position; HiddenInYnab = c.Hidden; DeletedInYnab = deletedInYnab }
+                { Id = c.Id; GroupId = Some groupId; Name = c.Name; Kind = kind; Position = position; HiddenInYnab = (c.Id = hidden.Id); DeletedInYnab = deletedInYnab }
             let group id name deletedInYnab position (members: CategoryList.ListedCategory list) : CategoryList.CategoryListGroup =
                 { Group = { Id = id; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = deletedInYnab }; Categories = members }
             env.List <-
@@ -1449,9 +1449,9 @@ let botPreviewStoreTests =
 [<Tests>]
 let botCategoryGroupTests =
     let groupId = Guid.Parse "0195c000-0000-7000-8000-0000000000c2"
-    let inGroup = cat "Gärtner" "Garten" false
-    let ungrouped = cat "Ohne Gruppe" "" false
-    let missing = cat "Nicht in der Liste" "Garten" false
+    let inGroup = cat "Gärtner" "Garten"
+    let ungrouped = cat "Ohne Gruppe" ""
+    let missing = cat "Nicht in der Liste" "Garten"
     let list : CategoryList.CategoryList =
         { Groups = [ listedGroup groupId "Garten" [ inGroup, CategoryList.Normal ] ]
           Ungrouped =

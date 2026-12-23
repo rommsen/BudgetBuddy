@@ -93,10 +93,10 @@ let pickerTests =
 
             Expect.equal
                 options
-                [ { Id = YnabCategoryId rta; Name = "Inflow: Ready to Assign"; GroupName = "Internal Master Category"; Available = None; Hidden = false }
-                  { Id = YnabCategoryId lebensmittel; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None; Hidden = false }
-                  { Id = YnabCategoryId drogerie; Name = "Drogerie"; GroupName = "Alltag"; Available = None; Hidden = false }
-                  { Id = YnabCategoryId kino; Name = "Kino"; GroupName = "Freizeit"; Available = None; Hidden = false } ]
+                [ { Id = YnabCategoryId rta; Name = "Inflow: Ready to Assign"; GroupName = "Internal Master Category"; Available = None }
+                  { Id = YnabCategoryId lebensmittel; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None }
+                  { Id = YnabCategoryId drogerie; Name = "Drogerie"; GroupName = "Alltag"; Available = None }
+                  { Id = YnabCategoryId kino; Name = "Kino"; GroupName = "Freizeit"; Available = None } ]
                 "die Liste in ihrer Folge"
             Expect.equal ledgerCalls.Value 0 "ohne Stand wird nichts gelesen"
             match Budgeting.Persistence.loadYnabMonthSnapshotOn anchor monthKey with
@@ -159,15 +159,15 @@ let pickerTests =
             let onPage id = page.Groups |> List.collect (fun g -> g.Categories) |> List.find (fun c -> c.Id = id)
 
             Expect.equal
-                (options |> List.map (fun c -> c.Name, c.Available, c.Hidden))
-                [ "Inflow: Ready to Assign", Some (eur 90m), false
-                  "Lebensmittel", Some (eur 40m), false
-                  "Ausgeblendet", Some (eur 7m), false ]
-                "Vortrag 25 + Soll 40 − 25; Zu verteilen 100 − (40 − 30); die in YNAB ausgeblendete mit ihrem Wert, nicht ausgeblendet"
+                (options |> List.map (fun c -> c.Name, c.Available))
+                [ "Inflow: Ready to Assign", Some (eur 90m)
+                  "Lebensmittel", Some (eur 40m)
+                  "Ausgeblendet", Some (eur 7m) ]
+                "Vortrag 25 + Soll 40 − 25; Zu verteilen 100 − (40 − 30); die in YNAB ausgeblendete mit ihrem Wert"
             Expect.equal (Some (onPage lebensmittel).Available) (options |> List.find (fun c -> c.Name = "Lebensmittel")).Available "wie die Budget-Seite"
             Expect.equal (Some page.ToBeBudgeted) (options |> List.find (fun c -> c.Name = "Inflow: Ready to Assign")).Available "Zu verteilen wie die Budget-Seite"
 
-        // budgeting-tehy1: das Merkmal „ausgeblendet“ aus YNAB zählt nicht mehr, die Option ist nie ausgeblendet.
+        // budgeting-tehy1: das Merkmal „ausgeblendet“ aus YNAB zählt nicht mehr, die Kategorie steht im Picker.
         testCase "im Picker stehen von allen Fällen genau die in YNAB ausgeblendete und Inflow: Ready to Assign" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
@@ -199,8 +199,8 @@ let pickerTests =
 
             Expect.equal
                 options
-                [ { Id = YnabCategoryId rta; Name = "Inflow: Ready to Assign"; GroupName = "Internal Master Category"; Available = None; Hidden = false }
-                  { Id = YnabCategoryId hidden; Name = "Ausgeblendet"; GroupName = "Alltag"; Available = None; Hidden = false } ]
+                [ { Id = YnabCategoryId rta; Name = "Inflow: Ready to Assign"; GroupName = "Internal Master Category"; Available = None }
+                  { Id = YnabCategoryId hidden; Name = "Ausgeblendet"; GroupName = "Alltag"; Available = None } ]
                 "genau diese zwei"
 
         testCase "eine Gruppe mit gemerkter Reihenfolge folgt BB, eine ohne der Liste, die Gruppen stehen in der Folge der Liste" <| fun () ->

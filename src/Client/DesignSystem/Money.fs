@@ -490,7 +490,7 @@ let balanceInline (testId: string) (muted: bool) (extraClass: string) (amount: d
         prop.text (formatAmountText false true amount currency)
     ]
 
-/// Kontostand für eine Zeile, die aktiv sein kann (`accountListRow`, ledger-x0yga).
+/// Kontostand für eine Zeile, die aktiv sein kann (Kontowahl, ledger-x0yga).
 let accountBalanceFor (isActive: bool) (amount: decimal) (currency: string) =
     Html.span [
         prop.className (accountBalanceClass isActive amount)
@@ -501,44 +501,6 @@ let accountBalanceFor (isActive: bool) (amount: decimal) (currency: string) =
 /// Handy-Karte (dort ist die Karte selbst aktiv oder nicht, der Betrag bleibt `text-primary`).
 let accountBalance (amount: decimal) (currency: string) =
     accountBalanceFor true amount currency
-
-/// Compact list row for the PC Kontostände-Liste (ledger-x0yga): account name on the
-/// left, colour-coded balance on the right, no card chrome. Replaces the tall
-/// gradient-topped `Stats` card the PC view used before — that shape is right for
-/// KPI tiles, not for a scannable list of accounts. Active account gets the same
-/// Akzent highlight as the desktop nav's active tab (`Navigation.desktopNavItem`).
-let accountListRowWith (label: string) (value: ReactElement) (isActive: bool) (onClick: unit -> unit) =
-    Html.button [
-        prop.type' "button"
-        prop.onClick (fun _ -> onClick ())
-        // Die gewählte Option: auf ihr steht der Fokus, wenn eine kurze Auswahl öffnet (`PickerParts.ShortChoice`, §7.9).
-        if isActive then prop.custom ("aria-current", "true")
-        prop.className (
-            // Am Handy 48 px Trefferfläche (Konto-Auswahl im Sheet, ledger-ea70s), ab md die kompakte Liste.
-            $"w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 {Tokens.TouchTargets.mobileMinHeight} md:min-h-0 text-left transition-colors border-l-2 "
-            // Aktiv: erhoehte Flaeche + Akzentlinie links, dieselbe Kombination
-            // wie `Table.row`s `IsSelected`-Zeile (`bg-accent/10 border-l-2
-            // border-l-accent`) — Tokens statt der Hex-Literale aus dem
-            // Claude-Design-Handoff (`#1a1a36` / `inset 2px 0 0` in Akzent).
-            + if isActive then
-                  $"{Tokens.Backgrounds.surface} border-l-accent"
-              else
-                  // `hover:bg-surface-hover` steht als Literal (nicht interpoliert):
-                  // Tailwind scannt den Quelltext nach ganzen Klassennamen, eine
-                  // zusammengesetzte Variante faellt beim Scan durch (vgl.
-                  // `Components.Ledger.View.entryRow`).
-                  "border-l-transparent hover:bg-surface-hover"
-        )
-        prop.children [
-            Truncate.text
-                (if isActive then $"text-sm font-semibold {Tokens.Colors.textPrimary}" else $"text-sm {Tokens.Colors.textSecondary}")
-                label
-            value
-        ]
-    ]
-
-let accountListRow (label: string) (amount: decimal) (currency: string) (isActive: bool) (onClick: unit -> unit) =
-    accountListRowWith label (accountBalanceFor isActive amount currency) isActive onClick
 
 /// Strich an der Stelle eines Kontostands, der nicht geladen werden konnte (ledger-vq2g8):
 /// gedämpft, in der Ziffernschrift des Betrags, damit die Zeile ihre Form behält.

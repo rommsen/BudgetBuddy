@@ -86,7 +86,7 @@ let private groupName (list: CategoryList.CategoryList) (groupId: Guid option) :
     |> Option.defaultValue ""
 
 let private ledgerRow (list: CategoryList.CategoryList) (c: CategoryList.ListedCategory) : YnabCategory =
-    { Id = c.Id; Name = c.Name; GroupName = groupName list c.GroupId; Available = None; Hidden = false }
+    { Id = c.Id; Name = c.Name; GroupName = groupName list c.GroupId; Available = None }
 
 /// Die lokalen Zeilen nach einer geprüften Kategorie (rein): eine neue Kategorie mit `id` am Ende ihrer Gruppe, Art
 /// `Normal`, nicht ausgeblendet, nicht gelöscht; eine bearbeitete mit neuem Namen, eine verschobene am Ende der neuen
@@ -135,7 +135,7 @@ let groupListWrite (list: CategoryList.CategoryList) (write: CategoryGroupWrite)
               Categories = []
               Ledger =
                 g.Categories
-                |> List.map (fun c -> { Id = c.Id; Name = c.Name; GroupName = name; Available = None; Hidden = false }) }
+                |> List.map (fun c -> { Id = c.Id; Name = c.Name; GroupName = name; Available = None }) }
     | GroupUnchanged _ -> { Groups = []; Categories = []; Ledger = [] }
 
 /// Die Meldung, wenn BB seine Liste nicht schreiben konnte. Ohne Vorsatz: „Nicht gespeichert: “ setzt
@@ -480,8 +480,8 @@ let private layoutBestEffort (loadLayout: unit -> Async<Result<CategoryLayout, s
     }
 
 /// Die Einträge der Picker aus BBs Kategorienliste (budgeting-h5n8x), vor BBs Deaktivieren und Reihenfolge: die
-/// Kategorien aus `CategoryList.selectableCategories` mit Gruppenname (ohne Gruppe leer), nie ausgeblendet (das Merkmal
-/// aus YNAB zählt seit budgeting-tehy1 nicht mehr), Verfügbar aus `figures`, an „Inflow: Ready to Assign“ Zu verteilen. Ohne Zahlen oder für eine
+/// Kategorien aus `CategoryList.selectableCategories` mit Gruppenname (ohne Gruppe leer; YNABs Merkmal „ausgeblendet“
+/// zählt seit budgeting-tehy1 nicht mehr), Verfügbar aus `figures`, an „Inflow: Ready to Assign“ Zu verteilen. Ohne Zahlen oder für eine
 /// Kategorie ohne Wert `None`. Dazu Gruppe und Kategorie in der Folge der Liste für `effectiveDeactivated` und
 /// `flatCategoryOrder`. Rein.
 let pickerEntries
@@ -502,8 +502,7 @@ let pickerEntries
             { Id = c.Id
               Name = c.Name
               GroupName = group |> Option.map (fun g -> g.Name) |> Option.defaultValue ""
-              Available = available
-              Hidden = false })
+              Available = available })
     let placements =
         selectable
         |> List.choose (fun (group, c) ->

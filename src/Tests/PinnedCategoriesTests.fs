@@ -151,8 +151,7 @@ let liveWiringTests =
                 [ { Id = YnabCategoryId mirrored
                     Name = "Pin-Test"
                     GroupName = "Alltag"
-                    Available = None
-                    Hidden = false } ]
+                    Available = None } ]
             |> run
             let api = Server.Api.budgetApi asRoman (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             Expect.equal (api.setPinnedCategories [ mirrored ] |> run) (Ok ()) "gespeichert"

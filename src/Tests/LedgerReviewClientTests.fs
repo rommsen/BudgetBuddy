@@ -60,7 +60,7 @@ let private held (n: int) : LedgerEntryView =
 let private idOf (e: LedgerEntryView) = e.Id
 
 let private categories : YnabCategory list =
-    [ { Id = YnabCategoryId food; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false } ]
+    [ { Id = YnabCategoryId food; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m) } ]
 
 let private update = Components.Ledger.State.update
 

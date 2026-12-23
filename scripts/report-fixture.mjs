@@ -161,8 +161,8 @@ export async function mockReport(page, options = {}) {
   await page.route("**/api/BookingSettingsApi/getCategories", (route) =>
     json(route, {
       Ok: [
-        { Id: { YnabCategoryId: REPORT_INCOME_CATEGORY }, Name: "Inflow: Ready to Assign", GroupName: "Internal Master Category", Available: null, Hidden: false },
-        ...GROUPS.flatMap(([group, cats]) => cats.map(([id, name]) => ({ Id: { YnabCategoryId: guid(id) }, Name: name, GroupName: group, Available: null, Hidden: false }))),
+        { Id: { YnabCategoryId: REPORT_INCOME_CATEGORY }, Name: "Inflow: Ready to Assign", GroupName: "Internal Master Category", Available: null },
+        ...GROUPS.flatMap(([group, cats]) => cats.map(([id, name]) => ({ Id: { YnabCategoryId: guid(id) }, Name: name, GroupName: group, Available: null }))),
       ],
     })
   );

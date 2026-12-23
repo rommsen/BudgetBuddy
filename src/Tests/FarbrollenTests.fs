@@ -62,7 +62,7 @@ let private warningTests =
                 Expect.isFalse (carries (roleOf other) cls) $"ohne {other}: {cls}"
         }
 
-        test "ErrorDisplay.warning und notice: Fläche und Rand in Gelb, das Symbol in Gelb" {
+        test "ErrorDisplay.notice: Fläche und Rand in Gelb, das Symbol in Gelb" {
             Expect.isTrue (carries attention ErrorDisplay.attentionBoxClass) ErrorDisplay.attentionBoxClass
             Expect.equal (Icons.colorToClass ErrorDisplay.attentionIconColor) Colors.attention "Symbolfarbe"
         }

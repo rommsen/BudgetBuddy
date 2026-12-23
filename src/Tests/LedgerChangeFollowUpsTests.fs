@@ -21,8 +21,8 @@ let private food : CategoryChoice = { CategoryId = YnabCategoryId foodId; Catego
 let private home : CategoryChoice = { CategoryId = YnabCategoryId homeId; CategoryName = "Haushalt" }
 
 let private categories : YnabCategory list =
-    [ { Id = food.CategoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false }
-      { Id = home.CategoryId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m); Hidden = false } ]
+    [ { Id = food.CategoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m) }
+      { Id = home.CategoryId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m) } ]
 
 let private accounts : LedgerAccountsView =
     { Accounts =

@@ -19,8 +19,7 @@ type Step =
 /// Ein Pfeil neben dem Zeitraum (‹ „Früherer Zeitraum“, › „Späterer Zeitraum“): am PC 36 × 36 px, am Handy 48 × 48 px.
 /// Der Rand ist `border-strong`, weil er den Knopf erst erkennbar macht (ADR 0087 Punkt 5). Gesperrt (`locked`) bleiben
 /// Rand und Fläche, nur der Pfeil steht gedämpft; der Knopf trägt `aria-disabled` statt `disabled` und tut beim Druck
-/// nichts. So behält er den Fokus, wenn ihn sein eigener Schritt sperrt (wie `PageHeader.iconButtonBusy`; Review zu
-/// budgeting-jjy6p, Entscheidung Roman).
+/// nichts. So behält er den Fokus, wenn ihn sein eigener Schritt sperrt (Review zu budgeting-jjy6p, Entscheidung Roman).
 let stepButton (testId: string) (ariaLabel: string) (step: Step) (locked: bool) (onClick: unit -> unit) : ReactElement =
     let color = if locked then Icons.Muted else Icons.Default
     Html.button [

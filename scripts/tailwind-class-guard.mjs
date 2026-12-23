@@ -904,7 +904,7 @@ function walkFsFiles(dir) {
 // an einem Element mit `input-field`: als `ClassName` eines Feldes aus `Input.fs` (deren Builder setzen `input-field`)
 // oder in einem `prop.className` neben `input-field`. Der Gegenbeweis steht in tailwind-class-guard.test.mjs.
 
-const INPUT_FIELD_DEFAULTS_RE = /\b(textInputDefaults|textareaDefaults|searchableSelectDefaults|comboBoxDefaults)\s+with\b/g;
+const INPUT_FIELD_DEFAULTS_RE = /\b(textInputDefaults|textareaDefaults|searchableSelectDefaults)\s+with\b/g;
 const MONO_RE = /\bFonts\.mono\b|(?:^|[\s"{])font-mono(?=[\s"}]|$)/;
 
 /** Der Text vom Index bis zur schließenden `}` der umgebenden Record-Klammer. */

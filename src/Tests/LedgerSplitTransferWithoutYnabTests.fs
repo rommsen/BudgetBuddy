@@ -85,7 +85,7 @@ let private freshAccounts () : Accounts =
       NameA = $"Giro {suffix}"; NameB = $"Bar {suffix}"; NameC = $"Tagesgeld {suffix}"; NameBbOwned = $"Depot {suffix}" }
 
 let private seedCategories () =
-    upsertCategories [ { Id = catS.CategoryId; Name = catS.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
+    upsertCategories [ { Id = catS.CategoryId; Name = catS.CategoryName; GroupName = "Alltag"; Available = None } ]
     |> run
 
 let private nameOf (accounts: Accounts) (target: LedgerAccountId) : string =

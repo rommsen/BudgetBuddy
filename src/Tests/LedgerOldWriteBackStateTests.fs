@@ -36,7 +36,7 @@ let private seed (afterwards: LedgerEventBody list) : EntryId =
     initializeLedgerSchema ()
     upsertCategories [
         for c in [ groceries; household ] ->
-            { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false }
+            { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None }
     ]
     |> run
     let account = LedgerAccountId (Guid.NewGuid())

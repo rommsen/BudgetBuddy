@@ -16,19 +16,18 @@ let private zone () : TimeZoneInfo =
     | Ok z -> z
     | Error msg -> failtest msg
 
-let private category (name: string) (group: string) (hidden: bool) : YnabCategory =
+let private category (name: string) (group: string) : YnabCategory =
     { Id = YnabCategoryId (Guid.NewGuid())
       Name = name
       GroupName = group
-      Available = None
-      Hidden = hidden }
+      Available = None }
 
-let private haushalt = category "Haushaltshilfe" "Haushalt" false
-let private haushaltWaesche = category "Wäsche" "Haushalt" false
-let private waescheZwei = category "wäsche" "Kleidung" false
-let private versteckt = category "Altlast" "Haushalt" true
-let private intern = category "Inflow: Ready to Assign" internalMasterGroupName false
-let private all = [ haushalt; haushaltWaesche; waescheZwei; versteckt; intern ]
+let private haushalt = category "Haushaltshilfe" "Haushalt"
+let private haushaltWaesche = category "Wäsche" "Haushalt"
+let private waescheZwei = category "wäsche" "Kleidung"
+let private altlast = category "Altlast" "Haushalt"
+let private intern = category "Inflow: Ready to Assign" internalMasterGroupName
+let private all = [ haushalt; haushaltWaesche; waescheZwei; altlast; intern ]
 
 [<Tests>]
 let botBookingDateTests =
@@ -102,7 +101,7 @@ let private placements =
     [ haushaltGroup, guidOf haushalt
       haushaltGroup, guidOf haushaltWaesche
       kleidungGroup, guidOf waescheZwei
-      haushaltGroup, guidOf versteckt ]
+      haushaltGroup, guidOf altlast ]
 
 let private layoutWith (categories: YnabCategory list) (groups: Guid list) : CategoryLayout =
     { emptyCategoryLayout with
@@ -110,7 +109,7 @@ let private layoutWith (categories: YnabCategory list) (groups: Guid list) : Cat
         DeactivatedGroups = Set.ofList groups }
 
 // Bug ledger-xeza9: Bob bekam in BB deaktivierte Kategorien angeboten und konnte darauf buchen, weil
-// `selectableBotCategories` und `resolveBotCategory` nur interne und versteckte Kategorien ausließen.
+// `selectableBotCategories` und `resolveBotCategory` nur interne und in YNAB versteckte Kategorien ausließen.
 [<Tests>]
 let botDeactivatedCategoryTests =
     let deactivated layout = effectiveDeactivated layout placements
@@ -147,7 +146,7 @@ let botDeactivatedCategoryTests =
             | other -> failtest $"{other}"
 
         testCase "die Kandidaten einer Mehrdeutigkeit enthalten keine deaktivierte Kategorie" <| fun () ->
-            let dritte = category "Wäsche" "Reinigung" false
+            let dritte = category "Wäsche" "Reinigung"
             let off = Set.ofList [ guidOf haushaltWaesche ]
             match resolveBotCategory off (dritte :: all) "Wäsche" with
             | BotCategoryAmbiguous candidates ->

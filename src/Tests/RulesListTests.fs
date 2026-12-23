@@ -242,7 +242,7 @@ let panelTests =
         test "Der Name der gewählten Kategorie, ohne geladene Kategorien der gespeicherte der Regel" {
             let panel = panelOf (step (RuleChosen r1.Id) shown)
             Expect.equal (categoryValue [] panel) (Some "Kategorie 1") "gespeichert"
-            let category = { Id = r1.CategoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None; Hidden = false }
+            let category = { Id = r1.CategoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None }
             Expect.equal (categoryValue [ category ] panel) (Some "Lebensmittel") "geladen"
             Expect.equal (categoryValue [] (panelOf (step NewRuleRequested shown))) None "keine"
         }

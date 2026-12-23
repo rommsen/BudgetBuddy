@@ -576,7 +576,7 @@ let private portsWithoutTarget = portsWith
 /// Eine Kategorie, die nur in BBs Kategorienliste steht (`ledger_categories`).
 let private freshListedCategory (name: string) : CategoryRef =
     let category = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = name }
-    upsertCategories [ { Id = category.CategoryId; Name = name; GroupName = "Alltag"; Available = None; Hidden = false } ]
+    upsertCategories [ { Id = category.CategoryId; Name = name; GroupName = "Alltag"; Available = None } ]
     |> Async.RunSynchronously
     category
 

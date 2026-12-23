@@ -87,7 +87,7 @@ let private observedPayload (accounts: Accounts) (ynabTxId: string) : EntryObser
 let private seedCategories () =
     upsertCategories [
         for c in [ catA; catB ] ->
-            { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false }
+            { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None }
     ]
     |> Async.RunSynchronously
 

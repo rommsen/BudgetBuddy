@@ -596,7 +596,7 @@ let adapterTests =
 
         testCase "Einstellungen: aktive Verbindung zeigt Erfolg statt TAN-Wartezustand" <| fun () ->
             let model, _ = Components.Settings.State.init ()
-            let updated, _, _ =
+            let updated, _ =
                 Components.Settings.State.update (Components.Settings.Types.ComdirectAuthStarted (Ok BankConnectionActive)) model
             Expect.isFalse updated.ComdirectAuthPending "keine TAN offen"
             Expect.equal updated.ComdirectConnectionValid (Types.Success ()) "Erfolg"
@@ -648,13 +648,13 @@ let bankStatusTests =
 
         testCase "Einstellungen: nach gescheitertem Löschen bleibt die Meldung und der zweite Versuch" <| fun () ->
             let model, _ = Components.Settings.State.init ()
-            let settled, _, _ =
+            let settled, _ =
                 Components.Settings.State.update
                     (Components.Settings.Types.BankDisconnectFinished (Error (SyncError.DatabaseError ("disconnect_bank", "Wert liegt noch"))))
                     { model with BankStatus = Types.Success Shared.Domain.BankDisconnected; BankDisconnect = SettingsTypes.DisconnectRunning }
             Expect.equal settled.BankDisconnect (SettingsTypes.DisconnectReady (Some (SettingsTypes.DisconnectFailure.Refused "Wert liegt noch"))) "Meldung steht"
             Expect.isTrue (Components.Settings.Types.canDisconnectBank settled) "Knopf bleibt"
-            let retried, _, _ =
+            let retried, _ =
                 Components.Settings.State.update (Components.Settings.Types.BankDisconnectFinished (Ok ())) settled
             Expect.equal retried.BankDisconnect (SettingsTypes.DisconnectReady None) "Meldung weg"
             Expect.isFalse (Components.Settings.Types.canDisconnectBank retried) "nichts mehr zu trennen"
@@ -663,14 +663,14 @@ let bankStatusTests =
             let model, _ = Components.Settings.State.init ()
             let waiting = { model with ComdirectAuthPending = true; BankStatus = Types.Success Shared.Domain.BankChallengePending }
             Expect.isTrue (Components.Settings.Types.canDisconnectBank waiting) "offene TAN ist trennbar"
-            let finished, _, _ = Components.Settings.State.update (Components.Settings.Types.BankDisconnectFinished (Ok ())) waiting
+            let finished, _ = Components.Settings.State.update (Components.Settings.Types.BankDisconnectFinished (Ok ())) waiting
             Expect.isFalse finished.ComdirectAuthPending "kein TAN-Knopf mehr"
     ]
 
 let private settingsModel () : SettingsTypes.Model = fst (SettingsState.init ())
 
 let private settingsAfter (msg: SettingsTypes.Msg) (model: SettingsTypes.Model) : SettingsTypes.Model =
-    let updated, _, _ = SettingsState.update msg model
+    let updated, _ = SettingsState.update msg model
     updated
 
 [<Tests>]
@@ -688,7 +688,7 @@ let settingsBankClientTests =
               "gestartete TAN", SettingsTypes.ComdirectAuthStarted (Ok (TanChallengeStarted "c"))
               "gescheiterter Test", SettingsTypes.ComdirectAuthStarted (Error (SettingsError.ComdirectConnectionTestFailed "x")) ] do
             testCase $"{label}: der Stand der Bank wird neu gelesen" <| fun () ->
-                let _, cmd, _ = SettingsState.update msg (settingsModel ())
+                let _, cmd = SettingsState.update msg (settingsModel ())
                 Expect.contains (dispatched cmd) SettingsTypes.LoadBankStatus "der Stand folgt"
 
         // Bug (B6): die Meldung eines alten Trennens stand neben einer lebenden Verbindung.
@@ -710,7 +710,7 @@ let settingsBankClientTests =
 
         testCase "bestätigen während des Trennens löst nichts aus" <| fun () ->
             let busy = { settingsModel () with BankDisconnect = SettingsTypes.DisconnectRunning; ConfirmingBankDisconnect = true }
-            let updated, cmd, _ = SettingsState.update SettingsTypes.ConfirmBankDisconnect busy
+            let updated, cmd = SettingsState.update SettingsTypes.ConfirmBankDisconnect busy
             Expect.isEmpty cmd "kein zweiter Aufruf"
             Expect.equal updated busy "nichts ändert sich"
 

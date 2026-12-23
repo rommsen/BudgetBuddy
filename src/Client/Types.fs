@@ -446,13 +446,12 @@ type ToastAction = {
     Kind: ToastActionKind
 }
 
-/// Ton einer Rückmeldung (Regel R3, ADR 0098, design-system-gkded): ok, Warnung, Fehler, läuft, Info. Die Leiste zeigt
-/// ihn als Zeichen und Farbe (`Feedback.Tone`), der PC-Toast als Variante (Läuft als Info).
+/// Ton einer Rückmeldung (Regel R3, ADR 0098, design-system-gkded): ok, Warnung, Fehler, Info. Die Leiste zeigt
+/// ihn als Zeichen und Farbe (`Feedback.Tone`), der PC-Toast als Variante.
 type FeedbackTone =
     | FeedbackOk
     | FeedbackWarning
     | FeedbackError
-    | FeedbackRunning
     | FeedbackInfo
 
 /// Gleichartige Aktionen, die zu einer Meldung zusammenlaufen. Heute nur „geprüft“ per Wisch.
@@ -615,9 +614,9 @@ module FeedbackSlot =
         | Some { Kind = ReloadForUpdate } -> true
         | _ -> false
 
-    /// Geht der Toast am PC nach 5 s von selbst? Nicht bei „läuft“ und nicht beim PWA-Hinweis.
+    /// Geht der Toast am PC nach 5 s von selbst? Nicht beim PWA-Hinweis.
     let autoDismisses (message: FeedbackMessage) : bool =
-        message.Tone <> FeedbackRunning && not (isUpdateNotice message)
+        not (isUpdateNotice message)
 
 /// Abgang des Toasts am PC (design-system-004): die Dauer der Abgangsanimation.
 module Toast =

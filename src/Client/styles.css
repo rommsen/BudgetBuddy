@@ -745,20 +745,6 @@ button.filter-chip:focus-visible {
   50% { filter: brightness(1.2); }
 }
 
-/* Neon pulse (processing/in-progress indicators, e.g. sync spinner, icon badges).
-   design-system-thtpp: die Klasse existierte in Tokens.fs (Animations.neonPulse)
-   und an drei Aufrufstellen, ohne dass hier je eine Regel dafür stand, derselbe
-   stille Ausfall wie die DaisyUI-Klassen aus ADR 0031, nur unbemerkt geblieben,
-   weil ein Icon ohne Puls-Animation nicht kaputt aussieht. */
-.animate-neon-pulse {
-  animation: neonPulse 1.5s ease-in-out infinite;
-}
-
-@keyframes neonPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
 /* Staggered animation delays */
 .stagger-1 { animation-delay: 50ms; }
 .stagger-2 { animation-delay: 100ms; }
@@ -1427,31 +1413,6 @@ button.filter-chip:focus-visible {
 }
 
 /* ============================================================
-   SF 3. FILTER PILLS (horizontal scrollable)
-   ============================================================ */
-.filters {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 20px 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex-shrink: 0;
-  -webkit-overflow-scrolling: touch;
-  /* Sticky below the fixed header — on long lists the filter never scrolls away */
-  position: sticky;
-  top: env(safe-area-inset-top, 0px);
-  z-index: 20;
-  background: color-mix(in srgb, var(--bg-app) 85%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-@media (min-width: 768px) {
-  .filters { top: var(--nav-height); }
-}
-.filters::-webkit-scrollbar { display: none; }
-
-/* ============================================================
    Kassenbuch: Sticky Filterleiste (ledger-j8xq4)
    ============================================================ */
 /* `ChipBar.bar` in der Kassenbuch-Filterleiste (`Components.Ledger.View`,
@@ -1459,8 +1420,7 @@ button.filter-chip:focus-visible {
    unter der fixen Navbar. Anders als bei der Tabelle gilt das auf beiden
    Geräten (Styleguide 7.3, Aufgaben-`## What`: "auf beiden Geräten"), deshalb
    zwei Werte statt eines einzigen `@media`-Blocks: die Safe-Area oben am Handy
-   und `--nav-height` am PC, genau wie `.filters`
-   oben.
+   und `--nav-height` am PC.
 
    `--ledger-filter-bar-height` (an `.table-sticky-thead thead` unten) trägt die
    tatsächlich gerenderte Höhe der Leiste, gemessen per `ResizeObserver`
@@ -1545,8 +1505,7 @@ body:has(.jump-back) .list-panel {
 /* ============================================================
    Design System: Table with sticky header below the fixed navbar
    ============================================================ */
-/* `Table.view` with `Sticky = true` (ledger-x0yga: Kassenbuch-PC-Tabelle). Same
-   reasoning as `.filters` above: a plain `position: sticky; top: 0` sticks the
+/* `Table.view` with `Sticky = true` (ledger-x0yga: Kassenbuch-PC-Tabelle). A plain `position: sticky; top: 0` sticks the
    header at the viewport's very top, which is covered by the fixed navbar
    (`Navigation`, `--nav-height` tall at md+, z-50) — the header's top pixels get cut off.
    Sticking at `--nav-height` instead keeps it flush below the navbar, fully visible. Only
@@ -1564,42 +1523,6 @@ body:has(.jump-back) .list-panel {
   z-index: 10;
 }
 
-.filter-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: 20px;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  background: var(--sf-bg-card);
-  color: var(--sf-text-secondary);
-  border: 1px solid var(--sf-border-subtle);
-  transition: all var(--sf-duration-fast) ease;
-  cursor: pointer;
-}
-.filter-btn:active { transform: scale(0.97); }
-.filter-btn.active {
-  background: var(--sf-accent-dim);
-  color: var(--color-accent);
-  border-color: color-mix(in srgb, var(--color-accent) 25%, transparent);
-}
-.filter-btn .count {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 10px;
-  background: var(--sf-bg-elevated);
-}
-.filter-btn.active .count {
-  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
-}
-.filter-btn.has-attention .count {
-  background: var(--sf-attention-dim);
-  color: var(--color-attention);
-}
-
 /* ============================================================
    SF 4. TRANSACTION LIST (normal flow)
    ============================================================ */
@@ -1612,7 +1535,7 @@ body:has(.jump-back) .list-panel {
    ============================================================ */
 .date-header {
   position: sticky;
-  /* unter der haftenden .filters (~52px), oben steht keine Leiste mehr (design-system-k6kfw) */
+  /* 52px für eine haftende Filterzeile darüber, oben steht keine Leiste mehr (design-system-k6kfw) */
   top: calc(52px + env(safe-area-inset-top, 0px));
   z-index: 5;
   display: flex;
@@ -2037,56 +1960,10 @@ body:has(.jump-back) .list-panel {
   gap: 6px;
   flex-wrap: wrap;
 }
-.action-chip {
-  font-size: 11px;
-  font-weight: 500;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: var(--sf-bg-elevated);
-  color: var(--sf-text-secondary);
-  border: 1px solid var(--sf-border-subtle);
-  transition: all var(--sf-duration-fast) ease;
-  cursor: pointer;
-}
-.action-chip:active {
-  transform: scale(0.97);
-  background: var(--sf-bg-hover);
-}
-.action-chip.danger { color: var(--color-error); }
 
 /* ============================================================
-   SF 12. BOTTOM ACTION BAR (glassmorphism)
+   SF 12. PROGRESS BAR
    ============================================================ */
-.action-bar {
-  padding: 12px 16px 16px;
-  background: color-mix(in srgb, var(--bg-app) 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-top: 1px solid var(--sf-border-subtle);
-  border-radius: var(--sf-radius-md);
-  margin: 8px 12px 0;
-  animation: sfSlideInFromBottom var(--sf-duration-slow) var(--sf-ease-out-quint) both;
-  animation-delay: 200ms;
-}
-
-.action-bar-info {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.action-bar-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--sf-text-primary);
-}
-.action-bar-attention {
-  font-size: 12px;
-  color: var(--color-attention);
-  font-weight: 500;
-}
-
-/* Progress bar */
 .progress-track {
   height: 3px;
   border-radius: 2px;
@@ -2102,25 +1979,6 @@ body:has(.jump-back) .list-panel {
 .progress-ready { background: var(--color-accent); }
 .progress-attention { background: var(--color-attention); }
 .progress-skipped { background: var(--sf-status-duplicate); }
-
-/* Buttons */
-.action-bar-buttons {
-  display: flex;
-  gap: 10px;
-}
-.btn-cancel {
-  flex: 0 0 auto;
-  padding: 12px 18px;
-  border-radius: var(--sf-radius-md);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--sf-text-secondary);
-  background: var(--sf-bg-elevated);
-  border: 1px solid var(--sf-border);
-  transition: all var(--sf-duration-fast) ease;
-  cursor: pointer;
-}
-.btn-cancel:active { transform: scale(0.97); background: var(--sf-bg-hover); }
 
 /* ============================================================
    SF 13. BOTTOM SHEET (Category Picker)
@@ -2584,18 +2442,6 @@ body:has(.jump-back) .list-panel {
 .rule-row:nth-child(9) { animation-delay: 270ms; }
 .rule-row:nth-child(10) { animation-delay: 300ms; }
 
-/* --- Button press feedback --- */
-.btn-cancel,
-.filter-btn {
-  will-change: transform;
-}
-
-.btn-cancel:active,
-.filter-btn:active {
-  transform: scale(0.97);
-  transition: transform var(--sf-duration-micro, 100ms) var(--sf-ease-out-cubic);
-}
-
 /* ============================================================
    SF 16. ACCESSIBILITY — reduced motion
    ============================================================ */
@@ -2623,11 +2469,6 @@ body:has(.jump-back) .list-panel {
     transition: background var(--sf-duration-fast) ease;
   }
   .tx-row:hover { background: var(--sf-bg-hover); }
-  .filter-btn {
-    transition: background var(--sf-duration-fast) ease,
-                border-color var(--sf-duration-fast) ease,
-                color var(--sf-duration-fast) ease;
-  }
   .chip:hover { background: var(--sf-bg-hover); border-color: var(--color-accent); }
   .category-item:hover { background: var(--sf-bg-hover); }
 }
@@ -2921,7 +2762,7 @@ body:has(.jump-back) .list-panel {
   margin-top: 4px;
 }
 
-/* Override comboBox/input styling inside expanded transaction */
+/* Override input styling inside expanded transaction */
 .tx-payee-edit input,
 .tx-payee-edit .input {
   background: var(--sf-bg-input) !important;

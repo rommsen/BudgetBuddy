@@ -350,8 +350,8 @@ let mirrorTests =
                 Budgeting.Persistence.setCategoryActiveOn conn first true now
                 Budgeting.Persistence.setCategoryActiveOn conn second false now
             let mirrored : YnabCategory list =
-                [ { Id = YnabCategoryId first; Name = "Erste neu"; GroupName = "G"; Available = None; Hidden = false }
-                  { Id = YnabCategoryId second; Name = "Zweite neu"; GroupName = "G"; Available = None; Hidden = false } ]
+                [ { Id = YnabCategoryId first; Name = "Erste neu"; GroupName = "G"; Available = None }
+                  { Id = YnabCategoryId second; Name = "Zweite neu"; GroupName = "G"; Available = None } ]
             Ledger.Persistence.upsertCategories mirrored |> run
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout ->

@@ -247,7 +247,7 @@ let private reads : (string * obj list) list = [
 /// des laufenden Monats geht am Ende wieder weg.
 let private onHost (body: HttpClient -> unit) =
     RemotingPipelineTests.withTestHost (fun client ->
-        Ledger.Persistence.upsertCategories [ { Id = food.CategoryId; Name = food.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
+        Ledger.Persistence.upsertCategories [ { Id = food.CategoryId; Name = food.CategoryName; GroupName = "Alltag"; Available = None } ]
         |> run
         try
             body client

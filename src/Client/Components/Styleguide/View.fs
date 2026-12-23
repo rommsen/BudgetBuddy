@@ -886,18 +886,9 @@ let private moneySection =
                 Html.div [
                     prop.className "max-w-sm space-y-1"
                     prop.children [
-                        Money.accountListRow "Girokonto" 1250.40m "EUR" true ignore
-                        Money.accountListRow "Tagesgeld" -84.30m "EUR" false ignore
-                        caption "accountListRow (aktiv / inaktiv, ledger-x0yga)"
-                    ]
-                ]
-                Html.div [
-                    prop.className "max-w-sm space-y-1"
-                    prop.children [
                         ErrorDisplay.cardCompactWith "Erneut laden" "Kontostände konnten nicht geladen werden" (Some ignore)
-                        Money.accountListRowWith "Girokonto" (Loading.amountSkeleton ()) false ignore
-                        Money.accountListRowWith "Tagesgeld" (Money.balanceUnavailable ()) false ignore
-                        caption "accountListRowWith: lädt (Loading.amountSkeleton) und gescheitert (balanceUnavailable), darüber cardCompactWith (ledger-vq2g8)"
+                        Primitives.HStack.md [ Loading.amountSkeleton (); Money.balanceUnavailable () ]
+                        caption "Kontostand: lädt (Loading.amountSkeleton) und gescheitert (balanceUnavailable), darüber cardCompactWith (ledger-vq2g8)"
                     ]
                 ]
             ]
@@ -1482,18 +1473,17 @@ let private calmListSection =
 
 let private loadingSection =
     section "9. Loading" [
-        note "Skeletons statt Spinner, wo die Zielform bekannt ist — kein Layout-Sprung. Generischer Spinner/neonPulse nur bei unbekannter Form. styleguide.md §6."
+        note "Skeletons statt Spinner, wo die Zielform bekannt ist, dann springt das Layout nicht. Generischer Spinner nur bei unbekannter Form. styleguide.md §6."
         // data-ds-card (s. cardSection) ist der Export-Marker für components-loading.html.
         Html.div [
             prop.custom ("data-ds-card", "components-loading")
             prop.custom ("data-ds-card-name", "Loading")
-            prop.custom ("data-ds-card-subtitle", "Spinner, Neon-Puls und Skeleton-Platzhalter")
+            prop.custom ("data-ds-card-subtitle", "Spinner und Skeleton-Platzhalter")
             prop.custom ("data-ds-group", "Feedback")
             prop.className "space-y-3"
             prop.children [
                 row [
                     Loading.spinner Loading.MD Loading.Accent
-                    Loading.neonPulse Loading.Accent
                 ]
                 subTitle "Skeletons"
                 Loading.tableSkeleton 3 3
@@ -1513,7 +1503,7 @@ let private errorSection =
         Html.div [
             prop.custom ("data-ds-card", "components-errordisplay")
             prop.custom ("data-ds-card-name", "ErrorDisplay")
-            prop.custom ("data-ds-card-subtitle", "Inline-Fehler, Fehlerkarten, Warnung und Erfolg")
+            prop.custom ("data-ds-card-subtitle", "Inline-Fehler, Fehlerkarten, Hinweise und Erfolg")
             prop.custom ("data-ds-group", "Feedback")
             prop.className "space-y-3"
             prop.children [
@@ -1527,7 +1517,6 @@ let private errorSection =
                 // Derselbe Platz mit Text in 12 px, damit die Karte Personen bei drei Schriftgrößen bleibt (factsheets-f5rb3).
                 ErrorDisplay.attentionNoteSlotXs "styleguide-attention-slot-xs" (Some "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.")
                 ErrorDisplay.cardCompact "Einstellungen konnten nicht geladen werden" (Some ignore)
-                ErrorDisplay.warning "Diese Aktion kann nicht rückgängig gemacht werden." None
                 ErrorDisplay.notice "Stand hat sich geändert, es wurde nichts geschrieben."
                 ErrorDisplay.noticeWithLead "Push-TAN bestätigen." "Öffne die Comdirect-App und gib den Zugriff frei."
                 // Blauer Hinweis mit fettem Anfang, nichts zu tun (Sheet „Abrufen“, banking-import-gjm4f).
@@ -1925,7 +1914,7 @@ let private ModalDemo () =
             prop.children [ Button.secondary "Modal öffnen" (fun () -> setOpen true) ]
         ]
         Modal.simple isOpen "Verbindung testen" (fun () -> setOpen false) [
-            Modal.body [ Html.p [ prop.className "text-sm text-text-secondary"; prop.text "Beispiel-Dialog. Schließen über Button oder Backdrop." ] ]
+            Modal.body [ Html.p [ prop.className "text-sm text-text-secondary"; prop.text "Beispiel-Dialog. Schließen über einen Knopf oder Esc, ein Klick daneben schließt ihn nicht." ] ]
             Modal.footer [
                 Button.secondary "Abbrechen" (fun () -> setOpen false)
                 Button.primary "OK" (fun () -> setOpen false)
@@ -2490,8 +2479,7 @@ let private CategoryPickerDemo () =
             { Id = YnabCategoryId (guidOf (i + 1))
               Name = name
               GroupName = group
-              Available = Some { Amount = amount; Currency = "EUR" }
-              Hidden = false })
+              Available = Some { Amount = amount; Currency = "EUR" } })
     let nameOf (id: YnabCategoryId option) =
         categories |> List.tryFind (fun c -> Some c.Id = id) |> Option.map (fun c -> c.Name) |> Option.defaultValue ""
     let props : CategoryPicker.CategoryPickerProps =
@@ -2564,8 +2552,7 @@ let private CategoryPickerSingleDemo () =
              { Id = YnabCategoryId (guidOf (i + 1))
                Name = name
                GroupName = group
-               Available = Some { Amount = amount; Currency = "EUR" }
-               Hidden = false }))
+               Available = Some { Amount = amount; Currency = "EUR" } }))
 
     let nameOf (id: YnabCategoryId option) =
         match id with
@@ -2843,8 +2830,7 @@ let private SplitEditorDemo () =
             { Id = YnabCategoryId (Guid.Parse ("00000000-0000-0000-0000-" + (string (3100 + i)).PadLeft(12, '0')))
               Name = name
               GroupName = "Alltag"
-              Available = Some { Amount = 120m; Currency = "EUR" }
-              Hidden = false })
+              Available = Some { Amount = 120m; Currency = "EUR" } })
 
     let targetProps (close: unit -> unit) : CategoryPicker.CategoryPickerProps =
         { Categories = categories
@@ -3094,15 +3080,6 @@ let private navigationSection =
                     None
                     [ PageHeader.iconButton "Abrufen" Icons.fetch ignore
                       PageHeader.iconButton "Einstellungen" Icons.gear ignore ]
-                subTitle "Symbolknopf mit Laufzustand (iconButtonBusy, heute ohne Aufrufer in den Seiten; daneben „Abrufen“ wie im Kopf am Handy)"
-                Html.div [
-                    prop.className "flex items-center gap-2"
-                    prop.children [
-                        PageHeader.iconButton "Abrufen" Icons.fetch ignore
-                        PageHeader.iconButtonBusy "Aktualisieren" Icons.sync false ignore
-                        PageHeader.iconButtonBusy "Aktualisieren (läuft)" Icons.sync true ignore
-                    ]
-                ]
                 subTitle "Kopf einer Unterseite"
                 PageHeader.top (Some (PageHeader.backButton ignore)) "Targets prüfen" None []
                 subTitle "Zurück mit Namen nach einem Sprung (backButtonNamed, über dem Kopf der Zielseite)"
@@ -3918,8 +3895,7 @@ let private CategoryMultiSelectDemo () =
              { Id = YnabCategoryId (guidOf (i + 1))
                Name = name
                GroupName = group
-               Available = Some { Amount = amount; Currency = "EUR" }
-               Hidden = false }))
+               Available = Some { Amount = amount; Currency = "EUR" } }))
 
     section "25. Kategorienauswahl mit Mehrfachauswahl" [
         note "Inhalt des Kategorie-Filters im Kassenbuch: Suchfeld, Gruppenliste mit Checkbox und \

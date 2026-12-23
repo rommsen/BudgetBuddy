@@ -99,7 +99,7 @@ let view (props: TableProps) (children: ReactElement list) =
     // `.table-sticky-thead` (styles.css) sticks the header just below the app's
     // fixed navbar (`Navigation`, h-16/64px at md+) instead of at the viewport's
     // very top: a plain `top-0` sticky header hides behind the navbar and its first
-    // pixels get cut off (ledger-x0yga) — same pattern as `.filters` in styles.css.
+    // pixels get cut off (ledger-x0yga).
     let stickyClass = if props.Sticky then "table-sticky-thead" else ""
     let fixedLayoutClass = if props.FixedLayout then "table-fixed" else ""
     let extraClass = props.ClassName |> Option.defaultValue ""

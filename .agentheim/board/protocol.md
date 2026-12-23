@@ -5,6 +5,39 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 21:30 -- Task verified and completed: design-system-cz7w7 - "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen"
+
+**Type:** Work / Task completion
+**Task:** design-system-cz7w7 - "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen"
+**Summary:** Alle Einträge der Task sind samt Galerie, Styleguide-Zeilen, Klassen und Fixtures entfernt, keiner hatte einen Aufrufer auf einer Seite
+**Duration:** 43m
+**Verification:** PASS (iteration 2)
+**Files changed:** 84
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
+## 2026-12-23 21:29 -- Verification failed: budgeting-v7e3k (iteration 1)
+
+**Type:** Work / Verification failure
+**Task:** budgeting-v7e3k - "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
+**Verdict:** FAIL
+**Reasons:** README-Satz zu Targets prüfen unvollständig; Begründung im Test zur Verschiebung falsch
+**Next:** vom Conductor behoben, dazu Hinrollen bei zwei Zeilen, Verifier prüft nur die geänderten Stellen
+
+---
+
+## 2026-12-23 21:29 -- Verification failed: design-system-cz7w7 (iteration 1)
+
+**Type:** Work / Verification failure
+**Task:** design-system-cz7w7 - "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen"
+**Verdict:** FAIL
+**Reasons:** Messskript `measure-ledger-sort.fsx` baut noch das gelöschte Feld `Hidden`
+**Next:** vom Conductor behoben, Skript läuft durch, Verifier prüft nur die geänderte Stelle
+
+---
+
 ## 2026-12-23 20:47 -- Batch started: [design-system-cz7w7, budgeting-v7e3k]
 
 **Type:** Work / Batch start

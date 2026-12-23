@@ -72,7 +72,7 @@ let commandTests =
             initializeLedgerSchema ()
             upsertCategories
                 [ for c in [ food; home ] ->
-                    { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
+                    { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None } ]
             |> run
             body ())
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
@@ -220,7 +220,7 @@ module private Screen =
             Accounts = accountsWith onBudget
             Entries = Success [ entry ]
             DetailFor = Some entry
-            Categories = Success [ { Id = YnabCategoryId categoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None; Hidden = false } ]
+            Categories = Success [ { Id = YnabCategoryId categoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None } ]
             CategoriesLoadedAt = Some DateTime.Now }
 
     /// Das Durchgehen mit `entry` als Karte.

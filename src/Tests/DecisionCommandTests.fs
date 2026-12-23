@@ -291,7 +291,7 @@ let decisionCommandTests =
                 global.Persistence.initializeDatabase ()
                 initializeLedgerSchema ()
                 // Aufteilen prüft die Kategorie jeder Zeile gegen `ledger_categories`.
-                upsertCategories [ { Id = food.CategoryId; Name = food.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ] |> run
+                upsertCategories [ { Id = food.CategoryId; Name = food.CategoryName; GroupName = "Alltag"; Available = None } ] |> run
                 let command = prepare ()
                 expectAllFromLena types (fun () -> command (lenaAt decidedAt))
 

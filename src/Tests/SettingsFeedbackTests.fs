@@ -19,7 +19,7 @@ let private loadedView : AppSettingsView =
 
 let private loaded () : Model =
     let model, _ = SettingsState.init ()
-    let next, _, _ = SettingsState.update (SettingsLoaded (Ok loadedView)) model
+    let next, _ = SettingsState.update (SettingsLoaded (Ok loadedView)) model
     next
 
 let private run (msg: Msg) (model: Model) =
@@ -37,10 +37,9 @@ let settingsFeedbackTests =
 
         test "Einstellungen nicht geladen: kein Toast, die Seite zeigt die Karte mit dem Grund" {
             let model, _ = SettingsState.init ()
-            let failed, _, external = run (SettingsLoaded (Error "weg")) model
+            let failed, _ = run (SettingsLoaded (Error "weg")) model
             Expect.equal failed.Settings (Failure "weg") "die Karte auf der Seite liest den Grund"
             Expect.isNone failed.Feedback "keine Meldung"
-            Expect.equal external NoOp "kein Toast"
         }
 
         // Speichern über ein Formular: der Abschnitt schließt, der Kopf zeigt „✓ Gespeichert“, die Zeile leuchtet.
@@ -49,11 +48,10 @@ let settingsFeedbackTests =
               "Sync-Zeitraum", SyncSection, SyncSettingsSaved (loadedView.Sync, Ok ()) ] do
             test $"{label} gespeichert: der Abschnitt schließt, im Kopf „✓ Gespeichert“, die Zeile leuchtet" {
                 let editing = { loaded () with EditingSection = Some section }
-                let saved, cmd, external = run answer editing
+                let saved, cmd = run answer editing
                 Expect.isNone saved.EditingSection "Abschnitt geschlossen"
                 expectFeedback saved (CardHead section) (SettingsNote.Done "Gespeichert")
                 Expect.equal saved.Flash (Some (SectionRow section)) "die geänderte Zeile leuchtet"
-                Expect.equal external NoOp "kein Toast"
                 // Die Zugangsdaten der Comdirect lesen daneben sofort den Bankstatus (banking-import-fw53m).
                 Tests.CmdTiming.expectAfterIgnoring ((=) LoadBankStatus) SettingsState.flashDurationMs (FlashEnded (SectionRow section)) cmd
             }
@@ -72,7 +70,7 @@ let settingsFeedbackTests =
                         EditingSection = Some section
                         ComdirectClientIdInput = "id-entwurf"
                         SyncDaysInput = 45 }
-                let failed, _, external = run answer editing
+                let failed, _ = run answer editing
                 expectFeedback failed (FormField section) (SettingsNote.Failed text)
                 Expect.equal failed.EditingSection (Some section) "Abschnitt offen"
                 Expect.equal
@@ -80,7 +78,6 @@ let settingsFeedbackTests =
                     ("id-entwurf", 45)
                     "Eingaben bleiben"
                 Expect.isNone failed.Flash "nichts leuchtet"
-                Expect.equal external NoOp "kein Toast"
             }
 
         // Felder, die beim Ändern speichern: „✓ Gespeichert“ oder rot darunter, das Feld zeigt den gespeicherten Stand.
@@ -94,21 +91,18 @@ let settingsFeedbackTests =
               QuickAddAccountSet (accountId, Error (YnabError.NetworkError "weg")),
               { loadedView with QuickAddAccountId = Some accountId } ] do
             test $"{label}: gespeichert steht darunter „✓ Gespeichert“, abgelehnt rot der Grund und der alte Wert" {
-                let saved, _, external = run ok (loaded ())
+                let saved, _ = run ok (loaded ())
                 expectFeedback saved (Field field) (SettingsNote.Done "Gespeichert")
-                Expect.equal external NoOp "kein Toast"
                 Expect.equal saved.Settings (Success stored) "der neue Wert gilt, die übrigen bleiben"
-                let failed, _, external = run rejected (loaded ())
+                let failed, _ = run rejected (loaded ())
                 expectFeedback failed (Field field) (SettingsNote.Failed "Nicht gespeichert: weg")
                 Expect.equal failed.Settings (loaded ()).Settings "das Feld zeigt wieder den gespeicherten Wert"
-                Expect.equal external NoOp "kein Toast"
             }
 
         test "Automatisch abrufen: der Schalter bestätigt unter sich selbst" {
-            let off, _, _ = run (SetAutoFetchEnabled false) (loaded ())
-            let saved, _, external = run (AutoFetchSaved (autoFetchSettingsToSave off, Ok ())) off
+            let off, _ = run (SetAutoFetchEnabled false) (loaded ())
+            let saved, _ = run (AutoFetchSaved (autoFetchSettingsToSave off, Ok ())) off
             expectFeedback saved (Field (AutoFetchField AutoFetchSwitch)) (SettingsNote.Done "Gespeichert")
-            Expect.equal external NoOp "kein Toast"
         }
 
         // Comdirect: das Gelingen zeigt die Plakette, die Zeile leuchtet, sobald der neue Stand gelesen ist.
@@ -117,24 +111,22 @@ let settingsFeedbackTests =
               "Ich habe bestätigt", ComdirectTanConfirmed (Ok ())
               "Bank getrennt", BankDisconnectFinished (Ok ()) ] do
             test $"{label}: kein Text, die Zeile Bankverbindung leuchtet mit dem neuen Stand" {
-                let answered, _, external = run msg (loaded ())
+                let answered, _ = run msg (loaded ())
                 Expect.isNone answered.Feedback "kein Text"
-                Expect.equal external NoOp "kein Toast"
                 Expect.isNone answered.Flash "der Stand ist noch nicht gelesen"
                 let reading = beginBankStatusRead answered
-                let read, cmd, _ = run (BankStatusLoaded (reading.BankStatusReadVersion, Ok BankConnected)) reading
+                let read, cmd = run (BankStatusLoaded (reading.BankStatusReadVersion, Ok BankConnected)) reading
                 Expect.equal read.Flash (Some BankRow) "die Zeile leuchtet"
                 Expect.isFalse read.BankFlashPending "nur einmal"
                 Tests.CmdTiming.expectAfter SettingsState.flashDurationMs (FlashEnded BankRow) cmd
-                let again, _, _ = run (BankStatusLoaded (reading.BankStatusReadVersion, Ok BankConnected)) { read with Flash = None }
+                let again, _ = run (BankStatusLoaded (reading.BankStatusReadVersion, Ok BankConnected)) { read with Flash = None }
                 Expect.isNone again.Flash "ein späteres Lesen leuchtet nicht"
             }
 
         test "Push-TAN gestartet: kein Toast, der gelbe Hinweis im Abschnitt steht über `isTanPending`" {
-            let started, _, external = run (ComdirectAuthStarted (Ok (TanChallengeStarted "c"))) (loaded ())
+            let started, _ = run (ComdirectAuthStarted (Ok (TanChallengeStarted "c"))) (loaded ())
             Expect.isTrue (isTanPending started) "der Hinweis mit „Ich habe bestätigt“"
             Expect.isNone started.Feedback "kein Text"
-            Expect.equal external NoOp "kein Toast"
         }
 
         for label, msg, text in
@@ -143,25 +135,23 @@ let settingsFeedbackTests =
               "TAN", ComdirectTanConfirmed (Error (SettingsError.ComdirectCredentialsInvalid ("tan", "TAN abgelaufen"))),
               "Comdirect-Zugangsdaten ungültig: TAN abgelaufen" ] do
             test $"{label} gescheitert: rot im Block Bankverbindung, auch im Lesen-Modus" {
-                let failed, _, external = run msg (loaded ())
+                let failed, _ = run msg (loaded ())
                 Expect.isNone failed.EditingSection "Lesen-Modus"
                 expectFeedback failed BankBlock (SettingsNote.Failed text)
-                Expect.equal external NoOp "kein Toast"
             }
 
         test "Trennen gescheitert: kein Toast, der Grund steht schon im Block" {
-            let failed, _, external =
+            let failed, _ =
                 run (BankDisconnectFinished (Error (SyncError.DatabaseError ("disconnect_bank", "Wert liegt noch")))) (loaded ())
             Expect.equal failed.BankDisconnect (DisconnectReady (Some (DisconnectFailure.Refused "Wert liegt noch"))) "im Block"
             Expect.isNone failed.Feedback "keine zweite Meldung"
-            Expect.equal external NoOp "kein Toast"
         }
 
         test "ein überholtes Ende des Leuchtens ändert nichts" {
             let flashing = { loaded () with Flash = Some BankRow }
-            let kept, _, _ = run (FlashEnded (SectionRow SyncSection)) flashing
+            let kept, _ = run (FlashEnded (SectionRow SyncSection)) flashing
             Expect.equal kept.Flash (Some BankRow) "das andere leuchtet weiter"
-            let ended, _, _ = run (FlashEnded BankRow) flashing
+            let ended, _ = run (FlashEnded BankRow) flashing
             Expect.isNone ended.Flash "abgenommen"
         }
     ]
@@ -185,7 +175,7 @@ let settingsNextActionTests =
               "Abbrechen der Rückfrage", AbortBankDisconnect ] do
             test $"{label} ist eine Aktion" {
                 Expect.isTrue (isNextAction msg) "Aktion"
-                let next, _, _ = run msg standing
+                let next, _ = run msg standing
                 Expect.isNone next.Feedback "weg"
             }
 
@@ -194,7 +184,7 @@ let settingsNextActionTests =
               "Stand der Bank gelesen", BankStatusLoaded (standing.BankStatusReadVersion, Ok BankConnected) ] do
             test $"{label} ist keine Aktion" {
                 Expect.isFalse (isNextAction msg) "keine Aktion"
-                let next, _, _ = run msg standing
+                let next, _ = run msg standing
                 Expect.equal next.Feedback standing.Feedback "bleibt"
             }
 

@@ -21,8 +21,7 @@ let private category (n: int) (group: string) (name: string) (available: decimal
     { Id = catId n
       Name = name
       GroupName = group
-      Available = Some (eur available)
-      Hidden = false }
+      Available = Some (eur available) }
 
 let private categories =
     [ category 1 "Alltag" "Lebensmittel" 100m

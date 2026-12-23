@@ -372,7 +372,7 @@ let botCashBookingTests =
             initialize ()
             let ledgerAccount = freshAccount ()
             let category : YnabCategory =
-                { Id = YnabCategoryId (Guid.NewGuid()); Name = "Haushaltshilfe"; GroupName = "Haushalt"; Available = None; Hidden = false }
+                { Id = YnabCategoryId (Guid.NewGuid()); Name = "Haushaltshilfe"; GroupName = "Haushalt"; Available = None }
             // Ein eigener, ferner Tag, damit keine Tagesgrenze eines anderen Tests zählt. Die Jahre 2070 bis 2078
             // gehören nur diesem Test: der frühere Bereich 2040 bis 2048 traf Jahre, die andere Listen für sich
             // beanspruchen (etwa 2043 und 2044 in `LedgerMonthSumsTests`, deren Saldo über alle Konten zählt), und

@@ -64,8 +64,8 @@ let private held (e: LedgerEntryView) : LedgerEntryView =
                    MatchEntryId = None } }
 
 let private categories : YnabCategory list =
-    [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false }
-      { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m); Hidden = false } ]
+    [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m) }
+      { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m) } ]
 
 let private run (msg: Msg) (model: Model) : Model * Msg list * ExternalMsg =
     let model', cmd, external = Components.Ledger.State.update msg model

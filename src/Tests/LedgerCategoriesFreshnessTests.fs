@@ -17,7 +17,7 @@ let private moebelId = YnabCategoryId (Guid.Parse "22222222-2222-2222-2222-22222
 let private ohneZahlId = YnabCategoryId (Guid.Parse "33333333-3333-3333-3333-333333333333")
 
 let private category id group name available : YnabCategory =
-    { Id = id; Name = name; GroupName = group; Available = available; Hidden = false }
+    { Id = id; Name = name; GroupName = group; Available = available }
 
 let private categories =
     [ category haushaltId "Alltag" "Haushalt" (Some (eur 412.10m))

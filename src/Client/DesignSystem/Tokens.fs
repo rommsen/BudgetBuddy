@@ -293,7 +293,6 @@ module Animations =
     let fadeIn = "animate-fade-in"
     let slideUp = "animate-slide-up"
     let scaleIn = "animate-scale-in"
-    let neonPulse = "animate-neon-pulse"
     let pageEnter = "animate-page-enter"
     let shake = "animate-shake"
     let successPop = "animate-success-pop"

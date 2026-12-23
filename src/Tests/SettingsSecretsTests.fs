@@ -269,7 +269,7 @@ open Types
 open Components.Settings.Types
 
 let private updateSettings msg model =
-    let updated, _, _ = Components.Settings.State.update msg model
+    let updated, _ = Components.Settings.State.update msg model
     updated
 
 let private view : AppSettingsView =

@@ -715,8 +715,7 @@ let pickerCategories (month: BudgetMonth) (x: System.Guid) : YnabCategory list =
             { Id = YnabCategoryId c.Id
               Name = c.Name
               GroupName = g.Name
-              Available = Some c.Available
-              Hidden = false }))
+              Available = Some c.Available }))
 
 /// "Zuletzt verwendet" für den Picker. Scheitert die Abfrage, fehlt der Abschnitt ohne Meldung.
 let recentCounterparts (model: Model) : YnabCategoryId list =

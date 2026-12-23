@@ -79,7 +79,7 @@ let private freshAccounts () : Accounts =
       NameA = $"Giro {suffix}"; NameB = $"Bar {suffix}"; NameC = $"Tagesgeld {suffix}"; NameDepot = $"Depot {suffix}" }
 
 let private seedCategories () =
-    upsertCategories [ { Id = catN.CategoryId; Name = catN.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
+    upsertCategories [ { Id = catN.CategoryId; Name = catN.CategoryName; GroupName = "Alltag"; Available = None } ]
     |> run
 
 /// Eine normale Buchung in A, aus YNAB gespiegelt: Payee, Kategorie, Memo, −50.

@@ -25,8 +25,7 @@ let private cat (n: int) (group: string) (name: string) (hidden: bool) : YnabCat
     { Id = idOf n
       Name = name
       GroupName = group
-      Available = Some { Amount = 10m; Currency = "EUR" }
-      Hidden = hidden }
+      Available = Some { Amount = 10m; Currency = "EUR" } }
 
 let private categories =
     [ cat 1 "Alltag" "Lebensmittel" false
