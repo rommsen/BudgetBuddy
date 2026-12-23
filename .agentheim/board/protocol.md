@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 20:47 -- Batch started: [design-system-cz7w7, budgeting-v7e3k]
+
+**Type:** Work / Batch start
+**Tasks:** design-system-cz7w7 - "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen", budgeting-v7e3k - "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
+**Parallel:** yes (2 workers)
+
+---
+
 ## 2026-12-23 20:47 -- Review-Lauf: 4fd2bac3..2242171e
 
 **Type:** Review / Review-Lauf

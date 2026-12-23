@@ -1,7 +1,7 @@
 ---
 id: budgeting-v7e3k
 title: "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-23
