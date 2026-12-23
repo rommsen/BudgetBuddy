@@ -102,6 +102,9 @@ test("trägt die Skizze eine Kennung sichtbar und unsichtbar, zählt nur die sic
     "die sichtbare wird verglichen"
   );
   assert.deepEqual(compareMeasurements(twice, [el("a", { visible: false })]).map((d) => d.art), ["sichtbar"], "in BB unsichtbar");
+  // Auch BB kann beide Fassungen tragen, in jeder Reihenfolge.
+  assert.deepEqual(compareMeasurements(twice, [el("a", { visible: false }), el("a")]), []);
+  assert.deepEqual(compareMeasurements(twice, [el("a"), el("a", { visible: false })]), []);
 });
 
 test("eine an dieser Breite unsichtbare Kennung der Skizze darf in BB fehlen, eine sichtbare nicht", () => {
