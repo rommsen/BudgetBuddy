@@ -96,3 +96,22 @@ Client nennt.
 - Punkt 12: Steht „Fragen an dich“ beim Tipp schon da, kommen die neuen Fragen hinten an die Schlange.
 - Punkt 13: Nachziehen, Lesen und Einschalten laufen nacheinander. Gemerkt wird ein Gerät nur, wenn das Abo nach der Antwort des Servers
   noch im Browser steht, sonst schaltete der nächste Start ein eben ausgeschaltetes Gerät wieder ein.
+
+## Nachtrag 2026-12-23 (banking-import-r9tfx)
+
+Es gibt eine zweite Art von Nachricht: den Verlust der Bankverbindung (ADR 0071 Punkt 9). Sie benutzt Kanal, Abo, Schlüsselpaar,
+Pausen und Ablehnungen aus diesem ADR.
+
+- **Empfänger:** nur Geräte von Roman (`romanUserId`). Das entscheidet der Server, beim Speichern des Schalters und beim Senden.
+- **Eigener Schalter je Gerät**, am Anfang aus. Punkt 8 gilt mit einer Ergänzung: `push_subscriptions` trägt je Nachricht einen
+  Schalter (`questions`, `bank_loss`), das Abo gibt es, solange einer an ist. Abos von vorher melden weiter Fragen und keine Bank.
+  `enabled_since` gilt nur für Fragen. Wechselt das Gerät den Nutzer, ist die Bankmeldung aus.
+- **Zustand** in `bank_connection_losses`: Zeitpunkt, gemeldet am, erledigt am, höchstens ein offener. Der Grund steht nur im Log.
+  Geschrieben wird im Hintergrund, die Bankverbindung wartet nie darauf.
+- **Fällig** 5 Minuten nach dem Verlust, von 22 bis 8 Uhr (Europe/Berlin) erst um 8 Uhr. Verbindet Roman vorher neu oder trennt er die
+  Bank, entfällt sie. Fragen haben keine Nachtruhe.
+- **Punkt 7:** Der Rumpf trägt Satz, Ziel und Kennung. Die Bankmeldung öffnet die Übersicht (`#/`) und hat eine eigene Kennung
+  (`bb-bank`), sonst ersetzte sie eine ungelesene Frage und umgekehrt. Ohne Kennung gilt `bb-fragen`.
+- **Punkt 13:** Der Browser merkt sich auch, welche Nachrichten an sind, damit ein ersetztes Abo sie behält.
+
+Folge wie bei Fragen: Gemeldet ist ein Verlust, sobald ein Gerät angenommen hat. Ein Gerät, das gerade pausiert, erfährt ihn dann nicht.

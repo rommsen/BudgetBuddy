@@ -169,3 +169,5 @@ Punkt 2 gilt mit einer Änderung. Ein Verbindungstest bei `Connected` liest die 
 ## Nachtrag
 
 **Nachtrag 2026-12-23 (ledger-fkbqw, ADR 0124):** Der Nachtrag zu ledger-g47hp gilt nicht mehr, ntfy ist verworfen. Punkt 9 gilt wieder in der Form von ADR 0124: ein Web-Push-Kanal in `infrastructure` mit VAPID-Schlüsseln und Abos je Gerät in SQLite und einer Zusatzdatei im Service Worker. Der Text bleibt fest und nennt keine Beträge oder Bankdaten. Gemeldet werden heute nur neue Fragen. Den Verlust der Bankverbindung meldet BB weiterhin nicht, das baut banking-import-r9tfx auf diesem Kanal. Die iOS-Eignung ist kein Ziel mehr, Roman und Lena haben nur Android.
+
+**Nachtrag 2026-12-23 (banking-import-r9tfx, ADR 0124):** BB meldet den Verlust der Bankverbindung jetzt über diesen Kanal, an Romans Geräte mit eingeschaltetem Schalter, 5 Minuten nach dem Verlust und nachts erst um 8 Uhr. Einzelheiten im Nachtrag von ADR 0124.
