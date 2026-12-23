@@ -1,7 +1,7 @@
 ---
 id: ledger-fkbqw
 title: "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-23
@@ -64,7 +64,7 @@ Zustände: aus, an, vom Browser blockiert, Abo verloren, dazu wie heute „auf d
 - [ ] Nach dem Deploy: Testnachricht auf Romans Handy bei geschlossener App, einmal ohne Tailscale; ein Tipp mit Tailscale öffnet „Fragen an dich“. [human-eye]
 
 ## Notes
-Freigabe des Umbaus: Roman, 2026-12-23. Skizze: `design/skizzen/ledger-fkbqw/` (`einstellungen`, mit Umschalter für die Zustände), Freigabe steht aus. Erst danach nach `todo/`.
+Freigabe des Umbaus: Roman, 2026-12-23. Skizze: `design/skizzen/ledger-fkbqw/` (`einstellungen`, mit Umschalter für die Zustände), von Roman freigegeben am 2026-12-23.
 
 **Beim Integrieren (Conductor):** Ausnahme für das ntfy-Thema und der Satz zur Rückfrage in `CLAUDE.md`; `vision.md` (Zeilen 5, 180, 218), `context-map.md` und factsheets-README („Erinnerung per ntfy“) auf den neuen Kanal; `banking-import-r9tfx` auf diese Task umhängen; Punkte `w23-g47hp-*` in der Prüfliste ersetzen.
 

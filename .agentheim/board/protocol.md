@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 09:01 -- Modeling / Promoted: ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-23 09:00 -- Modeling / Refined: ledger-fkbqw - Nachrichten bei neuen Fragen über Web-Push statt ntfy
 
 **Type:** Modeling / Refine
