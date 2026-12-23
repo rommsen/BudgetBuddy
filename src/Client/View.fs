@@ -143,7 +143,7 @@ type private FeedbackDockAt =
     | AboveSelection
 
 let private dockAt (model: Model) : FeedbackDockAt =
-    if model.CurrentPage = Review then AtEdge
+    if model.CurrentPage = Review || model.CurrentPage = Questions then AtEdge
     elif hideBottomNav model then AboveSelection
     else AboveNav
 
@@ -261,7 +261,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
         match model.CurrentPage with
         | Overview | Ledger | LedgerEntry _ | LedgerRules | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> Navigation.pageContentFull
         // Das Durchgehen blendet die Leiste unten aus und passt am Handy ohne Scrollen (ledger-s2cg3).
-        | Review -> Navigation.pageContentFlush
+        | Review | Questions -> Navigation.pageContentFlush
         | _ -> Navigation.pageContent
 
     UrlRouter.UrlRouter (
@@ -317,7 +317,8 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                     (back ())
                                     model.Settings
                                     (SettingsMsg >> dispatch)
-                            | Review ->
+                            | Review
+                            | Questions ->
                                 Components.Ledger.View.ReviewPage
                                     model.Ledger
                                     (LedgerMsg >> dispatch)

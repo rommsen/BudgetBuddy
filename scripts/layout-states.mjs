@@ -21,7 +21,7 @@ import { mockWealth } from "./wealth-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
-import { MAX_ID, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
+import { LENA_ID, MAX_ID, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
@@ -84,6 +84,8 @@ async function mockApp(page) {
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) =>
     json(r, { Entries: [], TotalCount: 0, TotalAmount: eur(0), DeletedCount: 0, NeedsReviewCount: 0, QuestionCounts: [], WithoutCategoryCount: 0 })
   );
+  // ledger-g6jy5: keine offene Frage, also kein Eintrag dazu in „Zu tun“.
+  await page.route("**/api/LedgerApi/getOpenQuestionEntries", (r) => json(r, []));
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (r) =>
     json(r, NAV_ACCOUNTS.Accounts.map((a, i) => ({ AccountId: a.Id, Balance: eur(i === 1 ? -31240.4 : 123456.78) })))
   );
@@ -1073,6 +1075,40 @@ export async function mockReview(page, queue) {
     state.calls.push({ endpoint: "discardDuplicateEntry", id });
     state.byId.set(id, { ...state.byId.get(id), Removal: "RemovedAsDuplicate" });
     return answer(r, { Ok: null });
+  });
+  return state;
+}
+
+/// „Fragen an dich“ (ledger-g6jy5) auf Lenas Gerät: Roman hat zu jeder Buchung aus `queue` gefragt, die Schlange kommt in
+/// dieser Folge. Sonst wie `mockReview`; „Roman fragen“ gibt die Frage an Roman zurück.
+export async function mockQuestions(page, queue, askedAt) {
+  await rememberUser(page, LENA_ID);
+  const [roman, lena] = USERS;
+  const asked = queue.map((e, i) => ({ ...e, OpenQuestion: openQuestion(guid(9600 + i), roman, lena, askedAt) }));
+  const state = await mockReview(page, asked);
+  const change = (id, question) => {
+    const before = state.byId.get(id).OpenQuestion;
+    state.byId.set(id, { ...state.byId.get(id), OpenQuestion: question });
+    const undo = { EntryId: id, ExpectedQuestionId: question?.QuestionId ?? null, PreviousQuestionId: before?.QuestionId ?? null };
+    return { Ok: { Question: question, Undo: undo } };
+  };
+  await page.route("**/api/LedgerApi/getOpenQuestionEntries", (r) => json(r, asked.map((e) => state.byId.get(e.Id)).filter((e) => e.OpenQuestion)));
+  await page.route("**/api/LedgerApi/resolveQuestion", (r) => {
+    const [id] = r.request().postDataJSON();
+    state.calls.push({ endpoint: "resolveQuestion", id });
+    return json(r, change(id, null));
+  });
+  await page.route("**/api/LedgerApi/askUser", (r) => {
+    const [id, user] = r.request().postDataJSON();
+    state.calls.push({ endpoint: "askUser", id, user });
+    return json(r, change(id, openQuestion(guid(9700), lena, roman)));
+  });
+  await page.route("**/api/LedgerApi/setEntryMemo", (r) => {
+    const [id, memo] = r.request().postDataJSON();
+    state.calls.push({ endpoint: "setEntryMemo", id, memo });
+    const previous = state.byId.get(id).Memo;
+    state.byId.set(id, { ...state.byId.get(id), Memo: memo });
+    return json(r, { Ok: { PreviousMemo: previous, CurrentMemo: memo, MemoChange: "MemoChanged" } });
   });
   return state;
 }

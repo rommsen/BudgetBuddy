@@ -398,7 +398,7 @@ let reducerTests =
             let onDevice = { root with Settings = { settings with Users = { settings.Users with Device = withLena.Me } } }
             let loaded = Components.Settings.Users.Loaded (onDevice.Settings.Users.ReadVersion, Ok users)
             let after, _ = State.update (State.SettingsMsg (Components.Settings.Types.UsersMsg loaded)) onDevice
-            Expect.equal (after.Ledger.Users, after.Overview.Users) (withLenaAndMax, withLenaAndMax) "beide"
+            Expect.equal (after.Ledger.Users, after.Overview.Me) (withLenaAndMax, withLenaAndMax.Me) "beide"
     ]
 
 [<Tests>]

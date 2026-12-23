@@ -753,6 +753,19 @@ let getReviewQueue () : Async<LedgerEntryView list> =
         return reviewQueueOrder views
     }
 
+/// Die Buchungen mit offener Frage über alle Konten (ledger-g6jy5), die älteste Frage zuerst, bei Gleichstand nach
+/// EntryId. Gelöschte und wartende fehlen.
+let getOpenQuestionEntries () : Async<LedgerEntryView list> =
+    async {
+        let! entries = Ledger.Persistence.loadOpenQuestionEntries ()
+        let! views = entryViewsOf entries
+        return
+            views
+            |> List.choose (fun view -> view.OpenQuestion |> Option.map (fun question -> question.AskedAt, view))
+            |> List.sortBy (fun (askedAt, view) -> askedAt, view.Id.ToString())
+            |> List.map snd
+    }
+
 /// Die Zeilen des Kategorie-Details aus den Buchungen: der Anteil dieser Kategorie je Buchung, in der
 /// Reihenfolge der Eingabe. Eine Buchung auf einem unbekannten Konto bleibt drin, ohne Kontonamen.
 let categoryMonthEntries

@@ -1560,9 +1560,17 @@ type DuplicateDecision =
     /// „Ist doppelt, verwerfen“ (`discardDuplicateEntry`).
     | DecisionDiscard
 
+/// Welche Schlange die Karte durchgeht (ledger-g6jy5). Karte, Befehle und Zeile der letzten Aktion sind dieselben.
+type ReviewKind =
+    /// Die zu prüfenden Buchungen, Hauptknopf „Passt, weiter“ (Prüfvermerk).
+    | ReviewWalk
+    /// Die offenen Fragen an den Nutzer dieses Geräts, Hauptknopf „Erledigt, weiter“ (die Frage, kein Prüfvermerk).
+    | QuestionWalk
+
 /// Das laufende Durchgehen. Die gezeigte Karte ist die Buchung in `DetailFor`: so laufen Kategorie,
 /// Übertrag, Payee, Memo und Rückfrage über dieselben Befehle wie im Detail.
 type ReviewSession = {
+    Kind: ReviewKind
     /// Die Schlange beim Öffnen, in fester Folge: „i von n“ springt nicht, auch wenn Buchungen
     /// inzwischen geprüft sind.
     Queue: RemoteData<Guid list>
@@ -1570,7 +1578,7 @@ type ReviewSession = {
     Snapshots: Map<Guid, LedgerEntryView>
     /// Die Stelle der gezeigten Karte, 0-basiert; die Länge der Schlange heißt Endansicht.
     Index: int
-    /// „Passt, weiter“ läuft für diese Buchung.
+    /// „Passt, weiter“ bzw. „Erledigt, weiter“ läuft für diese Buchung.
     Confirming: Guid option
     /// „Ist neu“ oder „Ist doppelt, verwerfen“ läuft für diese Buchung, mit der Entscheidung: nur deren Knopf
     /// zeigt den Spinner (`duplicateButtons`).
@@ -1600,7 +1608,8 @@ type ReviewSession = {
 
 /// Ein frisches Durchgehen: die Schlange lädt.
 let reviewStarting : ReviewSession =
-    { Queue = Loading
+    { Kind = ReviewWalk
+      Queue = Loading
       Snapshots = Map.empty
       Index = 0
       Confirming = None
@@ -1794,11 +1803,27 @@ let counterpartTakeoverRevokedNote (entryId: Guid) : DetailNote =
 let reviewHasTarget (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : bool =
     entryOutsideBudget isOnBudget entry || entry.CategoryId.IsSome || entry.CategoryName.IsSome || entry.IsTransfer || not (List.isEmpty entry.Splits)
 
-/// Muss die Karte beim Erreichen übersprungen werden? Inzwischen geprüft, gelöscht oder unbekannt.
-let reviewSkipsEntry (entry: LedgerEntryView option) : bool =
-    match entry with
-    | Some e -> not e.NeedsReview || e.Removal.IsSome
-    | None -> true
+/// Geht die Frage dieser Buchung noch an den Nutzer des Geräts, und zählt die Buchung (nicht gelöscht, nicht wartend)?
+/// Danach richtet sich die Schlange „Fragen an dich“ (ledger-g6jy5). Rein.
+let entryAsksMe (users: QuestionUsers) (entry: LedgerEntryView) : bool =
+    entry.Removal.IsNone && entry.PossibleDuplicate.IsNone && (entry.OpenQuestion |> Option.exists (asksMe users))
+
+/// Muss die Karte beim Erreichen übersprungen werden? Unbekannt, gelöscht oder in dieser Schlange inzwischen erledigt:
+/// beim Durchgehen geprüft, bei „Fragen an dich“ ohne offene Frage an den Nutzer.
+let reviewSkipsEntry (kind: ReviewKind) (users: QuestionUsers) (entry: LedgerEntryView option) : bool =
+    match kind, entry with
+    | _, None -> true
+    | ReviewWalk, Some e -> not e.NeedsReview || e.Removal.IsSome
+    | QuestionWalk, Some e -> not (entryAsksMe users e)
+
+/// „<Fragender> fragen“ auf der Karte „Fragen an dich“: die Frage geht an den zurück, der sie gestellt hat, auch bei
+/// mehr als zwei Nutzern ohne Auswahl. Rein.
+let askBackCommand (question: OpenQuestionView) : QuestionCommand =
+    AskUser { Id = question.AskedByUserId; Name = question.AskedByUserName }
+
+/// Die Beschriftung dazu: „Roman fragen“.
+let askBackLabel (question: OpenQuestionView) : string =
+    askUserLabel { Id = question.AskedByUserId; Name = question.AskedByUserName }
 
 /// Ab wie viel Pixeln Wischen eine Entscheidung ist (Prototyp `touchend`).
 let reviewSwipeThresholdPx = 90.0
@@ -1892,6 +1917,15 @@ let reviewConfirmedNewText = "Als neu übernommen"
 /// Der Toast nach „Verwerfen“ außerhalb des Durchgehens.
 let reviewDiscardedInBbText = "Verworfen"
 let reviewRestoredText = "Steht wieder zur Entscheidung"
+
+/// Die Endansicht von „Fragen an dich“ (ledger-g6jy5): Titel, Zeile darunter und ob alles beantwortet ist (grün). Mit
+/// „Später“ gelassene Fragen nennt sie, sonst sähe es aus, als wäre nichts mehr offen. Rein.
+let questionEndText (count: int) (stillOpen: int) : string * string * bool =
+    let walked = if count = 1 then "1 Frage durchgegangen." else $"{count} Fragen durchgegangen."
+    if stillOpen > 0 then
+        (if stillOpen = 1 then "Noch 1 Frage offen" else $"Noch {stillOpen} Fragen offen"), $"{walked} Offene stehen weiter in „Zu tun“.", false
+    elif count = 0 then "Keine Frage offen", "Eine neue Frage an dich steht in „Zu tun“.", true
+    else "Keine Frage mehr offen", walked, true
 
 /// Die Zeile der Endansicht: wie viele Buchungen die Schlange hatte (Einzahl „1 Buchung“).
 let reviewDoneText (count: int) : string =
@@ -2466,6 +2500,28 @@ let reviewCardOf (model: Model) : LedgerEntryView option =
         model.DetailFor |> Option.filter (fun d -> d.Id = ids.[review.Index])
     | _ -> None
 
+/// Ist der Hauptknopf der Karte frei? „Erledigt“ braucht keine Kategorie, „Passt“ schon (`reviewHasTarget`). Rein.
+let reviewCanFinish (model: Model) (entry: LedgerEntryView) : bool =
+    match model.Review with
+    | Some { Kind = QuestionWalk } -> true
+    | _ -> reviewHasTarget (accountOnBudget model.Accounts) entry
+
+/// Wie viele Fragen der Schlange noch offen sind, nach dem letzten bekannten Stand jeder Buchung, für die Endansicht.
+/// `None`, solange zu einer Buchung der Schlange ein Befehl läuft: dann ist es noch nicht entschieden. Nach einem
+/// gescheiterten Befehl zählt die Frage als offen, bis die Buchung neu gelesen ist (`settleQuestionWalk`). Rein.
+let questionsStillOpen (model: Model) : int option =
+    match model.Review, reviewQueueOf model with
+    | Some review, Some ids ->
+        let rowOf id = model.QuestionRows |> Map.tryFind id
+        if ids |> List.exists (fun id -> rowOf id = Some QuestionSending) then None
+        else
+            ids
+            |> List.filter (fun id ->
+                (rowOf id).IsSome || review.Snapshots |> Map.tryFind id |> Option.exists (entryAsksMe model.Users))
+            |> List.length
+            |> Some
+    | _ -> Some 0
+
 /// Ist diese Buchung die gezeigte Karte des Durchgehens?
 let isReviewCard (model: Model) (entryId: Guid) : bool =
     reviewCardOf model |> Option.exists (fun e -> e.Id = entryId)
@@ -2485,7 +2541,7 @@ let counterpartTakeoverRunning (model: Model) (entryId: Guid) : bool =
 /// (`reviewCardHeld`) rastet sie nie ein. Sonst flöge die Karte hinaus und käme ohne Wirkung zurück (ledger-cyd1t). Rein.
 let reviewStageSurface (model: Model) (entry: LedgerEntryView) : float -> float -> Client.DesignSystem.ReviewCard.SwipeSurface =
     let held = reviewCardHeld model entry.Id
-    let hasTarget = reviewHasTarget (accountOnBudget model.Accounts) entry
+    let hasTarget = reviewCanFinish model entry
     fun dx dy ->
         match reviewSwipeSurface hasTarget dx dy with
         | Client.DesignSystem.ReviewCard.SurfaceConfirm _ when held -> Client.DesignSystem.ReviewCard.SurfaceConfirm false
@@ -2525,9 +2581,9 @@ let detailShows (model: Model) (entryId: Guid) : bool =
         | Some review -> review.DetailShown
         | None -> true)
 
-/// Wo der Payee im Durchgehen öffnet (ledger-hme9k): mit offenen „Details“ im Detail (Inhalt des Sheets, am PC ein
-/// Dialog), sonst als eigene Ebene über der Karte. Nie beides übereinander. Das Memo öffnet seit ledger-wg42w nur noch
-/// in „Details“; auf der Karte steht es nur zum Lesen.
+/// Wo Payee und Memo im Durchgehen öffnen (ledger-hme9k): mit offenen „Details“ im Detail (Inhalt des Sheets, am PC ein
+/// Dialog), sonst als eigene Ebene über der Karte. Nie beides übereinander. Das Memo öffnet beim Prüfen seit ledger-wg42w
+/// nur in „Details“ (auf der Karte steht es zum Lesen), bei „Fragen an dich“ ist es ein Feld der Karte (ledger-g6jy5).
 [<RequireQualifiedAccess>]
 type ReviewEditorPlace =
     | OverCard
@@ -3611,6 +3667,8 @@ type Msg =
 
     /// Die Seite „Durchgehen“ öffnet: die Schlange lädt neu.
     | ReviewOpened
+    /// Die Seite „Fragen an dich“ öffnet (ledger-g6jy5): dasselbe Durchgehen mit den offenen Fragen an den Nutzer.
+    | QuestionsOpened
     /// Die Seite wird verlassen: Karte, Picker und Detail schließen.
     | ReviewLeft
     /// Lädt die Schlange; die Zahl ist die Generation des Öffnens (`ReviewGeneration`).

@@ -1918,6 +1918,7 @@ let endsDeletedRow (msg: Msg) : bool =
     | RemoveAmountAndDirection
     | ClearAllFilters
     | ReviewOpened
+    | QuestionsOpened
     | LedgerLeft -> true
     | _ -> false
 
@@ -2383,6 +2384,51 @@ let private releaseDeciding (entryId: Guid) (model: Model) : Model =
         match r.Deciding with
         | Some (id, _) when id = entryId -> { r with Deciding = None }
         | _ -> r)
+
+/// Merkt bei „Fragen an dich“ die Frage einer Buchung, die nicht die gezeigte Karte ist (ledger-g6jy5): danach zählt die
+/// Endansicht, und „Erneut“ prüft, ob das Ziel schon erreicht ist. Die gezeigte Karte steht in `DetailFor`, ihr Stand kommt
+/// beim Weitergehen dazu. Rein.
+let private noteQuestionStand (entryId: Guid) (question: OpenQuestionView option) (model: Model) : Model =
+    match model.Review with
+    | Some ({ Kind = QuestionWalk } as review) when not (isReviewCard model entryId) ->
+        let snapshots = review.Snapshots |> Map.change entryId (Option.map (fun entry -> { entry with OpenQuestion = question }))
+        { model with Review = Some { review with Snapshots = snapshots } }
+    | _ -> model
+
+/// Was bei „Fragen an dich“ nach einer Antwort zur Frage gilt (ledger-g6jy5): „Erledigt“ läuft nicht mehr, der Stand der
+/// Buchung ist gemerkt, und die gezeigte Karte geht weiter, wenn ihre Frage nicht mehr an den Nutzer geht. Nach einem
+/// gescheiterten Befehl entscheidet erst das Neulesen (`QuestionReread`), nach „Erledigt“ in offenen „Details“ erst das
+/// Schließen; „Erledigt, weiter“ auf der Karte (`Confirming`) geht auch mit offenem Detail daneben weiter. Ein
+/// überholtes Neulesen (die Frage der Buchung ist nicht mehr die von seinem Start) zählt nicht.
+let private settleQuestionWalk (msg: Msg) (model: Model) : Model * Cmd<Msg> =
+    let leaveIfAnswered (fromCard: bool) (entryId: Guid) (model: Model) =
+        match reviewCardOf model with
+        | Some card when card.Id = entryId
+                         && (fromCard || not (detailShows model entryId))
+                         && not (rowBusy QuestionLock model entryId)
+                         && not (entryAsksMe model.Users card) ->
+            advanceReview model
+        | _ -> model, Cmd.none
+    match model.Review with
+    | Some ({ Kind = QuestionWalk } as review) ->
+        match msg with
+        | QuestionAnswered (entryId, _, result) ->
+            let fromCard = review.Confirming = Some entryId
+            let released = if fromCard then editReview (fun r -> { r with Confirming = None }) model else model
+            match result with
+            | Ok outcome -> released |> noteQuestionStand entryId outcome.Question |> leaveIfAnswered fromCard entryId
+            | Error _ -> released, Cmd.none
+        | QuestionUndone (undo, Ok outcome) -> model |> noteQuestionStand undo.EntryId outcome.Question |> leaveIfAnswered false undo.EntryId
+        | QuestionReread (entryId, basis, Ok fresh) when not (rowBusy QuestionLock model entryId) ->
+            let questionIn (entry: LedgerEntryView option) = entry |> Option.bind (fun e -> e.OpenQuestion)
+            let current = questionIn (review.Snapshots |> Map.tryFind entryId) = questionIn basis || basis.IsNone
+            let noted = if current then noteQuestionStand entryId (questionIn fresh) model else model
+            // Kam die Karte erst nach dem Start des Lesens zurück (ohne `basis`), trägt `applyEntryReread` nichts ein.
+            let noted = if basis.IsNone && isReviewCard model entryId then setQuestion entryId (questionIn fresh) noted else noted
+            // Der Stand ist jetzt bekannt, der Fehler steht in der Zeile unter dem Knopf.
+            leaveIfAnswered false entryId { noted with QuestionRows = noted.QuestionRows |> Map.remove entryId }
+        | _ -> model, Cmd.none
+    | _ -> model, Cmd.none
 
 /// Der Ausgang eines gescheiterten Befehls zur Rückfrage in der Zeile des Durchgehens: ohne Antwort offen (gelb).
 let private questionLastOutcome (failure: QuestionFailure) : ReviewLastOutcome =
@@ -3819,6 +3865,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | MemoUnchanged -> model', Cmd.none, NoOp
         | MemoChanged ->
             let cmd = afterBookingChange OnlyThisEntry entryId model'
+            let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
+            let note = memoChangedNote entryId outcome.PreviousMemo outcome.CurrentMemo payee
             // Die Karte des Durchgehens ohne „Details“ meldet wie bisher (ledger-pz5wv).
             let onCard =
                 let text =
@@ -3826,19 +3874,18 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     else memoToastText outcome.PreviousMemo outcome.CurrentMemo
                 let action = { Label = undoToastLabel; Kind = UndoMemo (entryId, outcome.PreviousMemo) }
                 ShowToastWithAction (text, ToastSuccess, action)
-            let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
-            reportDetailNote
-                (detailNoteRoute model entryId)
-                (memoChangedNote entryId outcome.PreviousMemo outcome.CurrentMemo payee)
-                onCard
-                (model', cmd)
+            match detailNoteRoute model entryId, model'.Review with
+            // Auf der Karte „Fragen an dich“ ist das Memo ein Feld: das Ergebnis steht in der Zeile unter dem Knopf.
+            | NoteOnReviewCard, Some ({ Kind = QuestionWalk } as review) ->
+                { model' with Review = Some (withDetailNoteLine note review) }, cmd, NoOp
+            | route, _ -> reportDetailNote route note onCard (model', cmd)
 
     // Das Eingabefeld bleibt mit dem Entwurf offen, der Grund steht im Editor (`Problem`), kein Toast (ledger-enjex).
     // Ist der Editor zur Antwort schon zu, steht er rot unter „Memo“, bei geschlossenem Detail in der Leiste.
     | MemoSet (entryId, Error message) ->
         let failRow (m: Model) = { m with MemoRows = m.MemoRows |> Map.add entryId (MemoCommandFailed message) }
         let editorOpen = model.MemoEdit |> Option.exists (fun e -> e.MemoEntryId = entryId)
-        if editorOpen && detailShows model entryId then
+        if editorOpen && (detailShows model entryId || isReviewCard model entryId) then
             failRow model, Cmd.none, NoOp
         else
             fieldCommandFailed
@@ -5374,11 +5421,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // ============================================
 
     // „Neue Buchung“ bleibt im Modell wie bei jedem Seitenwechsel und steht nach der Rückkehr wieder da (ledger-p2pgd).
-    | ReviewOpened ->
+    | ReviewOpened
+    | QuestionsOpened ->
         let generation = model.ReviewGeneration + 1
+        let kind = if msg = QuestionsOpened then QuestionWalk else ReviewWalk
         let opened =
             { closeDetail model with
-                Review = Some reviewStarting
+                Review = Some { reviewStarting with Kind = kind }
                 ReviewGeneration = generation
                 CategoryPickerFor = None
                 CategorySuggestions = []
@@ -5405,9 +5454,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         NoOp
 
     | RunLoadReviewQueue generation ->
+        let load () =
+            match model.Review with
+            | Some { Kind = QuestionWalk } -> Retry.reading Api.ledger.getOpenQuestionEntries ()
+            | _ -> Retry.reading Api.ledger.getReviewQueue ()
         model,
         Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getReviewQueue)
+            load
             ()
             (fun entries -> ReviewQueueLoaded (generation, Ok entries))
             (fun ex -> ReviewQueueLoaded (generation, Error ex.Message)),
@@ -5415,6 +5468,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     // Nur die Antwort des jüngsten Öffnens: eine späte frühere setzt die laufende Sitzung nicht zurück.
     | ReviewQueueLoaded (generation, Ok entries) when model.Review.IsSome && generation = model.ReviewGeneration ->
+        // Der Server nennt die offenen Fragen aller Nutzer, die Schlange nur die an diesen (ledger-g6jy5).
+        let entries =
+            match model.Review with
+            | Some { Kind = QuestionWalk } -> entries |> List.filter (entryAsksMe model.Users)
+            | _ -> entries
         let loaded =
             model
             |> editReview (fun r ->
@@ -5442,12 +5500,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Nur für die gezeigte Karte und nur, wenn sie sich seit dem Start der Abfrage nicht geändert hat.
     | ReviewEntryRefreshed (entryId, basis, Ok fresh) when isReviewCard model entryId && model.DetailFor = basis ->
         // Läuft für die Karte ein Prüfvermerk (die Rücknahme nach „Passt“, ledger-pz5wv), meldet der Server sie noch als
-        // geprüft: sie wird nicht übersprungen und behält ihren Stand, bis die Antwort ihn setzt.
-        if rowBusy ReviewMarkLock model entryId then
+        // geprüft: sie wird nicht übersprungen und behält ihren Stand, bis die Antwort ihn setzt. Bei „Fragen an dich“ gilt
+        // dasselbe für einen Befehl zur Frage. Unter offenen „Details“ geht dort auch eine erledigte Karte nicht weiter, das
+        // Schließen liest sie neu.
+        let kind = model.Review |> Option.map (fun r -> r.Kind) |> Option.defaultValue ReviewWalk
+        let staysUnderDetails = kind = QuestionWalk && detailShows model entryId
+        if rowBusy ReviewMarkLock model entryId || (kind = QuestionWalk && rowBusy QuestionLock model entryId) then
             model, Cmd.none, NoOp
         else
             match fresh with
-            | Some entry when not (reviewSkipsEntry (Some entry)) ->
+            | Some entry when staysUnderDetails || not (reviewSkipsEntry kind model.Users (Some entry)) ->
                 // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
                 match basis with
                 | Some before ->
@@ -5458,7 +5520,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | None -> replaceEntry entry model, Cmd.none, NoOp
             | _ ->
                 let model', cmd = advanceReview model
-                model', cmd, NoOp
+                noteQuestionStand entryId (fresh |> Option.bind (fun entry -> entry.OpenQuestion)) model', cmd, NoOp
 
     // Absichtlich still: eine Antwort für eine andere oder inzwischen geänderte Karte ist veraltet, und
     // scheitert das Neulesen (`Error`), bleibt die Karte mit dem bekannten Stand stehen. „Passt“ und die
@@ -5495,6 +5557,19 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         editReview (fun r -> { r with Matches = r.Matches |> Map.add matchId found }) model, Cmd.none, NoOp
 
     | ReviewMatchLoaded _ -> model, Cmd.none, NoOp
+
+    // „Erledigt, weiter“ (ledger-g6jy5) schließt die Frage und setzt keinen Prüfvermerk. Die Karte wartet wie bei „Passt,
+    // weiter“ auf die Antwort (`Confirming`), dann geht sie weiter (`settleQuestionWalk`).
+    | ReviewConfirm when model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk) ->
+        match reviewCardOf model with
+        | Some card when rowBusy QuestionLock model card.Id || reviewCardHeld model card.Id -> model, Cmd.none, NoOp
+        | Some { OpenQuestion = Some question } when asksMe model.Users question ->
+            updateCore (ReviewQuestion (ResolveQuestion question.QuestionId)) model
+        // Schon in „Details“ daneben erledigt oder umgefragt: nur weiter.
+        | Some _ ->
+            let model', cmd = advanceReview model
+            model', cmd, NoOp
+        | None -> model, Cmd.none, NoOp
 
     | ReviewConfirm ->
         // „Passt, weiter“ teilt die Sperre mit dem Prüfvermerk aus „Details“ (ledger-smv1s) und wartet auf
@@ -5556,6 +5631,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | ReviewAsk ->
         match reviewCardOf model with
+        | Some card when model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk) ->
+            match card.OpenQuestion with
+            | Some question when asksMe model.Users question -> updateCore (ReviewQuestion (askBackCommand question)) model
+            | _ -> model, Cmd.none, NoOp
         | Some card when reviewCardKindOf card = NormalCard ->
             let action = questionActionFor model.Users card
             match action.Target, action.DisabledReason with
@@ -5566,7 +5645,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | _ -> model, Cmd.none, NoOp
 
     | ReviewQuestion command ->
+        let questionWalk = model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk)
         match reviewCardOf model with
+        // Wie „Passt“ und „Später“: der offene Split-Editor oder eine laufende Kategorie hält die Karte fest.
+        | Some card when questionWalk && reviewCardHeld model card.Id -> model, Cmd.none, NoOp
         | Some card when reviewCardKindOf card = NormalCard && not (rowBusy QuestionLock model card.Id) ->
             let sent, sentCmd, external = updateCore (StartQuestion (card.Id, command)) model
             if not (rowBusy QuestionLock sent card.Id) then
@@ -5578,6 +5660,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | AskUser _ ->
                     let model', cmd = advanceReview marked
                     model', Cmd.batch [ sentCmd; cmd ], external
+                | ResolveQuestion _ when questionWalk ->
+                    editReview (fun r -> { r with Confirming = Some card.Id }) marked, sentCmd, external
                 | WithdrawQuestion _
                 | ResolveQuestion _ -> marked, sentCmd, external
         | _ -> model, Cmd.none, NoOp
@@ -5804,7 +5888,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match reviewCardOf model with
         | Some card when reviewCardKindOf card = NormalCard ->
             match reviewSwipeOf dx dy with
-            | SwipeConfirm when reviewHasTarget (accountOnBudget model.Accounts) card -> updateCore ReviewConfirm model
+            | SwipeConfirm when reviewCanFinish model card -> updateCore ReviewConfirm model
             // Ohne Ziel steht „Erst Kategorie wählen“ während des Wischs in der Zeile unter dem Knopf (View).
             | SwipeConfirm -> model, Cmd.none, NoOp
             | SwipeSkip -> updateCore ReviewSkip model
@@ -5894,8 +5978,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | RetryDiscard entryId -> onCard entryId ReviewDiscard model
             // Die Antwort ging verloren, die Buchung ist inzwischen neu gelesen: geht der Befehl an ihr nicht mehr, sagt die
             // Zeile, ob sein Ziel schon erreicht ist, statt still zu bleiben (Review zu ledger-p2hd0).
+            // Bei „Fragen an dich“ ist die Karte dann schon weg, ihr Stand steht in der Sitzung.
             | RetryQuestion (entryId, command) ->
-                match findEntry model entryId with
+                let walked =
+                    match model.Review with
+                    | Some ({ Kind = QuestionWalk } as review) -> review.Snapshots |> Map.tryFind entryId
+                    | _ -> None
+                match findEntry model entryId |> Option.orElse walked with
                 | Some entry when not (questionCommandAllowed model.Users entry command) ->
                     let outcome =
                         if questionReached entry command then LastDone else LastFailed questionChangedReason
@@ -6009,6 +6098,9 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Die Zeile am Platz einer gelöschten Buchung bleibt bis zur nächsten Aktion (ledger-k68sd).
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model
+    let model', cmd =
+        let settled, settledCmd = settleQuestionWalk msg model'
+        settled, Cmd.batch [ cmd; settledCmd ]
     // Hat eine Nachricht Trefferzahl, Summe oder die Zähler der Rückfragen lokal fortgeschrieben, ist jede vorher gestartete
     // Summenabfrage veraltet (ledger-mmh7k, Muster `CategoriesGeneration`). Die Antwort selbst zählt nicht. Ist eine Abfrage noch
     // offen, startet sie neu: sie lief gerade für Anteile, die lokal fehlen, und ihre Antwort gilt sonst nie.

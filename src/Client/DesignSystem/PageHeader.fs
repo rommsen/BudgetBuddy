@@ -192,7 +192,7 @@ let iconButtonBusy
     ]
 
 /// Der gemeinsame Aufbau von `top` und `topAboveTabs`, `aboveTabs`: ohne Abstand nach unten.
-let private topWith (aboveTabs: bool) (back: ReactElement option) (title: string) (subtitle: string option) (actions: ReactElement list) =
+let private topWith (aboveTabs: bool) (titleId: string option) (back: ReactElement option) (title: string) (subtitle: string option) (actions: ReactElement list) =
     Html.div [
         prop.custom ("data-testid", "page-top")
         prop.className (if aboveTabs then "flex items-center gap-2 min-w-0" else "flex items-center gap-2 mb-3 min-w-0")
@@ -204,6 +204,9 @@ let private topWith (aboveTabs: bool) (back: ReactElement option) (title: string
                 prop.className "flex-1 min-w-0"
                 prop.children [
                     Html.h1 [
+                        match titleId with
+                        | Some id -> prop.custom ("data-testid", id)
+                        | None -> ()
                         prop.className $"{FontSizes.placeTitle} {FontWeights.semibold} {Fonts.display} {Colors.textPrimary} truncate"
                         prop.title title
                         prop.text title
@@ -222,9 +225,13 @@ let private topWith (aboveTabs: bool) (back: ReactElement option) (title: string
 /// Der Kopf eines Orts oder einer Unterseite (Prototyp `.top`): optional „Zurück“, Titel 20 px in der
 /// Display-Schrift, darunter optional ein Untertitel 12 px gedämpft, rechts die Aktionen.
 let top (back: ReactElement option) (title: string) (subtitle: string option) (actions: ReactElement list) =
-    topWith false back title subtitle actions
+    topWith false None back title subtitle actions
+
+/// Wie `top`, der Titel trägt eine `data-testid`.
+let topNamed (titleId: string) (back: ReactElement option) (title: string) (actions: ReactElement list) =
+    topWith false (Some titleId) back title None actions
 
 /// `top` direkt über einer Tab-Leiste (Seite Reports, ledger-xk67j): nur der Titel, ohne Abstand nach unten, den setzt
 /// die Hülle um Titel und Tabs.
 let topAboveTabs (title: string) =
-    topWith true None title None []
+    topWith true None None title None []

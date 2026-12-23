@@ -9,10 +9,11 @@ open Fable.Core.JsInterop
 open Client.DesignSystem.Tokens
 
 /// Der Fortschritt (Prototyp `.progress`): 4 px hoch, Spur in der Rahmenfarbe, Füllung im Akzent.
-/// `percent` von 0 bis 100, `valueText` liest der Screenreader statt der Prozentzahl („4 von 10“).
-let progress (percent: float) (valueText: string option) : ReactElement =
+/// `percent` von 0 bis 100, `valueText` liest der Screenreader statt der Prozentzahl („4 von 10“). `ids` ist hier und bei
+/// den anderen Teilen der Karte der Anfang der `data-testid`: „review“ beim Prüfen, „questions“ bei „Fragen an dich“.
+let progress (ids: string) (percent: float) (valueText: string option) : ReactElement =
     Html.div [
-        prop.custom ("data-testid", "review-progress")
+        prop.custom ("data-testid", $"{ids}-progress")
         prop.role "progressbar"
         prop.ariaLabel "Fortschritt"
         prop.custom ("aria-valuemin", "0")
@@ -47,7 +48,7 @@ let card (attention: bool) (extra: IReactProperty list) (children: ReactElement 
         prop.children children
     ]
 
-/// Die Karte am Handy (ledger-s2cg3, Skizze ledger-vf5h6 `.card`): wie `card`, sie füllt den Platz bis zu den
+/// Die Karte am Handy (ledger-s2cg3, Skizze ledger-vf5h6 `.card`), bei „Fragen an dich“ auch am PC (ledger-g6jy5): wie `card`, sie füllt den Platz bis zu den
 /// Knöpfen (`flex-1`, `min-h-0`), auch bei kurzem Inhalt. Ist der Inhalt länger, scrollt er in der Karte; die
 /// Knöpfe darunter bleiben fest. Die Zeilen schrumpfen nie (`*:shrink-0`): ein Knopf mit Mindesthöhe (Payee) wurde
 /// sonst bei Überlauf gestaucht und überlappte den Betrag, und der gemessene Überlauf für `memoBlock` war zu klein
@@ -65,8 +66,21 @@ let cardFill (attention: bool) (extra: IReactProperty list) (children: ReactElem
     ]
 
 /// Kleine gedämpfte Zeile: „Heute · Girokonto · Comdirect-Import“.
-let meta (text: string) : ReactElement =
-    Html.p [ prop.custom ("data-testid", "review-meta"); prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text text ]
+let meta (ids: string) (text: string) : ReactElement =
+    Html.p [ prop.custom ("data-testid", $"{ids}-meta"); prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text text ]
+
+/// Wer fragt und wann, oben auf der Karte „Fragen an dich“ (Skizze ledger-g6jy5): Flagge in `question`, „Roman fragt
+/// dich“ 14 px, daneben die Zeit 12 px gedämpft.
+let askedBy (testId: string) (text: string) (time: string) : ReactElement =
+    Html.p [
+        prop.custom ("data-testid", testId)
+        prop.className $"flex items-center gap-1.5 {FontSizes.sm} {FontWeights.medium} {Colors.textPrimary}"
+        prop.children [
+            Icons.flag Icons.XS Icons.Question
+            Html.span [ prop.text text ]
+            Html.span [ prop.className $"{FontSizes.xs} {FontWeights.regular} {Colors.textMuted}"; prop.text time ]
+        ]
+    ]
 
 /// Kleine Zeile in `text-secondary` (Prototyp `.small.sec`): Tag, Konto und Herkunft auf der Duplikat-Karte.
 let metaSecondary (text: string) : ReactElement =
@@ -80,20 +94,20 @@ let metaAttention (text: string) : ReactElement =
 /// ist `ariaLabel` mit dem sichtbaren Payee dahinter („Payee ändern: Amazon“), damit Sprachsteuerung
 /// ihn über das sichtbare Wort findet. `missing`: statt eines Payees steht der Platzhalter („ohne Payee“),
 /// gedämpft wie in Liste und Detail (ledger-pkrwd).
-let payee (text: string) (missing: bool) (ariaLabel: string) (onClick: (unit -> unit) option) : ReactElement =
+let payee (ids: string) (text: string) (missing: bool) (ariaLabel: string) (onClick: (unit -> unit) option) : ReactElement =
     let tone = if missing then Colors.textMuted else Colors.textPrimary
     let cls = $"{FontSizes.placeTitle} {FontWeights.semibold} {tone} min-w-0 break-words"
     match onClick with
     | Some click ->
         Html.button [
             prop.type' "button"
-            prop.custom ("data-testid", "review-payee")
+            prop.custom ("data-testid", $"{ids}-payee")
             prop.ariaLabel $"{ariaLabel}: {text}"
             prop.className $"{cls} -mx-1 px-1 text-left {Radius.sm} {TouchTargets.mobileMinHeight} md:min-h-0 hover:bg-surface-hover touch-manipulation"
             prop.onClick (fun _ -> click ())
             prop.text text
         ]
-    | None -> Html.p [ prop.custom ("data-testid", "review-payee"); prop.className cls; prop.text text ]
+    | None -> Html.p [ prop.custom ("data-testid", $"{ids}-payee"); prop.className cls; prop.text text ]
 
 /// Klassen des Betrags der Karte: groß in Mono, ein Eingang 600 in `success-soft`, eine Ausgabe 500 neutral (Ton der Buchung,
 /// ADR 0049 Nachtrag 2026-12-14, ledger-gssdy).
@@ -103,9 +117,9 @@ let amountClass (value: decimal) : string =
     | _ -> $"{FontSizes.placeTitle} {FontWeights.medium} {Fonts.mono} tabular-nums {Colors.textPrimary}"
 
 /// Der Betrag der Karte mit „+“ vor einem Eingang (wie die Liste), in der Farbe aus `amountClass`.
-let amount (value: decimal) (currency: string) : ReactElement =
+let amount (ids: string) (value: decimal) (currency: string) : ReactElement =
     Html.p [
-        prop.custom ("data-testid", "review-amount")
+        prop.custom ("data-testid", $"{ids}-amount")
         prop.className (amountClass value)
         prop.text (Money.entryAmountText value currency)
     ]
@@ -132,6 +146,14 @@ and fieldNeeding (need: bool) (testId: string) (label: string) (value: string op
 
 /// Wie `field` in einem Zustand (`FieldState`): ruhig, „braucht dich“ oder leuchtend nach einer Wahl.
 and fieldIn (state: FieldState) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
+    fieldWith Colors.attention state testId label value placeholder isOpen onClick
+
+/// Ein Feld, das leer bleiben darf („Memo“ bei „Fragen an dich“, Skizze ledger-g6jy5): der Platzhalter steht in
+/// `text-secondary` statt in Gelb.
+and optionalField (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
+    fieldWith Colors.textSecondary FieldRest testId label value placeholder isOpen onClick
+
+and private fieldWith (placeholderTone: string) (state: FieldState) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
     let content =
         [ Html.span [
               prop.className "flex min-w-0 flex-1 flex-col"
@@ -139,7 +161,7 @@ and fieldIn (state: FieldState) (testId: string) (label: string) (value: string 
                   Html.span [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text label ]
                   match value with
                   | Some v -> Truncate.text $"text-base md:text-sm {Colors.textPrimary}" v
-                  | None -> Html.span [ prop.className $"text-base md:text-sm {Colors.attention}"; prop.text placeholder ]
+                  | None -> Truncate.text $"text-base md:text-sm {placeholderTone}" placeholder
               ]
           ]
           if onClick.IsSome then Icons.chevronRight Icons.SM Icons.Default ]
@@ -427,19 +449,19 @@ let private cardLink (testId: string) (label: string) (onClick: unit -> unit) : 
     ]
 
 /// „Details“ rechts unten in der Karte, am unteren Rand (`mt-auto`), wenn die Karte den Platz füllt.
-let detailsLink (onClick: unit -> unit) : ReactElement =
+let detailsLink (ids: string) (onClick: unit -> unit) : ReactElement =
     Html.div [
         prop.className "mt-auto flex justify-end"
-        prop.children [ cardLink "review-details" "Details" onClick ]
+        prop.children [ cardLink $"{ids}-details" "Details" onClick ]
     ]
 
 /// Die letzte Zeile der Karte mit einem zweiten Textlink links und „Details“ rechts (ledger-hg5m5: „Regel anlegen“),
 /// am unteren Rand der Karte (`mt-auto`).
 /// Eine eigene Zeile schöbe am Handy „Passt, weiter“ aus dem Bild.
-let linksWithDetails (testId: string) (label: string) (onClick: unit -> unit) (onDetails: unit -> unit) : ReactElement =
+let linksWithDetails (ids: string) (testId: string) (label: string) (onClick: unit -> unit) (onDetails: unit -> unit) : ReactElement =
     Html.div [
         prop.className "mt-auto flex items-center justify-between gap-3"
-        prop.children [ cardLink testId label onClick; cardLink "review-details" "Details" onDetails ]
+        prop.children [ cardLink testId label onClick; cardLink $"{ids}-details" "Details" onDetails ]
     ]
 
 /// Was in der Zeile unter dem Hauptknopf steht.
@@ -455,7 +477,7 @@ type FootLine =
 
 /// Die Zeile unter dem Hauptknopf (Skizze ledger-vf5h6 `.ph-foot`): feste Höhe 54 px samt Abstand, einzeilig, mittig,
 /// 12 px. Die Höhe ist dieselbe, was auch darin steht: die Knöpfe darüber springen nie.
-let foot (line: FootLine) : ReactElement =
+let foot (ids: string) (line: FootLine) : ReactElement =
     let cls =
         match line with
         | FootNeed _ -> $"flex h-[54px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap px-4 pt-1.5 pb-3.5 text-center {FontSizes.xs} {FontWeights.semibold} {Colors.attention}"
@@ -466,13 +488,13 @@ let foot (line: FootLine) : ReactElement =
     match line with
     | FootLast message ->
         Html.div [
-            prop.custom ("data-testid", "review-foot")
+            prop.custom ("data-testid", $"{ids}-foot")
             prop.className cls
             prop.children [ Feedback.line message ]
         ]
     | _ ->
         Html.p [
-            prop.custom ("data-testid", "review-foot")
+            prop.custom ("data-testid", $"{ids}-foot")
             prop.className cls
             match line with
             | FootHint text
@@ -497,8 +519,9 @@ type SwipeSurface =
     | SurfaceNoTarget
 
 /// Die Fläche unter der Karte: über die ganze Karte, Radius wie die Karte, je Richtung ein Symbol im Kreis über dem
-/// Wort, Spalte 56 px mit 16 px Rand zur Kante. Nur das Symbol der gewischten Richtung ist sichtbar.
-let swipeUnder (surface: SwipeSurface) : ReactElement =
+/// Wort, Spalte 56 px mit 16 px Rand zur Kante. Nur das Symbol der gewischten Richtung ist sichtbar. `confirmWord` ist
+/// das Wort rechts: „Passt“, bei „Fragen an dich“ „Erledigt“.
+let swipeUnder (confirmWord: string) (surface: SwipeSurface) : ReactElement =
     let state =
         match surface with
         | SurfaceRest -> "review-swipe-under"
@@ -525,7 +548,7 @@ let swipeUnder (surface: SwipeSurface) : ReactElement =
             match surface with
             | SurfaceNoTarget ->
                 side "review-swipe-side is-left" (Html.span [ prop.className FontWeights.bold; prop.text "!" ]) None
-            | _ -> side "review-swipe-side is-left" (Icons.check Icons.SM Icons.Inherit) (Some "Passt")
+            | _ -> side "review-swipe-side is-left" (Icons.check Icons.SM Icons.Inherit) (Some confirmWord)
             side "review-swipe-side is-right" (Icons.clock Icons.SM Icons.Inherit) (Some "Später")
         ]
     ]
@@ -546,6 +569,8 @@ type SwipeReturn =
 type SwipeStageProps =
     { /// Wischen erlaubt (Handy, normale Karte).
       Enabled: bool
+      /// Das Wort unter dem Haken beim Wisch nach rechts (`swipeUnder`).
+      ConfirmWord: string
       /// Wechselt mit der Karte: die neue Karte blendet sich ein.
       CardKey: string
       /// „Passt“ läuft: die Karte steht rechts draußen, die eingerastete Fläche bleibt.
@@ -770,7 +795,7 @@ let SwipeStage (props: SwipeStageProps) =
         prop.custom ("data-testid", "review-swipe-stage")
         prop.className "relative flex min-h-0 flex-1 flex-col"
         prop.children [
-            swipeUnder surface
+            swipeUnder props.ConfirmWord surface
             Html.div [
                 yield! gesture
                 prop.ref (fun (el: Browser.Types.Element) -> wrapRef.current <- (if isNull el then None else Some (el :?> Browser.Types.HTMLElement)))
@@ -785,7 +810,7 @@ let swipeExample (surface: SwipeSurface) (offset: float) (cardElement: ReactElem
     Html.div [
         prop.className "relative flex h-[220px] flex-col overflow-hidden"
         prop.children [
-            swipeUnder surface
+            swipeUnder "Passt" surface
             Html.div [
                 prop.className "review-swipe-card"
                 prop.style [ style.transform.translateX (length.px offset) ]

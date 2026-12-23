@@ -387,6 +387,27 @@ let queryTests =
             for page in [ everything; onlyLena ] do
                 Expect.equal page.QuestionCounts (countsOf [ lenaUserId, 2; maxUser.Id, 1 ]) "Zahl je Nutzer")
 
+        testCase "die Schlange der offenen Fragen steht nach dem Zeitpunkt der Frage, ohne gelöschte, zurückgehaltene und erledigte" <| onDb (fun () ->
+            let giro = account "Giro"
+            // Beträge und Reihenfolge der Buchungen laufen der Reihenfolge der Fragen entgegen.
+            let young, old, middle, deleted, resolved = cashIn giro -1m, cashIn giro -2m, cashIn giro -3m, cashIn giro -4m, cashIn giro -5m
+            let held = heldWithQuestion giro
+            let askAt (hour: int) (id: EntryId) = ask (romanAt (at hour)) lenaUser id |> ignore
+            askAt 15 young
+            askAt 8 old
+            ask max' romanUser middle |> ignore
+            askAt 7 deleted
+            askAt 7 resolved
+            deleteEntry roman deleted |> run |> okOrFail |> ignore
+            resolveQuestion lena knownUsers resolved (questionOf resolved).Value.QuestionId |> run |> okOrFail |> ignore
+            let mine = [ young; old; middle; deleted; resolved; held ]
+            // Prüfvermerk, Kategorie und Memo lassen die Frage offen.
+            setReviewMark lena old Reviewed |> run |> okOrFail |> ignore
+            setEntryCategory lena old None |> run |> okOrFail |> ignore
+            setEntryMemo lena old "Geburtstagsgeschenk" |> run |> okOrFail |> ignore
+            let queue = getOpenQuestionEntries () |> run |> List.map (fun e -> EntryId e.Id) |> List.filter (fun id -> List.contains id mine)
+            Expect.equal queue [ old; middle; young ] "älteste Frage zuerst, an alle Nutzer")
+
         testCase "gelöschte und zurückgehaltene Buchungen fehlen in Liste, Zähler und Marke, auch mit „Gelöschte zeigen“" <| onDb (fun () ->
             let giro = account "Giro"
             let shown, deleted, held = cashIn giro -1m, cashIn giro -2m, heldWithQuestion giro

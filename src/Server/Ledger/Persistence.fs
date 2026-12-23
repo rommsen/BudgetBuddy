@@ -3130,6 +3130,17 @@ let loadOrderIdCategorizedEntries (entryIds: EntryId list) : Async<Set<Guid>> =
         return Set.ofSeq found
     }
 
+/// Die Buchungen mit einer sichtbaren offenen Frage über alle Konten (ledger-g6jy5): dieselbe Bedingung wie
+/// `countOpenQuestions`, gelöschte und wartende also nie. Die Reihenfolge legt der Lesepfad fest.
+let loadOpenQuestionEntries () : Async<Entry list> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<EntryRow>($"SELECT * FROM ledger_entries WHERE {openQuestionSqlClause}")
+            |> Async.AwaitTask
+        return rows |> Seq.map rowToEntry |> Seq.toList
+    }
+
 [<CLIMutable>]
 type private OpenQuestionRow =
     { question_id: string; question_asked_user_id: string; question_asked_by_user_id: string; question_asked_at: string }

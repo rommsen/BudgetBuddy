@@ -382,6 +382,11 @@ type LedgerApi = {
     /// das Kassenbuch.
     getReviewQueue: unit -> Async<LedgerEntryView list>
 
+    /// Every booking with an open question, across all accounts and users, oldest question first (ledger-g6jy5). Deleted
+    /// and held bookings are left out. Feeds the question entries in "Zu tun" and the queue of "Fragen an dich"; the
+    /// client keeps the questions to the user of the device. Reads only the Kassenbuch.
+    getOpenQuestionEntries: unit -> Async<LedgerEntryView list>
+
     /// Die Buchungen einer Kategorie in einem Monat, für das Kategorie-Detail im Budget
     /// (budgeting-m1bce, Customer/Supplier ledger an budgeting). Über alle Konten, neueste zuerst,
     /// ohne in YNAB gelöschte; bei Splits nur der Anteil dieser Kategorie. Liest nur das Kassenbuch,

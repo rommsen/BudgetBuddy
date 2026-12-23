@@ -226,6 +226,7 @@ let private reads : (string * obj list) list = [
     "LedgerApi.getTransferTargets", []
     "LedgerApi.getLedgerEntry", [ box (Guid.NewGuid ()) ]
     "LedgerApi.getReviewQueue", []
+    "LedgerApi.getOpenQuestionEntries", []
     "LedgerApi.getCategoryMonthEntries", [ box ({ CategoryId = Guid.NewGuid (); Month = "2026-02-01" }: CategoryMonthQuery) ]
     "LedgerApi.getLedgerBookingDefaults", []
     "LedgerApi.getBookingCategoryForPayee", [ box "Markt" ]

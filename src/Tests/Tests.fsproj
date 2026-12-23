@@ -125,6 +125,7 @@
     <Compile Include="LedgerHeldDuplicateTests.fs" />
     <Compile Include="LedgerReviewQueueTests.fs" />
     <Compile Include="LedgerReviewClientTests.fs" />
+    <Compile Include="LedgerQuestionWalkTests.fs" />
     <Compile Include="LedgerReviewSplitClientTests.fs" />
     <Compile Include="LedgerDuplicateDecisionTests.fs" />
     <Compile Include="LedgerEntryRemovalTests.fs" />

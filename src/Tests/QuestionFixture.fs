@@ -9,7 +9,7 @@ open Types
 
 let lenaUser : User = { Id = lenaUserId; Name = "Lena" }
 let maxUser : User = { Id = UserId (Guid.Parse "7d0f6a3e-0000-4000-8000-0000000000aa"); Name = "Max" }
-let private romanUser : User = { Id = romanUserId; Name = "Roman" }
+let romanUser : User = { Id = romanUserId; Name = "Roman" }
 
 /// Die Nutzer, die BB in den Befehls-Tests kennt.
 let knownUsers : UserNames = userNames [ romanUser; lenaUser; maxUser ]
@@ -56,3 +56,32 @@ let batchChange (outcome: QuestionOutcome) : QuestionBatchChange = { Question = 
 /// Die Zähler je Gefragtem, wie eine Seite sie meldet.
 let countsOf (counts: (UserId * int) list) : Map<Guid, int> =
     counts |> List.map (fun (UserId id, count) -> id, count) |> Map.ofList
+
+/// Eine zu prüfende Buchung mit Kategorie, ohne Frage; `n` unterscheidet Id, Tag und Payee.
+let questionEntry (n: int) : LedgerEntryView =
+    { UserName = None
+      Id = Guid.Parse $"0195f820-0000-7000-8000-{n:D12}"
+      AccountId = Guid.Parse "0195e800-0000-7000-8000-0000000000aa"
+      Date = DateTime(2026, 12, n)
+      Amount = { Amount = -10m; Currency = "EUR" }
+      Payee = Some $"Payee {n}"
+      Memo = None
+      CategoryName = Some "Lebensmittel"
+      CategoryId = Some (Guid.Parse "0195d800-0000-7000-8000-0000000000f1")
+      CategoryGroupName = Some "Alltag"
+      Reconciled = false
+      SplitCategoryGroupNames = Map.empty
+      Splits = []
+      Origin = ImportedFromComdirect
+      Removal = None
+      NeedsReview = true
+      Flag = NoFlag
+      OpenQuestion = None
+      IsTransfer = false
+      TransferAccountId = None
+      AmountLockReason = None
+      SplitLockReason = None
+      ExternalLinks = []
+      PossibleDuplicate = None
+      CategoryFromOrderId = false
+      ReplacedCounterpartDate = None }

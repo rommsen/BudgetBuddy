@@ -9,6 +9,7 @@
 //   * die Tasten am PC im echten DOM: K öffnet den Picker, Esc schließt erst ihn, Enter passt, L fragt Lena, S geht
 //     weiter, Esc führt zurück zur Übersicht;
 //   * Taste A öffnet das Detail mit dem Split-Editor, Esc schließt je eine Stufe (ledger-cyd1t);
+//   * „Fragen an dich“ (ledger-g6jy5): der Happy Path am Handy, die Höhe der Seite an jeder Breite, der Fokus im Memo;
 //   * Datum und Betrag des Treffers auf der Duplikat-Karte im Fable-Kompilat (die Aussage aus dem in d0fey
 //     entfernten `scripts/import-pruefen-duplikat-details.test.mjs`).
 // Reihenfolge, Sperren, Toasts und die Folge der Karten prüfen die .NET-Tests (`LedgerReviewClientTests.fs`), das
@@ -20,8 +21,9 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
-import { mockReview, REVIEW_QUEUE, stateNamed } from "./layout-states.mjs";
+import { mockQuestions, mockReview, REVIEW_QUEUE, stateNamed } from "./layout-states.mjs";
 import { settle } from "./layout-invariants.mjs";
+import { LENA_ID, rememberUser } from "./user-fixture.mjs";
 
 let frontend;
 let port;
@@ -301,6 +303,138 @@ test("[fable] Die Duplikat-Karte zeigt Datum und Betrag des Treffers im Fable-Ko
     assert.match(meta, /^10\.03\. · /, "Datum des Treffers");
     const amount = await page.locator('[data-testid="review-match-amount"]').textContent();
     assert.equal(amount.replace(/\s/g, " "), "-12.345,67 €", "Betrag des Treffers");
+  } finally {
+    await context.close();
+  }
+});
+
+// ledger-g6jy5: „Fragen an dich“ auf Lenas Gerät. Reihenfolgen, Sperren und Texte prüft `LedgerQuestionWalkTests.fs`.
+const QUESTION_CARDS = ["Buchladen am Markt", "Spielwaren Lehmann", "Apotheke am Ring"].map((payee, i) => ({
+  ...REVIEW_QUEUE.open,
+  Id: `00000000-0000-0000-0000-00000000640${i}`,
+  Payee: payee,
+  Memo: null,
+}));
+
+test("[flow:fragen-an-dich] Am Handy Fragen an dich öffnen, ein Memo schreiben und erledigen, die nächste per Wisch, die letzte an Roman zurückgeben und beim Ende ankommen", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await unmocked(page);
+    // Lena vor den Fixtures der Übersicht: der erste gemerkte Nutzer gilt.
+    await rememberUser(page, LENA_ID);
+    await stateNamed("uebersicht").mock(page);
+    const state = await mockQuestions(page, QUESTION_CARDS);
+
+    await page.goto(`http://127.0.0.1:${port}/#/`, { waitUntil: "load" });
+    const entry = page.locator('[data-testid="overview-questions-first"]');
+    await entry.getByText("3 Fragen an dich").waitFor();
+    await entry.getByRole("button", { name: "Ansehen" }).tap();
+    await page.waitForURL(/#\/fragen$/);
+
+    const card = page.locator('[data-testid="questions-card"]');
+    await card.getByText("Buchladen am Markt").waitFor();
+    await page.locator('[data-testid="questions-memo"]').tap();
+    const sheet = page.locator(".bottom-sheet.active").first();
+    await sheet.locator("textarea").fill("Für Oma");
+    await sheet.getByRole("button", { name: "Speichern" }).tap();
+    await card.getByText("Für Oma").waitFor();
+    await page.getByRole("button", { name: "Erledigt, weiter" }).tap();
+
+    await card.getByText("Spielwaren Lehmann").waitFor();
+    // Der Wisch wartet auf die Einblendung der neuen Karte.
+    await settle(page, { where: "Fragen an dich, Karte 2" });
+    await swipe(page, card, 200);
+
+    await card.getByText("Apotheke am Ring").waitFor();
+    await page.getByRole("button", { name: "Roman fragen" }).tap();
+    await page.locator('[data-testid="questions-end"]').getByText("Keine Frage mehr offen").waitFor();
+    assert.deepEqual(
+      state.calls.map((c) => [c.endpoint, c.id]),
+      [
+        ["setEntryMemo", QUESTION_CARDS[0].Id],
+        ["resolveQuestion", QUESTION_CARDS[0].Id],
+        ["resolveQuestion", QUESTION_CARDS[1].Id],
+        ["askUser", QUESTION_CARDS[2].Id],
+      ],
+      "Memo, zweimal erledigt ohne Prüfvermerk, zurückgegeben",
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+// Die Karte „Fragen an dich“ füllt an jeder Breite den Platz und scrollt selbst. Am PC steht die Auswahl der Kategorie in
+// diesem Scrollbereich: sie darf nicht unter seinem Rand verschwinden.
+test("[layout] Fragen an dich scrollt an keiner Breite, der Hauptknopf steht im Bild, und die Auswahl der Kategorie am PC ist zu sehen", async () => {
+  for (const [width, height] of [[320, 844], [412, 844], [1024, 768], [1440, 900]]) {
+    const mobile = width < 768;
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: mobile, isMobile: mobile });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    try {
+      await unmocked(page);
+      await mockQuestions(page, [{ ...REVIEW_QUEUE.memoLong, Id: QUESTION_CARDS[0].Id }]);
+      await page.goto(`http://127.0.0.1:${port}/#/fragen`, { waitUntil: "load" });
+      await page.locator('[data-testid="questions-suggestions"]').waitFor();
+      await settle(page, { where: `fragen @ ${width} px` });
+      const sizes = await page.evaluate(() => {
+        const main = document.querySelector('[data-testid="questions-done"]').getBoundingClientRect();
+        const root = document.scrollingElement;
+        return { page: root.scrollHeight, view: innerHeight, wide: root.scrollWidth, main: main.bottom };
+      });
+      assert.ok(sizes.page <= sizes.view, `${width} px: Seite ${sizes.page} px höher als ${sizes.view} px`);
+      assert.ok(sizes.wide <= width, `${width} px: seitliches Scrollen (${sizes.wide} px)`);
+      assert.ok(sizes.main <= sizes.view, `${width} px: Hauptknopf endet bei ${sizes.main} px`);
+      if (!mobile) {
+        await page.locator('[data-testid="questions-category"]').click();
+        const search = page.getByPlaceholder(/suchen…$/).first();
+        await search.waitFor();
+        await settle(page, { where: `Kategorie @ ${width} px` });
+        const [field, area] = [await search.boundingBox(), await page.locator('[data-testid="questions-card"]').boundingBox()];
+        assert.ok(field.y >= area.y && field.y + field.height + 150 <= area.y + area.height, `${width} px: Suche und erste Zeilen stehen in der Karte`);
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+// Bei 412 px schließt die Tastatur, sobald das Feld den Fokus verliert. Das Memo ist ein eigenes Sheet: solange es offen ist,
+// hält es den Fokus, auch während „Speichern“ läuft und nach einer Ablehnung.
+test("[fokus] Am Handy behält das Memo der Karte beim Speichern und nach einer Ablehnung den Fokus, danach öffnet die Kategorie", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await unmocked(page);
+    await mockQuestions(page, QUESTION_CARDS.slice(0, 1));
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    await page.route("**/api/LedgerApi/setEntryMemo", async (r) => {
+      await held;
+      await json(r, { Error: "Datenbankfehler" });
+    });
+    await page.goto(`http://127.0.0.1:${port}/#/fragen`, { waitUntil: "load" });
+    await page.locator('[data-testid="questions-suggestions"]').waitFor();
+    await page.locator('[data-testid="questions-memo"]').tap();
+    const sheet = page.locator(".bottom-sheet.active").first();
+    const field = sheet.locator("textarea");
+    await field.tap();
+    await field.fill("Für Oma");
+    const focused = () => page.evaluate(() => document.activeElement?.matches(".bottom-sheet.active textarea") ?? false);
+    await sheet.getByRole("button", { name: "Speichern" }).tap();
+    await sheet.locator('[aria-busy="true"]').waitFor();
+    assert.ok(await focused(), "Fokus bleibt, solange das Speichern läuft");
+    release();
+    await sheet.getByText("Datenbankfehler").waitFor();
+    assert.ok(await focused(), "Fokus bleibt nach der Ablehnung");
+    assert.equal(await field.inputValue(), "Für Oma", "der Entwurf bleibt");
+    await sheet.getByRole("button", { name: "Abbrechen" }).tap();
+    await page.locator(".bottom-sheet.active").waitFor({ state: "detached" });
+    await page.locator('[data-testid="questions-category"]').tap();
+    await page.locator(".bottom-sheet.active").getByText("Lebensmittel", { exact: true }).first().waitFor();
   } finally {
     await context.close();
   }
