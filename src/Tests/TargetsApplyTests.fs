@@ -526,9 +526,7 @@ let private wiringTests =
             days.Add day
             f.Destination
         Server.Api.budgetApiWith asRoman destinationOf (fun () -> lateUtc) berlin, days
-    // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
-    // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
-    // parallel zum Rest (`TestGroups.InMemoryDb`).
+    // Geteilt: die In-Memory-DB. Nacheinander in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Verdrahtung der BudgetApi" [
         // Bug B1 am Endpunkt: siehe "Kurz nach Mitternacht" in BudgetingTests.

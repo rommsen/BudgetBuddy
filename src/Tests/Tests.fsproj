@@ -24,6 +24,8 @@
     <Compile Include="TestDatabaseGuardTests.fs" />
     <!-- Gruppennamen für testSequencedGroup (infrastructure-x7p2e), vor jeder Datei, die sie nutzt. -->
     <Compile Include="TestGroups.fs" />
+    <Compile Include="ServerLog.fs" />
+    <Compile Include="ServerLogTests.fs" />
     <Compile Include="DecisionFixture.fs" />
     <Compile Include="QuestionFixture.fs" />
     <Compile Include="CounterpartTakeoverFixture.fs" />

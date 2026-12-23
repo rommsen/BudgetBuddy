@@ -330,17 +330,6 @@ let chainTests =
                 "Zu verteilen 100 und Verfügbar 20 aus der Kette"
     ]
 
-/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
-let private serverLogOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    let writer = new IO.StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
 /// Eine Liste mit Ready to Assign und einer Kategorie und ein Stand des Monats mit einer Kategorie, deren Goal `goal`
 /// trägt (`null` für keins).
 let private listWithSnapshot (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (monthKey: string) (goal: string) =
@@ -366,9 +355,7 @@ let private withoutFigures =
 
 [<Tests>]
 let unreadableFiguresTests =
-    // Geteilt: das Server-Log (`Console.SetError`); die Datenbank ist je Fall eigen.
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Kategorie-Picker: Stand des Monats nicht lesbar" [
+    testList "Kategorie-Picker: Stand des Monats nicht lesbar" [
         testCase "wirft das Lesen des Stands, kommen alle Optionen ohne Verfügbar und das Log nennt nur den Typnamen" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
@@ -379,7 +366,7 @@ let unreadableFiguresTests =
                 Dapper.SqlMapper.Execute(conn, "DROP TABLE ynab_month_snapshot_categories") |> ignore
             let ledger, _ = emptyLedger ()
 
-            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run)
+            let result, log = Tests.ServerLog.capture (fun () -> Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run)
 
             Expect.equal (entries result |> List.map (fun c -> c.Name, c.Available)) withoutFigures "Optionen ohne Zahlen"
             Expect.stringContains
@@ -395,7 +382,7 @@ let unreadableFiguresTests =
             listWithSnapshot connect monthKey "kein Goal"
             let ledger, _ = emptyLedger ()
 
-            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run)
+            let result, log = Tests.ServerLog.capture (fun () -> Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run)
 
             Expect.equal (entries result |> List.map (fun c -> c.Name, c.Available)) withoutFigures "Optionen ohne Zahlen"
             Expect.stringContains

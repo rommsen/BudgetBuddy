@@ -249,22 +249,9 @@ let secretTests =
         }
     ]
 
-/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
-let private stderrOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    let writer = new StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
 [<Tests>]
 let logTests =
-    // Geteilt: das Server-Log über `Console.SetError` (siehe `TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "ING: Ablehnung im Server-Log" [
+    testList "ING: Ablehnung im Server-Log" [
         test "Eine 9942 steht mit Endpunkt und Codes im Log, ohne Kennung, PIN und IBAN" {
             let stored =
                 credentialsStored
@@ -272,7 +259,7 @@ let logTests =
                     encodeImportAccounts [ { Iban = giroIban; Label = "Girokonto"; Kind = IngGiro; YnabAccountId = YnabAccountId (Guid.NewGuid()); StartDate = DateTime(2026, 12, 1) } ] ]
             let probe = probeOn stored (rejected9942 ())
             let ports = { probe.Ports with Log = eprintfn "%s" }
-            let _, log = stderrOf (fun () -> testIngConnectionWith ports |> run)
+            let _, log = Tests.ServerLog.capture (fun () -> testIngConnectionWith ports |> run)
             let line = Expect.wantSome (log.Split('\n') |> Array.tryFind (fun l -> l.Contains "9942")) "Zeile mit 9942"
             Expect.stringContains line "/v1/accounts" "Endpunkt"
             for secret in [ userId; pin; giroIban ] do

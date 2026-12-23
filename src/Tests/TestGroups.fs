@@ -15,11 +15,6 @@ module TestGroups
 /// fest und schreiben Buchungen. In einer eigenen Gruppe sah die Sortierung im Lesepfad deren Buchungen im Zähler
 /// „Zu prüfen“ (zwei von zwei Probeläufen rot), und die Befehle der DB-Gruppe warteten an der Sperre.
 ///
-/// Auch die Listen, die das Server-Log über `Console.SetError` fangen (`UnderfundedTests`, `BudgetBalanceChainTests`), stehen
-/// hier: sie lesen und schreiben die geteilte DB, und `Console.SetError` gilt prozessweit, darf also nicht zweimal
-/// gleichzeitig umgeleitet sein. Eine eigene Gruppe „Server-Log“ lief parallel zur DB-Gruppe; seit beide Bedürfnisse
-/// in dieser Gruppe liegen, leitet keine andere Liste das Fehler-Log um, solange eine davon läuft.
-/// Der umgeleitete Schreiber bleibt offen (`let`, nicht `use`): Tests außerhalb der Gruppe schreiben gleichzeitig ins Log und
-/// werfen sonst `ObjectDisposedException`, wenn sie ihn kurz vor dem Zurückstellen geholt haben.
+/// Das Server-Log fängt `ServerLog.capture` je Testfall, dafür braucht keine Liste diese Gruppe.
 [<Literal>]
 let InMemoryDb = "In-Memory-DB"

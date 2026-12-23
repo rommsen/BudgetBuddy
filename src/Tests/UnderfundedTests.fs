@@ -725,17 +725,6 @@ let private brokenLedger: CommandHandlers.LedgerActivityPort =
     { LoadMonthlyActivity = fun _ _ -> async { return failwith "Kassenbuch weg" }
       LoadFirstEntryDate = fun () -> async { return failwith "Kassenbuch weg" } }
 
-/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
-let private stderrOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    let writer = new IO.StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
 let private pageRow (result: YnabResult<BudgetMonth>) : BudgetCategory =
     match result with
     | Ok month -> rowIn month
@@ -786,7 +775,7 @@ let private ledgerHandlerTests =
     // Kassenbuch und Budget-Streams teilen die In-Memory-DB. Isolation über neue Kategorie-Ids und eigene Monate (die
     // Jahre 2032 bis 2039 gehören nur diesen Tests), je Test; eine Buchung vor der Periode sichert, dass die erste
     // Buchung des Kassenbuchs nicht später liegt (andere Tests können sie nur früher legen).
-    // Geteilt: die In-Memory-DB und das Server-Log über `Console.SetError` (siehe `TestGroups.InMemoryDb`).
+    // Geteilt: die In-Memory-DB (siehe `TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ausgaben der Periode aus dem Kassenbuch, Lesen eines Monats" [
         testCase "Die Seite zeigt BBs Fehlbetrag, Ausgaben der Periode im Kassenbuch zählen als gedeckt" <| fun () ->
@@ -849,7 +838,7 @@ let private ledgerHandlerTests =
                         @ [ { raw.Categories.Head with Id = monthly; Name = "Monatlich"; Assigned = eur 0m; Available = eur 0m; Target = Some (need 50m (Months 1)) } ] }
             stage global.Persistence.getConnection withMonthly
 
-            let result, log = stderrOf (fun () -> readPage brokenLedger global.Persistence.getConnection november)
+            let result, log = Tests.ServerLog.capture (fun () -> readPage brokenLedger global.Persistence.getConnection november)
 
             match result with
             | Ok month ->
@@ -908,7 +897,7 @@ let private ledgerHandlerTests =
     ]
 
 let private applyTests =
-    // Geteilt: die In-Memory-DB und das Server-Log über `Console.SetError` (siehe `TestGroups.InMemoryDb`).
+    // Geteilt: die In-Memory-DB (siehe `TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ausgaben der Periode aus dem Kassenbuch, Vorschau und Targets anwenden" [
         testCase "Targets anwenden zählt die Ausgaben der Periode im Kassenbuch als gedeckt" <| fun () ->
@@ -997,7 +986,7 @@ let private applyTests =
                 conn.Open()
                 conn
             let targets = Map.ofList [ Guid.NewGuid(), { need 365m (Months 3) with Date = Some "2046-02-01"; NeedsWholeAmount = Some true } ]
-            let loaded, _ = stderrOf (fun () -> CommandHandlers.loadPeriodAssigned schemaless targets "2046-01-01" |> run)
+            let loaded, _ = Tests.ServerLog.capture (fun () -> CommandHandlers.loadPeriodAssigned schemaless targets "2046-01-01" |> run)
             Expect.isError loaded "nicht lesbar"
 
         testCase "Sind die Zuweisungen der Periode nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und halten nichts fest" <| fun () ->
@@ -1040,9 +1029,9 @@ let private applyTests =
                   CommandId = Some (Guid.NewGuid()) }
             let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
 
-            let preview, _ = stderrOf (fun () -> CommandHandlers.previewIn flipping connect destination january |> run)
+            let preview, _ = Tests.ServerLog.capture (fun () -> CommandHandlers.previewIn flipping connect destination january |> run)
             broken.Value <- false
-            let applied, _ = stderrOf (fun () -> CommandHandlers.applyIn flipping connect destination (romanAt readAt) january shown |> run)
+            let applied, _ = Tests.ServerLog.capture (fun () -> CommandHandlers.applyIn flipping connect destination (romanAt readAt) january shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"
@@ -1066,9 +1055,9 @@ let private applyTests =
                   CommandId = Some (Guid.NewGuid()) }
 
             let preview, previewLog =
-                stderrOf (fun () -> CommandHandlers.previewIn brokenLedger global.Persistence.getConnection destination november |> run)
+                Tests.ServerLog.capture (fun () -> CommandHandlers.previewIn brokenLedger global.Persistence.getConnection destination november |> run)
             let applied, applyLog =
-                stderrOf (fun () -> CommandHandlers.applyIn brokenLedger global.Persistence.getConnection destination (romanAt readAt) november shown |> run)
+                Tests.ServerLog.capture (fun () -> CommandHandlers.applyIn brokenLedger global.Persistence.getConnection destination (romanAt readAt) november shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"
