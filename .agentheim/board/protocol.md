@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 08:54 -- Modeling / Captured: ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Umbau der Nachrichten von ntfy auf Web-Push (Roman, 2026-12-23): Schalter je Gerät, Tipp öffnet „Fragen an dich“, keine zweite App. Löst ADR 0123 ab. Skizze liegt vor, Freigabe steht aus.
+
+---
+
 ## 2026-12-23 08:26 -- Modeling / Dismissed: infrastructure-jsys4
 
 **Type:** Modeling / Dismiss
