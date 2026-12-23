@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 11:53 -- Modeling / Refined: ledger-qg85z - Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Beide Fehler am Code bestätigt. Der Kopf zeigt den Betrag, den die Bewertung wirklich bucht, mit der Zeile „Übertrag ohne Änderung im Bestand“ (Entscheidung Roman). Die Sperre beim Wiederherstellen prüft künftig, ob die frühere Bewertung gelöscht war, als die spätere entstand; dabei einen zweiten Weg zum doppelten Zählen gefunden.
+
+---
+
 ## 2026-12-23 10:58 -- Work session ended
 
 **Type:** Work / Session end
