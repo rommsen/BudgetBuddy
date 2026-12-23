@@ -1176,20 +1176,6 @@ let reducerTests =
             Expect.equal updated.NextPage 0 "Wieder ab Seite 0"
             Expect.contains (dispatched cmd) (RunLoadEntriesPage 0) "Neu laden"
         }
-
-        // ============================================
-        // Filterleiste: geladene YNAB-Kategorien (ledger-j8xq4 AC5)
-        // ============================================
-
-        test "Geladene Kategorien stehen unverändert im Modell" {
-            let categories : YnabCategory list =
-                [ { Id = catId 9; Name = "Umzug 2023"; GroupName = "Alltag"; Available = None }
-                  { Id = catId 1; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur -12.5m) } ]
-            let updated, _, _ = Components.Ledger.State.update (CategoriesLoaded (0, Ok categories)) (freshModel ())
-            match updated.Categories with
-            | Success cats -> Expect.equal cats categories "gleiche Kategorien in gleicher Reihenfolge"
-            | other -> failtestf "Erwartet Success, war %A" other
-        }
     ]
 
 // ============================================

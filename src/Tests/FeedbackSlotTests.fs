@@ -170,7 +170,7 @@ let rootTests =
 
         testCase "Eine Meldung plant den Abgang des Toasts" <| fun () ->
             let _, cmd = State.update (State.ShowFeedback (plain idB "Abgerufen")) (rootModel Page.Ledger)
-            Expect.equal (List.length cmd) 1 "Zeitgeber nach 5 s"
+            CmdTiming.expectAfter State.autoDismissAfterMs (State.StartDismissToast idB) cmd
 
         testCase "Der Abgang des Toasts am PC: ✕ markiert, nach 220 ms ausgeblendet, die Leiste behält die Meldung" <| fun () ->
             let model = rootModel Page.Ledger |> withFeedback (plain idA "Gespeichert")

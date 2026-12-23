@@ -21,17 +21,17 @@ let private readDs (file: string) =
 
 let private idOf (n: int) = YnabCategoryId (Guid.Parse $"00000000-0000-0000-0000-{n:D12}")
 
-let private cat (n: int) (group: string) (name: string) (hidden: bool) : YnabCategory =
+let private cat (n: int) (group: string) (name: string) : YnabCategory =
     { Id = idOf n
       Name = name
       GroupName = group
       Available = Some { Amount = 10m; Currency = "EUR" } }
 
 let private categories =
-    [ cat 1 "Alltag" "Lebensmittel" false
-      cat 2 "Alltag" "Haushalt" false
-      cat 3 "Wohnen" "Möbel" false
-      cat 4 "Wohnen" "Nebenkosten" false ]
+    [ cat 1 "Alltag" "Lebensmittel"
+      cat 2 "Alltag" "Haushalt"
+      cat 3 "Wohnen" "Möbel"
+      cat 4 "Wohnen" "Nebenkosten" ]
 
 let private names (cs: YnabCategory list) = cs |> List.map (fun c -> c.Name)
 
@@ -42,7 +42,7 @@ let private account (n: int) (name: string) : PickerAccount =
 let private accounts = [ account 1 "Bar"; account 2 "Tagesgeld" ]
 
 /// Ein Zielname, der auch in einer Kategorie steckt: "Bar" trifft Konto und Kategorie.
-let private withBarCategory = categories @ [ cat 6 "Alltag" "Bar-Auslagen" false ]
+let private withBarCategory = categories @ [ cat 6 "Alltag" "Bar-Auslagen" ]
 
 let private targetProps : CategoryPickerProps =
     { Categories = withBarCategory
@@ -111,7 +111,7 @@ let private targetTests =
             Expect.isEmpty (layoutForPicker plain "").Accounts "keine Konten"
             Expect.equal (navigableRows (layoutForPicker plain "")) (navigableRows (layoutForRecent PickerReady "" None [ idOf 1 ] [ idOf 2 ] withBarCategory)) "wie bisher"
             Expect.equal (searchScope [] "Konto: Bar") (AllTargets "Konto: Bar") "kein Präfix"
-            let konto = { plain with Categories = [ cat 7 "Banken" "Konto: Gebühren" false ] }
+            let konto = { plain with Categories = [ cat 7 "Banken" "Konto: Gebühren" ] }
             Expect.equal ((layoutForPicker konto "konto:").Groups |> List.collect snd |> names) [ "Konto: Gebühren" ] "sucht weiter in Kategorien"
         }
         test "ein Ladehinweis nimmt die Kategorien, die Konten bleiben wählbar" {
@@ -426,14 +426,14 @@ let categoryPickerTargetTests = targetTests
 let internalCategoryFilterTests =
     testList "Kategorieauswahl ohne interne Kategorien" [
         test "aus der internen Gruppe bleibt nur Ready to Assign, die Reihenfolge bleibt" {
-            let rta = cat 1 internalMasterGroupName readyToAssignCategoryName false
-            let unc = cat 2 internalMasterGroupName "Uncategorized" false
-            let deferred = cat 3 internalMasterGroupName "Deferred Income SubCategory" false
-            let normal = cat 4 "Alltag" "Lebensmittel" false
+            let rta = cat 1 internalMasterGroupName readyToAssignCategoryName
+            let unc = cat 2 internalMasterGroupName "Uncategorized"
+            let deferred = cat 3 internalMasterGroupName "Deferred Income SubCategory"
+            let normal = cat 4 "Alltag" "Lebensmittel"
             Expect.equal (withoutInternalCategories [ unc; rta; deferred; normal ] |> names) [ readyToAssignCategoryName; "Lebensmittel" ] ""
         }
         test "die Erkennung geht über die Gruppe, nicht über den Namen" {
-            let other = cat 5 "Andere Gruppe" "Uncategorized" false
+            let other = cat 5 "Andere Gruppe" "Uncategorized"
             Expect.equal (withoutInternalCategories [ other ]) [ other ] "Uncategorized außerhalb der internen Gruppe bleibt"
         }
     ]

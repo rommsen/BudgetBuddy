@@ -81,14 +81,10 @@ let botCategoryTests =
             | BotCategoryUnknown candidates -> Expect.isEmpty candidates "keine Kandidaten"
             | other -> failtest $"{other}"
 
-        // budgeting-tehy1: das Merkmal „ausgeblendet“ aus YNAB filtert nicht mehr.
-        testCase "interne Kategorien sind nicht wählbar, eine in YNAB ausgeblendete schon" <| fun () ->
+        testCase "interne Kategorien sind nicht wählbar" <| fun () ->
             match resolveBotCategory Set.empty all "Inflow: Ready to Assign" with
             | BotCategoryResolved _ -> failtest "interne Kategorie darf nicht wählbar sein"
             | _ -> ()
-            match resolveBotCategory Set.empty all "Altlast" with
-            | BotCategoryResolved _ -> ()
-            | other -> failtest $"in YNAB ausgeblendet ist wählbar: {other}"
             Expect.equal (selectableBotCategories Set.empty all |> List.length) 4 "vier wählbare"
     ]
 
