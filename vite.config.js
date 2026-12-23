@@ -66,7 +66,10 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // Buddys Flug (design-system-bf7ry) lädt der Client erst beim Halten oder nach einem Deploy, nicht mit der
         // Installation. Seine Bilder sind webp und stehen damit nicht in globPatterns.
-        globIgnores: ['**/node_modules/**/*', 'assets/buddy-flug-*.js'],
+        // Die Zusatzdatei des Workers lädt der Browser mit ihm selbst.
+        globIgnores: ['**/node_modules/**/*', 'assets/buddy-flug-*.js', 'push-sw.js'],
+        // Nachricht zeigen und Tipp öffnen (ledger-fkbqw, ADR 0124): src/Client/public/push-sw.js, ohne fetch-Listener.
+        importScripts: ['push-sw.js'],
         // Navigation floor: if a navigation can be served from neither network nor
         // precache, fall back to the branded offline page (NOT index.html — index
         // needs the server/Tailscale to be useful, offline.html is honest about it).

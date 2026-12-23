@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 227
+- **Doing:** 1
+- **Done:** 228
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 ### Doing
 <!-- doing-list:start -->
 - **ledger-xh9mz** — "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen" (feature) — `doing/ledger-xh9mz-antworten-zu-rueckfragen-und-historie.md`
-- **ledger-fkbqw** — "Nachrichten bei neuen Fragen über Web-Push statt ntfy" (feature) — `doing/ledger-fkbqw-nachrichten-ueber-web-push-statt-ntfy.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-fkbqw** — "Nachrichten bei neuen Fragen über Web-Push statt ntfy" (feature) — `done/ledger-fkbqw-nachrichten-ueber-web-push-statt-ntfy.md`
 - **ledger-g6jy5** — "„Fragen an dich“ in der Übersicht, eine nach der anderen" (feature) — `done/ledger-g6jy5-fragen-an-dich-in-der-uebersicht.md`
 - **ledger-g47hp** — "Nachricht über ntfy bei neuen Fragen" (feature) — `done/ledger-g47hp-benachrichtigung-fuer-lena.md`
 - **ledger-p2hd0** — "„<Nutzer> fragen“ löst „Lena fragen“ ab" (feature) — `done/ledger-p2hd0-nutzer-fragen-loest-lena-fragen-ab.md`

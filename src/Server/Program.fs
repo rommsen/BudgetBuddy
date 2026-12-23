@@ -4,19 +4,8 @@ open Microsoft.AspNetCore.Builder
 open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.FileProviders
-open Microsoft.AspNetCore.StaticFiles
 open Giraffe
 open System.IO
-
-/// Content-type provider that knows the PWA-specific extensions the .NET default
-/// map omits. Without this, .webmanifest is served as application/octet-stream and
-/// browsers reject the manifest (infra-002): SW + manifest must be served at the
-/// root with correct MIME. sw.js is plain .js (already mapped) — listed here only
-/// for clarity of intent.
-let pwaContentTypeProvider () =
-    let provider = FileExtensionContentTypeProvider()
-    provider.Mappings[".webmanifest"] <- "application/manifest+json"
-    provider
 
 [<EntryPoint>]
 let main args =
@@ -61,10 +50,10 @@ let main args =
         new Server.AutoFetchWorker.AutoFetchWorker(Server.Api.runAutoFetch, Server.AutoFetchWorker.tickPeriod))
     |> ignore
 
-    // Meldet dem Gefragten neue Fragen über ntfy (ledger-g47hp, ADR 0123). Nur hier registriert, im TestServer läuft der
+    // Meldet dem Gefragten neue Fragen über Web-Push (ledger-fkbqw, ADR 0124). Nur hier registriert, im TestServer läuft der
     // Dienst nie (ADR 0071 Punkt 8, Wächter in StructureGuardTests.fs).
     builder.Services.AddHostedService(fun (_: System.IServiceProvider) ->
-        new Server.NtfyWorker.NtfyWorker(Server.NtfyWorker.runTick, Server.NtfyWorker.tickPeriod))
+        new Server.NotificationWorker.NotificationWorker(Server.NotificationWorker.runTick, Server.NotificationWorker.tickPeriod))
     |> ignore
     printfn "%s" (Server.ServerConfig.publicUrlLogLine (System.Environment.GetEnvironmentVariable Server.ServerConfig.publicUrlVariable))
 
@@ -105,10 +94,7 @@ let main args =
         )) |> ignore
 
         // Serve static files (with PWA-aware MIME map so .webmanifest is valid)
-        app.UseStaticFiles(StaticFileOptions(
-            FileProvider = fileProvider,
-            ContentTypeProvider = pwaContentTypeProvider ()
-        )) |> ignore
+        app.UseStaticFiles(Server.StaticFiles.optionsFor fileProvider) |> ignore
 
         printfn $"📁 Serving static files from: {publicPath}"
     else

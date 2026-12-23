@@ -2,10 +2,10 @@
 id: ADR-0123
 title: Nachricht über ntfy an den Gefragten, gebündelt, ohne Buchungsdaten, das Thema als Secret
 scope: global
-status: accepted
+status: superseded
 date: 2026-12-23
 supersedes: []
-superseded_by: []
+superseded_by: [0124]
 amends: [0071]
 related_tasks: [ledger-g47hp, ledger-p2hd0, infrastructure-hndrc]
 related_adrs: [0071, 0083, 0121, 0122]

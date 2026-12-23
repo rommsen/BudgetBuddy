@@ -47,6 +47,16 @@ let private pwaSubscription (_model: State.Model) : Elmish.Sub<State.Msg> =
                 member _.Dispose() = () }
     ]
 
+// Ein Tipp auf eine Nachricht bei offener App (ledger-fkbqw): der Service Worker bittet um die Seite.
+let private notificationSubscription (_model: State.Model) : Elmish.Sub<State.Msg> =
+    [
+        [ "notification-tapped" ],
+        fun dispatch ->
+            let stop = Pwa.onOpenPage (State.NotificationTapped >> dispatch)
+            { new System.IDisposable with
+                member _.Dispose() = stop () }
+    ]
+
 // Wechselt ein anderer Tab den Nutzer dieses Geräts, lädt dieser neu (infrastructure-hndrc).
 DeviceUser.reloadOnChangeElsewhere ()
 
@@ -55,6 +65,6 @@ RemotingProbe.install ()
 
 // Start the Elmish application
 Program.mkProgram State.init State.update View.view
-|> Program.withSubscription (fun model -> visibilitySubscription model @ pwaSubscription model)
+|> Program.withSubscription (fun model -> visibilitySubscription model @ pwaSubscription model @ notificationSubscription model)
 |> Program.withReactSynchronous "root"
 |> Program.run

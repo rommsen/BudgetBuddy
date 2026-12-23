@@ -38,7 +38,7 @@ let main args =
     // unter `DATA_DIR`/`~/my_apps/budgetbuddy-dev/budgetbuddy.db`, siehe ADR 0030).
     Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
 
-    // Ohne Adresse sendet BB nichts über ntfy (ledger-g47hp): ein Wert aus der Umgebung des Rechners gilt im Testlauf nicht.
+    // Ohne Adresse sendet BB keine Nachrichten (ledger-fkbqw): ein Wert aus der Umgebung des Rechners gilt im Testlauf nicht.
     Environment.SetEnvironmentVariable(Server.ServerConfig.publicUrlVariable, null)
 
     installConsoleWithoutLock ()

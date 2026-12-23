@@ -63,6 +63,7 @@
     <Compile Include="Api.fs" />
     <Compile Include="RemotingProbe.fs" />
     <Compile Include="Pwa.fs" />
+    <Compile Include="PushDevice.fs" />
     <Compile Include="DeployFlight.fs" />
 
     <!-- Component: Settings -->

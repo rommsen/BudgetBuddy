@@ -212,16 +212,23 @@ type UsersApi = {
 }
 
 // ============================================
-// Nachrichten über ntfy (ledger-g47hp, ADR 0123)
+// Nachrichten über Web-Push (ledger-fkbqw, ADR 0124)
 // ============================================
 
-/// Die Nachrichten eines Nutzers, wie die Einstellungen sie zeigen.
+/// Das Abo dieses Geräts, wie der Browser es liefert. Es geht nur vom Gerät zum Server, nie zurück.
+type DeviceSubscription = {
+    Endpoint: string
+    P256dh: string
+    Auth: string
+}
+
+/// Die Nachrichten dieses Geräts, wie die Einstellungen sie zeigen.
 type NotificationSettings = {
-    /// `false`: Der Server hat keine Adresse (`BB_PUBLIC_URL`) und sendet nichts. Die übrigen Felder sind dann leer.
-    Configured: bool
-    Enabled: bool
-    /// Das eigene Thema bei ntfy, ein Secret: nur eingeschaltet und nur an seinen Nutzer.
-    Topic: string option
+    /// BBs öffentlicher Schlüssel, mit dem der Browser das Abo anlegt. `None`: Der Server hat keine Adresse
+    /// (`BB_PUBLIC_URL`) und sendet nichts.
+    PublicKey: string option
+    /// Kennt der Server genau dieses Abo als eines des Nutzers der Anfrage?
+    Subscribed: bool
     /// Ein Satz, warum gerade nichts ankommt.
     Problem: string option
 }
@@ -229,21 +236,25 @@ type NotificationSettings = {
 /// Warum eine Testnachricht nicht sicher angekommen ist.
 type TestMessageFailure =
     | TestNotSent of reason: string
-    /// ntfy hat nicht geantwortet, sie kann trotzdem ankommen.
+    /// Der Push-Dienst hat nicht geantwortet, sie kann trotzdem ankommen.
     | TestAnswerMissing
+    /// Das Abo dieses Geräts gibt es nicht mehr.
+    | DeviceLost
 
-/// Die Nachrichten des Nutzers aus dem Header `X-BB-User`. Ohne bekannten Nutzer antwortet jeder Aufruf mit `Error`.
+/// Die Nachrichten für den Nutzer aus dem Header `X-BB-User`, je Gerät. Ein Gerät weist sich mit dem Endpoint seines Abos
+/// aus. Ohne bekannten Nutzer antwortet jeder Aufruf mit `Error`.
 type NotificationsApi = {
-    getNotificationSettings: unit -> Async<Result<NotificationSettings, string>>
+    /// Der Stand zum Abo im Browser, ohne Abo `None`.
+    getNotificationSettings: string option -> Async<Result<NotificationSettings, string>>
 
-    /// Schaltet die Nachrichten ein oder aus. Fragen von vor dem Einschalten meldet BB nicht.
-    setNotificationsEnabled: bool -> Async<Result<NotificationSettings, string>>
+    /// Speichert das Abo für den Nutzer der Anfrage. Gehörte es einem anderen, wechselt es. Fragen von vorher meldet BB nicht.
+    subscribeDevice: DeviceSubscription -> Async<Result<NotificationSettings, string>>
 
-    /// Ersetzt das Thema. Das alte bekommt danach keine Nachrichten mehr, außer einer, die gerade schon unterwegs ist.
-    renewNotificationTopic: unit -> Async<Result<NotificationSettings, string>>
+    /// Löscht das Abo mit diesem Endpoint.
+    unsubscribeDevice: string -> Async<Result<NotificationSettings, string>>
 
-    /// Schickt sofort eine Testnachricht an das eigene Thema.
-    sendTestMessage: unit -> Async<Result<NotificationSettings, TestMessageFailure>>
+    /// Schickt sofort eine Testnachricht an das Gerät mit diesem Endpoint.
+    sendTestMessage: string -> Async<Result<NotificationSettings, TestMessageFailure>>
 }
 
 // ============================================

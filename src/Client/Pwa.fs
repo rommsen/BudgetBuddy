@@ -136,3 +136,22 @@ let applyUpdate () : unit =
     match updateSW with
     | Some f -> f true |> ignore
     | None -> ()
+
+/// Die Nachricht, mit der der Service Worker nach einem Tipp um eine Seite bittet (`openPageMessage` in `push-sw.js`).
+[<Literal>]
+let private openPageMessage = "bb-open-page"
+
+/// Ruft `openPage` mit der Route, um die der Service Worker bittet, und bestätigt sie. Ohne Bestätigung navigiert er das Fenster
+/// selbst. Liefert das Abmelden.
+let onOpenPage (openPage: string -> unit) : unit -> unit =
+    let container: obj = Browser.Dom.window?navigator?serviceWorker
+    if isNull container then ignore
+    else
+        let handler (event: obj) =
+            let data: obj = event?data
+            if not (isNull data) && data?``type`` = openPageMessage then
+                openPage data?target
+                let ports: obj[] = event?ports
+                ports |> Array.iter (fun port -> port?postMessage openPageMessage |> ignore)
+        container?addEventListener ("message", handler) |> ignore
+        fun () -> container?removeEventListener ("message", handler) |> ignore

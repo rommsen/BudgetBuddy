@@ -23,26 +23,27 @@ let resolveServerVersion (currentValue: string) : string option =
     if System.String.IsNullOrWhiteSpace currentValue then None else Some (currentValue.Trim())
 
 // ============================================
-// Nachrichten über ntfy (ledger-g47hp, ADR 0123)
+// Nachrichten über Web-Push (ledger-fkbqw, ADR 0124)
 // ============================================
 
-/// Name der Umgebungsvariable mit der Adresse, unter der die Nutzer BB öffnen. Ein Tipp auf eine Nachricht öffnet sie.
+/// Name der Umgebungsvariable mit der Adresse, unter der die Nutzer BB öffnen. BB nennt sie dem Push-Dienst
+/// als Absender.
 [<Literal>]
 let publicUrlVariable = "BB_PUBLIC_URL"
 
-/// Die Adresse aus der Umgebung. Leer oder keine http(s)-Adresse heißt: BB sendet nichts über ntfy.
+/// Die Adresse aus der Umgebung. Leer oder keine https-Adresse heißt: BB sendet nichts. Web-Push verlangt https.
 let resolvePublicUrl (currentValue: string) : string option =
     let raw = if isNull currentValue then "" else currentValue.Trim()
     match System.Uri.TryCreate(raw, System.UriKind.Absolute) with
-    | true, uri when uri.Scheme = "https" || uri.Scheme = "http" -> Some raw
+    | true, uri when uri.Scheme = "https" -> Some raw
     | _ -> None
 
-/// Die Zeile beim Start: ob BB Nachrichten über ntfy sendet.
+/// Die Zeile beim Start: ob BB Nachrichten sendet.
 let publicUrlLogLine (currentValue: string) : string =
     match resolvePublicUrl currentValue with
-    | Some url -> $"Nachrichten über ntfy: an, Adresse {url}"
-    | None when System.String.IsNullOrWhiteSpace currentValue -> $"Nachrichten über ntfy: aus, {publicUrlVariable} fehlt."
-    | None -> $"Nachrichten über ntfy: aus, {publicUrlVariable} ist keine http(s)-Adresse."
+    | Some url -> $"Nachrichten über Web-Push: an, Adresse {url}"
+    | None when System.String.IsNullOrWhiteSpace currentValue -> $"Nachrichten über Web-Push: aus, {publicUrlVariable} fehlt."
+    | None -> $"Nachrichten über Web-Push: aus, {publicUrlVariable} ist keine https-Adresse."
 
 // ============================================
 // Bot-Schnittstelle (ledger-b0b7q, ADR 0066)

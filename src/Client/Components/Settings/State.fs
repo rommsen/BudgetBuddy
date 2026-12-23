@@ -105,7 +105,7 @@ type SettingsPorts = {
     Persons: Persons.PersonsPorts
     /// Nutzer (infrastructure-hndrc): Lesen, Anlegen, Umbenennen, Merken und Fokus.
     Users: Users.UsersPorts
-    /// Nachrichten über ntfy (ledger-g47hp): Lesen, Schalten, Thema, Testnachricht, Zwischenablage und App.
+    /// Nachrichten auf diesem Gerät (ledger-fkbqw): Lesen, Schalten und Testnachricht.
     Notifications: Notifications.NotificationsPorts
 }
 

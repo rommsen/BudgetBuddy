@@ -163,6 +163,7 @@
     <Compile Include="DecisionCommandTests.fs" />
     <Compile Include="RequestUserTests.fs" />
     <Compile Include="UserStoreTests.fs" />
+    <Compile Include="StaticFilesTests.fs" />
     <Compile Include="NotificationTests.fs" />
     <Compile Include="LedgerEntryDeletionTests.fs" />
     <Compile Include="LedgerYnabMergeTests.fs" />
@@ -183,6 +184,7 @@
     <Compile Include="SettingsIngCardTests.fs" />
     <Compile Include="SettingsPersonsTests.fs" />
     <Compile Include="SettingsUsersTests.fs" />
+    <Compile Include="PushDeviceTests.fs" />
     <Compile Include="SettingsNotificationsTests.fs" />
     <Compile Include="LedgerVisibleColumnsTests.fs" />
     <Compile Include="LedgerFilterButtonTests.fs" />

@@ -1,0 +1,90 @@
+---
+id: ADR-0124
+title: Nachricht über Web-Push an die Geräte des Gefragten, gebündelt und ohne Buchungsdaten
+scope: global
+status: accepted
+date: 2026-12-23
+supersedes: [0123]
+superseded_by: []
+amends: [0071]
+related_tasks: [ledger-fkbqw, ledger-g47hp, banking-import-r9tfx, infrastructure-jsys4]
+related_adrs: [0010, 0057, 0071, 0083, 0121, 0122, 0123]
+related_research: []
+---
+
+# ADR-0124: Nachricht über Web-Push an die Geräte des Gefragten, gebündelt und ohne Buchungsdaten
+
+## Context
+
+ADR 0123 schickte die Nachricht bei neuen Fragen über ntfy. Gebaut, aber nie deployt. Roman hat das am 2026-12-23 verworfen: Er will
+keine zweite App, die Nachricht soll von BB kommen, und ein Tipp soll zu den Fragen führen. Roman und Lena nutzen Android und PCs.
+Souls nutzt Web-Push auf Android.
+
+BB erzeugt seinen Service Worker mit Workbox (`generateSW`, ADR 0010, ADR 0057). Der Server schickt Anfragen an Adressen, die ein
+Client nennt.
+
+## Decision
+
+**Aus ADR 0123 bleibt:**
+
+1. **Entprellung:** fällig 5 Minuten nach der jüngsten oder 30 Minuten nach der ältesten noch nicht gemeldeten Frage. Eine reine
+   Funktion mit der Uhr als Parameter, geprüft im Takt von einer Minute.
+2. **Zustand je Frage** in `question_notifications`. Zu melden ist eine offene Frage an einer sichtbaren Buchung, gestellt seit dem
+   Einschalten und nicht in der Tabelle.
+3. **Erst senden, nach 2xx genau die gezählten Fragen eintragen.** Scheitert das Eintragen, merkt sich der laufende Server die Fragen
+   und trägt sie im nächsten Takt nach.
+4. **Inhalt:** Name der Fragenden und Zahl. Buchung, Betrag, Kategorie, Memo und Ids stehen nie darin.
+5. **Pausen** nach 1, 5, 15 und je 60 Minuten bei 429, 5xx und fehlender Antwort, nur im Speicher. Andere 4xx: kein neuer Versuch.
+6. **Ohne `BB_PUBLIC_URL` sendet BB nichts.** Ein lokaler Server mit einer Kopie der Produktionsdaten schreibt damit niemandem.
+
+**Neu:**
+
+7. **Kanal ist Web-Push.** Paket `Lib.Net.Http.WebPush` 3.3.1 mit eingespeistem `HttpClient`, `aes128gcm` (RFC 8291) und VAPID
+   (RFC 8292). Keine eigene Kryptografie. Keine Umleitungen, Zeitlimit 10 Sekunden, Dringlichkeit `high`, weil Android Nachrichten
+   sonst im Ruhezustand zurückhält. Der Rumpf trägt Satz und Ziel (`#/fragen`).
+8. **Abo je Gerät** in `push_subscriptions`, der Endpoint ist der Schlüssel. Wechselt der Nutzer des Geräts, gehört das Abo ihm, mit
+   neuem `enabled_since`. Eine Frage gilt als gemeldet, sobald ein Gerät angenommen hat. Fällig ist sie je Nutzer über die Geräte, die
+   gerade dürfen; Pausen und Ablehnungen gelten je Gerät. 404 und 410 löschen das Abo.
+9. **BBs Schlüsselpaar** entsteht beim ersten Bedarf, eine Zeile in `push_keys`, der private Teil verschlüsselt. Lässt er sich nicht
+   entschlüsseln, erzeugt BB kein neues, das entwertete jedes Abo. Absender (`sub`) ist `BB_PUBLIC_URL`, deshalb nur noch https.
+10. **Erlaubte Endpoints:** https auf `fcm.googleapis.com` und `updates.push.services.mozilla.com`. Sonst wäre der Server ein Weg,
+    Anfragen an beliebige Adressen im Tailnet zu schicken. Endpoint, `p256dh` und `auth` stehen nie in Log oder Fehlertext.
+11. **Der Service Worker bleibt von Workbox erzeugt.** `push-sw.js` kommt über `importScripts` dazu, ohne `fetch`-Listener und nicht im
+    Precache. Beide Dateien gehen mit `Cache-Control: no-cache` hinaus.
+12. **Ein Tipp** holt die offene App nach vorn und bittet sie um die Seite; sie bestätigt und navigiert selbst, damit eine
+    angefangene Eingabe bleibt. Ohne Bestätigung navigiert der Worker ihr Fenster, ohne offene App öffnet er eines.
+13. **„An“ steht nur da, wenn der Browser ein Abo hat und der Server genau dieses bestätigt.** Der Browser merkt sich Endpoint und
+    Nutzer. Hat er das Abo ersetzt oder verworfen oder gehört das Gerät jemand anderem, zieht der nächste Start der App es nach.
+    Einen Handler für `pushsubscriptionchange` gibt es nicht. Kennt nur der Server das Abo nicht mehr, steht „Abo verloren“ da: Ein
+    totes Abo neu zu melden brächte dieselbe Ablehnung.
+
+## Consequences
+
+### Positive
+- Keine zweite App. Die Nachricht trägt BBs Namen und Symbol, der Tipp führt zu den Fragen.
+- Die Ausnahme von „Secrets gehen nie an den Client“ entfällt.
+- Der Push-Dienst sieht Zeitpunkt, Größe und die Adresse von BB, nicht den Text.
+- Ein weiterer Anlass (Verlust der Bankverbindung) kann Kanal, Abo und Pausen mitbenutzen.
+
+### Negative
+- Jedes Gerät schaltet einzeln ein.
+- Ein Gerät, das gerade pausiert, erfährt eine Frage nicht mehr, wenn ein anderes sie angenommen hat.
+- Browser mit anderem Push-Dienst (Edge) lehnt BB ab.
+- Geht der Schlüssel der Verschlüsselung verloren, muss jemand die Zeile in `push_keys` von Hand löschen, und jedes Gerät schaltet
+  neu ein.
+- Ohne Anmeldung (ADR 0121) kann ein Gerät im Tailnet ein Abo für einen anderen Nutzer anlegen. Vertretbar, weil dasselbe Gerät alle
+  Buchungen lesen kann.
+- Zum Öffnen braucht das Handy Tailscale. Dass die Nachricht ohne Tailscale ankommt, ist auf dem Gerät noch nicht belegt.
+
+### Neutral
+- Mit `npm run dev` gibt es keinen Service Worker, Einschalten geht nur am Build.
+- Nichts davon ist auf das iPhone ausgelegt.
+
+## Alternatives considered
+
+- **ntfy (ADR 0123):** zweite App, ein Thema als Secret auf dem Handy, kein direkter Weg zu den Fragen.
+- **`WebPush` 1.0.13 wie in Souls:** sendet nur `aesgcm`, den Vorläufer von RFC 8291.
+- **Eigener Service Worker (`injectManifest`):** gäbe Precache und `/api`-Regeln aus ADR 0010 und 0057 in eigene Hand, für zwei Handler.
+- **Neues Abo im Handler `pushsubscriptionchange`:** kennt dort weder Nutzer noch Remoting und ist nicht in jedem Browser mit dem alten
+  Schlüssel versorgt. Der Start der App deckt denselben Fall ab.
+- **Fälligkeit je Gerät:** Das erste fällige Gerät hätte die Fragen als gemeldet eingetragen, das zweite bekäme nichts.

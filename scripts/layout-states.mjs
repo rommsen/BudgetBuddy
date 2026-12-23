@@ -21,7 +21,7 @@ import { mockWealth } from "./wealth-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
-import { LENA_ID, MAX_ID, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
+import { LENA_ID, MAX_ID, mockPush, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
@@ -790,22 +790,19 @@ const SETTINGS_CASH = guid(9102);
 const LONG_USER_ID = "00000000-0000-4000-8000-000000009401";
 const LONG_USER = "Annemarie Mustermann-Beispiels";
 
+/// Wie `refusedText` in `src/Server/Notifications.fs`.
+const PUSH_REFUSED =
+  "Der Push-Dienst des Browsers hat die letzte Nachricht abgelehnt (Status 403). BB sendet wieder nach einer Testnachricht oder wenn du aus- und wieder einschaltest.";
+
 /// Comdirect eingerichtet und verbunden: die Karte zeigt Schalter „Automatisch abrufen“ und das Auswahlfeld „Alle“.
 async function mockSettings(page) {
   // infrastructure-hndrc: das Gerät gehört dem Nutzer mit dem langen Namen, er steht gekürzt in der Seitenleiste.
   await rememberUser(page, LONG_USER_ID);
   await mockApp(page);
   await mockUsers(page, [...USERS, user(LONG_USER_ID, LONG_USER)]);
-  // ledger-g47hp: die Karte „Nachrichten“ eingeschaltet, mit einem Thema in voller Länge (22 Zeichen) und der
-  // Fehlerzeile nach einer Ablehnung.
-  await page.route("**/api/NotificationsApi/getNotificationSettings", (r) =>
-    json(r, {
-      Ok: notifications({
-        Topic: "w".repeat(22),
-        Problem: "ntfy hat die letzte Nachricht abgelehnt (Status 403). BB sendet wieder nach einer Testnachricht oder mit einem neuen Thema.",
-      }),
-    })
-  );
+  // ledger-fkbqw: die Karte „Nachrichten“ eingeschaltet, mit der Fehlerzeile nach einer Ablehnung.
+  await mockPush(page, { permission: "granted", subscribed: true });
+  await page.route("**/api/NotificationsApi/getNotificationSettings", (r) => json(r, { Ok: notifications({ Problem: PUSH_REFUSED }) }));
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
@@ -2438,11 +2435,8 @@ export const STATES = [
       await users.getByText("Diesen Namen hat schon ein anderer Nutzer.").waitFor();
       await users.getByTestId("settings-user-add").click();
       await users.getByText("Der Name fehlt.").waitFor();
-      // ledger-g47hp: „Neues Thema erzeugen“ mit der längsten Bestätigung.
-      const notify = page.getByTestId("settings-notify");
-      await page.route("**/api/NotificationsApi/renewNotificationTopic", (r) => json(r, { Ok: notifications({ Topic: "m".repeat(22), Problem: "ntfy hat die letzte Nachricht abgelehnt (Status 403). BB sendet wieder nach einer Testnachricht oder mit einem neuen Thema." }) }));
-      await notify.getByTestId("notify-new-topic").click();
-      await notify.getByText("In ntfy neu abonnieren, sonst kommt nichts an.").waitFor();
+      // ledger-fkbqw: die Karte „Nachrichten“ mit Knopf und Fehlerzeile.
+      await page.getByTestId("notify-setup").getByRole("alert").waitFor();
       const persons = page.getByTestId("settings-persons");
       await persons.getByRole("button", { name: "Max Beispiel umbenennen" }).click();
       await persons.getByRole("textbox", { name: "Max Beispiel umbenennen" }).waitFor();

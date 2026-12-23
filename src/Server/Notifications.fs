@@ -1,17 +1,18 @@
-/// Nachrichten über ntfy an den Gefragten (ledger-g47hp, ADR 0123): wann eine fällig ist, was sie sagt, der Versand, die
-/// Einstellungen je Nutzer und was BB gemeldet hat. Der Takt steht in `Server.NtfyWorker`.
+/// Nachrichten über Web-Push an den Gefragten (ledger-fkbqw, ADR 0124): wann eine fällig ist, was sie sagt, der Versand an
+/// den Push-Dienst des Browsers, die Abos je Gerät und was BB gemeldet hat. Der Takt steht in `Server.NotificationWorker`.
 ///
-/// Wer das Thema kennt, liest mit. Es liegt verschlüsselt in der Datenbank und steht nie in Log oder Fehlertext; an den
-/// Client geht es nur über `NotificationsApi`, an den Nutzer der Anfrage.
+/// Wer Endpoint, `p256dh` und `auth` eines Abos kennt, könnte mit BBs privatem Schlüssel an das Gerät senden. Keines davon
+/// steht in Log oder Fehlertext, der private Schlüssel liegt verschlüsselt in der Datenbank und geht nie an den Client.
 module Server.Notifications
 
 open System
 open System.Collections.Concurrent
 open System.Net.Http
 open System.Security.Cryptography
-open System.Text
 open Microsoft.Data.Sqlite
 open Dapper
+open Lib.Net.Http.WebPush
+open Lib.Net.Http.WebPush.Authentication
 open Shared.Domain
 open Shared.Api
 open Ledger.Events
@@ -57,72 +58,93 @@ let questionSentence (names: UserNames) (questions: EntryQuestion list) : string
 
 let testSentence = "Testnachricht von BudgetBuddy"
 
+/// Was ein Tipp auf die Nachricht öffnet: „Fragen an dich“.
+let questionsTarget = "#/fragen"
+
 // ============================================
-// Thema
+// Abo eines Geräts und Schlüssel des Servers
 // ============================================
 
-/// Das Thema eines Nutzers bei ntfy. Ausgegeben (`string`, `%A`) steht nur „(Thema)“, damit es in kein Log gerät.
-[<CustomEquality; NoComparison; StructuredFormatDisplay("(Thema)")>]
-type Topic =
-    | Topic of string
-    override _.ToString () = "(Thema)"
-    override this.Equals other =
-        match this, other with
-        | Topic mine, (:? Topic as theirs) -> (let (Topic text) = theirs in text = mine)
-        | _ -> false
-    override this.GetHashCode () = (let (Topic text) = this in text.GetHashCode ())
+/// Das Abo eines Geräts, wie es der Browser liefert. Ausgegeben (`string`, `%A`) steht nur „(Abo)“, damit es in kein Log
+/// gerät.
+[<StructuredFormatDisplay("(Abo)")>]
+type Subscription =
+    { Endpoint: string
+      P256dh: string
+      Auth: string }
+    override _.ToString () = "(Abo)"
 
-/// 57 Zeichen, die sich beim Abtippen nicht verwechseln lassen (ohne I, O, l, 0 und 1).
-let private topicAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+/// Das Schlüsselpaar, mit dem sich BB beim Push-Dienst ausweist (VAPID). Der öffentliche Teil geht an den Browser.
+[<StructuredFormatDisplay("(Schlüssel)")>]
+type VapidKeys =
+    { PublicKey: string
+      PrivateKey: string }
+    override _.ToString () = "(Schlüssel)"
 
-/// Ein neues Thema: 22 Zeichen, also 128 Bit Zufall, ohne Namen und ohne Hinweis auf BB. Am Handy (412 px) passt es ganz
-/// in seine Zeile.
-let newTopic () : Topic = Topic (RandomNumberGenerator.GetString (topicAlphabet, 22))
+/// Ein neues Schlüsselpaar auf P-256, wie Web-Push es verlangt: der öffentliche Punkt mit 65 Bytes, der private Wert mit 32.
+let newVapidKeys () : VapidKeys =
+    use pair = ECDsa.Create ECCurve.NamedCurves.nistP256
+    let parameters = pair.ExportParameters true
+    let text (bytes: byte[]) = Buffers.Text.Base64Url.EncodeToString (ReadOnlySpan bytes)
+    { PublicKey = text (Array.concat [ [| 4uy |]; parameters.Q.X; parameters.Q.Y ]); PrivateKey = text parameters.D }
 
 // ============================================
 // Versand
 // ============================================
 
-/// Die Wurzel von ntfy. Das Thema steht im Rumpf und damit in keiner Adresse.
-let private ntfyUrl = Uri "https://ntfy.sh/"
-
-type NtfyMessage = {
-    Topic: Topic
+type PushNotice = {
+    Subscription: Subscription
     Sentence: string
-    /// Was ein Tipp auf die Nachricht öffnet: die Basis-Adresse von BB, also die Übersicht.
-    Click: string
+    /// Die Adresse von BB. Sie geht als Absender (VAPID `sub`) an den Push-Dienst.
+    Sender: string
 }
 
 type SendResult =
-    /// ntfy hat angenommen (2xx).
+    /// Der Push-Dienst hat angenommen (2xx).
     | Delivered
-    /// Abgelehnt mit 4xx außer 429: ein neuer Versuch brächte dasselbe.
+    /// 404 oder 410: Das Abo gibt es nicht mehr.
+    | Gone
+    /// Abgelehnt mit einem anderen 4xx außer 429: ein neuer Versuch brächte dasselbe.
     | Rejected of status: int
     /// Nicht angenommen (429, 5xx, Umleitung): später noch einmal.
     | NotAccepted of status: int
     /// Keine Antwort, der Ausgang ist offen. `reason` ist der Typname der Ausnahme, nie ihr Text.
     | NoAnswer of reason: string
+    /// Nicht gesendet: BBs Schlüssel lassen sich nicht lesen.
+    | NoKeys
 
-let private bodyOf (message: NtfyMessage) : string =
-    let (Topic topic) = message.Topic
-    System.Text.Json.JsonSerializer.Serialize {| topic = topic; message = message.Sentence; click = message.Click |}
+/// Was aus dem Status des Push-Dienstes wird.
+let resultOfStatus (status: int) : SendResult =
+    match status with
+    | 404 | 410 -> Gone
+    | 429 -> NotAccepted 429
+    | status when status >= 200 && status < 300 -> Delivered
+    | status when status >= 400 && status < 500 -> Rejected status
+    | status -> NotAccepted status
 
-/// Schickt die Nachricht über `client`.
-let sendWith (client: HttpClient) (message: NtfyMessage) : Async<SendResult> =
+/// Der Inhalt der Nachricht für den Service Worker (`push-sw.js`), auf dem Weg verschlüsselt.
+let private contentOf (notice: PushNotice) : string =
+    System.Text.Json.JsonSerializer.Serialize {| sentence = notice.Sentence; target = questionsTarget |}
+
+/// Schickt die Nachricht über `client` an den Push-Dienst des Geräts.
+let sendWith (client: HttpClient) (keys: VapidKeys) (notice: PushNotice) : Async<SendResult> =
     async {
         try
-            use request = new HttpRequestMessage (HttpMethod.Post, ntfyUrl)
-            request.Content <- new StringContent (bodyOf message, Encoding.UTF8, "application/json")
+            let subscription = PushSubscription (Endpoint = notice.Subscription.Endpoint)
+            subscription.SetKey (PushEncryptionKeyName.P256DH, notice.Subscription.P256dh)
+            subscription.SetKey (PushEncryptionKeyName.Auth, notice.Subscription.Auth)
+            use vapid = new VapidAuthentication (keys.PublicKey, keys.PrivateKey, Subject = notice.Sender)
+            // Ohne eigene Pause des Pakets nach 429: die Pausen kennt `DeliveryMemory`.
+            let push = PushServiceClient (client, AutoRetryAfter = false)
+            // Dringend, sonst hält Android die Nachricht im Ruhezustand zurück.
+            let message = PushMessage (contentOf notice, Urgency = PushMessageUrgency.High)
             let! stopping = Async.CancellationToken
-            use! response = client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, stopping) |> Async.AwaitTask
-            return
-                match int response.StatusCode with
-                | status when status >= 200 && status < 300 -> Delivered
-                | 429 -> NotAccepted 429
-                | status when status >= 400 && status < 500 -> Rejected status
-                | status -> NotAccepted status
+            do! push.RequestPushMessageDeliveryAsync (subscription, message, vapid, VapidAuthenticationScheme.Vapid, stopping) |> Async.AwaitTask
+            return Delivered
         with ex ->
-            return NoAnswer ((ex.GetBaseException ()).GetType().Name)
+            match ex.GetBaseException () with
+            | :? PushServiceClientException as answered -> return resultOfStatus (int answered.StatusCode)
+            | other -> return NoAnswer (other.GetType().Name)
     }
 
 /// Ein Client auf `handler` mit dem Zeitlimit des Versands.
@@ -131,11 +153,8 @@ let httpClientOn (handler: HttpMessageHandler) : HttpClient =
     client.Timeout <- TimeSpan.FromSeconds 10.0
     client
 
-/// Ohne Umleitungen: das Thema geht nur an ntfy.
+/// Ohne Umleitungen: Abo und Ausweis gehen nur an den Push-Dienst, dessen Adresse BB geprüft hat.
 let private liveHttp = lazy (httpClientOn (new SocketsHttpHandler (AllowAutoRedirect = false)))
-
-/// `sendWith` an ntfy selbst.
-let liveSend (message: NtfyMessage) : Async<SendResult> = sendWith liveHttp.Value message
 
 /// Die Basis-Adresse von BB aus der Umgebung. Ohne sie sendet BB nichts.
 let livePublicUrl () : string option =
@@ -155,43 +174,42 @@ let retryPause (failures: int) : TimeSpan =
 
 type private Trouble =
     | RetryAfter of failures: int * nextTry: DateTime
-    | RefusedByNtfy of status: int
+    | RefusedByPushService of status: int
 
-/// Was der laufende Server über den Versand weiß, nur im Speicher: Pausen und Ablehnungen je Nutzer, dazu Fragen, die
-/// gesendet, aber noch nicht eingetragen sind. Ein Neustart vergisst alles und versucht es neu. Eine Störung gilt nur für
-/// das Thema, mit dem sie auftrat.
+/// Was der laufende Server über den Versand weiß, nur im Speicher: Pausen und Ablehnungen je Gerät (Endpoint), dazu Fragen,
+/// die gesendet, aber noch nicht eingetragen sind. Ein Neustart vergisst alles und versucht es neu.
 type DeliveryMemory () =
-    let troubles = ConcurrentDictionary<UserId, Topic * Trouble> ()
+    let troubles = ConcurrentDictionary<string, Trouble> ()
     let unsaved = ConcurrentDictionary<Guid, unit> ()
 
-    let troubleOf (user: UserId) (topic: Topic) =
-        match troubles.TryGetValue user with
-        | true, (failed, trouble) when failed = topic -> Some trouble
-        | _ -> None
+    let troubleOf (endpoint: string) =
+        match troubles.TryGetValue endpoint with
+        | true, trouble -> Some trouble
+        | false, _ -> None
 
-    member _.MayTry (user: UserId, topic: Topic, now: DateTime) : bool =
-        match troubleOf user topic with
+    member _.MayTry (endpoint: string, now: DateTime) : bool =
+        match troubleOf endpoint with
         | None -> true
         | Some (RetryAfter (_, nextTry)) -> now >= nextTry
-        | Some (RefusedByNtfy _) -> false
+        | Some (RefusedByPushService _) -> false
 
-    /// Der Status, mit dem ntfy die letzte Nachricht abgelehnt hat.
-    member _.RefusedStatus (user: UserId, topic: Topic) : int option =
-        match troubleOf user topic with
-        | Some (RefusedByNtfy status) -> Some status
+    /// Der Status, mit dem der Push-Dienst die letzte Nachricht an dieses Gerät abgelehnt hat.
+    member _.RefusedStatus (endpoint: string) : int option =
+        match troubleOf endpoint with
+        | Some (RefusedByPushService status) -> Some status
         | _ -> None
 
-    member _.Failed (user: UserId, topic: Topic, now: DateTime) : unit =
+    member _.Failed (endpoint: string, now: DateTime) : unit =
         let failures =
-            match troubleOf user topic with
+            match troubleOf endpoint with
             | Some (RetryAfter (before, _)) -> before + 1
             | _ -> 1
-        troubles[user] <- (topic, RetryAfter (failures, now + retryPause failures))
+        troubles[endpoint] <- RetryAfter (failures, now + retryPause failures)
 
-    member _.Refused (user: UserId, topic: Topic, status: int) : unit = troubles[user] <- (topic, RefusedByNtfy status)
+    member _.Refused (endpoint: string, status: int) : unit = troubles[endpoint] <- RefusedByPushService status
 
-    /// Nach einer gelungenen Nachricht oder einer Änderung in den Einstellungen.
-    member _.Forget (user: UserId) : unit = troubles.TryRemove user |> ignore
+    /// Nach einer gelungenen Nachricht oder wenn das Gerät ein- oder ausschaltet.
+    member _.Forget (endpoint: string) : unit = troubles.TryRemove endpoint |> ignore
 
     /// Gesendete Fragen, deren Eintrag in der Datenbank noch fehlt. Ohne sie ginge bei gestörter Datenbank jede Minute
     /// dieselbe Nachricht raus.
@@ -206,13 +224,23 @@ let liveMemory = DeliveryMemory ()
 // Speicher
 // ============================================
 
-/// Legt die Tabellen an: die Einstellungen je Nutzer (`enabled_since` leer heißt aus) und die gemeldeten Fragen.
+/// Legt die Tabellen an: die Abos je Gerät, BBs Schlüsselpaar (eine Zeile) und die gemeldeten Fragen.
 let createSchemaOn (conn: SqliteConnection) : unit =
     conn.Execute(
-        """CREATE TABLE IF NOT EXISTS user_notifications (
-               user_id       TEXT NOT NULL PRIMARY KEY,
-               topic         TEXT NOT NULL,
-               enabled_since TEXT
+        """CREATE TABLE IF NOT EXISTS push_subscriptions (
+               endpoint      TEXT NOT NULL PRIMARY KEY,
+               user_id       TEXT NOT NULL,
+               p256dh        TEXT NOT NULL,
+               auth          TEXT NOT NULL,
+               enabled_since TEXT NOT NULL
+           )"""
+    )
+    |> ignore
+    conn.Execute(
+        """CREATE TABLE IF NOT EXISTS push_keys (
+               id          INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+               public_key  TEXT NOT NULL,
+               private_key TEXT NOT NULL
            )"""
     )
     |> ignore
@@ -234,53 +262,65 @@ let private timeOf (text: string) =
     DateTime.Parse (text, Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.RoundtripKind)
 
 [<CLIMutable>]
-type private UserNotificationRow = { user_id: string; topic: string; enabled_since: string option }
+type private KeysRow = { public_key: string; private_key: string }
 
-type private Stored = {
-    User: UserId
-    /// `None`, wenn sich das gespeicherte Thema nicht entschlüsseln lässt.
-    StoredTopic: Topic option
-    EnabledSince: DateTime option
-}
+let keysUnreadableText = "Der Schlüssel für die Nachrichten lässt sich nicht lesen. Der Grund steht im Server-Log."
 
-let private storedOf (row: UserNotificationRow) : Stored =
-    { User = UserId (Guid.Parse row.user_id)
-      StoredTopic =
-        match Persistence.Encryption.decrypt row.topic with
-        | Ok text when text <> "" -> Some (Topic text)
-        | _ -> None
-      EnabledSince = row.enabled_since |> Option.map timeOf }
+/// BBs Schlüsselpaar, beim ersten Bedarf erzeugt. Lässt sich das gespeicherte nicht entschlüsseln, entsteht kein neues: Das
+/// entwertete jedes Abo. `log` bekommt dann eine Zeile ohne Schlüssel.
+let loadKeysWith (connect: unit -> SqliteConnection) (log: string -> unit) : Async<Result<VapidKeys, string>> =
+    Server.UserStore.onDatabase connect "Schlüssel der Nachrichten lesen" keysUnreadableText (fun conn ->
+        Server.UserStore.inTransaction conn (fun tx ->
+            match conn.Query<KeysRow> ("SELECT public_key, private_key FROM push_keys", null, tx) |> Seq.tryHead with
+            | Some row ->
+                match Persistence.Encryption.decrypt row.private_key with
+                // Mit falschem Schlüssel entsteht gelegentlich lesbarer Unsinn statt eines Fehlers, deshalb die Länge.
+                | Ok text when Server.Validation.base64UrlLength text = Some 32 -> Ok { PublicKey = row.public_key; PrivateKey = text }
+                | _ ->
+                    log "Schlüssel der Nachrichten nicht entschlüsselbar (BUDGETBUDDY_ENCRYPTION_KEY geändert?). BB erzeugt keine neuen und sendet nichts."
+                    Error keysUnreadableText
+            | None ->
+                let keys = newVapidKeys ()
+                match Persistence.Encryption.encrypt keys.PrivateKey with
+                | Error _ ->
+                    log "Schlüssel der Nachrichten nicht gespeichert: Verschlüsselung gescheitert."
+                    Error keysUnreadableText
+                | Ok cipher ->
+                    conn.Execute (
+                        "INSERT INTO push_keys (id, public_key, private_key) VALUES (1, @publicKey, @privateKey)",
+                        {| publicKey = keys.PublicKey; privateKey = cipher |},
+                        tx
+                    )
+                    |> ignore
+                    Ok keys))
 
-let private loadAllOn (conn: SqliteConnection) : Stored list =
-    conn.Query<UserNotificationRow> "SELECT user_id, topic, enabled_since FROM user_notifications"
-    |> Seq.map storedOf
-    |> List.ofSeq
+/// `sendWith` mit BBs gespeicherten Schlüsseln an den echten Push-Dienst.
+let liveSend (notice: PushNotice) : Async<SendResult> =
+    async {
+        match! loadKeysWith Persistence.getConnection (eprintfn "%s") with
+        | Ok keys -> return! sendWith liveHttp.Value keys notice
+        | Error _ -> return NoKeys
+    }
 
-let private loadOn (conn: SqliteConnection) (tx: SqliteTransaction) (user: UserId) : Stored option =
-    conn.Query<UserNotificationRow>(
-        "SELECT user_id, topic, enabled_since FROM user_notifications WHERE user_id = @id",
-        {| id = userIdText user |},
+[<CLIMutable>]
+type private SubscriptionRow = { endpoint: string; user_id: string; p256dh: string; auth: string; enabled_since: string }
+
+/// Ein Gerät mit eingeschalteten Nachrichten.
+type Recipient = { UserId: UserId; Subscription: Subscription; EnabledSince: DateTime }
+
+let private recipientOf (row: SubscriptionRow) : Recipient =
+    { UserId = UserId (Guid.Parse row.user_id)
+      Subscription = { Endpoint = row.endpoint; P256dh = row.p256dh; Auth = row.auth }
+      EnabledSince = timeOf row.enabled_since }
+
+let private loadDeviceOn (conn: SqliteConnection) (tx: SqliteTransaction) (endpoint: string) : Recipient option =
+    conn.Query<SubscriptionRow> (
+        "SELECT endpoint, user_id, p256dh, auth, enabled_since FROM push_subscriptions WHERE endpoint = @endpoint",
+        {| endpoint = endpoint |},
         tx
     )
     |> Seq.tryHead
-    |> Option.map storedOf
-
-/// Schreibt Thema und Zeitpunkt des Einschaltens. Scheitert die Verschlüsselung, wird nichts geschrieben.
-let private saveOn (conn: SqliteConnection) (tx: SqliteTransaction) (user: UserId) (Topic topic) (enabledSince: DateTime option) : unit =
-    match Persistence.Encryption.encrypt topic with
-    | Error reason -> failwith reason
-    | Ok cipher ->
-        conn.Execute(
-            """INSERT INTO user_notifications (user_id, topic, enabled_since)
-               VALUES (@id, @topic, @enabledSince)
-               ON CONFLICT(user_id) DO UPDATE SET topic = @topic, enabled_since = @enabledSince""",
-            {| id = userIdText user; topic = cipher; enabledSince = enabledSince |> Option.map timeText |},
-            tx
-        )
-        |> ignore
-
-/// Wer Nachrichten eingeschaltet hat.
-type Recipient = { UserId: UserId; Topic: Topic; EnabledSince: DateTime }
+    |> Option.map recipientOf
 
 /// Der Stand für einen Takt.
 type Pending = {
@@ -291,16 +331,14 @@ type Pending = {
     Names: UserNames
 }
 
-/// Liest den Stand. Ohne eingeschalteten Nutzer liest er keine Fragen.
+/// Liest den Stand. Ohne eingeschaltetes Gerät liest er keine Fragen.
 let loadPendingWith (connect: unit -> SqliteConnection) () : Async<Pending> =
     async {
         use conn = connect ()
         let recipients =
-            loadAllOn conn
-            |> List.choose (fun stored ->
-                match stored.StoredTopic, stored.EnabledSince with
-                | Some topic, Some since -> Some { UserId = stored.User; Topic = topic; EnabledSince = since }
-                | _ -> None)
+            conn.Query<SubscriptionRow> "SELECT endpoint, user_id, p256dh, auth, enabled_since FROM push_subscriptions ORDER BY enabled_since, endpoint"
+            |> Seq.map recipientOf
+            |> List.ofSeq
         if recipients.IsEmpty then
             return { Recipients = []; OpenQuestions = []; Reported = Set.empty; Names = Map.empty }
         else
@@ -311,14 +349,11 @@ let loadPendingWith (connect: unit -> SqliteConnection) () : Async<Pending> =
                   Names = Server.UserStore.loadUserNamesOn conn }
     }
 
-/// Gilt dieser Empfänger noch? `false`, wenn er inzwischen ausgeschaltet oder ein neues Thema erzeugt hat.
+/// Gilt dieser Empfänger noch? `false`, wenn das Gerät inzwischen ausgeschaltet ist oder einem anderen Nutzer gehört.
 let isCurrentWith (connect: unit -> SqliteConnection) (recipient: Recipient) : Async<bool> =
     async {
         use conn = connect ()
-        return
-            loadOn conn null recipient.UserId
-            |> Option.exists (fun stored ->
-                stored.StoredTopic = Some recipient.Topic && stored.EnabledSince = Some recipient.EnabledSince)
+        return loadDeviceOn conn null recipient.Subscription.Endpoint = Some recipient
     }
 
 /// Trägt gemeldete Fragen ein. Eine schon eingetragene bleibt, wie sie ist.
@@ -332,91 +367,132 @@ let markNotifiedWith (connect: unit -> SqliteConnection) (now: DateTime) (questi
         |> ignore
     }
 
+let private deleteDeviceOn (conn: SqliteConnection) (endpoint: string) : unit =
+    conn.Execute ("DELETE FROM push_subscriptions WHERE endpoint = @endpoint", {| endpoint = endpoint |}) |> ignore
+
+/// Löscht ein Abo, das der Push-Dienst nicht mehr kennt.
+let removeDeviceWith (connect: unit -> SqliteConnection) (subscription: Subscription) : Async<unit> =
+    async {
+        use conn = connect ()
+        deleteDeviceOn conn subscription.Endpoint
+    }
+
 // ============================================
-// Einstellungen eines Nutzers
+// Einstellungen eines Geräts
 // ============================================
 
 let notConfiguredText = "Nachrichten sind auf diesem Server nicht eingerichtet."
 let settingsUnreadableText = "Der Stand der Nachrichten lässt sich nicht lesen. Der Grund steht im Server-Log."
 let settingsNotSavedText = "Nicht gespeichert. Der Grund steht im Server-Log."
-let topicUnreadableText = "Dein Thema lässt sich nicht mehr lesen. Bitte ein neues erzeugen."
-let notEnabledText = "Nachrichten sind ausgeschaltet. Bitte erst einschalten."
 let refusedText (status: int) =
-    $"ntfy hat die letzte Nachricht abgelehnt (Status {status}). BB sendet wieder nach einer Testnachricht oder mit einem neuen Thema."
+    $"Der Push-Dienst des Browsers hat die letzte Nachricht abgelehnt (Status {status}). BB sendet wieder nach einer Testnachricht oder wenn du aus- und wieder einschaltest."
 
-/// Was die Einstellungen zeigen. Das Thema geht nur mit, solange die Nachrichten eingeschaltet sind.
-let private viewOf (memory: DeliveryMemory) (user: UserId) (stored: Stored option) : NotificationSettings =
-    match stored with
-    | Some { EnabledSince = Some _; StoredTopic = Some topic } ->
-        let (Topic text) = topic
-        { Configured = true; Enabled = true; Topic = Some text; Problem = memory.RefusedStatus (user, topic) |> Option.map refusedText }
-    | Some { EnabledSince = Some _; StoredTopic = None } ->
-        { Configured = true; Enabled = true; Topic = None; Problem = Some topicUnreadableText }
-    | _ -> { Configured = true; Enabled = false; Topic = None; Problem = None }
+let private notConfigured : NotificationSettings = { PublicKey = None; Subscribed = false; Problem = None }
 
-let private notConfigured : NotificationSettings = { Configured = false; Enabled = false; Topic = None; Problem = None }
-
-let getSettingsWith (connect: unit -> SqliteConnection) (memory: DeliveryMemory) (publicUrl: string option) (user: UserId) : Async<Result<NotificationSettings, string>> =
-    match publicUrl with
-    | None -> async.Return (Ok notConfigured)
-    | Some _ ->
-        Server.UserStore.onDatabase connect "Nachrichten lesen" settingsUnreadableText (fun conn ->
-            Ok (loadOn conn null user |> viewOf memory user))
-
-/// Liest, ändert und schreibt die Einstellungen eines Nutzers in einer Transaktion. `change` liefert Thema und Zeitpunkt
-/// oder `None`, wenn es nichts zu schreiben gibt.
-let private changeWith connect (memory: DeliveryMemory) (publicUrl: string option) (user: UserId) (change: Stored option -> (Topic * DateTime option) option) =
-    match publicUrl with
-    | None -> async.Return (Error notConfiguredText)
-    | Some _ ->
-        Server.UserStore.onDatabase connect "Nachrichten einstellen" settingsNotSavedText (fun conn ->
-            let saved =
-                Server.UserStore.inTransaction conn (fun tx ->
-                    change (loadOn conn tx user)
-                    |> Option.iter (fun (topic, since) -> saveOn conn tx user topic since)
-                    Ok (loadOn conn tx user))
-            memory.Forget user
-            saved |> Result.map (viewOf memory user))
-
-/// Schaltet die Nachrichten ein oder aus. Einschalten merkt sich `now`: ältere Fragen meldet BB nicht. Sind sie schon an,
-/// bleibt der Zeitpunkt. Das Thema übersteht das Ausschalten.
-let setEnabledWith connect memory (createTopic: unit -> Topic) publicUrl (now: DateTime) (user: UserId) (enabled: bool) : Async<Result<NotificationSettings, string>> =
-    changeWith connect memory publicUrl user (fun stored ->
-        let topic = stored |> Option.bind (fun s -> s.StoredTopic) |> Option.defaultWith createTopic
-        match stored |> Option.bind (fun s -> s.EnabledSince), enabled with
-        | Some since, true -> Some (topic, Some since)
-        | None, true -> Some (topic, Some now)
-        | _, false -> stored |> Option.map (fun _ -> topic, None))
-
-/// Ersetzt das Thema. Nur eine Nachricht, die gerade schon unterwegs ist, geht noch an das alte.
-let renewTopicWith connect memory (createTopic: unit -> Topic) publicUrl (user: UserId) : Async<Result<NotificationSettings, string>> =
-    changeWith connect memory publicUrl user (fun stored ->
-        Some (createTopic (), stored |> Option.bind (fun s -> s.EnabledSince)))
-
-/// Schickt eine Testnachricht an das eigene Thema. Nimmt ntfy sie an, versucht der Takt es nach einer Ablehnung wieder.
-let sendTestMessageWith
-    connect
+/// Was die Einstellungen eines Geräts zeigen. `endpoint` ist das Abo im Browser, ohne Abo `None`.
+let getSettingsWith
+    (connect: unit -> SqliteConnection)
+    (log: string -> unit)
     (memory: DeliveryMemory)
-    (send: NtfyMessage -> Async<SendResult>)
     (publicUrl: string option)
     (user: UserId)
+    (endpoint: string option)
+    : Async<Result<NotificationSettings, string>> =
+    async {
+        match publicUrl with
+        | None -> return Ok notConfigured
+        | Some _ ->
+            match! loadKeysWith connect log with
+            | Error reason -> return Error reason
+            | Ok keys ->
+                return!
+                    Server.UserStore.onDatabase connect "Nachrichten lesen" settingsUnreadableText (fun conn ->
+                        let device =
+                            endpoint
+                            |> Option.bind (loadDeviceOn conn null)
+                            |> Option.filter (fun device -> device.UserId = user)
+                        Ok
+                            { PublicKey = Some keys.PublicKey
+                              Subscribed = device.IsSome
+                              Problem =
+                                device
+                                |> Option.bind (fun device -> memory.RefusedStatus device.Subscription.Endpoint)
+                                |> Option.map refusedText })
+    }
+
+/// Speichert das Abo eines Geräts für `user`. Gehörte es einem anderen Nutzer oder ist es neu, gilt es ab `now`: ältere
+/// Fragen meldet BB dort nicht. Beim selben Nutzer bleibt der Zeitpunkt.
+let subscribeWith connect log (memory: DeliveryMemory) (publicUrl: string option) (now: DateTime) (user: UserId) (device: DeviceSubscription) : Async<Result<NotificationSettings, string>> =
+    async {
+        match publicUrl, Server.Validation.validateDeviceSubscription device with
+        | None, _ -> return Error notConfiguredText
+        | _, Error reasons -> return Error (String.Join (" ", reasons))
+        | Some _, Ok device ->
+            let! saved =
+                Server.UserStore.onDatabase connect "Nachrichten einschalten" settingsNotSavedText (fun conn ->
+                    conn.Execute (
+                        """INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, enabled_since)
+                           VALUES (@endpoint, @user, @p256dh, @auth, @now)
+                           ON CONFLICT(endpoint) DO UPDATE SET
+                               p256dh = @p256dh,
+                               auth = @auth,
+                               enabled_since = CASE WHEN user_id = @user THEN enabled_since ELSE @now END,
+                               user_id = @user""",
+                        {| endpoint = device.Endpoint; user = userIdText user; p256dh = device.P256dh; auth = device.Auth; now = timeText now |}
+                    )
+                    |> ignore
+                    Ok ())
+            match saved with
+            | Error reason -> return Error reason
+            | Ok () ->
+                memory.Forget device.Endpoint
+                return! getSettingsWith connect log memory publicUrl user (Some device.Endpoint)
+    }
+
+/// Löscht das Abo eines Geräts, gleich wem es gehört: Der Endpoint ist nur diesem Gerät bekannt.
+let unsubscribeWith connect log (memory: DeliveryMemory) (publicUrl: string option) (user: UserId) (endpoint: string) : Async<Result<NotificationSettings, string>> =
+    async {
+        match publicUrl with
+        | None -> return Error notConfiguredText
+        | Some _ ->
+            match! Server.UserStore.onDatabase connect "Nachrichten ausschalten" settingsNotSavedText (fun conn -> Ok (deleteDeviceOn conn endpoint)) with
+            | Error reason -> return Error reason
+            | Ok () ->
+                memory.Forget endpoint
+                return! getSettingsWith connect log memory publicUrl user (Some endpoint)
+    }
+
+/// Schickt eine Testnachricht an dieses Gerät. Nimmt der Push-Dienst sie an, versucht der Takt es nach einer Ablehnung
+/// wieder.
+let sendTestMessageWith
+    connect
+    log
+    (memory: DeliveryMemory)
+    (send: PushNotice -> Async<SendResult>)
+    (publicUrl: string option)
+    (user: UserId)
+    (endpoint: string)
     : Async<Result<NotificationSettings, TestMessageFailure>> =
     async {
         match publicUrl with
         | None -> return Error (TestNotSent notConfiguredText)
         | Some url ->
-            match! getSettingsWith connect memory publicUrl user with
+            match! Server.UserStore.onDatabase connect "Abo lesen" settingsUnreadableText (fun conn -> Ok (loadDeviceOn conn null endpoint |> Option.filter (fun device -> device.UserId = user))) with
             | Error reason -> return Error (TestNotSent reason)
-            | Ok { Enabled = false } -> return Error (TestNotSent notEnabledText)
-            | Ok { Topic = None } -> return Error (TestNotSent topicUnreadableText)
-            | Ok ({ Topic = Some topic } as settings) ->
-                match! send { Topic = Topic topic; Sentence = testSentence; Click = url } with
+            | Ok None -> return Error DeviceLost
+            | Ok (Some device) ->
+                match! send { Subscription = device.Subscription; Sentence = testSentence; Sender = url } with
                 | Delivered ->
-                    memory.Forget user
-                    return Ok { settings with Problem = None }
-                | Rejected status -> return Error (TestNotSent $"ntfy hat die Testnachricht abgelehnt (Status {status}).")
-                | NotAccepted status -> return Error (TestNotSent $"ntfy nimmt gerade nichts an (Status {status}). Bitte später noch einmal.")
+                    memory.Forget endpoint
+                    let! settings = getSettingsWith connect log memory publicUrl user (Some endpoint)
+                    return settings |> Result.mapError TestNotSent
+                | Gone ->
+                    let! removed = Server.UserStore.onDatabase connect "Abo löschen" settingsNotSavedText (fun conn -> Ok (deleteDeviceOn conn endpoint))
+                    return Error (match removed with Ok () -> DeviceLost | Error reason -> TestNotSent reason)
+                | Rejected status -> return Error (TestNotSent $"Der Push-Dienst des Browsers hat die Testnachricht abgelehnt (Status {status}).")
+                | NotAccepted status -> return Error (TestNotSent $"Der Push-Dienst des Browsers nimmt gerade nichts an (Status {status}). Bitte später noch einmal.")
+                | NoKeys -> return Error (TestNotSent keysUnreadableText)
                 | NoAnswer reason ->
-                    eprintfn "Keine Antwort von ntfy auf die Testnachricht: %s" reason
+                    log $"Keine Antwort vom Push-Dienst auf die Testnachricht: {reason}"
                     return Error TestAnswerMissing
     }

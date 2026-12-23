@@ -197,7 +197,7 @@ type Model = {
     /// (infrastructure-hndrc).
     Users: Components.Settings.Users.Model
 
-    /// Karte „Nachrichten an <Name>“ über ntfy (ledger-g47hp).
+    /// Karte „Nachrichten an <Name>“ auf diesem Gerät (ledger-fkbqw).
     Notifications: Components.Settings.Notifications.Model
 }
 
