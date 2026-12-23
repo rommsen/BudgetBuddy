@@ -29,34 +29,24 @@ type ReportPorts = {
     Log: string -> unit
 }
 
-/// Der Fehler fürs Log ohne seinen Text: der Typname, bei der Datenbank dazu ihr Code (gesperrt, Platte voll, Tabelle fehlt).
-let errorName (ex: exn) : string =
-    match ex with
-    | :? Microsoft.Data.Sqlite.SqliteException as failure -> $"SqliteException, Code {failure.SqliteErrorCode}"
-    | _ -> ex.GetType().Name
-
-/// Trägt gesendete Fragen ein. Scheitert es, bleiben sie im Gedächtnis und der nächste Takt holt es nach.
-let private saveSent (ports: ReportPorts) (memory: DeliveryMemory) : Async<unit> =
+/// Trägt Gesendetes ein. Scheitert es, bleibt es im Gedächtnis und der nächste Takt holt es nach.
+let private saveUnsaved (ports: ReportPorts) (unsaved: Unsaved) (what: string) (mark: DateTime -> Guid list -> Async<unit>) : Async<unit> =
     async {
-        let unsaved = memory.UnsavedQuestions.Ids
-        if not unsaved.IsEmpty then
+        let ids = unsaved.Ids
+        if not ids.IsEmpty then
             try
-                do! ports.MarkNotified (ports.UtcNow ()) (Set.toList unsaved)
-                memory.UnsavedQuestions.Saved unsaved
+                do! mark (ports.UtcNow ()) (Set.toList ids)
+                unsaved.Saved ids
             with ex ->
-                ports.Log $"Gemeldete Fragen nicht eingetragen: {errorName ex}"
+                ports.Log $"{what} nicht eingetragen: {Persistence.errorName ex}"
     }
 
-/// Wie `saveSent` für gemeldete Verluste der Bankverbindung.
+let private saveSent (ports: ReportPorts) (memory: DeliveryMemory) : Async<unit> =
+    saveUnsaved ports memory.UnsavedQuestions "Gemeldete Fragen" ports.MarkNotified
+
 let private saveSentLosses (ports: ReportPorts) (memory: DeliveryMemory) : Async<unit> =
-    async {
-        try
-            for loss in memory.UnsavedLosses.Ids do
-                do! ports.MarkLossNotified (ports.UtcNow ()) loss
-                memory.UnsavedLosses.Saved [ loss ]
-        with ex ->
-            ports.Log $"Gemeldeter Verlust der Bankverbindung nicht eingetragen: {errorName ex}"
-    }
+    saveUnsaved ports memory.UnsavedLosses "Gemeldeter Verlust der Bankverbindung" (fun now losses ->
+        async { for loss in losses do do! ports.MarkLossNotified now loss })
 
 /// Schickt eine Nachricht an ein Gerät und merkt sich den Ausgang. Nach der Annahme läuft `delivered`.
 let private notifyDevice (memory: DeliveryMemory) (ports: ReportPorts) (notice: PushNotice) (delivered: unit -> Async<unit>) : Async<unit> =
@@ -73,7 +63,7 @@ let private notifyDevice (memory: DeliveryMemory) (ports: ReportPorts) (notice: 
                 ports.Log "Ein Abo gibt es beim Push-Dienst nicht mehr, gelöscht"
             with ex ->
                 memory.Failed (endpoint, ports.UtcNow ())
-                ports.Log $"Abgelaufenes Abo nicht gelöscht: {errorName ex}"
+                ports.Log $"Abgelaufenes Abo nicht gelöscht: {Persistence.errorName ex}"
         | Rejected status ->
             memory.Refused (endpoint, status)
             ports.Log $"Push-Dienst hat eine Nachricht abgelehnt: Status {status}"
@@ -151,7 +141,7 @@ let reportAllWith (publicUrl: string option) (zone: TimeZoneInfo) (memory: Deliv
             try
                 do! report
             with ex ->
-                ports.Log $"Takt der Nachrichten gescheitert: {errorName ex}"
+                ports.Log $"Takt der Nachrichten gescheitert: {Persistence.errorName ex}"
     }
 
 let private livePorts : ReportPorts = {
@@ -172,7 +162,7 @@ let runTick (zone: TimeZoneInfo) () : Async<unit> =
     reportAllWith (Notifications.livePublicUrl ()) zone Notifications.liveMemory livePorts
 
 /// Treibt die Nachrichten im festen Takt, gebaut wie `AutoFetchWorker`: registriert nur in `Program.fs` (ADR 0071 Punkt 8),
-/// ein Fehler beendet ihn nicht, gemeldet wird nur `errorName`, das Beenden bricht einen laufenden Takt ab.
+/// ein Fehler beendet ihn nicht, gemeldet wird nur `Persistence.errorName`, das Beenden bricht einen laufenden Takt ab.
 type NotificationWorker(tick: unit -> Async<unit>, period: TimeSpan) =
     inherit BackgroundService()
 
@@ -181,7 +171,7 @@ type NotificationWorker(tick: unit -> Async<unit>, period: TimeSpan) =
             try
                 do! tick ()
             with ex ->
-                eprintfn "Takt der Nachrichten gescheitert: %s" (errorName ex)
+                eprintfn "Takt der Nachrichten gescheitert: %s" (Persistence.errorName ex)
         }
 
     override _.ExecuteAsync(stopping: CancellationToken) =
