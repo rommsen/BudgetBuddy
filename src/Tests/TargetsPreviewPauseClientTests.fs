@@ -63,7 +63,7 @@ let private previewOf (ids: Guid list) : TargetPreview =
         { Month = current; Lines = []; Skipped = []; Total = eur 0m; ToBeBudgeted = eur 100m; ToBeBudgetedAfter = eur 100m; CommandId = None }
         (ids |> List.map lineOf)
 
-let private page : Model = { init () with Frame = Success frame; Month = Success month }
+let private page : Model = { init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success month }
 
 let private openedWith (ids: Guid list) : Model =
     { page with Targets = PreviewReady (previewShownOf (previewOf ids)); TargetsPreviewGeneration = 1 }
@@ -216,9 +216,9 @@ let private flowTests =
             Expect.equal (pauseOf ok clothes) (Some PausedInBb) "Pause im Monat"
             Expect.equal ok.Targets TargetsClosed "Dialog bleibt zu"
             let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, PauseTarget, Error "nein")) closed
-            Expect.equal rejected (ShowToast (pauseRejectedText "nein", ToastError)) "Ablehnung in der Leiste"
+            Expect.equal rejected (ShowToast ("Kleidung: " + pauseRejectedText "nein", ToastError)) "Ablehnung in der Leiste"
             let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, PauseTarget, "weg")) closed
-            Expect.equal lost (ShowToast (pauseCallLostText true "weg", ToastError)) "Abbruch in der Leiste"
+            Expect.equal lost (ShowToast ("Kleidung: " + pauseCallLostText true "weg", ToastError)) "Abbruch in der Leiste"
         }
 
         test "Eine Antwort einer früheren Öffnung ändert den Dialog nicht, bis dahin bleiben Pausieren und Anwenden gesperrt" {
@@ -301,9 +301,9 @@ let private reviewTests =
         test "Wird der Dialog geschlossen, während Rückgängig läuft, meldet sich Ablehnung oder Abbruch als Aufheben" {
             let closed = clothesPaused |> run [ UndoPreviewPause; CloseTargets ]
             let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, LiftPause, Error "nein")) closed
-            Expect.equal rejected (ShowToast ("Pause bei Kleidung nicht aufgehoben: nein", ToastError)) "Ablehnung nennt das Aufheben"
+            Expect.equal rejected (ShowToast ("Kleidung: Pause nicht aufgehoben: nein", ToastError)) "Ablehnung nennt das Aufheben"
             let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, LiftPause, "weg")) closed
-            Expect.equal lost (ShowToast (previewLiftLostText true "weg", ToastError)) "Abbruch nennt das Aufheben"
+            Expect.equal lost (ShowToast ("Kleidung: " + previewLiftLostText true "weg", ToastError)) "Abbruch nennt das Aufheben"
         }
 
         test "„Rückgängig“ ist gesperrt, solange eine andere Pause läuft, aus dem Dialog oder aus dem Inspektor" {

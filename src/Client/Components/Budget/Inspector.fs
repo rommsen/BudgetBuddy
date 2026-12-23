@@ -416,33 +416,16 @@ let restoreSpot (spot: ReturnSpot) (model: Model) : Model =
 type PageEntry =
     /// Neuer Seitenaufruf: Rahmen und Monat lesen.
     | FreshEntry
-    /// Die Seite bleibt, wie sie war (Rückkehr aus dem Kassenbuch, ungelesene Absage): nur Monat und
-    /// Buchungen, kein YNAB-Aufruf für den Rahmen.
+    /// Die Seite bleibt, wie sie war (Rückkehr aus dem Kassenbuch, der allgemeinen Historie oder Targets prüfen): nur
+    /// Monat und Buchungen, kein Aufruf für den Rahmen.
     | KeptPage
 
-/// Roman kehrt zurück: Ein Aufruf läuft weiter unter seinen Augen, eine ungelesene Absage steht ab jetzt als rote Zeile
-/// über dem Hauptknopf (budgeting-kyxjj) und gilt als gelesen. `true`: es gab eine, sie hält den Tab fest.
-let private backOnPage (model: Model) : Model * bool =
-    let watched =
-        match model.MoveInFlight with
-        | MoveCallRunningAway -> { model with MoveInFlight = MoveCallRunning }
-        | _ -> model
-    match watched.TabMoney with
-    | Some ({ Transfer = { Submission = RejectedAway text } } as tab) ->
-        { watched with
-            TabMoney = Some { tab with Transfer = { tab.Transfer with Submission = Editing } }
-            SheetLine = Some { Tone = LineError; Text = text; Undo = None } },
-        true
-    | _ -> watched, false
-
-/// Die Seite wird betreten. Der Tab Geld überlebt den Seitenwechsel nicht, außer eine Absage kam,
-/// während die Seite verlassen war: Dann, bei der Rückkehr aus dem Kassenbuch, aus der allgemeinen
-/// Historie und aus Targets prüfen (budgeting-q4v8n) stehen Auswahl, Tab, Filter und Suche wieder da und die Liste kommt neu. Sonst beginnt die Seite von vorn, beim
+/// Die Seite wird betreten. Der Tab Geld überlebt den Seitenwechsel nicht. Bei der Rückkehr aus dem Kassenbuch, aus der
+/// allgemeinen Historie und aus Targets prüfen (budgeting-q4v8n) stehen Auswahl, Tab, Filter und Suche wieder da und die Liste kommt neu. Sonst beginnt die Seite von vorn, beim
 /// laufenden Monat. Ein laufender Aufruf hält nichts fest, er liegt auf `Model`.
 let enterPage (model: Model) : Model * PageEntry =
-    let back, keepsTab = backOnPage model
-    let entered = if keepsTab then back else { back with TabMoney = None }
-    if returnPending model || keepsTab || model.GeneralHistory.ReturnPending || model.TargetCheck.ReturnPending then
+    let entered = { model with OnPage = BudgetPageShown; TabMoney = None }
+    if returnPending model || model.GeneralHistory.ReturnPending || model.TargetCheck.ReturnPending then
         let returned =
             resetTabData
                 { entered with

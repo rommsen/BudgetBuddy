@@ -29,7 +29,7 @@ let openOnEntry : Set<CheckGroup> = Set.ofList [ SpendsMore; SpendsLess; NeverSp
 
 /// Die Seite wird betreten: die Rohdaten kommen neu, die Gruppen offen außer "Passt", das Panel zu.
 let enterTargetCheck (model: Model) : Model =
-    withCheck model (fun c ->
+    withCheck { model with OnPage = TargetCheckShown } (fun c ->
         { c with Data = Loading; OpenGroups = openOnEntry; Panel = None; Generation = c.Generation + 1; LoadPending = true })
 
 /// "Wiederholen": nur neu laden, das Aufklappen bleibt.
@@ -112,7 +112,7 @@ let leaveTargetCheck (model: Model) : ExternalMsg =
 
 /// Die Seite wurde woandershin verlassen: das nächste Betreten der Budget-Seite beginnt von vorn.
 let abandonTargetCheck (model: Model) : Model =
-    withCheck model (fun c -> { c with ReturnPending = false })
+    withCheck { model with OnPage = OtherPageShown } (fun c -> { c with ReturnPending = false })
 
 // ============================================
 // Gruppen und Zeilen
@@ -598,6 +598,15 @@ let targetCallLostFeedback
     if formOpen && origin <> Some FromTargetTab then NoFeedback
     elif fromCheckPage origin then InCheckRow (LineError, targetCallLostText checkReads message)
     else FeedbackLine (LineError, targetCallLostText (checkReads || monthRereads) message)
+
+/// Eine Antwort, die nur das offene Formular zeigen würde (`NoFeedback`), braucht eine Meldung, wenn seine Seite
+/// verlassen ist (budgeting-nv1td): dann gilt, was bei geschlossenem Formular steht. `feedback`: der Ort je nach
+/// offenem Formular (`targetAnswerFeedback`, `targetCallLostFeedback`).
+let feedbackWhereSeen (origin: TargetOrigin option) (formOpen: bool) (model: Model) (feedback: bool -> TargetFeedback) : TargetFeedback =
+    let formPage = if fromCheckPage origin then TargetCheckShown else BudgetPageShown
+    match feedback formOpen with
+    | NoFeedback when formOpen && model.OnPage <> formPage -> feedback false
+    | placed -> placed
 
 /// Gruppe und Platz der Zeile einer Kategorie in der geladenen Prüfung, `None` ohne Rohdaten oder Zeile.
 let checkRowPlace (categoryId: System.Guid) (model: Model) : (CheckGroup * int) option =

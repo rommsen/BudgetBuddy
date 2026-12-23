@@ -292,7 +292,7 @@ let private frame : BudgetFrame =
     { CurrentMonth = december; Months = [ november; december; january ]; CategoryOrder = []; MonthStartHidden = [] }
 
 let private loaded (month: BudgetMonth) : Model =
-    { Components.Budget.State.init () with Frame = Success frame; Month = Success month; ChosenMonth = (if month.Month = december then None else Some month.Month) }
+    { Components.Budget.State.init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success month; ChosenMonth = (if month.Month = december then None else Some month.Month) }
 
 let private pageTests =
     testList "Seite: Erklärung und „Braucht dich“" [
@@ -358,7 +358,7 @@ let private pageTests =
 
         testCase "Eine Kategorie des Vormonats: erst gewählt, dann der Wechsel in den Vormonat" <| fun () ->
             let jan = { monthWith january -137.21m (Some 0m) (Some -215.91m) [ food ] with PreviousMonthOverspentParts = Some (partsOf 0m 0 [ listedPart food ]) }
-            let model = { Components.Budget.State.init () with Frame = Success { frame with CurrentMonth = january; Months = [ december; january ] }; Month = Success jan }
+            let model = { Components.Budget.State.init () with OnPage = BudgetPageShown; Frame = Success { frame with CurrentMonth = january; Months = [ december; january ] }; Month = Success jan }
             let after, _, _ = Components.Budget.State.update (CauseClicked (CategoryInMonth (food.Id, december))) model
             Expect.equal (after.Selected |> Option.map (fun s -> s.CategoryId)) (Some food.Id) "gewählt"
             Expect.equal after.ChosenMonth (Some december) "im Vormonat"

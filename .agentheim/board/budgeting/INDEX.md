@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 117
+- **Doing:** 0
+- **Done:** 118
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-nv1td** — "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht" (bug) — `doing/budgeting-nv1td-ablehnung-geht-beim-verlassen-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-nv1td** — "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht" (bug) — `done/budgeting-nv1td-ablehnung-geht-beim-verlassen-verloren.md`
 - **budgeting-wks7m** — "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück" (bug) — `done/budgeting-wks7m-minus-ausgleichen-nimmt-doppelt-zurueck.md`
 - **budgeting-nnn6y** — "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“" (bug) — `done/budgeting-nnn6y-historie-unbekannte-kategorie.md`
 - **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `done/budgeting-c0kty-ladezeit-budget-auswerten.md`

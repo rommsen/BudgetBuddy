@@ -39,7 +39,7 @@ let private previewOf (after: decimal) (lines: TargetLine list) : TargetPreview 
 let private month : BudgetMonth = { Month = "2026-11-01"; ToBeBudgeted = eur 100m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [] }
 let private frame : BudgetFrame =
     { CurrentMonth = "2026-11-01"; Months = [ "2026-10-01"; "2026-11-01" ]; CategoryOrder = []; MonthStartHidden = [] }
-let private loaded = { init () with Frame = Success frame; Month = Success month }
+let private loaded = { init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success month }
 let private preview = previewOf 50m [ line "Essen" 0m 30m; line "Kleidung" 20m 20m ]
 
 let private reportOf (outcomes: LineOutcome list) (actual: Money option) : ApplyReport =

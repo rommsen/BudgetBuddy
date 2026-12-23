@@ -78,22 +78,11 @@ type MonthStartToggle =
     /// Über den Kopfknopf geschlossen.
     | MonthStartClosed
 
-/// Wo der Auftrag im Tab steht. Ob er läuft, sagt `Model.MoveInFlight`. Eine Absage bei offener Seite steht als rote
-/// Zeile über dem Hauptknopf (`SheetLine`, budgeting-kyxjj), die Form merkt sie sich nicht.
-type Submission =
-    | Editing
-    /// Eine Absage kam, während die Seite verlassen war, mit dem Text der Zeile: Sie hält den Tab beim Wiederkommen
-    /// einmal fest und steht dann in der Zeile über dem Hauptknopf (`backOnPage`, aufgerufen von `enterPage`). Jede
-    /// Änderung der Form und jeder Moduswechsel nimmt sie weg.
-    | RejectedAway of string
-
 /// Ein Aufruf aus dem Tab. Liegt auf `Model`, denn er überlebt Kategorie, Monat und Seite: am Tab
 /// hing er nur, solange der Tab lebte.
 type MoveCall =
     | NoMoveCall
     | MoveCallRunning
-    /// Läuft, und die Seite ist verlassen.
-    | MoveCallRunningAway
 
 /// Gilt der Monat im Modell als gelesen? Nach einer Bewegung stimmt der Fehlbetrag nicht mehr, bis ein
 /// Neu-Lesen gelingt: der Server rechnet ihn, das Fortschreiben kann es nicht (`withAssigned`).
@@ -133,7 +122,6 @@ type TransferForm = {
     /// aus dem aktuellen Monat.
     AmountInput: string option
     PickerOpen: bool
-    Submission: Submission
 }
 
 /// Entwurfszustand des Tabs Geld, Schlüssel Kategorie und Monat (`syncMoneyTab`).
@@ -224,7 +212,12 @@ let feedbackToneOf (tone: SheetLineTone) : Feedback.Tone =
 
 /// Eine Verschiebung aus dem Tab, wie sie gesendet wurde: Monat und Auftrag (budgeting-y1kkr, ADR 0099). Quelle für
 /// „Rückgängig“; der Client rechnet sie nicht aus dem Bericht zurück, der Zu verteilen nur am Vorzeichen erkennt.
-type SentMove = { Month: string; Request: MoveRequest }
+type SentMove = {
+    /// Die Kategorie, in deren Tab der Auftrag entstand: ihr gilt eine Ablehnung (budgeting-nv1td).
+    CategoryId: System.Guid
+    Month: string
+    Request: MoveRequest
+}
 
 /// Welcher Knopf im Tab Geld einen Auftrag hinausschickte (budgeting-kyxjj): nur er dreht, solange der Aufruf läuft.
 /// Steht im Zustand, weil der Modus während des Laufs wechseln kann.
@@ -238,8 +231,8 @@ type MoveButton =
 type TabSend =
     /// Holen, Abgeben oder der Fehlbetrag-Knopf: ist danach jede Zeile geschrieben, bietet die Zeile „Rückgängig“ an.
     | ForwardMove of button: MoveButton * sent: SentMove
-    /// Das Rückgängig selbst. Ein Rückgängig des Rückgängig gibt es nicht.
-    | UndoingMove
+    /// Das Rückgängig dieser Verschiebung. Ein Rückgängig des Rückgängig gibt es nicht.
+    | UndoingMove of SentMove
 
 /// Die eine Meldung im Sheet „Geld“ über dem Hauptknopf (Platz 2 aus ADR 0098). Sie bleibt bis zur nächsten Aktion im
 /// Sheet, bis zum Kategorie- oder Monatswechsel oder bis das Sheet schließt; der Wechsel zwischen Zuweisen, Holen und
@@ -384,7 +377,22 @@ type SelectedCategory = {
 /// Bricht er ab, ist nur dieser Monat unklar (`MonthUnclear`).
 type AssignManyCall = { Number: int; ForMonth: string }
 
+/// Welche Seite des Budgets gerade steht (budgeting-nv1td). Nur was steht, kann eine Antwort am Ort zeigen.
+type ShownPage =
+    /// Die Budget-Seite mit dem Inspektor.
+    | BudgetPageShown
+    /// Die Seite Targets prüfen.
+    | TargetCheckShown
+    /// Eine andere Seite der App, auch die allgemeine Historie und Kategorien verwalten.
+    | OtherPageShown
+
 type Model = {
+    /// Gesetzt beim Betreten (`PageEntered`, `TargetCheckEntered`), gelöscht beim Verlassen (`PageLeft`,
+    /// `TargetCheckAbandoned`), auch während ein Aufruf läuft.
+    OnPage: ShownPage
+    /// Namen der Kategorien, die ein nicht mehr geladener Monat oder eine frühere Prüfung zeigte: eine Meldung nennt den
+    /// Namen auch, während der Monat neu lädt (budgeting-nv1td).
+    LeftNames: Map<System.Guid, string>
     /// Laufender Monat, Monatsfenster und Reihenfolge. Je Seitenaufruf gelesen.
     Frame: RemoteData<BudgetFrame>
     /// Der gewählte Monat. `None` heißt laufender Monat: ein offener Tab springt am Monatsersten mit.
@@ -750,6 +758,9 @@ type ExternalMsg =
     /// Eine Meldung mit Ort: bei offenem Sheet die Zeile über dem Hauptknopf, sonst die Leiste (am PC der Toast).
     /// `update` löst sie auf (`routeSheetLine`), die App bekommt sie nie zu sehen.
     | ShowLine of SheetLine
+    /// Eine Ablehnung, ein unklarer Ausgang oder eine Warnung zu dieser Kategorie (budgeting-nv1td): die Zeile nur im
+    /// Panel genau dieser Kategorie, sonst mit ihrem Namen in der Leiste. Auch sie löst `routeSheetLine` auf.
+    | ShowCategoryLine of categoryId: System.Guid * SheetLine
     /// Sprung ins Kassenbuch auf diese Buchung.
     | JumpToEntry of System.Guid
     /// Zur allgemeinen Historie `#/budget/history`.
@@ -777,7 +788,9 @@ let NoCategoriesText = "Für diesen Monat gibt es keine sichtbaren Kategorien."
 let ApplyingText = "Wird angewendet …"
 
 let init () : Model =
-    { Frame = NotAsked
+    { OnPage = OtherPageShown
+      LeftNames = Map.empty
+      Frame = NotAsked
       ChosenMonth = None
       Month = NotAsked
       Targets = TargetsClosed

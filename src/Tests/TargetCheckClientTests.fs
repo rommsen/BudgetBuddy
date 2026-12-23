@@ -79,6 +79,7 @@ let private frame : BudgetFrame =
 /// Die Budget-Seite im laufenden Monat.
 let private page : Model =
     { Components.Budget.Types.init () with
+        OnPage = BudgetPageShown
         Frame = Success frame
         Month = Success (budgetMonth current)
         ChosenMonth = Some current }

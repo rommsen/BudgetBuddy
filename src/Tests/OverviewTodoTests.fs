@@ -449,6 +449,7 @@ let private dispatched (cmd: Elmish.Cmd<State.Msg>) : State.Msg list =
 /// Das Budget beim Betreten: Rahmen da, der laufende Monat wird mit Generation 3 geholt.
 let private budgetEntering : Components.Budget.Types.Model =
     { Components.Budget.Types.init () with
+        OnPage = Components.Budget.Types.BudgetPageShown
         Frame =
             Success
                 { CurrentMonth = "2026-11-01"; Months = [ "2026-11-01" ]; CategoryOrder = [ foodId; clothesId ]

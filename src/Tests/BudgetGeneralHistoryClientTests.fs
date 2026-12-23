@@ -41,6 +41,7 @@ let private frame : BudgetFrame =
 /// Die Budget-Seite im September statt im laufenden Oktober, Kategorie A gewählt.
 let private page : Model =
     { Components.Budget.Types.init () with
+        OnPage = BudgetPageShown
         Frame = Success frame
         Month = Success october
         ChosenMonth = Some "2026-09-01" }

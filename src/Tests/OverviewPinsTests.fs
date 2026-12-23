@@ -577,6 +577,7 @@ let pinErrorTests =
 /// Das Budget mit offenem Kategorie-Detail (Sheet, am PC Panel).
 let private inspectorOpen (budget: Components.Budget.Types.Model) : Components.Budget.Types.Model =
     { budget with
+        OnPage = Components.Budget.Types.BudgetPageShown
         Selected = Some { CategoryId = kids; Entries = NotAsked; History = NotAsked; ReturnPending = false } }
 
 [<Tests>]
