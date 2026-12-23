@@ -26,7 +26,7 @@ Cmd.OfAsync.either
     (fun () -> api.loadItems ())
     ()
     (Ok >> ItemsLoaded)
-    (fun ex -> ItemsLoaded (Error ex.Message))
+    (fun ex -> ItemsLoaded (Error (Retry.failureText ex)))
 
 // init mit Cmd
 let init () : Model * Cmd<Msg> =
