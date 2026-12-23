@@ -35,3 +35,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 **Doku**
 
 5. Styleguide §1 nennt Glow noch für positive Beträge und fokussierte Karten, §2 beschränkt ihn auf Hauptaktion und Rückmeldung (ADR 0087): §1 angleichen, ADR 0011 bekommt einen Nachtrag.
+
+**Zurücktaste am Handy**
+
+6. Popover und aufgeklappte Auswahlfelder sind keine Ebenen (ADR 0125): Zurück schließt das Sheet, in dem sie stehen, oder verlässt die Seite (Worker design-system-b4k7r).

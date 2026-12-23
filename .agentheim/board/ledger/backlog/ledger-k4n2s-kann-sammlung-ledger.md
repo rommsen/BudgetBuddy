@@ -62,6 +62,10 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 23. `probeLedgerEventMigrationOn` und `LedgerEventMigrationProbe` (`src/Server/Ledger/Persistence.fs`) ruft in der Produktion niemand. Die Probe im Budget ist mit infrastructure-pdp2v entfallen (Worker infrastructure-pdp2v).
 
+**Tasten**
+
+24. Am PC schließt Esc im Kassenbuch den Dialog „Abrufen“ nicht, weil die Seite die Taste nimmt (`KeyboardNavigation`). × und „Schließen“ gehen. Unter 1024 px ist es mit design-system-b4k7r behoben, `sheetOwnsEscape` müsste dafür „Abrufen“ auch ab 1024 px nennen (Conductor design-system-b4k7r, im Browser nachgestellt).
+
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
 - **Abgeglichene andere Seite eines alten Übertrags:** Löschen, Aufheben und Zielwechsel nehmen sie mit, obwohl BB sie an ihrem eigenen Konto sperrt. Nur Altbestand aus YNAB, „Rückgängig“ holt sie zurück. Sperren oder so lassen? Vorher in einer Sicherung zählen, ob es solche Paare gibt.
