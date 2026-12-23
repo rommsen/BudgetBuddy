@@ -135,11 +135,11 @@ let userNameTests =
             let fromLena, fromQuickAdd, fromBob = cashBy (UserInBb lenaUserId), cashBy QuickAdd, cashBy Bob
             Ledger.CommandHandlers.setEntryMemo (romanAt (at 9)) (EntryId fromLena) "Eis" |> run |> ignore
 
-            Expect.equal (shown fromLena) ("Lena in BB", [ "Lena in BB"; "Roman in BB" ]) "Lena erfasst, Roman ändert"
-            Expect.equal (shown fromQuickAdd) ("Roman in BB", [ "Roman in BB" ]) "Quick Add"
+            Expect.equal (shown fromLena) ("Lena", [ "Lena"; "Roman" ]) "Lena erfasst, Roman ändert"
+            Expect.equal (shown fromQuickAdd) ("Roman", [ "Roman" ]) "Quick Add"
             Expect.equal (shown fromBob) ("Bob", [ "Bob" ]) "Bob"
             withLenaNamed "Helena" (fun () ->
-                Expect.equal (shown fromLena) ("Helena in BB", [ "Helena in BB"; "Roman in BB" ]) "auch der alte Eintrag")
+                Expect.equal (shown fromLena) ("Helena", [ "Helena"; "Roman" ]) "auch der alte Eintrag")
 
         testCase "Budget: jeder Eintrag nennt seinen Nutzer, ohne Referenz ist es Roman, eine ungültige ist ein Lesefehler" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
@@ -186,11 +186,11 @@ let userNameTests =
             let rows = generalHistoryRows [ Movement movement; TargetPaused pause ]
             Expect.equal
                 (rows |> List.map (fun row -> (Components.Budget.History.rowItem row).Who))
-                [ "Lena in BB"; "Roman in BB" ]
+                [ "Lena"; "Roman" ]
                 "Kürzel"
             Expect.equal
                 ([ Movement movement; TargetPaused pause; Movement { movement with Origin = ObservedInYnab; UserName = None } ]
                  |> List.map Components.Budget.Inspector.entryWho)
-                [ "Lena in BB"; "Roman in BB"; "YNAB" ]
+                [ "Lena"; "Roman"; "YNAB" ]
                 "Tab Historie"
     ]

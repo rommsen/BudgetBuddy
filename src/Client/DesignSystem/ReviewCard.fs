@@ -400,6 +400,29 @@ let note (testId: string) (children: ReactElement list) : ReactElement =
 let noteName (text: string) : ReactElement =
     Html.b [ prop.className $"{FontWeights.semibold} {Colors.textPrimary}"; prop.text text ]
 
+/// Die offene Rückfrage auf der Karte: `note` mit Flagge, Name und Satz („Lena ist gefragt …“, „Lena fragt dich“). `act`: der
+/// Link „Erledigt“ hinter dem Satz bei einer Frage an den Nutzer dieses Geräts (ledger-xh9mz); seine 48 px Trefferfläche am
+/// Handy liegt im Kasten, der dadurch 50 px hoch ist. `running`: ein Aufruf zur Frage läuft, der Link ist gesperrt.
+let questionNote (testId: string) (name: string) (text: string) (act: Feedback.Act option) (running: bool) : ReactElement =
+    let textId = $"{testId}-text"
+    let flag = Icons.flagSolid Icons.XS Icons.Question
+    let sentence = Html.span [ prop.id textId; prop.className "min-w-0 break-words"; prop.children [ noteName name; Html.text $" {text}" ] ]
+    note testId [
+        match act with
+        | None ->
+            Html.span [ prop.className "inline-flex shrink-0 pt-0.5"; prop.children [ flag ] ]
+            sentence
+        | Some a ->
+            Html.div [
+                prop.className "-my-2.5 lg:my-0 flex min-w-0 items-center gap-2"
+                prop.children [
+                    Html.span [ prop.className "inline-flex shrink-0"; prop.children [ flag ] ]
+                    sentence
+                    Feedback.stateAct $"{testId}-act" textId a running
+                ]
+            ]
+    ]
+
 /// Abschnittskopf in der Karte (Prototyp `.sec-h`): Mono, gesperrt, Großbuchstaben, gedämpft.
 let sectionHead (text: string) : ReactElement =
     Html.p [

@@ -1273,7 +1273,7 @@ let amountRow (amountElement: ReactElement) (status: ReactElement) : ReactElemen
     ]
 
 /// Der Knopf „Geprüft“ bzw. „Als ungeprüft markieren“ über die ganze Breite (Prototyp `.btn.block`): `primary` als
-/// Hauptaktion bei einer ungeprüften Buchung, sonst neutral mit Rand (`Outline`). `busy`: der Aufruf läuft.
+/// Hauptaktion bei einer ungeprüften Buchung, sonst neutral mit Rand (`Outline`), auch „Geprüft“ neben einem anderen Hauptknopf (ledger-xh9mz). `busy`: der Aufruf läuft.
 let reviewButton (label: string) (primary: bool) (busy: bool) (onClick: unit -> unit) : ReactElement =
     block "detail-reviewed" [] [
         Button.view {
@@ -1281,7 +1281,8 @@ let reviewButton (label: string) (primary: bool) (busy: bool) (onClick: unit -> 
                 Text = label
                 Variant = (if primary then Button.Primary else Button.Outline)
                 IsBusy = busy
-                ClassName = Some "w-full"
+                // 40 px ab `md`: der Rand von `Outline` machte den Knopf sonst 2 px höher als gefüllt.
+                ClassName = Some "w-full md:h-10"
                 OnClick = onClick
         }
     ]
@@ -1454,9 +1455,10 @@ let AskMenu (framed: bool) (takesFocus: bool) (items: AskMenuItem list) (onClose
     ]
 
 /// Die offene Frage an den Nutzer dieses Geräts oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit Zeitpunkt, darunter
-/// „Erledigt“ über die ganze Breite. Der Zeitpunkt steht in `text-secondary`: `text-muted` hat auf der Tönung nur 4,00:1
+/// „Erledigt“ (`act`) über die ganze Breite; ohne `act` steht nur der Satz, neben der Karte „Fragen an dich“, die den Knopf
+/// trägt (ledger-xh9mz). Der Zeitpunkt steht in `text-secondary`: `text-muted` hat auf der Tönung nur 4,00:1
 /// (Abweichung von der Skizze, Review zu ledger-p2hd0). `busy`: ein Aufruf zur Frage läuft.
-let question (text: string) (time: string) (doneLabel: string) (busy: bool) (onDone: unit -> unit) : ReactElement =
+let question (text: string) (time: string) (act: Feedback.Act option) (busy: bool) : ReactElement =
     Html.div [
         prop.className "px-4 detail-inset py-2"
         prop.children [
@@ -1472,16 +1474,19 @@ let question (text: string) (time: string) (doneLabel: string) (busy: bool) (onD
                             Html.span [ prop.className $"{FontSizes.xs} font-normal {Colors.textSecondary}"; prop.text time ]
                         ]
                     ]
-                    Button.view {
-                        Button.defaultProps with
-                            Text = doneLabel
-                            Variant = Button.Primary
-                            Glow = false
-                            IsBusy = busy
-                            ClassName = Some "w-full"
-                            TestId = Some "detail-question-done"
-                            OnClick = onDone
-                    }
+                    match act with
+                    | Some a ->
+                        Button.view {
+                            Button.defaultProps with
+                                Text = a.Label
+                                Variant = Button.Primary
+                                Glow = false
+                                IsBusy = busy
+                                ClassName = Some "w-full"
+                                TestId = Some "detail-question-done"
+                                OnClick = a.OnClick
+                        }
+                    | None -> ()
                 ]
             ]
         ]

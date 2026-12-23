@@ -8,7 +8,7 @@ module Client.DesignSystem.HistoryList
 open Feliz
 open Client.DesignSystem.Tokens
 
-/// Ein Eintrag der Historie, schon als Text: `When` etwa „06.11. 18:40“, `Who` das Kürzel wie „Roman in BB“ (der
+/// Ein Eintrag der Historie, schon als Text: `When` etwa „06.11. 18:40“, `Who` das Kürzel wie „Roman“ (der
 /// Baustein setzt es nur in Großbuchstaben), `Amount` der fertig formatierte Betrag oder `None`.
 type Item = {
     Key: string

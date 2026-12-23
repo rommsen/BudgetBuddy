@@ -2703,10 +2703,14 @@ export const STATES = [
     open: async (page, { mobile }) => {
       await checkQuestionsPage(page, { mobile });
       // ledger-xbgv2: die Karte trägt dazu den Zustand „Ersetzt die Gegenbuchung vom … · Rückgängig“ unter dem Feld.
-      await mockReview(page, [{ ...REVIEW_QUEUE.plain, ReplacedCounterpartDate: "2025-03-10T00:00:00.0000000" }]);
+      // ledger-xh9mz: und den Kasten „Roman fragt dich“ mit dem Link „Erledigt“.
+      await mockReview(page, [
+        { ...REVIEW_QUEUE.plain, ReplacedCounterpartDate: "2025-03-10T00:00:00.0000000", OpenQuestion: openQuestion(guid(9504), USERS[0], USERS[1]) },
+      ]);
       await page.evaluate(() => (location.hash = "#/review"));
       await reviewOpen("review-card")(page);
       await page.locator('[data-testid="review-takeover"]').filter({ visible: true }).first().waitFor();
+      await page.locator('[data-testid="review-question-note-act"]').filter({ visible: true }).first().waitFor();
     },
     primary: reviewPrimary("Passt, weiter"),
     reach: reviewFoot,

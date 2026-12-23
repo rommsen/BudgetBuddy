@@ -247,6 +247,30 @@ let reducerTests =
                 Expect.equal (rowOf 1 back).OpenQuestion row.OpenQuestion "dieselbe Frage"
                 Expect.equal (back.QuestionCounts, back.DetailNote, external) (model.QuestionCounts, None, NoOp) "Zähler, ohne Meldung"
 
+        // ledger-xh9mz: höchstens ein gefüllter Knopf im Detail.
+        testCase "Geprüft ist nur bei einer Frage an mich ein Rahmenknopf: nach Erledigt gefüllt, nach Rückgängig wieder Rahmenknopf" <| fun () ->
+            let unreviewed (row: LedgerEntryView) : LedgerEntryView = { row with NeedsReview = true }
+            let primary (model: Model) = (detailReviewButtonFor model (rowOf 1 model)).Primary
+            Expect.isTrue (primary (modelWith [ unreviewed (entryOf 1) ])) "ohne Frage"
+            Expect.isTrue (primary (modelWith [ unreviewed (lenaQuestion 1) ])) "Frage an Lena"
+            let row = unreviewed (myQuestion 1)
+            let model = modelWith [ row ]
+            let command = ResolveQuestion row.OpenQuestion.Value.QuestionId
+            Expect.equal (detailResolveMsg model row) (Some (StartQuestion (idOf 1, command))) "Erledigt steht im Detail"
+            let button = detailReviewButtonFor model row
+            Expect.equal (button.Primary, button.Label, button.Msg) (false, "Geprüft", StartSetReviewMark (idOf 1, Reviewed)) "Rahmenknopf, dieselbe Wirkung"
+            let outcome = questionOutcome (idOf 1) row.OpenQuestion None
+            let sending = model |> step (StartQuestion (idOf 1, command))
+            Expect.isFalse (primary sending) "unterwegs"
+            let resolved = sending |> step (QuestionAnswered (idOf 1, command, Ok outcome))
+            Expect.isTrue (primary resolved) "nach Erledigt"
+            Expect.isNone (detailResolveMsg resolved (rowOf 1 resolved)) "Erledigt ist weg"
+            let undone =
+                resolved
+                |> step (StartUndoQuestion outcome.Undo.Value)
+                |> step (QuestionUndone (outcome.Undo.Value, Ok (questionOutcome (idOf 1) None row.OpenQuestion)))
+            Expect.isFalse (primary undone) "nach Rückgängig"
+
         testCase "nichts geändert: die Zeile zeigt den Stand der Antwort, ohne Meldung" <| fun () ->
             let unchanged : QuestionOutcome = { Question = Some (toLena (idOf 1)); Undo = None }
             let after, _, external = run (QuestionAnswered (idOf 1, AskUser lenaUser, Ok unchanged)) (modelWith [ entryOf 1 ])

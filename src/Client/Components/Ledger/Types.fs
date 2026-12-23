@@ -876,9 +876,13 @@ let questionReached (entry: LedgerEntryView) (command: QuestionCommand) : bool =
 /// Warum „Erneut“ nichts mehr tut, wenn an der Buchung weder die alte Frage noch das Ziel steht.
 let questionChangedReason = "Die Frage an der Buchung ist inzwischen eine andere."
 
+/// Was hinter dem Namen des Fragenden steht: im Satz (`questionText`) und im Kasten auf der Karte, dort mit hervorgehobenem
+/// Namen.
+let asksYouText = "fragt dich"
+
 /// Der Satz über der offenen Frage im Detail: „Lena fragt dich“, „Du hast Lena gefragt“, „Max hat Lena gefragt“.
 let questionText (users: QuestionUsers) (question: OpenQuestionView) : string =
-    if asksMe users question then $"{question.AskedByUserName} fragt dich"
+    if asksMe users question then $"{question.AskedByUserName} {asksYouText}"
     elif users.Me = Some question.AskedByUserId then $"Du hast {question.AskedUserName} gefragt"
     else $"{question.AskedByUserName} hat {question.AskedUserName} gefragt"
 
@@ -2513,6 +2517,10 @@ let reviewCardOf (model: Model) : LedgerEntryView option =
 
 /// Ist das Durchgehen „Fragen an dich“ (ledger-g6jy5)?
 let isQuestionWalk (model: Model) : bool = model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk)
+
+/// Steht das Detail als Panel neben der Karte „Fragen an dich“ (ledger-xh9mz)? Dann ist „Erledigt, weiter“ auf der Karte der
+/// einzige gefüllte Knopf. Am Handy verdeckt das Sheet die Karte.
+let detailBesideQuestionCard (model: Model) : bool = isQuestionWalk model && model.DetailForm = DetailPanel
 
 /// Ist der Hauptknopf der Karte frei? „Erledigt“ braucht keine Kategorie, „Passt“ schon (`reviewHasTarget`). Rein.
 let reviewCanFinish (model: Model) (entry: LedgerEntryView) : bool =
