@@ -241,7 +241,7 @@ let private restoreWithout (entryId: EntryId) =
 
 /// Satz und Betrag der letzten Historien-Zeile einer Buchung.
 let private lastHistory (entryId: EntryId) : string * Money option =
-    let line = loadEventsForEntry entryId |> run |> List.last |> Ledger.QueryHandlers.ReadModel.toHistoryLine false
+    let line = loadEventsForEntry entryId |> run |> List.last |> Ledger.QueryHandlers.ReadModel.toHistoryLine Map.empty false
     line.Description, line.Amount
 
 /// Lehnt ab mit genau diesem Satz. Dass kein Ereignis entsteht, prüft der Testfall an den Buchungen.

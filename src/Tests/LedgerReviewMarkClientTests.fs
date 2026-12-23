@@ -13,6 +13,7 @@ open Components.Ledger.Types
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
+    UserName = None
     Id = Guid.Parse $"0195f100-0000-7000-8000-0000000000{n:D2}"
     AccountId = Guid.Parse "0195e100-0000-7000-8000-000000000001"
     Date = DateTime(2026, 10, 1)

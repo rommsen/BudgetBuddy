@@ -1124,7 +1124,10 @@ let payeeCategoryTests =
         Ledger.QueryHandlers.getBookingCategoryForPayeeWith (fun _ -> async.Return last) (fun () -> async.Return rules) payee
         |> Async.RunSynchronously
     let (YnabCategoryId foodId) = food.CategoryId
-    testList "Buchung erfassen: Kategorie zum Payee (ledger-at63w)" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Buchung erfassen: Kategorie zum Payee (ledger-at63w)" [
         testCase "die letzte Kategorie dieses Payees geht vor der Regel" <| fun () ->
             Expect.equal (categoryFor (Some foodId) [ rule "Bäcker" ruleCategory ] "Bäckerei Lange") (Some food.CategoryId) "letzte Kategorie"
 

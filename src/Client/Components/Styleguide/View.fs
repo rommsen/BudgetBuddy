@@ -586,6 +586,13 @@ let private buttonSection =
                                 Button.rowIconAction "styleguide-row-icon-blocked" "Max Beispiel löschen" (Button.RowIconBlocked (Some "styleguide-attention-slot")) (Icons.x Icons.Row Icons.Inherit) ignore
                             ]
                         ]
+                        // infrastructure-hndrc: eine Antwort auf „Wer bist du?“.
+                        subTitle "Wahl über die volle Breite"
+                        note "choiceRow: 56 px hoch, Rand border-strong auf surface-elevated, Name links, Pfeil rechts. Gilt mit dem Tipp."
+                        Html.div [
+                            prop.className "max-w-sm"
+                            prop.children [ Button.choiceRow "styleguide-choice" "styleguide-choice-row" "Max" ignore ]
+                        ]
                         // budgeting-w9yt4: „Bearbeiten“ im Kopf des Blocks Angepinnt, Pin-Knopf im Kategorie-Detail (beide Stände),
                         // Platz eines fehlenden Pfeils, „Lösen“ (×) und Zeilen zum Ankreuzen im Sheet Angepinnt (angekreuzt,
                         // markiert, leer).
@@ -651,6 +658,15 @@ let private cardSection =
                 Html.div [
                     prop.className "max-w-sm"
                     prop.children [ Card.allDone "styleguide-all-done" "Alles erledigt" "Neue Aufgaben erscheinen nach dem nächsten Import." ]
+                ]
+                // still: Karte ohne Hover, wenn sie die ganze Seite ist („Wer bist du?“, infrastructure-hndrc).
+                Html.div [
+                    prop.className "max-w-sm"
+                    prop.children [
+                        Card.still "styleguide-card-still" "flex flex-col gap-2" [
+                            Html.p [ prop.className "text-sm text-text-secondary"; prop.text "still: ohne Hover und Übergang." ]
+                        ]
+                    ]
                 ]
                 // sheetMessage: leerer Zustand oder Ergebnis in einem Sheet, ohne Rahmen (Sheet „Abrufen“, banking-import-d0fey);
                 // ein gelungenes Ergebnis zeigt den Kopf in Grün.
@@ -3007,6 +3023,7 @@ let private navigationSection =
           OnNavigate = ignore
           SettingsActive = false
           OnSettings = ignore
+          UserName = Some "Roman"
           OnBrand = ignore
           // Zwei Gruppen (ledger-qj7tk, Navigation.sidebarGroupHead): „Budget“ ohne Summe im Kopf, „Vermögen“ mit Summe.
           Accounts =
@@ -3781,7 +3798,7 @@ let private DetailDemo () =
                 (HistoryList.list
                     "styleguide-history"
                     [ { Key = "5"; When = "11.09. 08:20"; Who = "YNAB"; Text = "In YNAB gelöscht"; Amount = None }
-                      { Key = "4"; When = "10.09. 18:10"; Who = "BB"; Text = "In BB als geprüft markiert"; Amount = None }
+                      { Key = "4"; When = "10.09. 18:10"; Who = "Roman in BB"; Text = "In BB als geprüft markiert"; Amount = None }
                       { Key = "3"; When = "10.09. 17:55"; Who = "REGEL"; Text = "Regel: Kategorie Lebensmittel gesetzt"; Amount = None }
                       { Key = "2"; When = "10.09. 17:55"; Who = "IMPORT"; Text = "Comdirect-Import: Buchung erfasst"; Amount = Some "-48,12 €" }
                       { Key = "1"; When = "10.09. 17:50"; Who = "BOB"; Text = "Barbuchung angelegt"; Amount = Some "-12,00 €" } ])
@@ -3796,13 +3813,13 @@ let private DetailDemo () =
                 prop.children [
                     HistoryList.listOf "styleguide-history-note" [
                         HistoryList.rowWithNote
-                            { Key = "3"; When = "05.11. 12:02"; Who = "BB"; Text = "Target 120,00 € → 150,00 €, Restaurant"; Amount = None }
+                            { Key = "3"; When = "05.11. 12:02"; Who = "Roman in BB"; Text = "Target 120,00 € → 150,00 €, Restaurant"; Amount = None }
                             [ Html.span [ prop.text "November 2026" ] ]
                         HistoryList.rowWithNote
                             { Key = "2"; When = "04.11. 07:55"; Who = "YNAB"; Text = "In YNAB zugewiesen, Auto"; Amount = Some "+20,00 €" }
                             [ Html.span [ prop.text "November 2026" ] ]
                         HistoryList.disclosureRow
-                            { Key = "1"; When = "01.11. 08:12"; Who = "BB"; Text = "Targets anwenden, 2 Kategorien"; Amount = Some "+860,00 €" }
+                            { Key = "1"; When = "01.11. 08:12"; Who = "Roman in BB"; Text = "Targets anwenden, 2 Kategorien"; Amount = Some "+860,00 €" }
                             [ Html.span [ prop.text "November 2026" ]; Badge.errorSmall "1 von 2 fehlgeschlagen" ]
                             "styleguide-history-note-lines"
                             true

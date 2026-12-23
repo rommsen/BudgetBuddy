@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 01:14 -- Task verified and completed: infrastructure-hndrc - "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-hndrc - "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie"
+**Summary:** BB fragt je Gerät einmal „Wer bist du?“, jede Entscheidung in Kassenbuch und Budget trägt den gewählten Nutzer, ohne bekannten Nutzer wird nichts geschrieben; Nutzer wechseln, anlegen und umbenennen in den Einstellungen
+**Duration:** 2h 20m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 128
+**Tests added:** 63
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 23:00 -- Batch started: [infrastructure-hndrc]
 
 **Type:** Work / Batch start

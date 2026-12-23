@@ -185,7 +185,8 @@ module private Screen =
           ExternalLinks = []
           PossibleDuplicate = None
           CategoryFromOrderId = false
-          ReplacedCounterpartDate = None }
+          ReplacedCounterpartDate = None
+          UserName = None }
 
     let oldCategory =
         { valuation with CategoryName = Some "Lebensmittel"; CategoryId = Some categoryId; CategoryGroupName = Some "Alltag" }

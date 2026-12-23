@@ -194,7 +194,23 @@ let private feedbackBar (model: Model) (dispatch: Msg -> unit) : ReactElement =
 // Main View
 // ============================================
 
-let view (model: Model) (dispatch: Msg -> unit) =
+let private appReady (model: Model) =
+    // Bereitschaftssignal für scripts/screenshot-route.mjs (design-system-yxrxb):
+    // ein unsichtbares, immer vorhandenes Element, dessen Attribut
+    // `data-app-ready` `State.isPageReady model` widerspiegelt. Ersetzt die
+    // frühere Heuristik über CSS-Klassen ("proto-spinner"/"animate-pulse"),
+    // die auf /styleguide nie auf "fertig" ging, weil deren Spinner/Skeletons
+    // Demo-Inhalte sind, keine echten Ladezustände. Als eigenes Element statt
+    // als Attribut auf appWrapper selbst, um dessen feste Prop-Liste
+    // (`Navigation.appWrapper`) unangetastet zu lassen.
+    Html.div [
+        prop.id "app-ready"
+        prop.custom ("data-app-ready", if isPageReady model then "true" else "false")
+        prop.style [ style.display.none ]
+    ]
+
+/// Die App mit Navigation und der offenen Seite.
+let private pages (model: Model) (dispatch: Msg -> unit) =
     let bottomNavHidden = hideBottomNav model
     // „Zurück“ einer Unterseite; das Ziel rechnet `backTarget` (Types.fs).
     let back () =
@@ -251,19 +267,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
     UrlRouter.UrlRouter (
         (UrlChanged >> dispatch),
             Navigation.appWrapper [
-                // Bereitschaftssignal für scripts/screenshot-route.mjs (design-system-yxrxb):
-                // ein unsichtbares, immer vorhandenes Element, dessen Attribut
-                // `data-app-ready` `State.isPageReady model` widerspiegelt. Ersetzt die
-                // frühere Heuristik über CSS-Klassen ("proto-spinner"/"animate-pulse"),
-                // die auf /styleguide nie auf "fertig" ging, weil deren Spinner/Skeletons
-                // Demo-Inhalte sind, keine echten Ladezustände. Als eigenes Element statt
-                // als Attribut auf appWrapper selbst, um dessen feste Prop-Liste
-                // (`Navigation.appWrapper`) unangetastet zu lassen.
-                Html.div [
-                    prop.id "app-ready"
-                    prop.custom ("data-app-ready", if isPageReady model then "true" else "false")
-                    prop.style [ style.display.none ]
-                ]
+                appReady model
 
                 // Navigation: Leiste unten am Handy, Rail von 768 bis 1023 px, Seitenleiste ab 1024 px.
                 Navigation.navigation {
@@ -271,6 +275,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
                     OnNavigate = fun navPage -> dispatch (NavigateFromMenu (fromNavPage navPage))
                     SettingsActive = (model.CurrentPage = Settings || model.CurrentPage = Styleguide)
                     OnSettings = fun () -> dispatch (NavigateFromMenu Settings)
+                    UserName = Components.Settings.Users.deviceUser model.Settings.Users |> Option.map (fun user -> user.Name)
                     OnBrand = fun () -> dispatch (NavigateFromMenu Overview)
                     Accounts = sidebarAccounts model dispatch
                     OverviewCount = Components.Overview.Types.reviewCount model.Overview
@@ -410,3 +415,17 @@ let view (model: Model) (dispatch: Msg -> unit) =
                     (fun id -> dispatch (FeedbackActClicked id))
             ]
     )
+
+let view (model: Model) (dispatch: Msg -> unit) =
+    // „Wer bist du?“ steht vor jeder Seite, ohne Navigation, bis dieses Gerät einen Nutzer hat (infrastructure-hndrc).
+    match Components.Settings.Users.usersToChoose model.Settings.Users with
+    | Some users ->
+        UrlRouter.UrlRouter (
+            (UrlChanged >> dispatch),
+            Navigation.appWrapper [
+                appReady model
+                Navigation.buddyFlight ()
+                Components.Settings.UsersView.whoPage users (Components.Settings.Types.UsersMsg >> SettingsMsg >> dispatch)
+            ]
+        )
+    | None -> pages model dispatch

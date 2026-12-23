@@ -47,6 +47,9 @@ let private pwaSubscription (_model: State.Model) : Elmish.Sub<State.Msg> =
                 member _.Dispose() = () }
     ]
 
+// Wechselt ein anderer Tab den Nutzer dieses Geräts, lädt dieser neu (infrastructure-hndrc).
+DeviceUser.reloadOnChangeElsewhere ()
+
 // Zugang des Remoting-Wächters, nur mit gesetztem Schalter (scripts/remoting-roundtrip.test.mjs, infrastructure-r3k7w).
 RemotingProbe.install ()
 

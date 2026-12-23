@@ -718,8 +718,8 @@ let private apiWirings =
       @"\bBankBalance\s*=\s*\{\s*Record\s*=\s*Ledger\.CommandHandlers\.recordBankBalance\s*;"
       // Budget-Seite (budgeting-c5w2n, budgeting-tehy1): Die `*With`-Wege sind auf eigener Datenbank getestet, hier
       // bleibt der Anschluss der laufenden App: Befehle über `destinationFor`, die echte Uhr, der Berliner Kalender.
-      @"\bbudgetApi\s*\(berlinZone:[^)]*\)\s*:\s*BudgetApi\s*=\s*budgetApiWith\s+destinationFor\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+berlinZone\s*(?:\n\s*\n|\z)"
-      @"\bRemoting\.fromValue\s+\(budgetApi\s+berlinZone\)"
+      @"\bbudgetApi\s*\(user:\s*RequestUser\)\s*\(berlinZone:[^)]*\)\s*:\s*BudgetApi\s*=\s*budgetApiWith\s+user\s+destinationFor\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+berlinZone\s*(?:\n\s*\n|\z)"
+      @"\bRemoting\.fromContext\s+\(fun\s+ctx\s*->\s*budgetApi\s+\(requestUser\s+ctx\)\s+berlinZone\)"
       @"\bliveLedgerInputPort\s*:\s*Server\.Budgeting\.QueryHandlers\.LedgerInputPort\s*=\s*\{\s*KnownCategories\s*=\s*fun\s*\(\)\s*->\s*async\s*\{\s*let!\s+names\s*=\s*Ledger\.Persistence\.loadCategoryNames\s*\(\)\s+in\s+return\s+names\s*\|>\s*Map\.keys\s*\|>\s*List\.ofSeq\s*\}\s+MonthlyActivity\s*=\s*Ledger\.QueryHandlers\.getMonthlyActivityByCategory\s+UncategorizedByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedByMonth\s+UncategorizedCountByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedCountByMonth\s+InflowFromOutsideByMonth\s*=\s*Ledger\.QueryHandlers\.getInflowFromOutsideByMonth\s+FirstEntryDate\s*=\s*Ledger\.Persistence\.loadFirstEntryDate\s*\}"
       // BBs Kette der Seite und der Befehle aus derselben Quelle (budgeting-q2h9k, budgeting-mz7gg): `runningChainPortWith`,
       // `bbChainSourceWith` und `destinationWith` sind per Verhalten getestet (BudgetWithoutYnabTests), hier bleibt der
@@ -735,7 +735,7 @@ let private apiWirings =
       @"\bbbTargetCheckPort\s+\(timedBbChainSource\s+timer\s+day\)\)\s+day\)"
       // Buchung erfassen (ledger-at63w): `addLedgerBookingWith` und die Abfragen sind mit Fake-Ports getestet, hier bleibt
       // der Anschluss an die echten Einstellungen und die echte Id.
-      @"\baddLedgerBooking\s*=\s*fun\s+request\s*->\s*addLedgerBookingWith\s+liveLedgerBookingPorts\s+\(liveBerlinDay\s*\(\)\)\s+\(byRomanNow\s*\(\)\)\s+request\b"
+      @"\baddLedgerBooking\s*=\s*fun\s+request\s*->\s*decideNow\s+user\s+\(fun\s+by\s*->\s*addLedgerBookingWith\s+liveLedgerBookingPorts\s+\(liveBerlinDay\s*\(\)\)\s+by\s+request\)"
       @"\bliveLedgerBookingPorts\s*:\s*LedgerBookingPorts\s*=\s*\{\s*Setting\s*=\s*Persistence\.Settings\.getSetting\s+NewEntryId\s*=\s*Ledger\.Events\.newEntryId\s*\}"
       @"\bgetLedgerBookingDefaultsWith\s+Persistence\.Settings\.getSetting\s+liveBerlinZone\.Value\s+DateTime\.UtcNow\b"
       @"\bgetBookingCategoryForPayeeWith\s+Ledger\.Persistence\.loadLastPayeeCategory\s+Persistence\.Rules\.getAllRules\s+payee\b"
@@ -743,8 +743,8 @@ let private apiWirings =
       // auf eigener Datenbank getestet (CategoryAdminTests). Hier bleibt die Seite der laufenden App auf der Datenbank der
       // Anwendung, mit dem Kassenbuch für BBs Verfügbar beim Deaktivieren, Guids von BB, der echten Uhr und dem Berliner
       // Kalender.
-      @"\bcategoryApi\s*\(berlinZone:[^)]*\)\s*:\s*CategoryApi\s*=\s*categoryApiWith\s+Persistence\.getConnection\s+Server\.Budgeting\.CommandHandlers\.liveLedgerActivityPort\s+Guid\.NewGuid\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+berlinZone\s*(?:\n\s*\n|\z)"
-      @"\bRemoting\.fromValue\s+\(categoryApi\s+berlinZone\)"
+      @"\bcategoryApi\s*\(user:\s*RequestUser\)\s*\(berlinZone:[^)]*\)\s*:\s*CategoryApi\s*=\s*categoryApiWith\s+user\s+Persistence\.getConnection\s+Server\.Budgeting\.CommandHandlers\.liveLedgerActivityPort\s+Guid\.NewGuid\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+berlinZone\s*(?:\n\s*\n|\z)"
+      @"\bRemoting\.fromContext\s+\(fun\s+ctx\s*->\s*categoryApi\s+\(requestUser\s+ctx\)\s+berlinZone\)"
       // Kategorie-Picker aus BBs Kategorienliste (budgeting-h5n8x): `categoryPickerWith` ist auf eigener Datenbank mit
       // Fake-Kassenbuch getestet (CategoryPickerListTests), hier bleibt der Anschluss an die Datenbank der Anwendung, das
       // Kassenbuch (für die Kette und die Aktivität, budgeting-mz7gg), die Uhr und den Berliner Kalender.
@@ -923,16 +923,16 @@ let hostedServiceGuardTests =
                   "Complete = SyncSessionManager.completeSession\n"
                   "Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey\n    BookImports = Ledger.CommandHandlers.pushBankImports\n"
                   "BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn \"%s\" }\n"
-                  "|> Remoting.fromValue (budgetApi berlinZone)\n"
-                  "addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) (byRomanNow ()) request\n"
+                  "|> Remoting.fromContext (fun ctx -> budgetApi (requestUser ctx) berlinZone)\n"
+                  "addLedgerBooking = fun request ->\n        decideNow user (fun by -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) by request)\n"
                   "let liveLedgerBookingPorts : LedgerBookingPorts = {\n    Setting = Persistence.Settings.getSetting\n    NewEntryId = Ledger.Events.newEntryId\n}\n"
                   "Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow\n"
                   "Ledger.QueryHandlers.getBookingCategoryForPayeeWith\n            Ledger.Persistence.loadLastPayeeCategory\n            Persistence.Rules.getAllRules\n            payee\n"
-                  "|> Remoting.fromValue (categoryApi berlinZone)\n"
+                  "|> Remoting.fromContext (fun ctx -> categoryApi (requestUser ctx) berlinZone)\n"
                   "    getCategories = fun () ->\n        categoryPickerWith\n            Persistence.getConnection\n            liveLedgerInputPort\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow\n            liveBerlinZone.Value\n\n"
                   "let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =\n    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort\n\n"
-                  "let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =\n    budgetApiWith destinationFor (fun () -> DateTime.UtcNow) berlinZone\n\n"
-                  "let categoryApi (berlinZone: TimeZoneInfo) : CategoryApi =\n    categoryApiWith\n        Persistence.getConnection\n        Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)\n        berlinZone\n\n"
+                  "let budgetApi (user: RequestUser) (berlinZone: TimeZoneInfo) : BudgetApi =\n    budgetApiWith user destinationFor (fun () -> DateTime.UtcNow) berlinZone\n\n"
+                  "let categoryApi (user: RequestUser) (berlinZone: TimeZoneInfo) : CategoryApi =\n    categoryApiWith\n        user\n        Persistence.getConnection\n        Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)\n        berlinZone\n\n"
                   "let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =\n    { KnownCategories = fun () -> async { let! names = Ledger.Persistence.loadCategoryNames () in return names |> Map.keys |> List.ofSeq }\n      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n      UncategorizedCountByMonth = Ledger.QueryHandlers.getUncategorizedCountByMonth\n      InflowFromOutsideByMonth = Ledger.QueryHandlers.getInflowFromOutsideByMonth\n      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
                   "    destinationWith liveRunningChainPort Persistence.getConnection today\n\n"
                   "        let day = today ()\n        let timer = newTimer ()\n        let month = Server.Budgeting.ReadTiming.monthOfValidated (Validation.validateMonthKey monthKeyText)\n        timedRead timer \"getBudgetMonth\" (Server.Budgeting.ReadTiming.ChainRead month) (fun () ->\n            budgetMonthFor monthKeyText (timedBbChainSource timer day))\n"
@@ -956,8 +956,8 @@ let hostedServiceGuardTests =
                   "UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth", "UncategorizedByMonth = (fun _ -> async.Return [])", "Kette ohne Unkategorisiertes"
                   "InflowFromOutsideByMonth = Ledger.QueryHandlers.getInflowFromOutsideByMonth", "InflowFromOutsideByMonth = (fun _ -> async.Return [])", "Zu verteilen ohne Überträge von außerhalb"
                   "FirstEntryDate = Ledger.Persistence.loadFirstEntryDate", "FirstEntryDate = (fun () -> async.Return None)", "Bezugssummen des Ankers ohne Beginn des Kassenbuchs"
-                  "budgetApiWith destinationFor", "budgetApiWith fakeDestination", "Befehle der Budget-Seite mit fremdem Monat"
-                  "categoryApiWith\n        Persistence.getConnection", "categoryApiWith\n        fakeConnection", "Kategorien auf fremder Datenbank"
+                  "budgetApiWith user destinationFor", "budgetApiWith user fakeDestination", "Befehle der Budget-Seite mit fremdem Monat"
+                  "        user\n        Persistence.getConnection", "        user\n        fakeConnection", "Kategorien auf fremder Datenbank"
                   "budgetMonthFor monthKeyText (timedBbChainSource timer day)", "budgetMonthFor monthKeyText (bbChainSourceWith liveRunningChainPort day)", "Lesen ohne Messung der Kette"
                   "        let day = today ()\n        let timer = newTimer ()", "        let day = DateOnly.FromDateTime DateTime.Today\n        let timer = newTimer ()", "Lesen am Prozess-Tag"
                   "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith fakeConnection liveLedgerInputPort", "Kette auf fremder Datenbank"
@@ -996,7 +996,7 @@ let hostedServiceGuardTests =
                   "liveImportTargetWith Persistence.Settings.getSetting", "liveImportTargetWith (fun _ -> async.Return None)", "Abruf ohne Settings"
                   "BookImports = Ledger.CommandHandlers.pushBankImports", "BookImports = fakeBook", "Abruf ohne Kassenbuch"
                   "Record = Ledger.CommandHandlers.recordBankBalance", "Record = (fun _ _ -> async.Return ())", "Abruf ohne Bankstand"
-                  "Remoting.fromValue (categoryApi berlinZone)", "Remoting.fromValue fakeCategoryApi", "anderer Kategorien-Server"
+                  "Remoting.fromContext (fun ctx -> categoryApi (requestUser ctx) berlinZone)", "Remoting.fromValue fakeCategoryApi", "anderer Kategorien-Server"
                   "        Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n        Guid.NewGuid", "        emptyLedger\n        Guid.NewGuid", "Deaktivieren ohne Kassenbuch"
                   "        Guid.NewGuid\n", "        (fun () -> Guid.Empty)\n", "Kategorien mit fester Id"
                   "        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)", "        Guid.NewGuid\n        (fun () -> DateTime.MinValue)", "Kategorien mit fester Uhr"
@@ -1009,11 +1009,11 @@ let hostedServiceGuardTests =
                   "getCategories = fun () ->\n        categoryPickerWith", "getCategories = fun () ->\n        fakePicker", "Picker ohne Liste"
                   "(fun () -> DateTime.UtcNow) berlinZone", "(fun () -> DateTime.MinValue) berlinZone", "feste Uhr"
                   "(fun () -> DateTime.UtcNow) berlinZone", "(fun () -> DateTime.UtcNow) TimeZoneInfo.Utc", "Budget-Seite in UTC"
-                  "Remoting.fromValue (budgetApi berlinZone)", "Remoting.fromValue fakeBudgetApi", "anderer Server"
+                  "Remoting.fromContext (fun ctx -> budgetApi (requestUser ctx) berlinZone)", "Remoting.fromValue fakeBudgetApi", "anderer Server"
                   "    Setting = Persistence.Settings.getSetting\n    NewEntryId", "    Setting = (fun _ -> async.Return None)\n    NewEntryId", "Erfassen ohne Settings"
                   "NewEntryId = Ledger.Events.newEntryId", "NewEntryId = (fun () -> festeId)", "Erfassen mit fester Id"
                   "addLedgerBookingWith liveLedgerBookingPorts", "addLedgerBookingWith fakeBookingPorts", "Erfassen mit anderen Ports"
-                  "(liveBerlinDay ()) (byRomanNow ()) request", "DateTime.UtcNow (byRomanNow ()) request", "Erfassen mit UTC-Tag"
+                  "(liveBerlinDay ()) by request", "DateTime.UtcNow by request", "Erfassen mit UTC-Tag"
                   "getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value", "getLedgerBookingDefaultsWith Persistence.Settings.getSetting TimeZoneInfo.Utc", "Vorbelegung in UTC"
                   "Persistence.Rules.getAllRules\n            payee", "(fun () -> async.Return [])\n            payee", "Kategorie zum Payee ohne Regeln" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label

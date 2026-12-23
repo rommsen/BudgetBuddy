@@ -154,7 +154,7 @@ let liveWiringTests =
                     Available = None
                     Hidden = false } ]
             |> run
-            let api = Server.Api.budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let api = Server.Api.budgetApi asRoman (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             Expect.equal (api.setPinnedCategories [ mirrored ] |> run) (Ok ()) "gespeichert"
             Expect.equal (api.getPinnedCategories () |> run) (Ok [ mirrored ]) "zurückgelesen"
             let unknown = Guid.NewGuid()

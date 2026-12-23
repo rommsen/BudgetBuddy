@@ -32,7 +32,7 @@ let private accountId = Guid.Parse "0195e29a-0000-7000-8000-000000000001"
 
 /// Zeile n in Kategorie `cat` (0: ohne Kategorie), Betrag -10.
 let private entryOf (n: int) (cat: int) : LedgerEntryView =
-    { Id = Guid.Parse $"0195f29a-0000-7000-8000-{n:D12}"
+    { UserName = None; Id = Guid.Parse $"0195f29a-0000-7000-8000-{n:D12}"
       AccountId = accountId
       Date = DateTime(2026, 10, 1)
       Amount = eur -10m

@@ -43,6 +43,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     SplitCategoryGroupNames: [],
     Splits: [],
     Origin: "MirroredFromYnab",
+    UserName: null,
     Removal: null,
     Reconciled: false,
     NeedsReview: false,

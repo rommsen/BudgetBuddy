@@ -33,9 +33,33 @@ let private liveBerlinZone =
 let private liveBerlinDay () : DateTime =
     Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow
 
-/// Der Urheber einer Entscheidung aus der Oberfläche, jetzt. Fest Roman, bis der Client mit infrastructure-hndrc den
-/// Nutzer mitschickt.
-let private byRomanNow () : Decision = { At = DateTime.UtcNow; User = romanUserId }
+// ============================================
+// Der Urheber einer Anfrage (infrastructure-hndrc, ADR 0121 Punkt 5)
+// ============================================
+
+/// Der Nutzer hinter einer Anfrage. Erst ein Schreibbefehl fragt danach, Lesen geht ohne.
+type RequestUser = unit -> Async<UserId option>
+
+/// Der Satz, wenn der Header `X-BB-User` fehlt oder BB den Nutzer nicht kennt.
+let unknownUserText = "Nicht gespeichert: BudgetBuddy weiß nicht, wer du bist. Bitte die Seite neu laden."
+
+/// Führt einen Schreibbefehl mit dem Nutzer der Anfrage und dem Zeitpunkt aus `utcNow` aus. Ohne Nutzer läuft er nicht,
+/// die Antwort ist `refused`. Der Befehl wird erst danach geprüft: ohne Nutzer zählt nur dieser Grund.
+let private asUserOr
+    (refused: 'E)
+    (user: RequestUser)
+    (utcNow: unit -> DateTime)
+    (command: Decision -> Async<Result<'T, 'E>>)
+    : Async<Result<'T, 'E>> =
+    async {
+        match! user () with
+        | None -> return Error refused
+        | Some id -> return! command { At = utcNow (); User = id }
+    }
+
+/// `asUserOr` für die Befehle, deren Fehler ein Satz ist.
+let private asUser (user: RequestUser) (utcNow: unit -> DateTime) (command: Decision -> Async<Result<'T, string>>) =
+    asUserOr unknownUserText user utcNow command
 
 // ============================================
 // Settings API Implementation
@@ -837,7 +861,13 @@ let private withChangedEntries
         | result -> return result
     }
 
-let ledgerApi : LedgerApi = {
+/// `asUser` mit der Uhr des Servers, für das Kassenbuch.
+let private decideNow (user: RequestUser) (command: Decision -> Async<Result<'T, string>>) =
+    asUser user (fun () -> DateTime.UtcNow) command
+
+/// Das Kassenbuch für eine Anfrage von `user`. Jeder schreibende Endpoint läuft über `decideNow`, auch „Papier einordnen“,
+/// das nur Zustand schreibt.
+let ledgerApi (user: RequestUser) : LedgerApi = {
     // Die Sichten der Kassenbuch-Seite (ledger-q5w9c). Sie lesen die Zustandstabellen;
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
     getLedgerAccounts = fun () -> Ledger.QueryHandlers.getLedgerAccounts ()
@@ -865,7 +895,7 @@ let ledgerApi : LedgerApi = {
     // Grenze (`Validation.validateSecurityClassification`, alle Fehler gesammelt) macht der Befehl vor der Sperre.
     getDepotAccountView = fun accountId -> Ledger.QueryHandlers.getDepotAccountView liveBerlinZone.Value accountId
     classifySecurity = fun input ->
-        async {
+        asUserOr [ unknownUserText ] user (fun () -> DateTime.UtcNow) (fun _ -> async {
             let choice =
                 match input.Choice with
                 | ClassifyAsWealth -> Ledger.Depot.KeepAsWealth
@@ -876,7 +906,7 @@ let ledgerApi : LedgerApi = {
             | Ok outcome ->
                 return Ok { OpenedAccountId = outcome.OpenedAccount |> Option.map (fun a -> let (LedgerAccountId id) = a.Id in id) }
             | Error errors -> return Error errors
-        }
+        })
 
     getLedgerMonthFlow = Ledger.QueryHandlers.getLedgerMonthFlow
 
@@ -884,30 +914,32 @@ let ledgerApi : LedgerApi = {
 
     // Prüfvermerk setzen (ledger-r777c, ADR 0050), unter der Schreib-Sperre.
     setReviewMark = fun entryId target ->
-        Ledger.CommandHandlers.setReviewMark (byRomanNow ()) (Ledger.Events.EntryId entryId) target
+        decideNow user (fun by -> Ledger.CommandHandlers.setReviewMark by (Ledger.Events.EntryId entryId) target)
 
     restoreReviewMark = fun entryId previous ->
-        Ledger.CommandHandlers.restoreReviewMark (byRomanNow ()) (Ledger.Events.EntryId entryId) previous
+        decideNow user (fun by -> Ledger.CommandHandlers.restoreReviewMark by (Ledger.Events.EntryId entryId) previous)
 
     // Kategorie ändern (ledger-k2rbn, ADR 0055), bei einem Übertrag der Weg zurück, unter der Schreib-Sperre.
     setEntryCategory = fun entryId target ->
-        withChangedEntries entryId (fun () ->
-            Ledger.CommandHandlers.setEntryCategory (byRomanNow ()) (Ledger.Events.EntryId entryId) target)
+        decideNow user (fun by ->
+            withChangedEntries entryId (fun () ->
+                Ledger.CommandHandlers.setEntryCategory by (Ledger.Events.EntryId entryId) target))
 
     // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs), unter der Schreib-Sperre.
-    setEntryTransfer = fun entryId target -> async {
+    setEntryTransfer = fun entryId target -> decideNow user (fun by -> async {
         match Validation.validateTransferRequest entryId target with
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
             return!
                 withChangedEntries entryId (fun () ->
-                    Ledger.CommandHandlers.setEntryTransfer (byRomanNow ()) (Ledger.Events.EntryId entryId) target)
-    }
+                    Ledger.CommandHandlers.setEntryTransfer by (Ledger.Events.EntryId entryId) target)
+    })
 
     // Split setzen oder aufheben (ledger-kxme4, ADR 0058).
     setEntrySplits = fun entryId lines ->
-        withChangedEntries entryId (fun () ->
-            Ledger.CommandHandlers.setEntrySplits (byRomanNow ()) (Ledger.Events.EntryId entryId) lines)
+        decideNow user (fun by ->
+            withChangedEntries entryId (fun () ->
+                Ledger.CommandHandlers.setEntrySplits by (Ledger.Events.EntryId entryId) lines))
 
     // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
     getBudgetAccounts = fun () -> Ledger.QueryHandlers.getBudgetAccounts ()
@@ -928,27 +960,28 @@ let ledgerApi : LedgerApi = {
     }
 
     // Buchung im Kassenbuch erfassen (ledger-at63w).
-    addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) (byRomanNow ()) request
+    addLedgerBooking = fun request ->
+        decideNow user (fun by -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) by request)
 
-    discardCapturedBooking = fun entryId -> discardCapturedBookingWith (byRomanNow ()) entryId
+    discardCapturedBooking = fun entryId -> decideNow user (fun by -> discardCapturedBookingWith by entryId)
 
     // Buchung löschen im Detail und Rückgängig (ledger-z6sya, ADR 0092).
-    deleteEntry = fun entryId -> deleteEntryWith (byRomanNow ()) entryId
+    deleteEntry = fun entryId -> decideNow user (fun by -> deleteEntryWith by entryId)
 
-    restoreDeletedEntry = fun entryId -> restoreDeletedEntryWith (byRomanNow ()) entryId
+    restoreDeletedEntry = fun entryId -> decideNow user (fun by -> restoreDeletedEntryWith by entryId)
 
     // Wartende Buchung (ledger-r7h2w, ADR 0093 Punkt 4): „Ist neu“, Verwerfen und Rückgängig.
     confirmEntryIsNew = fun entryId ->
-        Ledger.CommandHandlers.confirmEntryIsNew (byRomanNow ()) (Ledger.Events.EntryId entryId)
+        decideNow user (fun by -> Ledger.CommandHandlers.confirmEntryIsNew by (Ledger.Events.EntryId entryId))
 
     discardDuplicateEntry = fun entryId ->
-        Ledger.CommandHandlers.discardDuplicateEntry (byRomanNow ()) (Ledger.Events.EntryId entryId)
+        decideNow user (fun by -> Ledger.CommandHandlers.discardDuplicateEntry by (Ledger.Events.EntryId entryId))
 
     restoreDiscardedDuplicate = fun entryId ->
-        Ledger.CommandHandlers.restoreDiscardedDuplicate (byRomanNow ()) (Ledger.Events.EntryId entryId)
+        decideNow user (fun by -> Ledger.CommandHandlers.restoreDiscardedDuplicate by (Ledger.Events.EntryId entryId))
 
     revokeCounterpartTakeover = fun entryId ->
-        Ledger.CommandHandlers.revokeCounterpartTakeover (byRomanNow ()) (Ledger.Events.EntryId entryId)
+        decideNow user (fun by -> Ledger.CommandHandlers.revokeCounterpartTakeover by (Ledger.Events.EntryId entryId))
 
     getLedgerBookingDefaults = fun () ->
         Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow
@@ -960,64 +993,64 @@ let ledgerApi : LedgerApi = {
             payee
 
     // "Geprüft" für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-nhwrt): ein Ereignis je Buchung.
-    setReviewMarkBatch = fun selection -> Ledger.CommandHandlers.setReviewMarkBatch (byRomanNow ()) selection
+    setReviewMarkBatch = fun selection -> decideNow user (fun by -> Ledger.CommandHandlers.setReviewMarkBatch by selection)
 
-    restoreReviewMarkBatch = fun items -> Ledger.CommandHandlers.restoreReviewMarkBatch (byRomanNow ()) items
+    restoreReviewMarkBatch = fun items -> decideNow user (fun by -> Ledger.CommandHandlers.restoreReviewMarkBatch by items)
 
     // Kategorie für eine ganze Auswahl (ledger-w29y6): ein Ereignis je Buchung, unter der Schreib-Sperre.
     setEntryCategoryBatch = fun selection target ->
-        Ledger.CommandHandlers.setEntryCategoryBatch (byRomanNow ()) selection target
+        decideNow user (fun by -> Ledger.CommandHandlers.setEntryCategoryBatch by selection target)
 
     // Lena fragen: Flag setzen und zurücknehmen (ledger-xfjcp, ADR 0056), unter der Schreib-Sperre.
-    setLenaFlag = fun entryId target -> async {
+    setLenaFlag = fun entryId target -> decideNow user (fun by -> async {
         let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return! Ledger.CommandHandlers.setLenaFlag (byRomanNow ()) lenaColor (Ledger.Events.EntryId entryId) target
-    }
+        return! Ledger.CommandHandlers.setLenaFlag by lenaColor (Ledger.Events.EntryId entryId) target
+    })
 
     restoreFlag = fun entryId previous ->
-        Ledger.CommandHandlers.restoreFlag (byRomanNow ()) (Ledger.Events.EntryId entryId) previous
+        decideNow user (fun by -> Ledger.CommandHandlers.restoreFlag by (Ledger.Events.EntryId entryId) previous)
 
     // Memo bearbeiten (ledger-fa1fp, ADR 0062), unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
     setEntryMemo = fun entryId text ->
-        Ledger.CommandHandlers.setEntryMemo (byRomanNow ()) (Ledger.Events.EntryId entryId) text
+        decideNow user (fun by -> Ledger.CommandHandlers.setEntryMemo by (Ledger.Events.EntryId entryId) text)
 
     // Payee ändern (ledger-fxt09) und entfernen (ledger-pkrwd, `None`): Prüfung an der Grenze, dann das Kassenbuch,
     // unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
-    setEntryPayee = fun entryId payee -> async {
+    setEntryPayee = fun entryId payee -> decideNow user (fun by -> async {
         match Validation.validatePayeeChange entryId payee with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok target -> return! Ledger.CommandHandlers.setEntryPayee (byRomanNow ()) (Ledger.Events.EntryId entryId) target
-    }
+        | Ok target -> return! Ledger.CommandHandlers.setEntryPayee by (Ledger.Events.EntryId entryId) target
+    })
 
     // Betrag ändern (ledger-m7mye, ADR 0092): Prüfung an der Grenze, dann das Kassenbuch, unter der Schreib-Sperre.
-    setEntryAmount = fun entryId request -> async {
+    setEntryAmount = fun entryId request -> decideNow user (fun by -> async {
         match Validation.validateAmountChange request with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok amount -> return! Ledger.CommandHandlers.setEntryAmount (byRomanNow ()) (Ledger.Events.EntryId entryId) amount
-    }
+        | Ok amount -> return! Ledger.CommandHandlers.setEntryAmount by (Ledger.Events.EntryId entryId) amount
+    })
 
     // Betrag und Aufteilung einer aufgeteilten Buchung zusammen (ADR 0092 Punkt 3).
-    setEntrySplitsWithAmount = fun entryId request -> async {
+    setEntrySplitsWithAmount = fun entryId request -> decideNow user (fun by -> async {
         match Validation.validateAmountChange request.Amount with
         | Error errors -> return Error (String.concat " " errors)
         | Ok amount ->
             return!
                 withChangedEntries entryId (fun () ->
                     Ledger.CommandHandlers.setEntrySplitsWithAmount
-                        (byRomanNow ())
+                        by
                         (Ledger.Events.EntryId entryId)
                         request.Lines
                         amount)
-    }
+    })
 
     // Lena fragen für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-y54gr): ein Ereignis je Buchung, unter
     // der Schreib-Sperre.
-    setLenaFlagBatch = fun selection target -> async {
+    setLenaFlagBatch = fun selection target -> decideNow user (fun by -> async {
         let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return! Ledger.CommandHandlers.setLenaFlagBatch (byRomanNow ()) lenaColor selection target
-    }
+        return! Ledger.CommandHandlers.setLenaFlagBatch by lenaColor selection target
+    })
 
-    restoreFlagBatch = fun items -> Ledger.CommandHandlers.restoreFlagBatch (byRomanNow ()) items
+    restoreFlagBatch = fun items -> decideNow user (fun by -> Ledger.CommandHandlers.restoreFlagBatch by items)
 }
 
 // ============================================
@@ -1293,15 +1326,16 @@ let private berlinMonthKey (berlinZone: TimeZoneInfo) (now: DateTime) : string =
     Server.Budgeting.Domain.currentMonthKey (Server.Budgeting.Domain.berlinToday berlinZone now)
 
 /// Die Budget-Seite ohne Uhr: liest BBs Monat aus der Datenbank, alle Befehle schreiben nur in BB. `destinationOf`
-/// baut für den Berliner Tag den Monat der Befehle (in der Produktion `destinationFor`).
+/// baut für den Berliner Tag den Monat der Befehle (in der Produktion `destinationFor`). Jeder schreibende Endpoint läuft
+/// über `asUser` mit dem Nutzer der Anfrage, auch die, die nur Zustand schreiben.
 let budgetApiWith
+    (user: RequestUser)
     (destinationOf: DateOnly -> Server.Budgeting.CommandHandlers.WriteDestination)
     (utcNow: unit -> DateTime)
     (berlinZone: TimeZoneInfo)
     : BudgetApi =
     let today () = Server.Budgeting.Domain.berlinToday berlinZone (utcNow ())
-    // Fest Roman, bis der Client mit infrastructure-hndrc den Nutzer mitschickt.
-    let byRoman () : Decision = { At = utcNow (); User = romanUserId }
+    let decide command = asUser user utcNow command
     // Ladezeit im Server-Log (budgeting-j0n8b): je Anfrage ein eigener Timer, nach der Anfrage genau eine Zeile.
     // `gesamt_ms` endet vor der Serialisierung durch Fable.Remoting.
     let newTimer () = Server.Budgeting.ReadTiming.ReadTimer(Diagnostics.Stopwatch.GetTimestamp, Diagnostics.Stopwatch.Frequency)
@@ -1322,27 +1356,33 @@ let budgetApiWith
         previewTargetsWith (destinationOf day) day monthKeyText
 
       applyTargets = fun monthKeyText shown ->
-        let day = today ()
-        applyTargetsWith (destinationOf day) day (byRoman ()) monthKeyText shown
+        decide (fun by ->
+            let day = today ()
+            applyTargetsWith (destinationOf day) day by monthKeyText shown)
 
       moveMoney = fun monthKeyText request ->
-        let day = today ()
-        moveMoneyWith (destinationOf day) day (byRoman ()) monthKeyText request
+        decide (fun by ->
+            let day = today ()
+            moveMoneyWith (destinationOf day) day by monthKeyText request)
 
       assignMoney = fun monthKeyText request ->
-        let day = today ()
-        assignMoneyWith (destinationOf day) day (byRoman ()) monthKeyText request
+        decide (fun by ->
+            let day = today ()
+            assignMoneyWith (destinationOf day) day by monthKeyText request)
 
       assignMany = fun monthKeyText request ->
-        let day = today ()
-        assignManyWith (destinationOf day) day (byRoman ()) monthKeyText request
+        decide (fun by ->
+            let day = today ()
+            assignManyWith (destinationOf day) day by monthKeyText request)
 
       setTargetPause = fun monthKeyText request ->
-        let day = today ()
-        setTargetPauseWith (destinationOf day) day (byRoman ()) monthKeyText request
+        decide (fun by ->
+            let day = today ()
+            setTargetPauseWith (destinationOf day) day by monthKeyText request)
 
       changeCategoryTarget = fun monthKeyText request ->
-        changeCategoryTargetWith (Server.Budgeting.CommandHandlers.changeTargetIn Persistence.getConnection) (today ()) (byRoman ()) monthKeyText request
+        decide (fun by ->
+            changeCategoryTargetWith (Server.Budgeting.CommandHandlers.changeTargetIn Persistence.getConnection) (today ()) by monthKeyText request)
 
       getRecentMoveCategories = fun () -> Server.Budgeting.QueryHandlers.recentMoveCategories ()
 
@@ -1360,23 +1400,25 @@ let budgetApiWith
       getIncomeExpenseReport =
         fun query -> incomeExpenseReportWith Server.Budgeting.QueryHandlers.liveIncomeExpensePort (today ()) query
 
-      hideMonthStart = fun monthKeyText -> hideMonthStartWith Persistence.getConnection (today ()) (utcNow ()) monthKeyText
+      hideMonthStart = fun monthKeyText ->
+        decide (fun by -> hideMonthStartWith Persistence.getConnection (today ()) by.At monthKeyText)
 
       getPinnedCategories = fun () -> Server.Budgeting.Categories.pinnedCategoriesWith Persistence.getConnection
 
       setPinnedCategories =
         fun categoryIds ->
-            Server.Budgeting.Categories.setPinnedCategoriesWith
-                Persistence.getConnection
-                (fun () -> async {
-                    let! names = Ledger.Persistence.loadCategoryNames ()
-                    return names |> Map.keys |> Set.ofSeq })
-                (utcNow ())
-                categoryIds }
+            decide (fun by ->
+                Server.Budgeting.Categories.setPinnedCategoriesWith
+                    Persistence.getConnection
+                    (fun () -> async {
+                        let! names = Ledger.Persistence.loadCategoryNames ()
+                        return names |> Map.keys |> Set.ofSeq })
+                    by.At
+                    categoryIds) }
 
-/// Die Budget-Seite der laufenden App. `berlinZone` wie in `webApp`.
-let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =
-    budgetApiWith destinationFor (fun () -> DateTime.UtcNow) berlinZone
+/// Die Budget-Seite der laufenden App für eine Anfrage von `user`. `berlinZone` wie in `webApp`.
+let budgetApi (user: RequestUser) (berlinZone: TimeZoneInfo) : BudgetApi =
+    budgetApiWith user destinationFor (fun () -> DateTime.UtcNow) berlinZone
 
 // ============================================
 // Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1)
@@ -1387,8 +1429,10 @@ let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =
 /// `ledger_categories`, BBs Deaktivieren und Reihenfolge und den gespeicherten Stand des laufenden Monats; `ledger`
 /// liefert die Aktivität des Kassenbuchs für BBs Verfügbar beim Deaktivieren (`QueryHandlers.pickerFiguresWith`,
 /// budgeting-w6s2a). Die Schreibwege schreiben nur in BB, `newId` vergibt die Id einer neuen Kategorie oder Gruppe.
-/// `utcNow` ist die Uhr, `berlinZone` bestimmt den laufenden Monat.
+/// `utcNow` ist die Uhr, `berlinZone` bestimmt den laufenden Monat. Die Schreibwege laufen über `asUser`: sie schreiben nur
+/// Zustand, ohne bekannten Nutzer der Anfrage lehnen sie trotzdem ab.
 let categoryApiWith
+    (user: RequestUser)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (ledger: Server.Budgeting.CommandHandlers.LedgerActivityPort)
     (newId: unit -> Guid)
@@ -1402,30 +1446,34 @@ let categoryApiWith
             | Error e -> return Error (ynabErrorText e)
         }
     let refused (errors: string list) = async { return Error (String.concat " " errors) }
+    let decide command = asUser user utcNow command
     let currentMonth () = berlinMonthKey berlinZone (utcNow ())
     let figures monthKey () = pickerFiguresOn liveLedgerInputPort ledger connect monthKey
     { getCategoryGroups = fun () -> local (Server.Budgeting.Categories.groupsWith connect)
-      saveCategory = fun save -> local (Server.Budgeting.Categories.saveCategory connect newId (utcNow ()) save)
-      saveCategoryGroup = fun save -> local (Server.Budgeting.Categories.saveCategoryGroup connect newId (utcNow ()) save)
+      saveCategory = fun save -> decide (fun by -> local (Server.Budgeting.Categories.saveCategory connect newId by.At save))
+      saveCategoryGroup = fun save -> decide (fun by -> local (Server.Budgeting.Categories.saveCategoryGroup connect newId by.At save))
       setCategoryActive =
         fun save ->
-            match Validation.validateCategoryActiveSave save with
-            | Error errors -> refused errors
-            | Ok () ->
-                let month = currentMonth ()
-                local (Server.Budgeting.Categories.setCategoryActiveWith connect (figures month) month (utcNow ()) save)
-      setCategoryOrder = fun save -> local (Server.Budgeting.Categories.setCategoryOrderWith connect (utcNow ()) save)
+            decide (fun by ->
+                match Validation.validateCategoryActiveSave save with
+                | Error errors -> refused errors
+                | Ok () ->
+                    let month = currentMonth ()
+                    local (Server.Budgeting.Categories.setCategoryActiveWith connect (figures month) month by.At save))
+      setCategoryOrder = fun save -> decide (fun by -> local (Server.Budgeting.Categories.setCategoryOrderWith connect by.At save))
       setCategoryGroupActive =
         fun save ->
-            match Validation.validateCategoryGroupActiveSave save with
-            | Error errors -> refused errors
-            | Ok () ->
-                let month = currentMonth ()
-                local (Server.Budgeting.Categories.setCategoryGroupActiveWith connect (figures month) month (utcNow ()) save) }
+            decide (fun by ->
+                match Validation.validateCategoryGroupActiveSave save with
+                | Error errors -> refused errors
+                | Ok () ->
+                    let month = currentMonth ()
+                    local (Server.Budgeting.Categories.setCategoryGroupActiveWith connect (figures month) month by.At save)) }
 
-/// Die Seite Kategorien der laufenden App.
-let categoryApi (berlinZone: TimeZoneInfo) : CategoryApi =
+/// Die Seite Kategorien der laufenden App für eine Anfrage von `user`.
+let categoryApi (user: RequestUser) (berlinZone: TimeZoneInfo) : CategoryApi =
     categoryApiWith
+        user
         Persistence.getConnection
         Server.Budgeting.CommandHandlers.liveLedgerActivityPort
         Guid.NewGuid
@@ -1533,6 +1581,28 @@ let serverInfoApi : ServerInfoApi = {
     }
 }
 
+/// Die Nutzer auf `connect`, mit Ids aus `newId`. Ohne Header nutzbar: „Wer bist du?“ liest die Liste vor der Wahl.
+let usersApiWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (newId: unit -> Guid) : UsersApi = {
+    getUsers = fun () -> UserStore.getUsersWith connect
+    addUser = UserStore.addUserWith connect newId
+    renameUser = UserStore.renameUserWith connect
+}
+
+/// Die Nutzer der laufenden App.
+let usersApi : UsersApi = usersApiWith Persistence.getConnection Guid.NewGuid
+
+/// Der Nutzer der Anfrage aus dem Header `X-BB-User`, geprüft gegen die Liste in `users`.
+let private requestUser (ctx: Microsoft.AspNetCore.Http.HttpContext) : RequestUser =
+    let header =
+        match ctx.Request.Headers.TryGetValue UserHeader with
+        | true, values -> Some (values.ToString ())
+        | false, _ -> None
+    fun () ->
+        async {
+            use conn = Persistence.getConnection ()
+            return userOfHeader (UserStore.loadUsersOn conn) header
+        }
+
 /// `berlinZone` ist die beim Start aufgelöste Zeitzone Europe/Berlin (Bob-Tagesgrenze).
 let webApp (berlinZone: System.TimeZoneInfo) =
     // Die Bot-Schnittstelle (ADR 0066) steht vor Fable.Remoting; Pfade außerhalb von
@@ -1569,19 +1639,19 @@ let webApp (berlinZone: System.TimeZoneInfo) =
         Remoting.createApi()
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
-        |> Remoting.fromValue ledgerApi
+        |> Remoting.fromContext (fun ctx -> ledgerApi (requestUser ctx))
         |> Remoting.buildHttpHandler
 
         Remoting.createApi()
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
-        |> Remoting.fromValue (budgetApi berlinZone)
+        |> Remoting.fromContext (fun ctx -> budgetApi (requestUser ctx) berlinZone)
         |> Remoting.buildHttpHandler
 
         Remoting.createApi()
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
-        |> Remoting.fromValue (categoryApi berlinZone)
+        |> Remoting.fromContext (fun ctx -> categoryApi (requestUser ctx) berlinZone)
         |> Remoting.buildHttpHandler
 
         Remoting.createApi()
@@ -1594,5 +1664,11 @@ let webApp (berlinZone: System.TimeZoneInfo) =
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
         |> Remoting.fromValue serverInfoApi
+        |> Remoting.buildHttpHandler
+
+        Remoting.createApi()
+        |> Remoting.withRouteBuilder routeBuilder
+        |> Remoting.withErrorHandler errorHandler
+        |> Remoting.fromValue usersApi
         |> Remoting.buildHttpHandler
     ]

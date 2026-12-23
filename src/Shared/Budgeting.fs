@@ -826,6 +826,9 @@ type HistoryMovement = {
     ApplicationId: Guid
     /// Zeitpunkt des Festhaltens, UTC.
     OccurredAt: DateTime
+    /// Der heutige Name des Nutzers, der in BB entschieden hat. `None` für Beobachtetes und Übernommenes aus YNAB und
+    /// für Antworten eines älteren Servers.
+    UserName: string option
     Origin: HistoryOrigin
     /// "YYYY-MM-01".
     Month: string
@@ -860,6 +863,9 @@ type HistoryPause = {
     EventId: Guid
     /// Zeitpunkt des Festhaltens, UTC.
     OccurredAt: DateTime
+    /// Der heutige Name des Nutzers, der in BB entschieden hat. `None` für Beobachtetes und Übernommenes aus YNAB und
+    /// für Antworten eines älteren Servers.
+    UserName: string option
     /// "YYYY-MM-01".
     Month: string
     CategoryId: Guid
@@ -913,6 +919,9 @@ type HistoryTargetChange = {
     ChangeId: Guid
     /// Zeitpunkt des Festhaltens, UTC.
     OccurredAt: DateTime
+    /// Der heutige Name des Nutzers, der in BB entschieden hat. `None` für Beobachtetes und Übernommenes aus YNAB und
+    /// für Antworten eines älteren Servers.
+    UserName: string option
     /// Der Monat der Änderung, immer der laufende, "YYYY-MM-01".
     Month: string
     CategoryId: Guid
@@ -1157,6 +1166,9 @@ type HistoryRun = {
     RunId: Guid
     /// Zeitpunkt des Festhaltens, UTC: der jüngste seiner Bewegungen.
     OccurredAt: DateTime
+    /// Der heutige Name des Nutzers, der in BB entschieden hat. `None` für Beobachtetes und Übernommenes aus YNAB und
+    /// für Antworten eines älteren Servers.
+    UserName: string option
     Origin: HistoryOrigin
     /// "YYYY-MM-01".
     Month: string
@@ -1245,6 +1257,7 @@ let private historyRun (movements: HistoryMovement list) : HistoryRun =
             text, amount, []
     { RunId = first.ApplicationId
       OccurredAt = inOrder |> List.map (fun m -> m.OccurredAt) |> List.max
+      UserName = first.UserName
       Origin = first.Origin
       Month = first.Month
       Text = text
@@ -1266,6 +1279,9 @@ type HistoryTargetRow = {
     EntryId: Guid
     /// Zeitpunkt des Festhaltens, UTC.
     OccurredAt: DateTime
+    /// Der heutige Name des Nutzers, der in BB entschieden hat. `None` für Beobachtetes und Übernommenes aus YNAB und
+    /// für Antworten eines älteren Servers.
+    UserName: string option
     /// "YYYY-MM-01": bei einer Pause ihr Monat, bei einer Änderung `effectiveFrom` oder der Monat des Altbestands.
     Month: string
     /// "Art, Kategorie" wie bei den Durchläufen: "Target pausiert, Urlaub", "Target 50,00 € → 60,00 €, Urlaub".
@@ -1285,12 +1301,13 @@ type GeneralHistoryRow =
 /// seiner jüngsten Bewegung. Bei gleichem Zeitpunkt steht der Durchlauf vor der Pause und die Pause vor der
 /// Target-Änderung, wie in `mergeHistory`.
 let generalHistoryRows (entries: HistoryEntry list) : GeneralHistoryRow list =
-    let targetRow (entry: HistoryEntry) (categoryName: string) (month: string) =
+    let targetRow (entry: HistoryEntry) (userName: string option) (categoryName: string) (month: string) =
         let line = historyEntryLine entry
         let name = if String.IsNullOrEmpty categoryName then UnknownCategoryText else categoryName
         TargetRow
             { EntryId = line.EntryId
               OccurredAt = line.OccurredAt
+              UserName = userName
               Month = month
               Text = $"{line.Text}, {name}"
               Status = line.Status }
@@ -1305,8 +1322,8 @@ let generalHistoryRows (entries: HistoryEntry list) : GeneralHistoryRow list =
             match entry with
             | Movement _ -> None
             | TargetPaused p
-            | PauseLifted p -> Some (p.OccurredAt, 1, targetRow entry p.CategoryName p.Month)
-            | TargetChanged c -> Some (c.OccurredAt, 2, targetRow entry c.CategoryName c.Month))
+            | PauseLifted p -> Some (p.OccurredAt, 1, targetRow entry p.UserName p.CategoryName p.Month)
+            | TargetChanged c -> Some (c.OccurredAt, 2, targetRow entry c.UserName c.CategoryName c.Month))
     runs @ others
     |> List.sortWith (fun (timeA, rankA, _) (timeB, rankB, _) ->
         match compare timeB timeA with

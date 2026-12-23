@@ -2,7 +2,6 @@
 /// Logik (Zahl, Sperre, Texte) steht rein in `Components.Settings.Persons`, die View ruft sie nur auf.
 module Components.Settings.PersonsView
 
-open Fable.Core.JsInterop
 open Feliz
 open Types
 open Client.DesignSystem
@@ -11,24 +10,6 @@ open Components.Settings.Persons
 let introText = "Für „läuft auf“ im Steckbrief. Hat mit der Anmeldung nichts zu tun."
 
 let private renameFieldId (row: PersonRow) = $"settings-person-rename-{row.Person.Id}"
-
-/// Enter speichert, Esc bricht ab (nur das Umbenennen). Schließt Enter oder Esc eine IME-Eingabe ab (`isComposing`),
-/// gehört die Taste der Eingabe und löst nichts aus (wie `Modal.closesOnEscape`).
-let private onKeys (onEnter: unit -> unit) (onEscape: (unit -> unit) option) (e: Browser.Types.KeyboardEvent) =
-    let composing: bool = e?isComposing
-    match e.key, onEscape with
-    | _ when composing -> ()
-    | "Enter", _ ->
-        e.preventDefault ()
-        onEnter ()
-    | "Escape", Some cancel ->
-        e.preventDefault ()
-        e.stopPropagation ()
-        cancel ()
-    | _ -> ()
-
-let private errorText (errors: string list) : string option =
-    if errors.IsEmpty then None else Some (String.concat " " errors)
 
 /// Eine Zeile im Lesemodus: Name, Zahl der Steckbriefe, Umbenennen und Löschen.
 let private readRow (model: Model) (row: PersonRow) (dispatch: Msg -> unit) =
@@ -64,58 +45,19 @@ let private readRow (model: Model) (row: PersonRow) (dispatch: Msg -> unit) =
         ]
     ]
 
-/// Eine Zeile beim Umbenennen: Feld mit dem Namen, direkt darunter ein Fehler, dann Speichern und Abbrechen. Während
-/// des Speicherns nimmt das Feld keine Eingabe an (`ReadOnly`), der Fokus bleibt darin.
+/// Die Zeile beim Umbenennen (`NameFields.renameRow`).
 let private renameRow (rename: Rename) (row: PersonRow) (dispatch: Msg -> unit) =
-    let fieldId = renameFieldId row
-    let error = errorText rename.Errors
-    Html.li [
-        prop.key (string row.Person.Id)
-        prop.custom ("data-testid", "settings-person-rename-row")
-        prop.custom ("data-person", string row.Person.Id)
-        prop.className $"py-2 border-b {Tokens.Borders.subtle}"
-        prop.children [
-            // Am Handy steht das Feld allein in der Zeile, sein Fehler direkt darunter, „Speichern“ und „Abbrechen“ danach;
-            // ab sm stehen die Knöpfe neben dem Feld.
-            Html.div [
-                prop.className "flex flex-wrap items-start gap-2"
-                prop.children [
-                    Html.div [
-                        prop.className "w-full min-w-0 space-y-1.5 sm:w-auto sm:flex-1"
-                        prop.children [
-                            Input.text {
-                                Input.textInputDefaults with
-                                    Id = Some fieldId
-                                    Value = rename.Input
-                                    OnChange = RenameInputTyped >> dispatch
-                                    AriaLabel = Some (renameLabel row.Person.Name)
-                                    State = (match error with Some e -> Input.Error e | None -> Input.Normal)
-                                    AriaInvalid = error.IsSome
-                                    DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
-                                    ReadOnly = rename.Saving
-                                    AutoFocus = true
-                                    EnterKeyHint = Some "done"
-                                    ClassName = Some "w-full"
-                                    OnKeyDown = Some (onKeys (fun () -> dispatch SaveRename) (Some (fun () -> dispatch CancelRename)))
-                            }
-                            match error with
-                            | Some text -> Html.div [ prop.id (Input.fieldErrorId fieldId); prop.children [ ErrorDisplay.inline' text ] ]
-                            | None -> ()
-                        ]
-                    ]
-                    Button.view {
-                        Button.defaultProps with
-                            Text = "Speichern"
-                            Variant = Button.Outline
-                            IsBusy = rename.Saving
-                            KeepsFocus = true
-                            OnClick = fun () -> dispatch SaveRename
-                    }
-                    Button.ghost "Abbrechen" (fun () -> dispatch CancelRename)
-                ]
-            ]
-        ]
-    ]
+    NameFields.renameRow
+        { RowTestId = "settings-person-rename-row"
+          DataId = "data-person", string row.Person.Id
+          FieldId = renameFieldId row
+          Label = renameLabel row.Person.Name
+          Input = rename.Input
+          Errors = rename.Errors
+          Saving = rename.Saving
+          OnInput = RenameInputTyped >> dispatch
+          OnSave = fun () -> dispatch SaveRename
+          OnCancel = fun () -> dispatch CancelRename }
 
 let private rowsView (model: Model) (rows: PersonRow list) (dispatch: Msg -> unit) =
     if rows.IsEmpty then
@@ -137,44 +79,18 @@ let private rowsView (model: Model) (rows: PersonRow list) (dispatch: Msg -> uni
             ]
         ]
 
-/// Feld „Neue Person“ mit „Hinzufügen“ daneben. Fehler stehen am Feld, die Eingabe bleibt.
+/// Feld „Neue Person“ mit „Hinzufügen“ daneben (`NameFields.newNameForm`).
 let private newPersonForm (model: Model) (dispatch: Msg -> unit) =
-    let error = errorText model.AddErrors
-    Input.groupForSmallLabel
-        newPersonFieldId
-        "Neue Person"
-        error
-        (Html.div [
-            prop.className "flex items-center gap-2"
-            prop.children [
-                Html.div [
-                    prop.className "flex-1 min-w-0"
-                    prop.children [
-                        Input.text {
-                            Input.textInputDefaults with
-                                Id = Some newPersonFieldId
-                                Value = model.NewName
-                                OnChange = NewNameTyped >> dispatch
-                                Placeholder = "Name"
-                                State = (match error with Some e -> Input.Error e | None -> Input.Normal)
-                                AriaInvalid = error.IsSome
-                                DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId newPersonFieldId)
-                                EnterKeyHint = Some "done"
-                                ClassName = Some "w-full"
-                                OnKeyDown = Some (onKeys (fun () -> dispatch Add) None)
-                        }
-                    ]
-                ]
-                Button.view {
-                    Button.defaultProps with
-                        Text = "Hinzufügen"
-                        Variant = Button.Outline
-                        IsBusy = model.Adding.IsSome
-                        KeepsFocus = true
-                        OnClick = fun () -> dispatch Add
-                }
-            ]
-        ])
+    NameFields.newNameForm
+        { FieldId = newPersonFieldId
+          Label = "Neue Person"
+          FieldTestId = None
+          AddTestId = None
+          Value = model.NewName
+          Errors = model.AddErrors
+          Adding = model.Adding.IsSome
+          OnInput = NewNameTyped >> dispatch
+          OnAdd = fun () -> dispatch Add }
 
 /// Der Inhalt der Karte „Personen“ unter ihrem Kopf.
 let body (model: Model) (dispatch: Msg -> unit) =

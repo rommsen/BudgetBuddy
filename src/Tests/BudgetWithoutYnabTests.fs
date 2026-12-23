@@ -90,6 +90,7 @@ let private bbDb (anchor: BudgetAnchor option) =
     let conn, connect = BudgetEventsFixture.isolatedDb ()
     Budgeting.Persistence.createYnabReferenceSchemaOn conn
     CategoryList.createSchemaOn conn
+    Server.UserStore.createSchemaOn conn
     CategoryList.upsertOn conn listRows
     anchor |> Option.iter (Budgeting.Persistence.appendAnchorOn conn)
     conn, connect
@@ -893,7 +894,7 @@ let private commandTests =
 // „geschrieben“ (`Domain.historyWithoutYnab`), mit Ziel bleibt es „noch offen“.
 
 let private historyMovement origin (latest: LineOutcome option) (replacedBy: Guid option) : HistoryMovement =
-    { MovementId = Guid.NewGuid()
+    { UserName = None; MovementId = Guid.NewGuid()
       ApplicationId = Guid.NewGuid()
       OccurredAt = t0
       Origin = origin
@@ -908,7 +909,7 @@ let private historyMovement origin (latest: LineOutcome option) (replacedBy: Gui
 
 /// Eine Target-Änderung des Altbestands: angelegt mit Datum, also in zwei Schritten.
 let private legacyChange (latest: LineOutcome option) (dateStep: LineOutcome option) (sent: bool) : HistoryTargetChange =
-    { ChangeId = Guid.NewGuid()
+    { UserName = None; ChangeId = Guid.NewGuid()
       OccurredAt = t0
       Month = "2031-11-01"
       CategoryId = rent
@@ -956,7 +957,7 @@ let private historyPureTests =
             Expect.equal (statusesOf (historyWithoutYnab changes)) [ Some HistoryWritten; Some HistoryWritten; Some HistoryWritten ] "geschrieben"
 
         testCase "Target-Änderungen mit Ergebnis, nur in BB, und Pausen bleiben unverändert" <| fun () ->
-            let pause : HistoryPause = { EventId = Guid.NewGuid(); OccurredAt = t0; Month = "2031-11-01"; CategoryId = rent; CategoryName = "Miete" }
+            let pause : HistoryPause = { UserName = None; EventId = Guid.NewGuid(); OccurredAt = t0; Month = "2031-11-01"; CategoryId = rent; CategoryName = "Miete" }
             let entries =
                 [ TargetChanged (legacyChange (Some (Failed "Rate-Limit")) None true)
                   TargetChanged (legacyChange (Some Written) (Some (Failed "Datum")) true)
@@ -1093,7 +1094,7 @@ let private sharedTests =
                   Origin = MoneyAssigned; Month = month; CategoryId = category; CategoryName = "H4 Miete"; OldAssigned = 0L; NewAssigned = 25000L }
             let stored = BudgetEventsFixture.recordGroups [ stored ] |> List.head
             let api =
-                Server.Api.budgetApiWith (fun _ -> failwith "die Historie plant keinen Befehl") (fun () -> t0) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+                Server.Api.budgetApiWith asRoman (fun _ -> failwith "die Historie plant keinen Befehl") (fun () -> t0) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             let latestIn (api: Shared.Api.BudgetApi) =
                 let fromCategory =
                     match api.getCategoryHistory { CategoryId = category; Month = month } |> run with

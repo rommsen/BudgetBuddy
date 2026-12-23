@@ -80,7 +80,10 @@ let private initialize () =
 
 [<Tests>]
 let ledgerTests =
-    testList "Targets prüfen: Ausgaben aller Kategorien aus dem Kassenbuch (SQLite)" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Targets prüfen: Ausgaben aller Kategorien aus dem Kassenbuch (SQLite)" [
         testCase "Je Kategorie der Anteil, ohne Überträge, gelöschte, laufenden und 13. Monat, Erstattungen mindern" <| fun () ->
             initialize ()
             let a = catRef (Guid.NewGuid()) "Kategorie A P2zr6"
@@ -489,7 +492,7 @@ let endpointTests =
                        Validity = Server.Budgeting.Domain.SnapshotValidity.Current } : Server.Budgeting.Domain.YnabMonthSnapshot)
                 tx.Commit()
             let api =
-                Server.Api.budgetApiWith
+                Server.Api.budgetApiWith asRoman
                     (fun _ -> failwith "Targets prüfen plant keinen Befehl")
                     // 23:30 UTC am 31.10. ist in Berlin schon der 01.11.
                     (fun () -> DateTime(2026, 10, 31, 23, 30, 0, DateTimeKind.Utc))

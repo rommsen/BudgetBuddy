@@ -234,25 +234,29 @@ let loadRowsWith
             return factsheets |> Result.map (personRows persons)
     }
 
-/// Fokus nach dem nächsten Rendern, nur wenn er verloren ist (auf `body`) oder noch auf `From` steht: hat Roman
-/// inzwischen etwas anderes fokussiert, bleibt es dort (wie `previewFocusCmd` in `Components/Budget/State.fs`).
-let private focusLive (move: FocusMove) : unit =
+/// Fokus auf `target` nach dem nächsten Rendern, nur wenn er verloren ist (auf `body`) oder noch auf `from` steht: hat
+/// der Nutzer inzwischen etwas anderes fokussiert, bleibt es dort (wie `previewFocusCmd` in `Components/Budget/State.fs`).
+/// Beide sind Selektoren.
+let focusWhenLost (target: string) (from: string option) : unit =
     Browser.Dom.window.requestAnimationFrame (fun _ ->
         let document = Browser.Dom.document
         let active = document.activeElement
         let lost = isNull active || obj.ReferenceEquals (active, document.body)
         let stillOnFrom =
-            match move.From with
+            match from with
             | Some from ->
-                match document.querySelector (focusSelector from) with
+                match document.querySelector from with
                 | null -> false
                 | element -> obj.ReferenceEquals (element, active)
             | None -> false
         if lost || stillOnFrom then
-            match document.querySelector (focusSelector move.Target) with
+            match document.querySelector target with
             | null -> ()
             | element -> (element :?> Browser.Types.HTMLElement).focus ())
     |> ignore
+
+let private focusLive (move: FocusMove) : unit =
+    focusWhenLost (focusSelector move.Target) (move.From |> Option.map focusSelector)
 
 let livePorts: PersonsPorts = {
     LoadRows =

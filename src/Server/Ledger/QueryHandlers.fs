@@ -18,6 +18,7 @@ open System.Globalization
 open Shared.Domain
 open Ledger.Events
 open Ledger.Domain
+open Server.Users
 
 /// Das Kern-Persistenz-Modul (Settings). Alias, weil der einfache Name `Persistence`
 /// hier auf `Ledger.Persistence` zeigen wuerde.
@@ -48,6 +49,20 @@ module ReadModel =
         | Bob -> AddedByBob
         | OrderIdMatch _ -> MatchedByOrderId
         | DepotFetch -> ValuedFromDepot
+
+    /// Der heutige Name des Nutzers hinter einem Actor (ADR 0121). Quick Add trägt keine Id, dort hat immer Roman erfasst.
+    /// `None` bei allem, was kein Nutzer entschieden hat.
+    let userNameOf (names: UserNames) (actor: Actor) : string option =
+        match actor with
+        | UserInBb userId -> Map.tryFind userId names
+        | QuickAdd -> Map.tryFind romanUserId names
+        | YnabMirror
+        | ComdirectImport
+        | IngImport
+        | Rule _
+        | Bob
+        | OrderIdMatch _
+        | DepotFetch -> None
 
     /// Deutet Farbe und Name eines rohen YNAB-Flags (ADR 0032): der Name "Lena" (nach
     /// Trim, ohne Beachtung der Groß-/Kleinschreibung) ist *Rückfrage Lena*, jedes
@@ -159,6 +174,8 @@ module ReadModel =
                         { s with Target = ToCategory (categoryId, liveName categoryId name) }
                     | _ -> s)
             Origin = origin
+            // Ergänzt `withUserName`: der Nutzer steckt wie die Herkunft im ersten Ereignis.
+            UserName = None
             Removal = entry.Removal |> Option.map removalShown
             Reconciled = (entry.Cleared = Reconciled)
             NeedsReview = needsReview entry
@@ -176,6 +193,10 @@ module ReadModel =
             // Ergänzt `withReplacedCounterpart` aus dem Log (ledger-xbgv2).
             ReplacedCounterpartDate = None
         }
+
+    /// Setzt den Namen des Nutzers, der die Buchung in BB erfasst hat (infrastructure-hndrc).
+    let withUserName (names: UserNames) (actor: Actor option) (view: LedgerEntryView) : LedgerEntryView =
+        { view with UserName = actor |> Option.bind (userNameOf names) }
 
     /// Setzt „aus Bestellnummer“ (ledger-v6s7c): `orderIdCategorized` sind die Buchungen, deren
     /// jüngste Kategorisierung aus dem Order-ID-Abgleich kam (`loadOrderIdCategorizedEntries`).
@@ -589,11 +610,13 @@ module ReadModel =
         | EntryDetailsChangeObservedInYnab p when p.OldAmount <> p.NewAmount -> Some p.NewAmount
         | _ -> None
 
-    /// Ein gespeichertes Ereignis als Historien-Zeile. `removes`: das Ereignis hat die Buchung weggenommen.
-    let toHistoryLine (removes: bool) (recorded: RecordedLedgerEvent) : LedgerHistoryLine = {
+    /// Ein gespeichertes Ereignis als Historien-Zeile, mit dem heutigen Namen aus `names`. `removes`: das Ereignis hat die
+    /// Buchung weggenommen.
+    let toHistoryLine (names: UserNames) (removes: bool) (recorded: RecordedLedgerEvent) : LedgerHistoryLine = {
         Sequence = recorded.Sequence
         OccurredAt = recorded.Event.OccurredAt
         Origin = originOf recorded.Event.Actor
+        UserName = userNameOf names recorded.Event.Actor
         Description = describe recorded.Event.Body
         Amount = historyAmountOf recorded.Event.Body
         Removes = removes
@@ -604,14 +627,14 @@ module ReadModel =
     /// Markierung hängt am Zustand, nicht am Satz, damit jede Ursache ihren Zeitpunkt findet. Rein.
     /// Seit ledger-k2p9w hängt die Historie damit an derselben Zusage wie der Zustand: das Log lässt sich mit `apply`
     /// falten. Ein Log, das sich nicht falten lässt, bricht hier mit dem `invalidOp` aus `apply` ab, wie beim Laden.
-    let historyLinesOf (recorded: RecordedLedgerEvent list) : LedgerHistoryLine list =
+    let historyLinesOf (names: UserNames) (recorded: RecordedLedgerEvent list) : LedgerHistoryLine list =
         recorded
         |> List.sortBy (fun r -> r.Sequence)
         |> List.mapFold
             (fun (state: Entry option) r ->
                 let next = apply state r.Event
                 let wasCounting = state |> Option.forall (fun e -> e.Removal.IsNone)
-                toHistoryLine (wasCounting && next.Removal.IsSome) r, Some next)
+                toHistoryLine names (wasCounting && next.Removal.IsSome) r, Some next)
             None
         |> fst
 
@@ -659,13 +682,15 @@ let private entryViewsOf (entries: Entry list) : Async<LedgerEntryView list> =
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (entries |> List.map (fun e -> e.Id))
         let! partners = loadTransferPartners entries
         let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
+        let! userNames = Server.UserStore.loadUserNames ()
         return
             entries
             |> List.map (fun entry ->
                 let (EntryId entryGuid) = entry.Id
-                let origin =
-                    origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
+                let actor = origins |> Map.tryFind entryGuid
+                let origin = actor |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
+                |> ReadModel.withUserName userNames actor
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withReplacedCounterpart takeovers)
@@ -1061,7 +1086,8 @@ let getTransferTargets () : Async<TransferTargetView list> =
 let getEntryHistory (entryId: Guid) : Async<LedgerHistoryLine list> =
     async {
         let! events = Ledger.Persistence.loadEventsForEntry (EntryId entryId)
-        return ReadModel.historyLinesOf events
+        let! names = Server.UserStore.loadUserNames ()
+        return ReadModel.historyLinesOf names events
     }
 
 /// Die Einstellung "Lena fragen" (ADR 0056, Punkt 1): die gespeicherte Farbe und der Vorschlag

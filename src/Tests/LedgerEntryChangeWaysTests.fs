@@ -28,7 +28,7 @@ let private categories : YnabCategory list =
 
 /// Eine Buchung mit Kategorie, Payee "Rewe", Memo "Brot", Flag "Lena", noch zu prüfen.
 let private entryOf (n: int) (amount: decimal) : LedgerEntryView =
-    { Id = Guid.Parse $"0195f8a0-0000-7000-8000-{n:D12}"
+    { UserName = None; Id = Guid.Parse $"0195f8a0-0000-7000-8000-{n:D12}"
       AccountId = account
       Date = DateTime(2026, 11, n)
       Amount = eur amount

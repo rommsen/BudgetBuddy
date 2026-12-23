@@ -1193,6 +1193,27 @@ let validatePersonName (otherNames: string list) (raw: string) : Result<string, 
     if errors.IsEmpty then Ok name else Error errors
 
 // ============================================
+// Nutzer (infrastructure-hndrc)
+// ============================================
+
+let UserNameMaxLength = 30
+
+let UserNameMissingText = "Der Name fehlt."
+let UserNameTooLongText = $"Der Name hat höchstens {UserNameMaxLength} Zeichen."
+let UserNameTakenText = "Diesen Namen hat schon ein anderer Nutzer."
+
+/// Prüft den Namen eines Nutzers: ohne Rand 1 bis 30 Zeichen, eindeutig ohne Rücksicht auf Groß- und Kleinschreibung.
+/// `otherNames` sind die Namen der übrigen Nutzer. Ok trägt den Namen ohne Rand.
+let validateUserName (otherNames: string list) (raw: string) : Result<string, string list> =
+    let name = (raw |> Option.ofObj |> Option.defaultValue "").Trim()
+    let folded = name.ToLowerInvariant()
+    let errors =
+        [ if name = "" then UserNameMissingText
+          if name.Length > UserNameMaxLength then UserNameTooLongText
+          if otherNames |> List.exists (fun other -> other.Trim().ToLowerInvariant() = folded) then UserNameTakenText ]
+    if errors.IsEmpty then Ok name else Error errors
+
+// ============================================
 // Depot einrichten und Papier einordnen (ADR 0117 Punkt 2, ledger-zjh7n)
 // ============================================
 

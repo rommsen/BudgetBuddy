@@ -21,6 +21,7 @@ let private categoryGuid = Guid.Parse "0195c1f0-0000-7000-8000-000000000001"
 let private otherCategoryGuid = Guid.Parse "0195c1f0-0000-7000-8000-000000000002"
 
 let private view (payee: string option) (categoryId: Guid option) : LedgerEntryView = {
+    UserName = None
     Id = Guid.Parse "0195c1f0-0000-7000-8000-000000000100"
     AccountId = Guid.Parse "0195c1f0-0000-7000-8000-000000000200"
     Date = DateTime(2026, 10, 1)

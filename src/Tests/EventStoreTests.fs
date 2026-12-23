@@ -61,7 +61,10 @@ let private expectRejected (req: AppendRequest) =
 
 [<Tests>]
 let tests =
-    testList "Gemeinsame Ereignistabelle events" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Gemeinsame Ereignistabelle events" [
 
         testCase "zwei aufeinanderfolgende Anhängen in denselben Stream ergeben die Versionen 1 und 2" <| fun () ->
             setup ()

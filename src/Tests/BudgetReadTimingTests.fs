@@ -113,7 +113,7 @@ let private apiTests =
             let noCommand (_: DateOnly) =
                 Server.Budgeting.CommandHandlers.OnlyInBb (fun _ -> failwith "kein Befehl im Test")
             let now = DateTime(2031, 11, 20, 9, 0, 0, DateTimeKind.Utc)
-            let api = Server.Api.budgetApiWith noCommand (fun () -> now) TimeZoneInfo.Utc
+            let api = Server.Api.budgetApiWith asRoman noCommand (fun () -> now) TimeZoneInfo.Utc
             let call (work: unit -> unit) =
                 let lines = stderrOf work |> timingLines
                 Expect.hasLength lines 1 $"genau eine Zeile: {lines}"

@@ -89,7 +89,7 @@ let private names (model: State.Model) =
     | other -> failtest $"keine Kategorien: %A{other}"
 
 let private entry : LedgerEntryView =
-    { Id = Guid.Parse "0195f600-0000-7000-8000-000000000001"
+    { UserName = None; Id = Guid.Parse "0195f600-0000-7000-8000-000000000001"
       AccountId = Guid.Parse "0195e600-0000-7000-8000-000000000001"
       Date = DateTime(2026, 12, 1)
       Amount = { Amount = -10m; Currency = "EUR" }

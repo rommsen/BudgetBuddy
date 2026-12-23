@@ -21,6 +21,7 @@ let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" 
 let private accountId (n: int) = Guid.Parse $"0195cc00-0000-7000-8000-0000000000{n:D2}"
 
 let private entryView (accId: Guid) (date: DateTime) (payee: string) : LedgerEntryView = {
+    UserName = None
     Id = Guid.NewGuid()
     AccountId = accId
     Date = date
@@ -52,6 +53,7 @@ let private splitLine (amount: decimal) : TransactionSplit = {
 }
 
 let private historyLineAt (sequence: int) : LedgerHistoryLine = {
+    UserName = None
     Sequence = sequence
     OccurredAt = DateTime(2026, 3, 1).AddDays(float sequence)
     Origin = MirroredFromYnab

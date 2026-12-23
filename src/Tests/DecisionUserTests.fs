@@ -12,6 +12,7 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Server.Users
+open Server.UserStore
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at (hour: int) = DateTime(2026, 12, 20, hour, 0, 0, DateTimeKind.Utc)
@@ -176,7 +177,7 @@ let edgeTests =
         testCase "Memo, Payee, Betrag, Prüfvermerk, Löschen und Rückgängig tragen Romans Id und die Uhrzeit des Servers" <| fun () ->
             setup ()
             let entry = seedCash Bob
-            let api = Server.Api.ledgerApi
+            let api = Server.Api.ledgerApi asRoman
             let before = DateTime.UtcNow
             api.setEntryMemo entry "Eis" |> run |> okOrFail "Memo"
             api.setEntryPayee entry (Some "Eisdiele") |> run |> okOrFail "Payee"
@@ -207,7 +208,7 @@ let edgeTests =
             Budgeting.Persistence.appendOn conn stream [ lenaAt (at 8), Budgeting.Events.BudgetEvent.TargetSet { Rule = target; EffectiveFrom = "2026-12" } ]
             |> ignore
             let api =
-                Server.Api.budgetApiWith
+                Server.Api.budgetApiWith asRoman
                     (fun _ -> failtest "ein Target braucht keinen Monat der Befehle")
                     (fun () -> at 9)
                     (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")

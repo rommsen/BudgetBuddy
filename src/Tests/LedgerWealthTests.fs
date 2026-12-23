@@ -424,7 +424,7 @@ let endpointTests =
             let observedAt = lastMonth.AddDays(5.0).AddHours 12.0
             observe depot observedAt 800m
             let query = { FirstMonth = lastMonth.ToString "yyyy-MM-dd"; LastMonth = (lastMonth.AddMonths 1).ToString "yyyy-MM-dd" }
-            match Server.Api.ledgerApi.getWealth query |> run with
+            match (Server.Api.ledgerApi asRoman).getWealth query |> run with
             | Error message -> failtest message
             | Ok view ->
                 Expect.equal (view.Points |> List.map (fun p -> p.IsToday)) [ false; true ] "Monatsende und heute"
@@ -460,7 +460,7 @@ let endpointTests =
                   BalanceBefore = eur 800m; Balancing = Full; PricedAt = lastMonth.AddDays 11.0; ObservedAt = lastMonth.AddDays 11.0
                   StatementTime = None; Positions = [] })
             let query = { FirstMonth = lastMonth.ToString "yyyy-MM-dd"; LastMonth = lastMonth.ToString "yyyy-MM-dd" }
-            match Server.Api.ledgerApi.getWealth query |> run with
+            match (Server.Api.ledgerApi asRoman).getWealth query |> run with
             | Error message -> failtest message
             | Ok view ->
                 let catchAll = { account "Depot" SecuritiesAccount OutsideBudget with Id = depot.CatchAllAccountId }

@@ -53,7 +53,7 @@ let private budgetCategory (available: decimal) (under: decimal option) (pause: 
       Deactivated = None }
 
 let private pauseEvent (id: Guid) : HistoryPause =
-    { EventId = id
+    { UserName = None; EventId = id
       OccurredAt = DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc)
       Month = "2026-11-01"
       CategoryId = Guid.NewGuid()
@@ -498,7 +498,10 @@ let private persistenceTests =
 
 let private boundaryTests =
     let request id = { CategoryId = id; Intent = PauseTarget; CommandId = None }
-    testList "Pause: Grenze" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Pause: Grenze" [
         test "Ungültiger Monat und leere Kategorie werden zusammen gemeldet" {
             match Server.Validation.validateTargetPauseRequest current "kein-monat" (request Guid.Empty) with
             | Error errors -> Expect.equal errors.Length 2 $"beide: {errors}"
@@ -513,7 +516,7 @@ let private boundaryTests =
         }
         test "Der Live-Anschluss lehnt Pausieren außerhalb von BBs Fenster ab" {
             // Der Weg endet vor jedem Schreiben, weil 2099 außerhalb des Fensters liegt (budgeting-wjcqg).
-            let api = Server.Api.budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let api = Server.Api.budgetApi asRoman (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             let result = api.setTargetPause "2099-01-01" (request (Guid.NewGuid())) |> run
             Expect.equal result (Error "Monat nicht offen") "BBs Fenster"
         }
@@ -522,7 +525,7 @@ let private boundaryTests =
             let f, k = fakeWith ()
             // In Berlin schon der 1. Dezember: der November ist vergangen.
             let lateUtc = DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc)
-            let api = Server.Api.budgetApiWith (fun _ -> f.Destination) (fun () -> lateUtc) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let api = Server.Api.budgetApiWith asRoman (fun _ -> f.Destination) (fun () -> lateUtc) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             Expect.equal (api.setTargetPause "2026-11-01" (request k) |> run) (Error PausePastMonthText) "November vergangen"
             Expect.equal (api.setTargetPause "2026-12-01" (request k) |> run) (Ok (Some PausedInBb)) "Dezember pausiert"
             use conn = global.Persistence.getConnection ()

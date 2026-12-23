@@ -248,7 +248,7 @@ let deletionDomainTests =
                 "In BB wiederhergestellt"
                 "Wiederherstellen"
             let line =
-                Ledger.QueryHandlers.ReadModel.toHistoryLine false {
+                Ledger.QueryHandlers.ReadModel.toHistoryLine Map.empty false {
                     Sequence = 2; EventType = "EntryDeletedInBb"; SchemaVersion = 1
                     Event = { EntryId = newEntryId (); OccurredAt = at; Actor = romanInBb; Body = EntryDeletedInBb deletedPayload }
                 }

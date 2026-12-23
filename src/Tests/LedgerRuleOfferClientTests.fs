@@ -17,7 +17,7 @@ let private haushalt = YnabCategoryId (Guid.Parse "0195c100-0000-7000-8000-00000
 let private guidOf (YnabCategoryId g) = g
 
 let private entryOf (n: int) (payee: string option) : LedgerEntryView =
-    { Id = Guid.Parse $"0195f600-0000-7000-8000-{n:D12}"
+    { UserName = None; Id = Guid.Parse $"0195f600-0000-7000-8000-{n:D12}"
       AccountId = Guid.Parse "0195e600-0000-7000-8000-000000000001"
       Date = DateTime.Today
       Amount = eur -10m

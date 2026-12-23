@@ -61,14 +61,17 @@ let private pipelineCalls : Map<string, HttpMethod * string * string option> =
         "FactsheetApi", (HttpMethod.Post, "/api/FactsheetApi/getPersons", Some "[]")
         // design-system-bf7ry: ohne BB_VERSION `null`.
         "ServerInfoApi", (HttpMethod.Post, "/api/ServerInfoApi/getServerVersion", Some "[]")
+        // infrastructure-hndrc: die Nutzer, ohne Header lesbar.
+        "UsersApi", (HttpMethod.Post, "/api/UsersApi/getUsers", Some "[]")
     ]
 
-let private withTestHost (body: HttpClient -> unit) =
+let withTestHost (body: HttpClient -> unit) =
     Persistence.initializeDatabase ()
     EventStore.initializeSchema ()
     Ledger.Persistence.initializeLedgerSchema ()
     Budgeting.Persistence.initializeBudgetingSchema ()
     Server.Factsheets.Persistence.initializeFactsheetsSchema ()
+    Server.UserStore.initializeUsersSchema ()
     let builder = WebApplication.CreateBuilder()
     builder.WebHost.UseTestServer() |> ignore
     builder.Services.AddGiraffe() |> ignore
@@ -81,11 +84,16 @@ let private withTestHost (body: HttpClient -> unit) =
     finally
         app.StopAsync().GetAwaiter().GetResult()
 
-let private send (client: HttpClient) (meth: HttpMethod, path: string, body: string option) : int * string =
+/// Wie `send`, mit dem Header `X-BB-User` der Anfrage (infrastructure-hndrc), `None` ohne.
+let sendAs (user: string option) (client: HttpClient) (meth: HttpMethod, path: string, body: string option) : int * string =
     use request = new HttpRequestMessage(meth, path)
+    user |> Option.iter (fun id -> request.Headers.Add(Shared.Api.UserHeader, id))
     body |> Option.iter (fun b -> request.Content <- new StringContent(b, Encoding.UTF8, "application/json"))
     use response = client.SendAsync(request).GetAwaiter().GetResult()
     int response.StatusCode, response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+
+/// Schreibbefehle laufen mit Romans Id, wie sie der Client mitschickt.
+let private send (client: HttpClient) call = sendAs (Some (Server.Users.userIdText Server.Users.romanUserId)) client call
 
 [<Tests>]
 let pipelineTests =

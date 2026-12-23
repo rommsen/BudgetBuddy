@@ -1,10 +1,9 @@
 /// Die Nutzer von BudgetBuddy und der Urheber einer Entscheidung (Context `infrastructure`). Nutzer sind Zustand
 /// (ADR 0083): Tabelle `users`, ohne Anmeldung, Rechte und Passwort. Ereignisse tragen nur die Id (`events.actor_ref`).
+/// Hier stehen die reinen Teile, die Tabelle liegt in `Server.UserStore`.
 module Server.Users
 
 open System
-open Microsoft.Data.Sqlite
-open Dapper
 open Shared.Domain
 
 /// Romans feste Id. Sie steht in gespeicherten Ereignissen und ändert sich nie. Ereignisse `UserInBb` ohne
@@ -24,26 +23,28 @@ type Decision = {
 /// Die Nutzer-Id als Text für `users.user_id` und `events.actor_ref` (Format `D`).
 let userIdText (UserId id) : string = id.ToString "D"
 
-/// Legt `users` an und sät Roman und Lena. Wiederholbar: eine vorhandene Zeile bleibt, wie sie ist, eine Umbenennung
-/// übersteht damit den Neustart.
-let createSchemaOn (conn: SqliteConnection) : unit =
-    conn.Execute(
-        """CREATE TABLE IF NOT EXISTS users (
-               user_id  TEXT    NOT NULL PRIMARY KEY,
-               name     TEXT    NOT NULL,
-               position INTEGER NOT NULL
-           )"""
-    )
-    |> ignore
-    conn.Execute(
-        """INSERT INTO users (user_id, name, position)
-           VALUES (@roman, 'Roman', 0), (@lena, 'Lena', 1)
-           ON CONFLICT(user_id) DO NOTHING""",
-        {| roman = userIdText romanUserId; lena = userIdText lenaUserId |}
-    )
-    |> ignore
+/// Der Nutzer hinter der Referenz einer Entscheidung `UserInBb`: ohne Referenz Roman, sonst die gespeicherte Id. Gilt in
+/// Kassenbuch und Budget.
+let userOfReference (reference: string option) : Result<UserId, string> =
+    match reference with
+    | None -> Ok romanUserId
+    | Some id ->
+        match Guid.TryParse id with
+        | true, guid -> Ok (UserId guid)
+        | false, _ -> Error $"Actor 'UserInBb' mit ungültiger Nutzer-Id gespeichert: '{id}'"
 
-/// `createSchemaOn` auf der Datenbank der Anwendung, beim Start (`Program.fs`).
-let initializeUsersSchema () =
-    use conn = Persistence.getConnection ()
-    createSchemaOn conn
+/// Der Nutzer aus dem Text des Headers `X-BB-User`, sofern BB ihn kennt. Ohne, mit unlesbarem oder unbekanntem Wert
+/// `None`.
+let userOfHeader (users: User list) (header: string option) : UserId option =
+    header
+    |> Option.bind (fun text ->
+        match Guid.TryParse text with
+        | true, id -> Some (UserId id)
+        | false, _ -> None)
+    |> Option.filter (fun id -> users |> List.exists (fun user -> user.Id = id))
+
+/// Die heutigen Namen je Nutzer, für Historie und Herkunft.
+type UserNames = Map<UserId, string>
+
+let userNames (users: User list) : UserNames =
+    users |> List.map (fun user -> user.Id, user.Name) |> Map.ofList

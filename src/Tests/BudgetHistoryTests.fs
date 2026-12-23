@@ -21,7 +21,7 @@ let private run (a: Async<'T>) = Async.RunSynchronously a
 let private utc (y: int) (m: int) (d: int) = DateTime(y, m, d, 0, 0, 0, DateTimeKind.Utc)
 
 let private movement origin counterpart oldAssigned newAssigned latest : HistoryMovement =
-    { MovementId = Guid.NewGuid()
+    { UserName = None; MovementId = Guid.NewGuid()
       ApplicationId = Guid.NewGuid()
       OccurredAt = DateTime(2026, 10, 3, 9, 30, 0, DateTimeKind.Utc)
       Origin = Decision origin
@@ -78,14 +78,14 @@ let lineTests =
 
 let private pauseAt (time: DateTime) : HistoryEntry =
     TargetPaused
-        { EventId = Guid.NewGuid()
+        { UserName = None; EventId = Guid.NewGuid()
           OccurredAt = time
           Month = "2026-10-01"
           CategoryId = Guid.NewGuid()
           CategoryName = "Urlaub" }
 
 let private targetRemovedAt (time: DateTime) : HistoryTargetChange =
-    { ChangeId = Guid.NewGuid()
+    { UserName = None; ChangeId = Guid.NewGuid()
       OccurredAt = time
       Month = "2026-10-01"
       CategoryId = Guid.NewGuid()
@@ -225,7 +225,7 @@ let barTests =
 /// Die Budget-Seite der Anwendung. Ein fehlendes Ergebnis heißt „geschrieben“ (budgeting-h4r7n); vorhandene Ergebnisse
 /// aus der Zeit mit YNAB bleiben, wie sie sind.
 let private budget =
-    Server.Api.budgetApiWith
+    Server.Api.budgetApiWith asRoman
         (fun _ -> failwith "die Historie plant keinen Befehl")
         (fun () -> DateTime.UtcNow)
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")

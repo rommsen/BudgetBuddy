@@ -46,7 +46,10 @@ let private frameWith (load: string -> Async<Result<string list, string>>) =
 
 [<Tests>]
 let tests =
-    testList "Leiste Monatserster: Ausblenden je Monat" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Leiste Monatserster: Ausblenden je Monat" [
         testCase "Ausblenden hält den Monat fest, der Rahmen liest ihn, ein anderer Monat gilt nicht" <| fun () ->
             let anchor, connect = isolated ()
             use _ = anchor
@@ -99,7 +102,7 @@ let tests =
         testCase "budgetApi.hideMonthStart schreibt, und der Live-Port des Rahmens liest es zurück" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let far = "2098-03-01"
-            let api = Server.Api.budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let api = Server.Api.budgetApi asRoman (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             Expect.equal (api.hideMonthStart far |> run) (Ok ()) "gespeichert"
             Expect.equal (QueryHandlers.loadMonthStartHidden far |> run) (Ok [ far ]) "der Live-Leser findet den Monat"
             Expect.equal (Server.Api.localFramePort.LoadMonthStartHidden far |> run) (Ok [ far ]) "der Port des Rahmens liest dieselbe Tabelle"

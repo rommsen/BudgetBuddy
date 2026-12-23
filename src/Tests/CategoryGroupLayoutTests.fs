@@ -529,7 +529,7 @@ let apiTests =
             holdStand connect (rawMonth november [ rawCategory miete "Miete" wohnen 0m 0m 20m ])
             holdStand connect (quietMonth december)
             let api clock =
-                Server.Api.categoryApiWith
+                Server.Api.categoryApiWith asRoman
                     connect
                     { LoadMonthlyActivity = (fun _ _ -> async { return Map.empty }); LoadFirstEntryDate = (fun () -> async { return None }) }
                     (fun () -> failwith "keine neue Id")

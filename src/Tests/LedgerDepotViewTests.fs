@@ -283,7 +283,7 @@ let endpointTests =
         global.Persistence.initializeDatabase ()
 
     let run (work: Async<'a>) = Async.RunSynchronously work
-    let api = Server.Api.ledgerApi
+    let api = Server.Api.ledgerApi asRoman
     let setUp () =
         let number = $"{Guid.NewGuid():N}"
         match Ledger.CommandHandlers.setUpDepot { Bank = IngBank; DepotNumber = number; Name = $"be7st-{Guid.NewGuid()} Depot" } |> run with

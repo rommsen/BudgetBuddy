@@ -321,7 +321,7 @@ let apiTests =
             let entryId = newEntryId ()
             let (EntryId id) = entryId
             [ cash account; EntryDeletionObservedInYnab ] |> List.map (ev entryId) |> appendAndApply |> run
-            let api = Server.Api.ledgerApi
+            let api = Server.Api.ledgerApi asRoman
             let removals () =
                 let page = (api.getLedgerEntriesPage (pageQueryOn account) |> run).Entries |> List.filter (fun e -> e.Id = id)
                 let single = api.getLedgerEntry id |> run |> Option.toList

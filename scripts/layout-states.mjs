@@ -21,6 +21,7 @@ import { mockWealth } from "./wealth-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
+import { mockUsers, rememberUser, user, USERS } from "./user-fixture.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
@@ -52,6 +53,9 @@ const NAV_ACCOUNTS = {
 /// Die Aufrufe, die die App auf jeder Seite macht (Navigation, Sync-Stand, Einstellungen). Spätere Routen
 /// überschreiben sie (Playwright lässt die zuletzt registrierte gewinnen).
 async function mockApp(page) {
+  // infrastructure-hndrc: ohne gemerkten Nutzer stünde „Wer bist du?“ vor jeder Seite. Roman steht am Eintrag
+  // „Einstellungen“ der Seitenleiste.
+  await mockUsers(page);
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
   );
@@ -189,6 +193,7 @@ const historyMovement = (n, origin, latest, extra = {}) => ({
     MovementId: guid(300 + n),
     ApplicationId: guid(400 + n),
     OccurredAt: "2026-11-03T09:30:00.0000000Z",
+    UserName: "Lena",
     Origin: { Decision: origin },
     Month: CURRENT,
     CategoryId: guid(1),
@@ -237,6 +242,8 @@ const generalMovement = (n, group, origin, name, latest, counterpart = null) => 
     MovementId: guid(500 + n),
     ApplicationId: guid(group),
     OccurredAt: "2026-11-03T09:30:00.0000000Z",
+    // Ein Name an der Grenze von 30 Zeichen bricht im Kürzel um (infrastructure-hndrc).
+    UserName: group === 11 ? "Annemarie Mustermann-Beispiels" : "Lena",
     Origin: { Decision: origin },
     Month: CURRENT,
     CategoryId: guid(600 + n),
@@ -449,9 +456,9 @@ function ledgerEntries(accountId) {
 
 /// Drei Einträge der Historie (ledger-zfj78), ältester zuerst wie `getEntryHistory`; einer mit langem Satz.
 const DETAIL_HISTORY = [
-  { Sequence: 1, OccurredAt: "2026-11-06T18:39:00.0000000", Origin: "MirroredFromYnab", Description: "In YNAB gesehen: AMAZON PAYMENTS, -12,34 €", Amount: eur(-12.34), Removes: false },
-  { Sequence: 2, OccurredAt: "2026-11-06T18:40:00.0000000", Origin: "DecidedByRule", Description: "Regel „Amazon“: Kategorie Lebensmittel gesetzt, ein langer Satz, der in der schmalen Spalte umbrechen muss", Amount: null, Removes: false },
-  { Sequence: 3, OccurredAt: "2026-11-07T09:20:00.0000000", Origin: "DecidedInBb", Description: "In BB als geprüft markiert", Amount: null, Removes: false },
+  { Sequence: 1, OccurredAt: "2026-11-06T18:39:00.0000000", Origin: "MirroredFromYnab", UserName: null, Description: "In YNAB gesehen: AMAZON PAYMENTS, -12,34 €", Amount: eur(-12.34), Removes: false },
+  { Sequence: 2, OccurredAt: "2026-11-06T18:40:00.0000000", Origin: "DecidedByRule", UserName: null, Description: "Regel „Amazon“: Kategorie Lebensmittel gesetzt, ein langer Satz, der in der schmalen Spalte umbrechen muss", Amount: null, Removes: false },
+  { Sequence: 3, OccurredAt: "2026-11-07T09:20:00.0000000", Origin: "DecidedInBb", UserName: "Lena", Description: "In BB als geprüft markiert", Amount: null, Removes: false },
 ];
 
 /// Der Bankvergleich des gewählten Kontos (ledger-j7ke3): `abweichung` zeigt den Block mit großen Beträgen (Breite am PC,
@@ -775,9 +782,16 @@ const deleteLongRule = async (page, mobile) => {
 const SETTINGS_GIRO = guid(9101);
 const SETTINGS_CASH = guid(9102);
 
+/// Ein Name an der Grenze von 30 Zeichen, für Karte „Nutzer“ und Seitenleiste.
+const LONG_USER_ID = "00000000-0000-4000-8000-000000009401";
+const LONG_USER = "Annemarie Mustermann-Beispiels";
+
 /// Comdirect eingerichtet und verbunden: die Karte zeigt Schalter „Automatisch abrufen“ und das Auswahlfeld „Alle“.
 async function mockSettings(page) {
+  // infrastructure-hndrc: das Gerät gehört dem Nutzer mit dem langen Namen, er steht gekürzt in der Seitenleiste.
+  await rememberUser(page, LONG_USER_ID);
   await mockApp(page);
+  await mockUsers(page, [...USERS, user(LONG_USER_ID, LONG_USER)]);
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
@@ -970,7 +984,7 @@ const LONG_MEMO = "Sammelbestellung für das Sommerfest im Garten: Getränke, Ko
 export const REVIEW_QUEUE = (() => {
   const accountId = NAV_ACCOUNTS.DefaultAccountId;
   const lebensmittel = { CategoryId: CATEGORY_IDS.lebensmittel, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" };
-  const base = { Date: TODAY, NeedsReview: true, Origin: "ImportedFromComdirect" };
+  const base = { Date: TODAY, NeedsReview: true, Origin: "ImportedFromComdirect", UserName: null };
   return {
     held: buildEntryFixture(accountId, 61, {
       ...base,
@@ -986,6 +1000,7 @@ export const REVIEW_QUEUE = (() => {
       ...base,
       Payee: "AMAZON PAYMENTS",
       Origin: "MirroredFromYnab",
+      UserName: null,
       Amount: eur(-21.5),
       Flag: "AskLena",
       CategoryFromOrderId: true,
@@ -2317,6 +2332,15 @@ export const STATES = [
       // gelbe Hinweis zum gesperrten Löschen, und eine Zeile ist im Umbenennen (Feld mit abgelehntem Namen, „Speichern“,
       // „Abbrechen“).
       await openSettings(page);
+      // infrastructure-hndrc: ebenso in der Karte „Nutzer“, dazu der Fehler am Feld „Neuer Nutzer“.
+      const users = page.getByTestId("settings-users");
+      await page.route("**/api/UsersApi/renameUser", (r) => json(r, { Error: ["Diesen Namen hat schon ein anderer Nutzer."] }));
+      await page.route("**/api/UsersApi/addUser", (r) => json(r, { Error: ["Der Name fehlt."] }));
+      await users.getByRole("button", { name: "Lena umbenennen" }).click();
+      await users.getByRole("button", { name: "Speichern" }).click();
+      await users.getByText("Diesen Namen hat schon ein anderer Nutzer.").waitFor();
+      await users.getByTestId("settings-user-add").click();
+      await users.getByText("Der Name fehlt.").waitFor();
       const persons = page.getByTestId("settings-persons");
       await persons.getByRole("button", { name: "Max Beispiel umbenennen" }).click();
       await persons.getByRole("textbox", { name: "Max Beispiel umbenennen" }).waitFor();

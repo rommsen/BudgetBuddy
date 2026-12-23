@@ -15,7 +15,7 @@ let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" 
 let private catId (n: int) = YnabCategoryId (Guid.Parse $"0195d800-0000-7000-8000-{n:D12}")
 
 let private entryOf (n: int) : LedgerEntryView =
-    { Id = Guid.Parse $"0195f800-0000-7000-8000-{n:D12}"
+    { UserName = None; Id = Guid.Parse $"0195f800-0000-7000-8000-{n:D12}"
       AccountId = Guid.Parse "0195e800-0000-7000-8000-000000000001"
       Date = DateTime.Today
       Amount = eur -42.80m

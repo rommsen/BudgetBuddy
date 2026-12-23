@@ -490,7 +490,7 @@ let private readTests =
 
 let private historyTextTests =
     let change kind goals dates : HistoryTargetChange =
-        { ChangeId = Guid.NewGuid()
+        { UserName = None; ChangeId = Guid.NewGuid()
           OccurredAt = DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc)
           Month = "2026-11-01"
           CategoryId = Guid.NewGuid()
@@ -589,7 +589,10 @@ let private boundaryTests =
         match Server.Validation.validateTargetChange current month r with
         | Error errors -> errors
         | Ok () -> []
-    testList "Target ändern: Grenze" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Target ändern: Grenze" [
         test "Ungültiger, vergangener und künftiger Monat werden abgelehnt" {
             Expect.equal
                 (errorsOf "kein-monat" (req (eur 1m) None))
@@ -651,7 +654,7 @@ let private boundaryTests =
             // In Berlin schon der 1. Dezember: der November ist vergangen.
             let lateUtc = DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc)
             let api =
-                Server.Api.budgetApiWith
+                Server.Api.budgetApiWith asRoman
                     (fun _ -> failwith "Target ändern braucht keinen Monat der Befehle")
                     (fun () -> lateUtc)
                     (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")

@@ -66,6 +66,7 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { markBrowserUsage } from "./browser-usage.mjs";
+import { rememberUser } from "./user-fixture.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -564,6 +565,8 @@ export async function captureAtDocumentHeight(page, baseViewport, outPath) {
 
 async function captureScreenshot(browser, baseUrl, normalizedRoute, viewport, outPath) {
   const context = await browser.newContext({ viewport });
+  // Der Browser kennt keinen Nutzer, ohne ihn stünde „Wer bist du?“ vor der Route (infrastructure-hndrc).
+  await rememberUser(context);
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   try {

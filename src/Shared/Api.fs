@@ -197,6 +197,29 @@ type ServerInfoApi = {
 }
 
 // ============================================
+// Nutzer (infrastructure-hndrc, ADR 0121)
+// ============================================
+
+/// Der Header mit der Id des Nutzers dieses Geräts (Guid). Schreibbefehle von Kassenbuch und Budget verlangen ihn.
+[<Literal>]
+let UserHeader = "X-BB-User"
+
+/// Die Nutzer von BudgetBuddy: Liste, anlegen, umbenennen. Löschen gibt es nicht, Ereignisse verweisen auf die Id.
+type UsersApi = {
+    /// Alle Nutzer in ihrer Reihenfolge.
+    /// Returns: `Error` mit einem Satz, wenn die Liste nicht lesbar ist.
+    getUsers: unit -> Async<Result<User list, string>>
+
+    /// Legt einen Nutzer am Ende der Reihenfolge an.
+    /// Returns: seine Id oder alle Gründe der Ablehnung (leer, zu lang, schon vergeben).
+    addUser: string -> Async<Result<UserId, string list>>
+
+    /// Benennt einen Nutzer um. Der neue Name steht danach auch an alten Einträgen der Historie.
+    /// Returns: alle Gründe der Ablehnung (unbekannter Nutzer, leer, zu lang, schon vergeben).
+    renameUser: UserId -> string -> Async<Result<unit, string list>>
+}
+
+// ============================================
 // Ledger API (Kassenbuch)
 // ============================================
 

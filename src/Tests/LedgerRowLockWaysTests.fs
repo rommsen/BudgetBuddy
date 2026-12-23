@@ -23,7 +23,7 @@ let private categories : YnabCategory list =
       { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m); Hidden = false } ]
 
 let private entryOf (n: int) : LedgerEntryView =
-    { Id = Guid.Parse $"0195f8a0-0000-7000-8000-{n:D12}"
+    { UserName = None; Id = Guid.Parse $"0195f8a0-0000-7000-8000-{n:D12}"
       AccountId = account
       Date = DateTime(2026, 11, n)
       Amount = eur -42.80m

@@ -47,8 +47,8 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Löschen ist in der Karte gesperrt, solange Steckbriefe auf die Person zeigen; ein Tipp darauf zeigt gelb „<Name> steht
   an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.“ Auch der Server lehnt das Löschen dann ab, mit
   deren Zahl; ein abgelehntes Löschen steht rot unter der Liste, danach liest die Karte die Liste neu. Die Zahl je Person liest die Karte aus dem
-  Lesemodell der Steckbriefe. Nicht dasselbe wie ein Nutzer: Die Kinder sind Personen, öffnen BB aber nie. Kommen später
-  Nutzer dazu, wird eine Person zusätzlich Nutzer.
+  Lesemodell der Steckbriefe. Nicht dasselbe wie ein Nutzer: Die Kinder sind Personen, öffnen BB aber nie. Personen und Nutzer sind
+  zwei getrennte Listen (ADR 0121), wer beides ist, steht in beiden.
 - **Art**: Versicherung, Abo, sonstiger Vertrag oder frei. Die vertragsartigen tragen das Ganze. Der freie Steckbrief
   ist Beiwerk, im Grenzfall nur eine Notiz, warum es den Topf gibt.
 - **Zustand**: läuft, gekündigt oder beendet. Jeder Steckbrief hat seinen eigenen. Ein beendeter bleibt erhalten

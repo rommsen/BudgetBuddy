@@ -72,7 +72,7 @@ let main args =
     // „ohne YNAB seit“ einmal löschen, hinter einer eigenen Marke (ynab-sync-h9s8f, ADR 0119).
     Persistence.Settings.removeStoredWithoutYnabSince ()
     EventStore.initializeSchema()
-    Server.Users.initializeUsersSchema()
+    Server.UserStore.initializeUsersSchema()
     Ledger.Persistence.initializeLedgerSchema()
     Budgeting.Persistence.initializeBudgetingSchema()
     Server.Factsheets.Persistence.initializeFactsheetsSchema()

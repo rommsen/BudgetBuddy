@@ -62,6 +62,8 @@ let isolatedDb () : Microsoft.Data.Sqlite.SqliteConnection * (unit -> Microsoft.
     let anchor = new Microsoft.Data.Sqlite.SqliteConnection(connectionString)
     anchor.Open()
     EventStore.createSchemaOn anchor
+    // Die Historien nennen den Nutzer jeder Entscheidung (infrastructure-hndrc).
+    Server.UserStore.createSchemaOn anchor
     // Wie beim Start (`initializeBudgetingSchema`): Targets anwenden liest BBs Deaktivieren (budgeting-t7dka).
     Budgeting.Persistence.createCategoryLayoutSchemaOn anchor
     // Der gespeicherte YNAB-Stand (budgeting-m5pqn) und das gehaltene Fenster (budgeting-yx51n) bleiben lesbar.

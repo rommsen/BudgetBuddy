@@ -91,6 +91,15 @@ let elevated (children: ReactElement list) =
 let compact (children: ReactElement list) =
     view { defaultProps with Size = Compact } children
 
+/// Karte als `section` ohne Hover und Übergang, die Klassen für Breite und Anordnung setzt der Aufrufer
+/// (infrastructure-hndrc, „Wer bist du?“: die Karte ist die ganze Seite).
+let still (testId: string) (extraClass: string) (children: ReactElement list) =
+    Html.section [
+        prop.custom ("data-testid", testId)
+        prop.className $"rounded-xl {variantToClass Standard} {sizeToClass Normal} {extraClass}"
+        prop.children children
+    ]
+
 /// Non-hoverable card
 let static' variant (children: ReactElement list) =
     view { defaultProps with Variant = variant; Hoverable = false } children

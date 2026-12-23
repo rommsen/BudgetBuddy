@@ -39,6 +39,7 @@ import {
   waitForPageLoaded,
   pollUntil,
 } from "./screenshot-route.mjs";
+import { LENA_ID, rememberUser } from "./user-fixture.mjs";
 
 const ACCOUNT_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000001";
 const IN_RANGE_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000101";
@@ -129,6 +130,7 @@ after(async () => {
 
 test("[fable] Ein Remoting-Aufruf mit Record, Option, decimal und DateTime geht gegen den echten Server hin und zurück", async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await rememberUser(context);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -218,6 +220,7 @@ test("[fable] Ein Remoting-Aufruf mit Record, Option, decimal und DateTime geht 
 async function openProbe() {
   if (probePage) return probePage;
   probeContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await rememberUser(probeContext);
   await probeContext.addInitScript(() => {
     window.__bbRemotingProbe = true;
   });
@@ -466,6 +469,7 @@ test("[fable] Ein im Client gewählter Tag kommt im Rundlauf unverändert in run
   }
   for (const timezoneId of ["Pacific/Auckland", "America/Los_Angeles", "Europe/Berlin"]) {
     const context = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId });
+    await rememberUser(context);
     await context.addInitScript(() => {
       window.__bbRemotingProbe = true;
     });
@@ -500,5 +504,46 @@ test("[fable] Ein im Client gewählter Tag kommt im Rundlauf unverändert in run
     } finally {
       await closeRouted(page, context);
     }
+  }
+});
+
+// infrastructure-hndrc, ADR 0121 Punkt 5: Der frische Server hat Roman und Lena gesät (Aufruf in `Program.fs`), ohne Wahl
+// lehnt er Schreiben ab, nach der Wahl trägt das Ereignis die Id aus dem Header des Proxys.
+test("[fable] Ein frischer Server kennt Roman und Lena, ein Schreibbefehl gilt erst nach „Wer bist du?“ und trägt die gewählte Id", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 } });
+  await context.addInitScript(() => {
+    window.__bbRemotingProbe = true;
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch({ url: `http://127.0.0.1:${backendPort}${url.pathname}` });
+    await route.fulfill({ response });
+  });
+  const setCategory = (categoryId) =>
+    page.evaluate(
+      ([entryId, category]) => window.__bbRemoting.setEntryCategory(entryId, category).then((v) => JSON.parse(JSON.stringify(v))),
+      [IN_RANGE_ID, categoryId],
+    );
+  const decisions = () =>
+    readDb((db) =>
+      db.prepare("SELECT actor_kind, actor_ref FROM events WHERE stream_id = ? ORDER BY stream_version").all(`ledger:entry:${IN_RANGE_ID}`),
+    ).map((row) => [row.actor_kind, row.actor_ref]);
+  try {
+    await page.goto(`http://127.0.0.1:${frontendPort}/#/settings`, { waitUntil: "load" });
+    await page.getByTestId("who-user").first().waitFor();
+    assert.deepEqual(await page.getByTestId("who-user").allInnerTexts(), ["Roman", "Lena"]);
+    const refused = await setCategory(CATEGORY_A);
+    assert.deepEqual(refused, ["Error", "Nicht gespeichert: BudgetBuddy weiß nicht, wer du bist. Bitte die Seite neu laden."]);
+    assert.deepEqual(decisions(), [], "kein Ereignis");
+
+    await page.getByTestId("who-user").filter({ hasText: "Lena" }).click();
+    await page.getByTestId("settings-user-here").waitFor();
+    await page.waitForFunction(() => window.__bbRemoting !== undefined);
+    assert.equal((await setCategory(CATEGORY_A))[0], "Ok");
+    assert.deepEqual(decisions(), [["UserInBb", LENA_ID]]);
+  } finally {
+    await closeRouted(page, context);
   }
 });

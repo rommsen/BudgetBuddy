@@ -343,24 +343,21 @@ let historyChangeAmount (change: Money) : string * string =
         else Money.signedListAmountText change.Amount change.Currency
     text, Money.signedListAmountClass
 
-/// Das Kürzel der Herkunft einer Historie-Zeile (§7.11, budgeting-yarty): „BB“ für eine Entscheidung in BB,
-/// „YNAB“ für Beobachtetes und Übernommenes.
-[<Literal>]
-let WhoBb = "BB"
-
+/// Das Kürzel der Herkunft einer Historie-Zeile (§7.11, budgeting-yarty): „<Name> in BB“ für eine Entscheidung in BB
+/// (infrastructure-hndrc), „YNAB“ für Beobachtetes und Übernommenes.
 [<Literal>]
 let WhoYnab = "YNAB"
 
-let originWho (origin: HistoryOrigin) : string =
-    if isFromYnab origin then WhoYnab else WhoBb
+let originWho (userName: string option) (origin: HistoryOrigin) : string =
+    if isFromYnab origin then WhoYnab else Shared.Domain.decidedInBbLabel userName
 
 /// Das Kürzel eines Eintrags im Tab Historie. Pausen und Target-Änderungen entstehen in BB.
 let entryWho (entry: HistoryEntry) : string =
     match entry with
-    | Movement m -> originWho m.Origin
-    | TargetPaused _
-    | PauseLifted _
-    | TargetChanged _ -> WhoBb
+    | Movement m -> originWho m.UserName m.Origin
+    | TargetPaused p
+    | PauseLifted p -> Shared.Domain.decidedInBbLabel p.UserName
+    | TargetChanged c -> Shared.Domain.decidedInBbLabel c.UserName
 
 /// Der Stand eines Eintrags als Zusatz unter dem Text: `None` bei allem, was nie nach YNAB geht.
 let entryStatus (entry: HistoryEntry) : HistoryStatus option = (historyEntryLine entry).Status

@@ -803,6 +803,24 @@ let rowIconAction (testId: string) (ariaLabel: string) (state: RowIconState) (ic
         ]
     ]
 
+/// Eine Wahl über die volle Breite: Name links, Pfeil rechts, 56 px hoch, sie gilt mit dem Tipp (infrastructure-hndrc,
+/// Skizze „Wer bist du?“). Für zwei bis wenige gleichrangige Antworten auf eine Frage.
+let choiceRow (key: string) (testId: string) (text: string) (onClick: unit -> unit) =
+    Html.button [
+        prop.key key
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.className (
+            $"flex w-full min-h-14 items-center justify-between gap-3 rounded-lg border {Borders.strong} {Backgrounds.surface} px-4 py-2 "
+            + $"text-left text-base font-semibold {Colors.textPrimary} touch-manipulation hover:bg-surface-hover active:scale-[0.98]"
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [ prop.className "min-w-0 truncate"; prop.text text ]
+            Icons.chevronRight Icons.SM Icons.Default
+        ]
+    ]
+
 /// Eine umrandete runde Pille neben einem Feld (budgeting-q8m4z, Skizze: „Rest“ im Sheet „Minus ausgleichen“): Rand, keine
 /// Fläche, 48 px Trefferfläche am Handy, 44 px ab md. Hält wie `amountStep` den Fokus im Feld daneben, gewirkt wird auf
 /// dem `click`. `locked`: gesperrt wie `amountStepWhen`.

@@ -33,7 +33,7 @@ let private guidOf (EntryId g) = g
 // ============================================
 
 let private view (id: string) (date: DateTime) (held: bool) : LedgerEntryView =
-    { Id = Guid.Parse id
+    { UserName = None; Id = Guid.Parse id
       AccountId = Guid.Empty
       Date = date
       Amount = eur -1m

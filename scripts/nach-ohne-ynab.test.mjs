@@ -15,6 +15,7 @@ import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, fixtureGuid } from "./ledger-filter-bar.mjs";
 import { berlinToday } from "./ledger-capture-fixture.mjs";
+import { mockUsers } from "./user-fixture.mjs";
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -38,6 +39,7 @@ const entries = Array.from({ length: 6 }, (_, n) =>
     Date: today,
     Payee: n === 0 ? "Bauhaus" : `Markt ${n}`,
     Origin: n % 2 === 0 ? "ImportedFromComdirect" : "AddedViaQuickAdd",
+    UserName: n % 2 === 0 ? null : "Roman",
     CategoryId: buildCategoriesFixture()[0].Id.YnabCategoryId,
     CategoryName: "Lebensmittel",
   })
@@ -112,6 +114,7 @@ async function mockAll(page, calls) {
     ],
     "RulesApi/ruleCategoryFor": null,
   };
+  await mockUsers(page);
   for (const [path, body] of Object.entries(routes)) await page.route(`**/api/${path}`, (r) => r.fulfill(json(body)));
   await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
     const [key] = JSON.parse(r.request().postData() ?? "[]");

@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 72
+- **Doing:** 0
+- **Done:** 73
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-hndrc** — "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie" (feature) — `doing/infrastructure-hndrc-wer-bist-du-und-nutzer-in-den-einstellungen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-hndrc** — "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie" (feature) — `done/infrastructure-hndrc-wer-bist-du-und-nutzer-in-den-einstellungen.md`
 - **infrastructure-dt2ta** — "Nutzer anlegen und den Urheber durch alle Befehle führen" (feature) — `done/infrastructure-dt2ta-nutzer-und-urheber.md`
 - **infrastructure-wjwqv** — "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen" (chore) — `done/infrastructure-wjwqv-partielle-zugriffe-client.md`
 - **infrastructure-hmg3f** — Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht (chore) — `done/infrastructure-hmg3f-partielle-zugriffe-server.md`

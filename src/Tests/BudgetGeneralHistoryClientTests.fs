@@ -50,7 +50,7 @@ let private step (msg: Msg) (model: Model) : Model =
     next
 
 let private movement (group: Guid) origin (name: string) oldAssigned newAssigned : HistoryMovement =
-    { MovementId = Guid.NewGuid()
+    { UserName = None; MovementId = Guid.NewGuid()
       ApplicationId = group
       OccurredAt = DateTime(2026, 10, 3, 9, 0, 0, DateTimeKind.Utc)
       Origin = origin
@@ -79,13 +79,13 @@ let private changeId = Guid.NewGuid()
 
 let private targetEntries : HistoryEntry list =
     [ TargetPaused
-        { EventId = pauseId
+        { UserName = None; EventId = pauseId
           OccurredAt = DateTime(2026, 10, 2, 9, 0, 0, DateTimeKind.Utc)
           Month = "2026-10-01"
           CategoryId = Guid.NewGuid()
           CategoryName = "Urlaub" }
       TargetChanged
-        { ChangeId = changeId
+        { UserName = None; ChangeId = changeId
           OccurredAt = DateTime(2026, 10, 1, 9, 0, 0, DateTimeKind.Utc)
           Month = "2026-10-01"
           CategoryId = Guid.NewGuid()
@@ -328,7 +328,7 @@ let tests =
                 [ "Alle"; "Targets anwenden"; "Verschieben"; "Zuweisen"; "Targets"; "In YNAB zugewiesen"; "Aus YNAB übernommen" ]
                 "Arten"
             let run origin : HistoryRun =
-                { RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
+                { UserName = None; RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
                   Text = ""; Amount = eur 1m; Status = RunFromYnab; Lines = [] }
             let rows = [ run HistoryOrigin.ObservedInYnab; run HistoryOrigin.TakenOverFromYnab; run (Decision MovementOrigin.MoneyAssigned) ] |> List.map RunRow
             Expect.equal (shownRows (RunsOf HistoryOrigin.ObservedInYnab) rows) [ rows[0] ] "Beobachtung"
@@ -341,7 +341,7 @@ let tests =
             let shownYnab (filters: RunFilter list) = filters |> List.filter (fun f -> List.contains f ynabFilters)
             let run origin : GeneralHistoryRow =
                 RunRow
-                    { RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
+                    { UserName = None; RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
                       Text = ""; Amount = eur 1m; Status = RunWritten; Lines = [] }
             let decided = run (Decision MovementOrigin.MoneyMoved)
             Expect.isEmpty (shownYnab (runFiltersFor (Success [ decided ]))) "keine Einträge aus YNAB"
@@ -362,7 +362,7 @@ let tests =
         }
         test "Der Betrag rechts: Verschieben ohne Vorzeichen, Zuweisen und Targets mit, eine Null ohne" {
             let run origin amount : HistoryRun =
-                { RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
+                { UserName = None; RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
                   Text = ""; Amount = eur amount; Status = RunWritten; Lines = [] }
             Expect.equal (fst (runAmount (run (Decision MovementOrigin.MoneyMoved) 20m))) "20,00 €" "Verschieben"
             Expect.equal (fst (runAmount (run (Decision MovementOrigin.MoneyAssigned) -20m))) "-20,00 €" "zurück nach Zu verteilen"
