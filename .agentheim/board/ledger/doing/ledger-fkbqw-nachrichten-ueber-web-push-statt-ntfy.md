@@ -1,7 +1,7 @@
 ---
 id: ledger-fkbqw
 title: "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-23

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 09:01 -- Batch started: [ledger-fkbqw]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
+**Parallel:** scoped, builder named ledger-fkbqw; no other ready tasks (1 worker)
+
+---
+
 ## 2026-12-23 09:01 -- Modeling / Promoted: ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
 
 **Type:** Modeling / Promote
