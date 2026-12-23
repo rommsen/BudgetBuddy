@@ -15,7 +15,8 @@ gebraucht wird, fliegt raus. Vision: `.agentheim/knowledge/vision.md`.
 - **Budget** (`budgeting`): Geld auf Kategorien verteilen und verschieben, die nächste große Fähigkeit.
 - **Rückfrage** („<Name> fragen“): ein Nutzer fragt einen anderen zu einer Buchung, der Gefragte tippt „Erledigt“. Eigene
   Ereignisse, höchstens eine offene je Buchung (ADR 0122). Auf Wunsch meldet BB neue Fragen über Web-Push,
-  je Gerät eingeschaltet (ADR 0124).
+  je Gerät eingeschaltet (ADR 0124). Ein eigener Schalter, nur auf Romans Geräten, meldet dort auch den Verlust der
+  Bankverbindung (Nachtrag zu ADR 0124).
 - **Bob**: externer Agent, legt über REST unter `/bot/` Barbuchungen auf dem Quick-Add-Konto an,
   zweistufig `preview` und `commit` (ADR 0066). Actor `Bob`, kein Lesezugriff aufs Kassenbuch.
 - **Ereignis oder Zustand**: Geht es um Geld (was passiert ist oder was entschieden wurde), sind es
