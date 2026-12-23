@@ -52,10 +52,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   lassen. Er meldet, wie viele Buchungen er umstellt und wie viele Fragen offen sind, und bricht ab, wenn Log und Zustand nicht
   zusammenpassen. (3) Deploy. (4) Auf jedem Gerät BB neu laden und „Wer bist du?“ beantworten, sonst lehnt BB das Speichern ab.
   (5) ntfy auf Romans und Lenas Handy einrichten (Anleitung in der Prüfliste).
-  **Offen bei Roman:** die sechs Fragen in Gruppe 84. `CLAUDE.md` ist an zwei Stellen überholt („Single-User“ oben und die Zeile
-  „Lena fragen“), `.claude/rules/semantic-messaging.md` nennt als Beispiel noch `restoreFlagBatch`. infrastructure-jsys4
-  (Web-Push-Kanal) ist durch ntfy überholt, banking-import-r9tfx (Verlust der Bankverbindung melden) hängt noch daran und müsste
-  auf ledger-g47hp umziehen, bevor jsys4 wegfällt.
+  **Offen bei Roman:** die sechs Fragen in Gruppe 84. Erledigt auf seinen Auftrag: `CLAUDE.md` und
+  `.claude/rules/semantic-messaging.md` nachgezogen, banking-import-r9tfx (Verlust der Bankverbindung melden) hängt jetzt an
+  ledger-g47hp, infrastructure-jsys4 (Web-Push-Kanal) ist verworfen.
   **Nächster Schritt:** Mit Roman die Fragen klären, dann Deploy auf seinen Auftrag. Danach ledger-qg85z (Kopf des
   Wertpapierkontos kündigt einen falschen Betrag an) verfeinern. In `todo/` liegt nichts. `/architecture-review ledger` ist bald
   fällig (9 erledigte ledger-Tasks seit dem letzten Bestandsreview, Vorschlag ab 10).
@@ -2264,6 +2263,6 @@ jede Arbeit bremst.
   `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (erledigt 2026-12-22). Consors erst
   nach der Sonde `banking-import-krjey`.
 - Benachrichtigungen: ✓ `ledger-g47hp` (Nachricht über ntfy, 2026-12-23), offen `banking-import-r9tfx` (Verlust der
-  Bankverbindung melden); `infrastructure-jsys4` (Web-Push) ist durch ntfy überholt, Entscheidung bei Roman
+  Bankverbindung melden, jetzt über ntfy); `infrastructure-jsys4` (Web-Push) verworfen
 - `budgeting-bk6tq` Spike Vortrag ab dem ersten Tag
 - `infrastructure-phadg` Altlasten Test-Doktrin

@@ -1,15 +1,15 @@
 ---
 id: banking-import-r9tfx
-title: "Verlust der Bankverbindung per Web-Push melden"
+title: "Verlust der Bankverbindung über ntfy melden"
 status: backlog
 type: feature
 context: banking-import
 created: 2026-11-01
 completed:
-depends_on: [banking-import-bftq0, infrastructure-jsys4]
+depends_on: [banking-import-bftq0, ledger-g47hp]
 blocks: []
 tags: [danach, backend, comdirect, session, benachrichtigung, tests]
-related_adrs: [0071]
+related_adrs: [0071, 0123]
 related_research: []
 prior_art: []
 ---
@@ -19,8 +19,8 @@ Ein Verlust der Bankverbindung soll Roman erreichen, ohne dass er die App öffne
 im Server-Log (`ReportLoss` in `livePorts`).
 
 ## What
-`ReportLoss` ruft zusätzlich zum Log `notify` aus `infrastructure-jsys4` auf, einmal je Verlust, mit
-festem Text. Der Grund aus `ReportLoss` trägt Status und `error`-Code und bleibt im Log.
+`ReportLoss` stößt zusätzlich zum Log eine Nachricht über ntfy an (Kanal, Thema und Störungsregeln aus
+`ledger-g47hp`, ADR 0123), einmal je Verlust, mit festem Text. `notify` steht unten für diesen Aufruf. Der Grund aus `ReportLoss` trägt Status und `error`-Code und bleibt im Log.
 
 ## Acceptance criteria
 - [ ] GIVEN `Connected` und der Refresh wird mit `ReloginRequired` abgelehnt THEN genau ein `notify` mit festem Text ohne Bankdaten.
@@ -41,10 +41,12 @@ geht ins Netz. Der Aufruf darf deshalb nicht innerhalb des Gate abgewartet werde
 
 Deckt den Mutanten `L-report` aus `banking-import-q7ds2` ab. Die übrigen Zusätze dort bleiben offen.
 
-Scheitert der Geräte-Beweis in `infrastructure-jsys4`, entfällt dieser Task.
+Umgehängt am 2026-12-23 (Roman): vorher Web-Push über `infrastructure-jsys4`, das ist verworfen. Beim Verfeinern zu klären:
+Wer bekommt die Nachricht (Roman oder jeder mit eingeschalteten Nachrichten), und bekommt sie einen eigenen Schalter? Der
+heutige Schalter heißt „Nachricht, wenn mich jemand fragt“. Der Versand läuft im Takt von `NtfyWorker` und kennt bisher nur Fragen.
 
 ## Hinweis Triage 2026-11-06
-Der Mutant aus banking-import-q7ds2 (ReportLoss auf ignore) wird mit dieser Task durch einen Test auf den Push-Weg abgedeckt.
+Der Mutant aus banking-import-q7ds2 (ReportLoss auf ignore) wird mit dieser Task durch einen Test auf den Weg zur Nachricht abgedeckt.
 
 ## Aufgenommen aus banking-import-q7ds2 (Triage 2026-11-06)
 **ReportLoss im laufenden Server absichern** (chore, erfasst 2026-10-31)

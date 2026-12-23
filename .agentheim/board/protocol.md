@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 08:26 -- Modeling / Dismissed: infrastructure-jsys4
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- infrastructure-jsys4 - "Web-Push-Kanal mit Abo in den Einstellungen, zuerst auf echten Geräten bewiesen" (infrastructure)
+
+---
+
 ## 2026-12-23 06:48 -- Work session ended
 
 **Type:** Work / Session end
