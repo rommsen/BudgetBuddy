@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 02:03 -- Batch started: [ledger-p2hd0]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-p2hd0 - "„<Nutzer> fragen“ löst „Lena fragen“ ab"
+**Parallel:** no (1 worker)
+
+---
+
+## 2026-12-23 02:03 -- Modeling / Promoted: ledger-p2hd0 - "„<Nutzer> fragen“ löst „Lena fragen“ ab"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-23 02:03 -- Review-Lauf: infrastructure-hndrc
 
 **Type:** Review / Review-Lauf

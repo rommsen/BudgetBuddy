@@ -1,7 +1,7 @@
 ---
 id: ledger-p2hd0
 title: "„<Nutzer> fragen“ löst „Lena fragen“ ab"
-status: backlog
+status: doing
 type: feature
 context: ledger
 created: 2026-12-22
