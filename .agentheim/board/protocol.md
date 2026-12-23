@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 19:13 -- Batch started: [infrastructure-pdp2v, design-system-b4k7r]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-pdp2v - "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil", design-system-b4k7r - "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
+**Parallel:** yes (2 workers, kaum gemeinsame Dateien; die übrigen warten über depends_on oder Welle 4)
+
+---
+
 ## 2026-12-23 19:13 -- Review-Lauf: b4b91b9e..18904b71
 
 **Type:** Review / Review-Lauf

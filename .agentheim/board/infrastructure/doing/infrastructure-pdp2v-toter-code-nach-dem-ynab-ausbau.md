@@ -1,7 +1,7 @@
 ---
 id: infrastructure-pdp2v
 title: "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil"
-status: todo
+status: doing
 type: refactor
 context: infrastructure
 created: 2026-12-23

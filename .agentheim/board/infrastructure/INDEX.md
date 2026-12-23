@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 75
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `todo/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `doing/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
