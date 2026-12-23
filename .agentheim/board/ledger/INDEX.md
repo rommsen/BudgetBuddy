@@ -10,9 +10,9 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
+- **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 0
+- **Doing:** 2
 - **Done:** 225
 <!-- task-counts:end -->
 
@@ -22,6 +22,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-g47hp** — "Nachricht über ntfy bei neuen Fragen" (feature) — `doing/ledger-g47hp-benachrichtigung-fuer-lena.md`
+- **ledger-g6jy5** — "„Fragen an dich“ in der Übersicht, eine nach der anderen" (feature) — `doing/ledger-g6jy5-fragen-an-dich-in-der-uebersicht.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
@@ -90,10 +92,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-g6jy5** — "„Fragen an dich“ in der Übersicht, eine nach der anderen" (feature) — `backlog/ledger-g6jy5-fragen-an-dich-in-der-uebersicht.md`
 - **ledger-qg85z** — "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt" (bug) — `backlog/ledger-qg85z-bewertung-kopf-und-doppeltes-wiederherstellen.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
-- **ledger-g47hp** — "Nachricht über ntfy bei neuen Fragen" (feature) — `backlog/ledger-g47hp-benachrichtigung-fuer-lena.md`
 <!-- backlog-list:end -->
 
 

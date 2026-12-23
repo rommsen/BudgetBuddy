@@ -1,7 +1,7 @@
 ---
 id: ledger-g47hp
 title: "Nachricht über ntfy bei neuen Fragen"
-status: backlog
+status: doing
 type: feature
 context: ledger
 created: 2026-10-24
