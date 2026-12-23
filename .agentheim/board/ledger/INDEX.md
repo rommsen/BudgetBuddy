@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 231
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-q8a02** — "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen" (bug) — `todo/ledger-q8a02-zahl-zu-pruefen-bleibt-stehen.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-q8a02** — "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen" (bug) — `doing/ledger-q8a02-zahl-zu-pruefen-bleibt-stehen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

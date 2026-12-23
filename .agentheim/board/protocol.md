@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:57 -- Batch started: [ledger-q8a02]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-q8a02 - "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
+**Parallel:** scoped, Welle 2 von 2: ledger-q8a02 allein
+
+---
+
 ## 2026-12-23 13:57 -- Review-Lauf: budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c
 
 **Type:** Review / Review-Lauf
