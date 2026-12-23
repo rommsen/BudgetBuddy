@@ -1,15 +1,15 @@
 ---
 id: banking-import-r9tfx
-title: "Verlust der Bankverbindung über ntfy melden"
+title: "Verlust der Bankverbindung per Web-Push melden"
 status: backlog
 type: feature
 context: banking-import
 created: 2026-11-01
 completed:
-depends_on: [banking-import-bftq0, ledger-g47hp]
+depends_on: [banking-import-bftq0, ledger-fkbqw]
 blocks: []
 tags: [danach, backend, comdirect, session, benachrichtigung, tests]
-related_adrs: [0071, 0123]
+related_adrs: [0071, 0124]
 related_research: []
 prior_art: []
 ---
@@ -19,8 +19,8 @@ Ein Verlust der Bankverbindung soll Roman erreichen, ohne dass er die App öffne
 im Server-Log (`ReportLoss` in `livePorts`).
 
 ## What
-`ReportLoss` stößt zusätzlich zum Log eine Nachricht über ntfy an (Kanal, Thema und Störungsregeln aus
-`ledger-g47hp`, ADR 0123), einmal je Verlust, mit festem Text. `notify` steht unten für diesen Aufruf. Der Grund aus `ReportLoss` trägt Status und `error`-Code und bleibt im Log.
+`ReportLoss` stößt zusätzlich zum Log eine Nachricht über Web-Push an (Kanal, Abos und Störungsregeln aus
+`ledger-fkbqw`, ADR 0124), einmal je Verlust, mit festem Text. `notify` steht unten für diesen Aufruf. Der Grund aus `ReportLoss` trägt Status und `error`-Code und bleibt im Log.
 
 ## Acceptance criteria
 - [ ] GIVEN `Connected` und der Refresh wird mit `ReloginRequired` abgelehnt THEN genau ein `notify` mit festem Text ohne Bankdaten.
@@ -41,9 +41,10 @@ geht ins Netz. Der Aufruf darf deshalb nicht innerhalb des Gate abgewartet werde
 
 Deckt den Mutanten `L-report` aus `banking-import-q7ds2` ab. Die übrigen Zusätze dort bleiben offen.
 
-Umgehängt am 2026-12-23 (Roman): vorher Web-Push über `infrastructure-jsys4`, das ist verworfen. Beim Verfeinern zu klären:
+Umgehängt am 2026-12-23 (Roman): vorher `infrastructure-jsys4`, das ist verworfen. Beim Verfeinern zu klären:
 Wer bekommt die Nachricht (Roman oder jeder mit eingeschalteten Nachrichten), und bekommt sie einen eigenen Schalter? Der
-heutige Schalter heißt „Nachricht, wenn mich jemand fragt“. Der Versand läuft im Takt von `NtfyWorker` und kennt bisher nur Fragen.
+heutige Schalter heißt „Nachricht, wenn mich jemand fragt“. Der Versand läuft im Takt von `NotificationWorker` und kennt bisher nur Fragen, das Ziel des Tipps ist fest „Fragen an dich“.
+Nachtrag 2026-12-23: ntfy ist verworfen, der Kanal ist Web-Push (`ledger-fkbqw`).
 
 ## Hinweis Triage 2026-11-06
 Der Mutant aus banking-import-q7ds2 (ReportLoss auf ignore) wird mit dieser Task durch einen Test auf den Weg zur Nachricht abgedeckt.
