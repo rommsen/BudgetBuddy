@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 23:20 -- Review-Lauf: 3f4470d6..09e0f4da
+
+**Type:** Review / Review-Lauf
+**Bereich:** 3f4470d6..09e0f4da (budgeting-c6t9m, banking-import-r9tfx, budgeting-wnkgj)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 29, verworfen 0, Rückfrage 2, Ticket 0, Kann-Sammlung 6
+**Commits:** 841651e1, b47bc3c6, 93cae9f5, 09e0f4da
+**Bug:** Wer mit altem Stand der Karte „Nachrichten“ (zwei Tabs) die letzte Nachricht ausschaltete, behielt Abo und Gemerktes im Browser, der nächste Start konnte das Gerät wieder einschalten. Test vorher rot
+**Gegenproben:** sieben Mutanten in einem Build, jeder macht mindestens einen Test rot (vier davon überlebten vorher)
+**Verworfen:** keine
+**Rückfrage:** „im Minus“ oder „überzogen“ in „Zu tun“; Platz für den Kategorienamen in Targets prüfen (beide Prüfliste)
+**Verifikation:** VERIFY: PASS (dotnet 7466, node 591). Sweeps 64 von 64 grün
+
+---
+
 ## 2026-12-23 23:14 -- Capture / Captured: banking-import-w5k8r - "Kann-Sammlung banking-import"
 
 **Type:** Capture
