@@ -85,8 +85,7 @@ let private stateLine (model: Model) (device: Device) =
     | Unsupported -> mutedLine "notify-unsupported" unsupportedText
     | NotConfigured -> mutedLine "notify-not-configured" notConfiguredText
     | Blocked -> ErrorDisplay.inlineAttention blockedText
-    // Während des Umschaltens und neben seiner Rückmeldung wäre „bitte wieder einschalten“ ein zweiter Auftrag.
-    | Lost when model.Running.IsNone && model.Note.IsNone -> ErrorDisplay.inlineAttention lostText
+    | Lost when showsLost model device -> ErrorDisplay.inlineAttention lostText
     | Lost
     | On
     | Off -> Html.none
@@ -120,18 +119,18 @@ let body (model: Model) (dispatch: Msg -> unit) =
             | Failure reason ->
                 ErrorDisplay.cardCompact $"Nachrichten konnten nicht geladen werden: {reason}" (Some (fun () -> dispatch Load))
             | Success device ->
-                let switch = noticeSwitch model device dispatch
-                switch
-                    Notice.Questions
-                    "notify-switch"
-                    "Nachricht, wenn mich jemand fragt"
-                    "Gilt nur für dieses Gerät. Mehrere Fragen kommen zusammen, 5 Minuten nach der letzten. In der Nachricht stehen nur Name und Zahl."
-                if device.BankLossOffered then
-                    switch
-                        Notice.BankLoss
-                        "notify-bank-switch"
-                        "Nachricht, wenn die Bankverbindung verloren geht"
-                        "Gilt nur für dieses Gerät. Verbindest du innerhalb von 5 Minuten neu, kommt keine. Von 22 bis 8 Uhr wartet sie bis zum Morgen."
+                for notice in offered device do
+                    let testId, title, description =
+                        match notice with
+                        | Notice.Questions ->
+                            "notify-switch",
+                            "Nachricht, wenn mich jemand fragt",
+                            "Gilt nur für dieses Gerät. Mehrere Fragen kommen zusammen, 5 Minuten nach der letzten. In der Nachricht stehen nur Name und Zahl."
+                        | Notice.BankLoss ->
+                            "notify-bank-switch",
+                            "Nachricht, wenn die Bankverbindung verloren geht",
+                            "Gilt nur für dieses Gerät. Kommt 5 Minuten nach dem Verlust, außer du verbindest vorher neu. Von 22 bis 8 Uhr erst am Morgen."
+                    noticeSwitch model device dispatch notice testId title description
                 stateLine model device
                 if device.State = On then setup model device dispatch
         ]

@@ -109,6 +109,18 @@ let tests =
             let answered = stepped (stepped (shown on) (SetEnabled (Notice.BankLoss, true))) (Answered (Switching (Notice.BankLoss, true), Ok on))
             Expect.equal (answered.Device, answered.Note) (Success on, None) "nichts behauptet"
 
+        // Bug (Review zu banking-import-r9tfx): „Gespeichert“ verdeckte, dass auch die andere Nachricht nicht mehr kommt.
+        testCase "ist das Abo beim Ausschalten schon verloren, steht das da und kein „Gespeichert“" <| fun () ->
+            let lost = { off with State = Lost }
+            let running = stepped (shown { on with Notices = both }) (SetEnabled (Notice.BankLoss, false))
+            Expect.isFalse (showsLost running lost) "nicht während des Umschaltens"
+            let answered = stepped running (Answered (Switching (Notice.BankLoss, false), Ok lost))
+            Expect.equal (answered.Note, showsLost answered lost) (None, true) "der Satz zum Zustand"
+
+        testCase "den Schalter der Bankmeldung gibt es nur, wenn der Server sie diesem Nutzer anbietet" <| fun () ->
+            Expect.equal (offered on) [ Notice.Questions; Notice.BankLoss ] "Roman"
+            Expect.equal (offered { on with BankLossOffered = false }) [ Notice.Questions ] "Lena"
+
         testCase "der Satz über den Tipp nennt, was dieses Gerät öffnet" <| fun () ->
             for notices, fragen, uebersicht in [ onlyQuestions, true, false; onlyBank, false, true; both, true, true ] do
                 let text = tapText notices

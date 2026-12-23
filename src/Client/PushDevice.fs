@@ -166,11 +166,9 @@ let private handOver (browser: BrowserPorts) (api: NotificationsApi) (user: User
         match browser.Remembered () with
         | None -> ()
         | Some known ->
-            // Ein neuer Nutzer übernimmt nur die Fragen, die Bankmeldung schaltet er selbst ein.
-            let notices = if known.User = user then known.Notices else switched Notice.BankLoss false known.Notices
             let register (device: DeviceSubscription) =
                 async {
-                    match! api.subscribeDevice device notices with
+                    match! api.subscribeDevice device known.Notices with
                     | Ok server when DeviceNotices.any server.Notices -> do! rememberCurrent browser device.Endpoint user server.Notices
                     // Für ihn bleibt nichts eingeschaltet, der Server hat das Abo gelöscht.
                     | Ok _ ->
@@ -242,6 +240,27 @@ let private subscribeAnew
                 return Ok (deviceOf (Push (Granted, Some device)) true server)
     }
 
+/// Schaltet dieses Gerät ganz aus, zuerst im Browser: Danach kommt hier nichts mehr an, auch wenn der Server nicht antwortet.
+let private disableDevice (browser: BrowserPorts) (api: NotificationsApi) : Async<Result<Device, Failure>> =
+    async {
+        let! current = browser.Read ()
+        let! gone = browser.Unsubscribe ()
+        if not gone then
+            return Error (NotDone unsubscribeFailedText)
+        else
+            browser.Remember None
+            let without, request =
+                match current with
+                | Push (permission, Some device) -> Push (permission, None), api.unsubscribeDevice device.Endpoint
+                | _ -> current, api.getNotificationSettings None
+            let! answer =
+                async {
+                    try return! request
+                    with _ -> return Error ""
+                }
+            return answer |> Result.map (deviceOf without false) |> Result.mapError (fun _ -> OffWithoutServer)
+    }
+
 /// Schaltet an einem Abo, das der Server kennt, nur `notice` um. Gelesen wird vorher neu: Die andere Nachricht bleibt, wie sie
 /// beim Server steht, und ein dort gelöschtes Abo meldet sich nicht wieder an. `otherwise` läuft, wenn es keines gibt.
 let private changeKnown
@@ -258,13 +277,18 @@ let private changeKnown
             match! api.getNotificationSettings (Some device.Endpoint) with
             | Error reason -> return Error (NotDone reason)
             | Ok known when DeviceNotices.any known.Notices ->
-                match! api.subscribeDevice device (switched notice enabled known.Notices) with
-                | Error reason -> return Error (NotDone reason)
-                | Ok server ->
-                    match user with
-                    | Some user when DeviceNotices.any server.Notices -> do! rememberCurrent browser device.Endpoint user server.Notices
-                    | _ -> ()
-                    return Ok (deviceOf current true server)
+                let next = switched notice enabled known.Notices
+                if not (DeviceNotices.any next) then
+                    // Die Karte zeigte einen alten Stand, beim Server war nur noch diese Nachricht an.
+                    return! disableDevice browser api
+                else
+                    match! api.subscribeDevice device next with
+                    | Error reason -> return Error (NotDone reason)
+                    | Ok server ->
+                        match user with
+                        | Some user when DeviceNotices.any server.Notices -> do! rememberCurrent browser device.Endpoint user server.Notices
+                        | _ -> ()
+                        return Ok (deviceOf current true server)
             | Ok _ -> return! otherwise ()
         | _ -> return! otherwise ()
     }
@@ -287,27 +311,6 @@ let enableWith
         | Granted ->
             let anew () = subscribeAnew browser api user publicKey (switched notice true DeviceNotices.none)
             return! browser.Turns.Next (changeKnown browser api user notice true anew)
-    }
-
-/// Schaltet dieses Gerät ganz aus, zuerst im Browser: Danach kommt hier nichts mehr an, auch wenn der Server nicht antwortet.
-let private disableDevice (browser: BrowserPorts) (api: NotificationsApi) : Async<Result<Device, Failure>> =
-    async {
-        let! current = browser.Read ()
-        let! gone = browser.Unsubscribe ()
-        if not gone then
-            return Error (NotDone unsubscribeFailedText)
-        else
-            browser.Remember None
-            let without, request =
-                match current with
-                | Push (permission, Some device) -> Push (permission, None), api.unsubscribeDevice device.Endpoint
-                | _ -> current, api.getNotificationSettings None
-            let! answer =
-                async {
-                    try return! request
-                    with _ -> return Error ""
-                }
-            return answer |> Result.map (deviceOf without false) |> Result.mapError (fun _ -> OffWithoutServer)
     }
 
 /// Schaltet eine Nachricht aus. `shown` ist, was die Karte gerade zeigt: Bleibt danach nichts an, geht das ganze Abo. Sonst

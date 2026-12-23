@@ -329,11 +329,15 @@ let tests =
             lost.AnswersLost <- true
             Expect.throws (fun () -> lost.DisableNotice both Notice.BankLoss |> ignore) "keine Antwort, die Karte liest neu"
 
-        testCase "die andere Nachricht kommt vom Server, auch wenn die Karte einen alten Stand zeigt" <| fun () ->
-            let world = romansWith both
-            world.Rows <- world.Rows.Add ("abo-1", (roman, onlyQuestions))
-            Expect.equal (Expect.wantOk (world.DisableNotice both Notice.Questions) "aus").Notices DeviceNotices.none "die Bankmeldung war schon aus"
-            Expect.equal world.Rows Map.empty "Server"
+        // Bug (Review zu banking-import-r9tfx, zwei Tabs): War beim Server nur noch die ausgeschaltete Nachricht an, blieben Abo und
+        // Gemerktes stehen. Die Karte meldete ein verlorenes Abo, und der nächste Start konnte das Gerät wieder einschalten.
+        testCase "zeigt die Karte einen alten Stand und schaltet der Nutzer die letzte Nachricht aus, ist das Gerät ganz aus" <| fun () ->
+            for notice in [ Notice.Questions; Notice.BankLoss ] do
+                let world = romansWith both
+                world.Rows <- world.Rows.Add ("abo-1", (roman, switched notice true DeviceNotices.none))
+                let off = Expect.wantOk (world.DisableNotice both notice) "aus"
+                Expect.equal (off.State, off.Notices) (Off, DeviceNotices.none) $"{notice}: aus, nicht verloren"
+                Expect.equal (world.InBrowser, world.Rows, world.Remembered) (None, Map.empty, None) $"{notice}: auf beiden Seiten weg"
 
         testCase "kennt der Server das Abo nicht mehr, meldet der zweite Schalter das tote nicht wieder an" <| fun () ->
             let world = romansWith onlyQuestions
