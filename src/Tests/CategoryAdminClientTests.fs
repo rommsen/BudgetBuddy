@@ -183,18 +183,30 @@ let tests =
         // infrastructure-wk8wp. Bug: Ein Abbruch stand rot als „Nicht gespeichert: …“, obwohl der Ausgang offen ist.
         testCase "bricht ein Speichern ab, ist der Ausgang offen: gelb, im Formular und nach „Zurück“ mit ganzem Satz" <| fun () ->
             let lost = SaveLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."
-            let sentence = "Ob gespeichert wurde, ist unklar: Die Antwort des Servers ließ sich nicht lesen. BB neu laden."
+            let sentence = "Ob gespeichert wurde, ist unklar: Die Antwort des Servers ließ sich nicht lesen. BB neu laden. Der Stand wird gleich neu gelesen."
             let away = run loaded [ NewCategory; NameChanged "Haustier"; Save; Leave ]
             for msg in [ CategorySaved (Error lost); GroupSaved ("Tiere", Error lost); ActiveSaved (Error lost); GroupActiveSaved (Error lost) ] do
-                let _, _, external = update msg away
+                let _, cmd, external = update msg away
                 Expect.equal external (ShowToast (sentence, ToastWarning)) $"{msg}: gelbe Meldung"
+                Expect.isNonEmpty cmd $"{msg}: die Liste lädt still neu"
+            // Hat der Server doch gespeichert, stünde sonst der alte Stand in der Liste, und eine neue Gruppe fehlte in der Auswahl.
+            for name, form, msg in
+                [ "Kategorie", [ EditCategory drogerie; NameChanged "Bad"; Save ], CategorySaved (Error lost)
+                  "Kategorie aktiv", [ EditCategory drogerie; ActiveToggled false; Save ], ActiveSaved (Error lost)
+                  "Gruppe", [ EditGroup kinder; NameChanged "Kids"; Save ], GroupSaved ("Kids", Error lost)
+                  "Gruppe aktiv", [ EditGroup kinder; ActiveToggled false; Save ], GroupActiveSaved (Error lost) ] do
+                let after, cmd, _ = update msg (run loaded form)
+                Expect.equal (after.Form |> Option.bind (fun f -> f.Error)) (Some lost) $"{name}: im Formular"
+                Expect.isNonEmpty cmd $"{name}: die Liste lädt still neu"
+            let _, refusedCmd, _ = update (CategorySaved (Error (SaveRefused "nein"))) (run loaded [ EditCategory drogerie; NameChanged "Bad"; Save ])
+            Expect.isEmpty refusedCmd "eine Ablehnung ändert nichts, kein Neuladen"
             let inForm = model' (update (CategorySaved (Error lost)) (run loaded [ EditCategory drogerie; NameChanged "Bad"; Save ]))
             Expect.equal inForm.Form.Value.Error (Some lost) "im Formular"
             Expect.isFalse inForm.Form.Value.IsSaving "wieder frei"
             Expect.equal (formFailureText lost) sentence "Text im Formular"
             Expect.equal (formFailureText (SaveRefused "doppelt")) "doppelt" "die Ablehnung am Feld ohne Vorsatz"
-            Expect.equal (orderFailureText (SaveLost "weg")) "Ob die Reihenfolge gespeichert ist, ist unklar: weg." "Reihenfolge"
-            Expect.equal (reactivateFailureText (SaveLost "weg")) "Ob aktiviert wurde, ist unklar: weg." "Aktivieren"
+            Expect.equal (orderFailureText (SaveLost "weg")) "Ob die Reihenfolge gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen." "Reihenfolge"
+            Expect.equal (reactivateFailureText (SaveLost "weg")) "Ob aktiviert wurde, ist unklar: weg. Der Stand wird gleich neu gelesen." "Aktivieren"
             Expect.equal (orderFailureText (SaveRefused "nein"), reactivateFailureText (SaveRefused "nein")) ("Reihenfolge nicht gespeichert: nein", "Nicht aktiviert: nein") "Ablehnungen"
 
         testCase "die Antwort des Servers kommt als Ablehnung an, ein Abbruch als offener Ausgang" <| fun () ->

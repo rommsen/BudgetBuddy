@@ -2127,6 +2127,15 @@ let private FeedbackDemo () =
                                 "styleguide-slot-error"
                                 false
                                 (Some (msg Feedback.Tone.Error "Pause bei Kleidung nicht aufgehoben:" (Some "Die Pause besteht weiter.") (Some retry)))
+                            Feedback.sheetLineSlot
+                                "styleguide-slot-lost"
+                                false
+                                (Some
+                                    (msg
+                                        Feedback.Tone.Warning
+                                        "Unklar, ob die Pause bei Kleidung aufgehoben ist:"
+                                        (Some "keine Verbindung zum Server.")
+                                        (Some retry)))
                             Feedback.rowFailure "Nicht pausiert: Kleidung hat kein Target."
                             Feedback.rowLost "Ob die Pause gespeichert ist, ist unklar: keine Verbindung zum Server. Der Stand wird gleich neu gelesen."
                         ]

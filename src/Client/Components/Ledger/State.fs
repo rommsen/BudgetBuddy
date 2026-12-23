@@ -134,7 +134,9 @@ let startDepotViews (securities: Set<Guid>) (model: Model) : Model * Cmd<Msg> =
                 (fun () -> ids |> List.map loadOne |> Async.Parallel)
                 ()
                 (fun results -> DepotViewsLoaded (generation, List.ofArray results))
-                (fun ex -> DepotViewsLoaded (generation, ids |> List.map (fun id -> id, Error (Retry.failureText ex))))
+                (fun ex ->
+                    let reason = Retry.failureText ex
+                    DepotViewsLoaded (generation, ids |> List.map (fun id -> id, Error reason)))
         let views =
             ids
             |> List.fold
@@ -5261,7 +5263,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 run
                 ()
                 CategoryBatchRestored
-                (fun ex -> CategoryBatchRestored (groups |> List.map (fun (previous, _) -> previous, Error (Retry.failureText ex))))
+                (fun ex ->
+                    let reason = Retry.failureText ex
+                    CategoryBatchRestored (groups |> List.map (fun (previous, _) -> previous, Error reason)))
         model, cmd, NoOp
 
     | CategoryBatchRestored results ->

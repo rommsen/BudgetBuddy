@@ -212,7 +212,7 @@ let private flowTests =
             Expect.equal
                 (lost.SheetLine, external)
                 (Some { Tone = LineWarning; Text = pauseCallLostText true "Netz weg"; Undo = None }, NoOp)
-                "die rote Zeile verspricht das Neu-Lesen"
+                "die gelbe Zeile verspricht das Neu-Lesen"
         }
         // budgeting-m4v8t: trägt `generationMoved` in `pauseNeedsReread`. Hin und zurück vor der ersten
         // Antwort: kein Wechsel läuft mehr, der Monat gilt als gelesen, nur die Generation zeigt das Lesen.

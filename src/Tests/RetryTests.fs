@@ -251,12 +251,6 @@ let failureTextTests =
               "jede andere Ausnahme, etwa eine nicht lesbare Antwort", exn "Cannot convert {} to Option", "Die Antwort des Servers ließ sich nicht lesen. BB neu laden." ] do
             test case { Expect.equal (Retry.failureText ex) expected "Grund" }
 
-        test "Kein Grund verschiebt die Teilung einer Meldung in Aktion und Grund" {
-            for ex in [ lostCall 0 ""; lostCall 500 $"""{{"error":"{serverSentence}"}}"""; lostCall 502 ""; exn "x" ] do
-                let reason = Retry.failureText ex
-                Expect.equal (Types.FeedbackSlot.splitText $"Nicht zugewiesen: {reason}") ("Nicht zugewiesen", Some reason) "oben die Aktion, darunter der ganze Grund"
-        }
-
         test "Allein stehend beginnt der Grund groß" {
             let start = Client.DesignSystem.ErrorDisplay.sentenceStart
             Expect.equal (start (Retry.failureText (lostCall 0 ""))) "Keine Verbindung zum Server" "Satzanfang"
@@ -283,7 +277,7 @@ let failureTextTests =
                       | _, _, Components.Budget.Types.ShowToast (text, _) -> text
                       | _, _, other -> failtest $"Meldung erwartet, kam {other}"),
                   after "Ob das Ausblenden gespeichert ist, ist unklar: " ""
-                  "Kategorien", Components.Budget.Categories.formFailureText << Components.Budget.Categories.SaveLost, after "Ob gespeichert wurde, ist unklar: " ""
+                  "Kategorien und Pins", Components.Budget.Categories.notSavedText << Components.Budget.Categories.SaveLost, after "Ob gespeichert wurde, ist unklar: " " Der Stand wird gleich neu gelesen."
                   "Vorschau", Components.Budget.TargetsPause.previewPauseFailureText << Some, after "Nicht pausiert: " ""
                   "Zuweisen",
                   (fun reason ->

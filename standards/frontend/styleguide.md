@@ -916,7 +916,8 @@ Dazu gilt:
 - **Aktion an einer Zeile in einem Dialog** (Pause-Symbol in der Vorschau Targets anwenden, budgeting-z3we7): solange
   sie läuft, ist die Zeile gedämpft und das Symbol dreht; scheitert sie, steht der Grund rot unter der Zeile
   (`Feedback.rowFailure`), bricht der Aufruf ab, der Satz gelb (`Feedback.rowLost`), bis zur nächsten Aktion im Dialog. Die Bestätigung mit „Rückgängig“ steht über den Knöpfen
-  auf einem festen Platz (`Feedback.sheetLineSlot`), dort auch „wird aufgehoben …“ und der Fehler mit „Erneut“.
+  auf einem festen Platz (`Feedback.sheetLineSlot`), dort auch „wird aufgehoben …“, rot der Fehler
+  und gelb der Abbruch („Unklar, ob die Pause bei <Name> aufgehoben ist: …“), beide mit „Erneut“.
   Verschwindet der fokussierte Knopf, geht der Fokus auf den nächsten passenden (§7.8 Punkt 6): nach dem Pausieren auf
   „Rückgängig“, nach dem Aufheben auf das Pause-Symbol der zurückgeholten Zeile.
 - **Bestätigung am Feld im Detail** (Kassenbuch, ledger-p5y9s): höchstens eine im Detail, eine neue Aktion im Detail

@@ -293,9 +293,12 @@ type CoverResult =
     | CoverRefusedLine of text: string
     | CoverUnclear of text: string
 
-/// Der Text, wenn die Antwort fehlt.
+/// Die Texte, wenn die Antwort fehlt: beim Decken und bei seinem Rückgängig.
 [<Literal>]
-let CoverLostText = "Nicht gedeckt: Die Antwort fehlt, ob gedeckt wurde, ist unklar. Der Monat wird neu gelesen."
+let CoverLostText = "Ob gedeckt wurde, ist unklar: keine Antwort vom Server. Der Monat wird neu gelesen."
+
+[<Literal>]
+let UndoLostText = "Ob zurückgenommen wurde, ist unklar: keine Antwort vom Server. Der Monat wird neu gelesen."
 
 let private runResult (report: ApplyReport) (undo: bool) : CoverResult =
     let n = report.Lines.Length
@@ -310,19 +313,19 @@ let private undoResult (undo: ApplyReport) : CoverResult =
     else
         CoverUnclear $"Rückgängig: {writtenCount undo} von {undo.Lines.Length} zurück, {moneyText (eur (writtenSum undo))}"
 
-let private failureResult (refused: string) (failure: CoverFailure) : CoverResult =
+let private failureResult (refused: string) (lost: string) (failure: CoverFailure) : CoverResult =
     match failure with
     | CoverRefused reason -> CoverRefusedLine $"{refused}: {reason}"
-    | CoverLost -> CoverUnclear CoverLostText
+    | CoverLost -> CoverUnclear lost
 
 /// Die Zeile in der Erklärung, `None` vor dem ersten Lauf.
 let result (state: ExplanationState) : CoverResult option =
     match state.Run with
-    | None -> state.Failure |> Option.map (failureResult "Nicht gedeckt")
+    | None -> state.Failure |> Option.map (failureResult "Nicht gedeckt" CoverLostText)
     | Some run ->
         match run.Undo, state.Failure with
         | Some undo, _ -> Some (undoResult undo)
-        | None, Some failure -> Some (failureResult "Nicht zurückgenommen" failure)
+        | None, Some failure -> Some (failureResult "Nicht zurückgenommen" UndoLostText failure)
         | None, None -> Some (runResult run.Report (undoOffered run))
 
 /// Die Nachrichten der Erklärung. Antworten tragen die Nummer ihres Aufrufs.
@@ -377,7 +380,7 @@ let private closedLine (msg: Msg) : Effect list =
         | CoverCallLost _ -> Some (CoverUnclear CoverLostText)
         | UndoAnswered (_, Ok report) -> Some (undoResult report)
         | UndoAnswered (_, Error reason) -> Some (CoverRefusedLine $"Nicht zurückgenommen: {reason}")
-        | UndoLost _ -> Some (CoverUnclear CoverLostText)
+        | UndoLost _ -> Some (CoverUnclear UndoLostText)
         | Cover
         | UndoCover -> None
     let stale =

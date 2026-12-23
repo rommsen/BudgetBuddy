@@ -21,13 +21,6 @@ type PinSheet = {
 /// jedes Leuchten: das Ende eines älteren nimmt ein neueres nicht ab, und ein neues baut die Zeilen neu auf.
 type PinFlash = { Ids: Set<Guid>; Count: int }
 
-/// Warum das Speichern der Pins nicht gelang (infrastructure-wk8wp): rot die Ablehnung, gelb der unklare Ausgang.
-type PinFault =
-    /// Der Server lehnte ab, mit Grund.
-    | PinsRefused of reason: string
-    /// Der Aufruf brach ab, ob gespeichert ist, ist unbekannt.
-    | PinsLost of reason: string
-
 type Model = {
     /// Der laufende Monat für den Block „Monat“.
     Month: RemoteData<BudgetMonth>
@@ -98,9 +91,9 @@ type Model = {
     PinsSeen: Guid list option
     /// Welche Zeilen im Block „Angepinnt“ gerade leuchten.
     PinFlash: PinFlash
-    /// Warum das Speichern der Pins scheiterte, nachdem die Anzeige zurücksprang (budgeting-p3sk0). Der Satz dazu steht
-    /// im Sheet „Angepinnt“ oder im Block, bis zur nächsten Aktion an den Pins.
-    PinError: PinFault option
+    /// Warum das Speichern der Pins scheiterte, nachdem die Anzeige zurücksprang (budgeting-p3sk0). Der Satz dazu
+    /// (`Categories.notSavedText`) steht im Sheet „Angepinnt“ oder im Block, bis zur nächsten Aktion an den Pins.
+    PinError: Components.Budget.Categories.SaveFailure option
 }
 
 let init : Model =
@@ -173,7 +166,7 @@ type Msg =
     /// Pfeil hoch im Sheet: eine Stelle nach oben unter den gezeigten Pins.
     | PinMovedUp of categoryId: Guid
     /// Die Antwort auf das laufende Speichern (`PinsSaving`).
-    | PinsSaved of Result<unit, PinFault>
+    | PinsSaved of Result<unit, Components.Budget.Categories.SaveFailure>
     | PinSheetOpened
     | PinSheetClosed
     | PinSearchChanged of string
@@ -716,18 +709,12 @@ let pinSheetMarked (model: Model) : BudgetCategory option =
 let pinSheetPinnedSection (query: string) (pins: Guid list) (month: BudgetMonth) : BudgetCategory list =
     if query.Trim() <> "" then [] else visiblePins pins month
 
-/// Der Satz, wenn das Speichern scheitert. Er steht am Ort (budgeting-p3sk0, ADR 0098), nie als Toast.
-let pinFaultText (fault: PinFault) : string =
-    match fault with
-    | PinsRefused reason -> $"Nicht gespeichert: {reason}"
-    | PinsLost reason -> $"Ob gespeichert wurde, ist unklar: {reason.TrimEnd '.'}."
-
 /// Neu angepinnt seit dem letzten Anzeigen: was jetzt angepinnt ist und damals nicht. Gelöste, erst angepinnte und
 /// wieder gelöste und nur umgeordnete Kategorien leuchten nicht.
 let newlyPinned (seen: Guid list) (now: Guid list) : Set<Guid> =
     Set.difference (Set.ofList now) (Set.ofList seen)
 
-/// Wo der Satz zum gescheiterten Speichern (`pinFaultText`) auf der Übersicht steht.
+/// Wo der Satz zum gescheiterten Speichern auf der Übersicht steht, am Ort (budgeting-p3sk0, ADR 0098), nie als Toast.
 type PinErrorPlace =
     /// Im Sheet „Angepinnt“ unter der Liste „Angepinnt (n)“.
     | PinErrorInSheet
@@ -735,7 +722,7 @@ type PinErrorPlace =
     | PinErrorInBlock
 
 /// Das gescheiterte Speichern und sein Ort: bei offenem Sheet dort, sonst im Block.
-let pinErrorShown (model: Model) : (PinErrorPlace * PinFault) option =
+let pinErrorShown (model: Model) : (PinErrorPlace * Components.Budget.Categories.SaveFailure) option =
     model.PinError |> Option.map (fun fault -> (if model.PinSheet.IsSome then PinErrorInSheet else PinErrorInBlock), fault)
 
 /// Ist die Kategorie angepinnt? Ohne geladene Pins nie.

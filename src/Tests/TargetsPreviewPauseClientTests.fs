@@ -354,11 +354,14 @@ let private reviewTests =
             Expect.equal (previewIconState running (shownOf running) clothes) Button.RowIconBusy "eigene Pause"
             Expect.equal (previewIconState running (shownOf running) food) Button.RowIconLocked "andere Pause"
             Expect.equal (previewIconState opened (shownOf opened) food) Button.RowIconIdle "nichts läuft"
-            let failed = running |> step (PreviewPauseAnswered (1, current, clothes, PauseTarget, Error "nein"))
-            Expect.equal (previewIconState failed (shownOf failed) clothes) Button.RowIconIdle "nach dem Fehler frei"
-            let inspector = { failed with PauseCall = PauseRunning (trip, current, failed.MonthGeneration) }
-            Expect.equal (previewRowState inspector (shownOf inspector) clothes) (RowFailed "Nicht pausiert: nein.") "Fehlertext bleibt"
-            Expect.equal (previewIconState inspector (shownOf inspector) clothes) Button.RowIconLocked "unter dem Fehler gesperrt"
+            for answer, text in
+                [ PreviewPauseAnswered (1, current, clothes, PauseTarget, Error "nein"), RowFailed "Nicht pausiert: nein."
+                  PreviewPauseCallLost (1, current, clothes, PauseTarget, "weg"), RowLost (pauseCallLostText true "weg") ] do
+                let failed = running |> step answer
+                Expect.equal (previewIconState failed (shownOf failed) clothes) Button.RowIconIdle $"{text}: danach frei"
+                let inspector = { failed with PauseCall = PauseRunning (trip, current, failed.MonthGeneration) }
+                Expect.equal (previewRowState inspector (shownOf inspector) clothes) text $"{text}: bleibt"
+                Expect.equal (previewIconState inspector (shownOf inspector) clothes) Button.RowIconLocked $"{text}: darunter gesperrt"
         }
     ]
 
