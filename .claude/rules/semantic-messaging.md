@@ -6,7 +6,7 @@ paths: src/Server/**
 
 Kein Wächter prüft Benennung; das ist Urteil. Die Begriffe stehen in der README des jeweiligen BC unter `.agentheim/knowledge/contexts/`.
 
-- Befehle heißen nach der Absicht, nicht nach CRUD: `setEntryMemo`, `setReviewMark`, `setEntryCategoryBatch`, `restoreFlagBatch`, `assignMoney`. Nie `CreateXInput`, `UpdateXInput`, `DeleteXInput`, `GetXInput`.
+- Befehle heißen nach der Absicht, nicht nach CRUD: `setEntryMemo`, `setReviewMark`, `setEntryCategoryBatch`, `askUserBatch`, `assignMoney`. Nie `CreateXInput`, `UpdateXInput`, `DeleteXInput`, `GetXInput`.
 - Ereignisse stehen in der Vergangenheitsform und beschreiben, was passiert ist: `EntryMemoChangedInBb`, nicht `EntryUpdated`.
 - Abfragen sind fachliche Lesesichten: `getLedgerAccounts`, `getLedgerAccountBalances`, `getBudgetMonth`.
 - Ablauf im Kassenbuch: `src/Server/Api.fs` validiert und ruft den Befehl in `src/Server/Ledger/CommandHandlers.fs`, der Ereignisse schreibt; gelesen wird über `src/Server/Ledger/QueryHandlers.fs`. Neue Befehle folgen diesem Weg, statt Logik inline in `Api.fs` zu schreiben.
