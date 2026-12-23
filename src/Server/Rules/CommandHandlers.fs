@@ -149,7 +149,7 @@ let changeRule (source: CategorySource) (now: DateTime) (request: RuleChange) : 
 /// Legt eine gelöschte Regel an ihrer alten Stelle wieder an („Rückgängig“, categorization-n3sxw). Kategorie und
 /// Name kommen aus der Regel, die Kategorienliste wird nicht gefragt. Einfügen und neue Reihenfolge laufen in einer Transaktion:
 /// es gibt keinen Zwischenstand, in dem die Regel an falscher Stelle steht. Die Antwort ist die ganze Liste, gelesen
-/// vor dem Commit: ein DatabaseError heißt damit immer, dass nichts gespeichert wurde.
+/// vor dem Commit: ein DatabaseError vom Server heißt damit immer, dass nichts gespeichert wurde.
 let restoreRule (request: RuleRestore) : Async<RulesResult<Rule list>> =
     async {
         match validateRuleRestore request with
