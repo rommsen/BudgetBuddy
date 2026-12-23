@@ -165,8 +165,8 @@ let tests =
                     "getLedgerBookingDefaults"; "getBookingCategoryForPayee"
                     // ledger-v6s7c: Schlange, Neulesen der Karte, Vorschläge und Treffer des Durchgehens.
                     "getReviewQueue"; "getLedgerEntry"; "getPayeeCategorySuggestions"; "getLedgerEntry"
-                    // ledger-g6jy5: die Schlange von „Fragen an dich“.
-                    "getOpenQuestionEntries"
+                    // ledger-g6jy5: die Schlange von „Fragen an dich“; ledger-fkbqw: neue Fragen beim Tipp auf eine Nachricht.
+                    "getOpenQuestionEntries"; "getOpenQuestionEntries"
                     // ledger-hg5m5: das Urteil „passt schon“ für das Regel-Angebot.
                     "ruleCategoryFor" ]
                   // ledger-xk67j: der Report „Vermögen“ liest nur.
