@@ -20,7 +20,7 @@ type ReportPorts = {
     StillCurrent: Recipient -> Async<bool>
     MarkNotified: DateTime -> Guid list -> Async<unit>
     /// Löscht ein Abo, das der Push-Dienst nicht mehr kennt.
-    RemoveDevice: Subscription -> Async<unit>
+    RemoveDevice: Shared.Api.DeviceSubscription -> Async<unit>
     Send: PushNotice -> Async<SendResult>
     Log: string -> unit
 }

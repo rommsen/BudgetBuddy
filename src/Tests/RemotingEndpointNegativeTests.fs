@@ -897,7 +897,7 @@ let private rows : Row list = [
               notificationsApiWith
                   (fun () -> failwith "kaputt") ignore (Server.Notifications.DeliveryMemory ()) (fun _ -> failwith "sendet nicht")
                   (Some "https://bb.example") (fun () -> DateTime.UtcNow) asRoman
-          Expect.equal (broken.getNotificationSettings None |> run) (Error Server.Notifications.keysUnreadableText) "Satz" }
+          Expect.equal (broken.getNotificationSettings None |> run) (Error Server.Notifications.settingsUnreadableText) "Satz" }
     { Endpoint = "NotificationsApi.subscribeDevice"; Case = "ein Abo bei einem fremden Host: abgelehnt, bevor BB die Datenbank öffnet"
       Run = fun () ->
           let untouched =

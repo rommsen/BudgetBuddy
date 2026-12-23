@@ -215,12 +215,14 @@ type UsersApi = {
 // Nachrichten über Web-Push (ledger-fkbqw, ADR 0124)
 // ============================================
 
-/// Das Abo dieses Geräts, wie der Browser es liefert. Es geht nur vom Gerät zum Server, nie zurück.
-type DeviceSubscription = {
-    Endpoint: string
-    P256dh: string
-    Auth: string
-}
+/// Das Abo dieses Geräts, wie der Browser es liefert. Es geht nur vom Gerät zum Server, nie zurück. Ausgegeben (`string`,
+/// `%A`) steht nur „(Abo)“, damit es in kein Log gerät.
+[<StructuredFormatDisplay("(Abo)")>]
+type DeviceSubscription =
+    { Endpoint: string
+      P256dh: string
+      Auth: string }
+    override _.ToString () = "(Abo)"
 
 /// Die Nachrichten dieses Geräts, wie die Einstellungen sie zeigen.
 type NotificationSettings = {

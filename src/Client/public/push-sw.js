@@ -28,7 +28,7 @@
         tag: NOTIFICATION_TAG,
         // Auch die ersetzende Nachricht meldet sich mit Ton.
         renotify: true,
-        data: { target: target || DEFAULT_TARGET },
+        data: { target },
       })
     );
   });
@@ -46,7 +46,7 @@
   /// App ein Fenster öffnen.
   const openPage = async (target) => {
     // Nur Seiten von BB. Ein Hash allein zeigte auf den Worker statt auf die App.
-    const url = `/${target.startsWith("#/") ? target : DEFAULT_TARGET}`;
+    const url = `/${target?.startsWith("#/") ? target : DEFAULT_TARGET}`;
     const [app] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     if (app) {
       await app.focus().catch(() => {});
@@ -58,6 +58,6 @@
 
   self.addEventListener("notificationclick", (event) => {
     event.notification.close();
-    event.waitUntil(openPage(event.notification.data?.target ?? DEFAULT_TARGET));
+    event.waitUntil(openPage(event.notification.data?.target));
   });
 })();

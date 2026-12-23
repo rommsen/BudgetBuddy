@@ -3694,6 +3694,9 @@ type Msg =
     /// Lädt die Schlange; die Zahl ist die Generation des Öffnens (`ReviewGeneration`).
     | RunLoadReviewQueue of generation: int
     | ReviewQueueLoaded of generation: int * Result<LedgerEntryView list, string>
+    /// Tipp auf eine Nachricht, während „Fragen an dich“ schon offen ist (ledger-fkbqw): neue Fragen kommen hinten dazu.
+    | NewQuestionsNeeded
+    | NewQuestionsLoaded of generation: int * Result<LedgerEntryView list, string>
     /// Die gezeigte Karte wird neu gelesen; eine inzwischen geprüfte oder gelöschte übersprungen.
     | RunReviewRefresh of Guid
     | ReviewEntryRefreshed of Guid * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
