@@ -225,12 +225,11 @@ let private entryActionTests =
                 let closed = run [ CloseExplanation; Reloaded (answered.MonthGeneration, Ok (overspentNovember 172.54m)) ] answered
                 Expect.isNone closed.Explanation "geschlossen bleibt sie beim nächsten Lesen zu"
 
-        testCase "Zusammen decken aus einem anderen Monat öffnet die Erklärung im laufenden" <| fun () ->
-            let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered; FrameLoaded (Ok frame) ] leftOnDecember
-            Expect.equal (entered.Month, entered.Explanation) (Loading, None) "der November lädt"
-            let answered, cmd = update (Loaded (entered.MonthGeneration, Ok (overspentNovember 172.54m))) entered
-            Expect.equal (answered.Explanation |> Option.map (fun e -> e.Month)) (Some november) "offen für den November"
-            Expect.isEmpty cmd "kein Aufruf"
+        testCase "Wer während des Nachlesens eine Kategorie wählt, sieht danach die Erklärung allein" <| fun () ->
+            let chosen = run [ EnterWithAction CoverAllFromOverview; PageEntered; FrameLoaded (Ok frame); SelectCategory food.Id ] overspentLeft
+            Expect.isSome chosen.Selected "gewählt"
+            let answered = run [ Reloaded (chosen.MonthGeneration, Ok (overspentNovember 172.54m)) ] chosen
+            Expect.equal (answered.Selected, answered.Explanation.IsSome) (None, true) "am Handy lägen sonst zwei Sheets übereinander"
 
         testCase "Scheitert das Lesen oder verlässt man die Seite, verfällt Zusammen decken und springt später nicht auf" <| fun () ->
             for name, start, failing in

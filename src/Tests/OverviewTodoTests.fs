@@ -84,6 +84,7 @@ let todoTests =
                   TodoQuestions lenaUser.Id, "1 Frage an Lena offen" ]
                 "Reihenfolge und Zeile 1"
             Expect.equal all[1].Detail "22,54 € aus Zu verteilen decken" "Zeile 2 wie der Knopf in der Erklärung"
+            Expect.equal (todoMark all[1].Target, todoActionLabel all[1].Target) (MarkError, "Zusammen decken") "Marke und Knopf"
             Expect.equal all[2].Detail "-6,40 € · Geld aus einer anderen Kategorie holen" "die einzelnen bleiben"
 
         testCase "Gemeinsam decken steht erst ab zwei Kategorien im Minus" <| fun () ->
@@ -98,10 +99,6 @@ let todoTests =
                 let targets = targetsOf (todos { inputs with Month = Some { twoOverdrawn with ToBeBudgeted = eur toBeBudgeted } })
                 Expect.equal (List.contains TodoCoverAll targets) offered $"{toBeBudgeted}"
                 Expect.containsAll targets [ TodoCover foodId; TodoCover drugstoreId ] $"{toBeBudgeted}: die einzelnen stehen"
-
-        testCase "Gemeinsam decken trägt die rote Marke und den Knopf Zusammen decken" <| fun () ->
-            Expect.equal (todoMark TodoCoverAll) MarkError "rot"
-            Expect.equal (todoActionLabel TodoCoverAll) "Zusammen decken" "Knopf"
 
         testCase "2: Verfügbar genau null ist nicht im Minus" <| fun () ->
             let month = monthOf 0m [ category foodId "Lebensmittel" 0m None; category drugstoreId "Drogerie" -0.01m None ]
