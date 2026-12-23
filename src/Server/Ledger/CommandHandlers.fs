@@ -1756,7 +1756,7 @@ let private planSplitCounterparts
                     |> Map.ofList
                 let newIds = lines |> List.map (fun _ -> newEntryId ())
                 let plan =
-                    splitCounterpartEvents by entry (counterpartTransferTargetOf own) own.Name live lines targets newIds
+                    splitCounterpartEvents by entry entry.Memo (counterpartTransferTargetOf own) own.Name live lines targets newIds
                 let touched = plan.Events |> List.map (fun e -> e.EntryId) |> Set.ofList
                 // `live` sind Gegenbuchungen, `entry` ist die aufgeteilte Buchung: der Zweig für `acting` in
                 // `groupMemberLockReason` ist unerreichbar.
@@ -2271,7 +2271,7 @@ let undoQuestion (by: Decision) (names: UserNames) (undo: QuestionUndo) : Async<
 // ============================================
 
 /// Ändert sich das Memo einer aufgeteilten Buchung, folgt die Gegenbuchung jeder Übertragszeile ohne eigenes Memo
-/// (ledger-s2f8v, `splitCounterpartMemo`). Kennt BB nicht zu jeder Übertragszeile eine lebende Gegenbuchung (Alt-Split),
+/// (ledger-s2f8v, `splitCounterpartMemo`), solange die Gegenbuchung selbst kein eigenes trägt (ledger-k5g7c). Kennt BB nicht zu jeder Übertragszeile eine lebende Gegenbuchung (Alt-Split),
 /// folgt keine; eine gesperrte Gegenbuchung (`groupMemberLockReason`) folgt nicht. Die Zuordnung von Zeile und
 /// Gegenbuchung ist die von `splitCounterpartEvents`, davon zählen nur die Memo-Ereignisse.
 let private splitCounterpartMemoEvents (by: Decision) (entry: Entry) (newMemo: string option) : Async<LedgerEvent list> =
@@ -2299,7 +2299,7 @@ let private splitCounterpartMemoEvents (by: Decision) (entry: Entry) (newMemo: s
                     let unlocked = live |> List.filter (fun (_, c) -> (groupMemberLockReason group entry c).IsNone)
                     let plan =
                         splitCounterpartEvents
-                            by { entry with Memo = newMemo } None "" live entry.Splits targets
+                            by entry newMemo None "" live entry.Splits targets
                             (entry.Splits |> List.map (fun _ -> newEntryId ()))
                     let unlockedIds = unlocked |> List.map (fun (_, c) -> c.Id) |> Set.ofList
                     return

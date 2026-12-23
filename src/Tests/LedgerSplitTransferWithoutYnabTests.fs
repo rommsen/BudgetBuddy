@@ -554,6 +554,39 @@ let splitTransferWithoutTargetTests =
             expectInvariant "Memo" accounts split
             noFailureInGroup "Memo" accounts split
 
+        // Bug ledger-k5g7c: Speichern der Aufteilung setzte ein eigenes Memo der Gegenbuchung ohne Hinweis auf das der Zeile.
+        testCase "eigenes Memo der Gegenbuchung bleibt, wenn sich Kategorie, Betrag oder Memo der Zeile ändert" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, _ = seedPayment accounts
+            splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m (Some "Pfand") ] |> unwrap |> ignore
+            let bar = (counterpartIn accounts split accounts.LedgerB).Id
+            setEntryMemo (romanAt at) bar "Eigenes" |> run |> unwrap |> ignore
+            let before = eventTypesOf bar
+            let withoutCategory = { cat -43m None with Target = Uncategorized }
+            splitsWithout split [ withoutCategory; tr accounts accounts.LedgerB -7m (Some "Pfand") ] |> unwrap |> ignore
+            Expect.equal (eventTypesOf bar) before "Kategorie geändert: kein Ereignis an der Gegenbuchung"
+            splitsWithout split [ cat -40m None; tr accounts accounts.LedgerB -10m (Some "Pfand") ] |> unwrap |> ignore
+            Expect.equal (eventTypesOf bar) (before @ [ "EntryAmountChangedInBb" ]) "Betrag geändert: nur der Betrag folgt"
+            splitsWithout split [ cat -40m None; tr accounts accounts.LedgerB -10m (Some "Leergut") ] |> unwrap |> ignore
+            Expect.equal (entryOf bar).Memo (Some "Eigenes") "Memo der Zeile geändert: das eigene bleibt"
+            expectInvariant "eigenes Memo" accounts split
+            noFailureInGroup "eigenes Memo" accounts split
+
+        // Bug ledger-k5g7c, der Weg über das Memo der aufgeteilten Buchung.
+        testCase "Memo der Buchung: ein eigenes Memo der Gegenbuchung bleibt, auch ein geleertes, die andere folgt" <| fun () ->
+            for own in [ "Eigenes"; "" ] do
+                let accounts = freshAccounts ()
+                let split, _ = seedPayment accounts
+                splitsWithout split [ cat -30m None; tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ]
+                |> unwrap |> ignore
+                let bar = (counterpartIn accounts split accounts.LedgerB).Id
+                let dayAcc = (counterpartIn accounts split accounts.LedgerC).Id
+                setEntryMemo (romanAt at) bar own |> run |> unwrap |> ignore
+                let before = eventTypesOf bar
+                setEntryMemo (romanAt at) split "Wocheneinkauf" |> run |> unwrap |> ignore
+                Expect.equal (eventTypesOf bar) before $"„{own}“: kein Ereignis an der Gegenbuchung mit eigenem Memo"
+                Expect.equal (entryOf dayAcc).Memo (Some "Wocheneinkauf") $"„{own}“: die andere folgt"
+
         testCase "Memo der Buchung: eine gesperrte Gegenbuchung wird übersprungen, die andere folgt" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
@@ -977,7 +1010,10 @@ let private planTests =
             TransferEntryId = Some splitId; TransferAccountId = Some ownLedger }
     let line target amount memo = { Target = ToTransfer (target, "x"); Amount = eur amount; Memo = memo }
     let newIds = [ for n in 1..4 -> EntryId (Guid.Parse $"0195c000-0000-7000-8000-0000000b5f{50 + n}") ]
-    let plan counterparts lines = splitCounterpartEvents (romanAt at) split (Some ownLedger) "Giro" counterparts lines targets newIds
+    let plan counterparts lines = splitCounterpartEvents (romanAt at) split split.Memo (Some ownLedger) "Giro" counterparts lines targets newIds
+    /// Wie `plan`, die aufgeteilte Buchung trägt vorher die Zeilen `old`.
+    let planFrom old counterparts lines =
+        splitCounterpartEvents (romanAt at) { split with Splits = old } split.Memo (Some ownLedger) "Giro" counterparts lines targets newIds
     let shape (p: SplitCounterpartPlan) = p.Events |> List.map (fun e -> e.EntryId, eventTypeName e.Body)
 
     testList "Planung der Gegenbuchungen einer Aufteilung (ledger-s2f8v)" [
@@ -1021,10 +1057,59 @@ let private planTests =
             let k1, c1 = counterpart 1 ledgerB 7m (Some "Einkauf")
             Expect.isEmpty (plan [ k1, c1 ] [ line ledgerB -7m None ]).Events "Memo der Buchung schon da"
             Expect.equal
-                (plan [ k1, c1 ] [ line ledgerB -7m (Some "Pfand") ]).Events
+                (planFrom [ line ledgerB -7m None ] [ k1, c1 ] [ line ledgerB -7m (Some "Pfand") ]).Events
                 [ { EntryId = c1.Id; OccurredAt = at; Actor = romanInBb
                     Body = EntryMemoChangedInBb { OldMemo = Some "Einkauf"; NewMemo = Some "Pfand" } } ]
                 "Zeilen-Memo"
+        }
+        // Bug ledger-k5g7c: das Speichern einer Aufteilung überschrieb das eigene Memo einer Gegenbuchung.
+        test "zwei gleiche Zeilen: jede Gegenbuchung bleibt bei ihrer Zeile, auch gegen die Reihenfolge der Schlüssel" {
+            let k1, c1 = counterpart 1 ledgerB 7m (Some "Eigenes")
+            let k2, c2 = counterpart 2 ledgerB 7m (Some "Pfand")
+            let old = [ line ledgerB -7m (Some "Pfand"); line ledgerB -7m (Some "Leergut") ]
+            let planOld = planFrom old [ k1, c1; k2, c2 ]
+            Expect.isEmpty (planOld old).Events "gleiche Zeilen, kein Ereignis"
+            Expect.isEmpty (planOld (List.rev old)).Events "umsortierte Zeilen, kein Ereignis"
+            Expect.equal
+                (planOld [ line ledgerB -7m (Some "Dosen"); old[1] ]).Events
+                [ { EntryId = c2.Id; OccurredAt = at; Actor = romanInBb
+                    Body = EntryMemoChangedInBb { OldMemo = Some "Pfand"; NewMemo = Some "Dosen" } } ]
+                "nur die Gegenbuchung der geänderten Zeile folgt"
+            Expect.equal (shape (planOld [ old[1] ])) [ c2.Id, "TransferCounterpartRemovedInBb" ] "die der entfernten Zeile fällt weg"
+        }
+        test "ändern sich zwei Beträge auf einem Konto, bleibt jede Gegenbuchung bei der Zeile mit ihrem Memo" {
+            let k1, c1 = counterpart 1 ledgerB 7m (Some "Pfand")
+            let k2, c2 = counterpart 2 ledgerB 5m (Some "Eigenes")
+            let old = [ line ledgerB -7m (Some "Pfand"); line ledgerB -5m (Some "Leergut") ]
+            let p = planFrom old [ k1, c1; k2, c2 ] [ line ledgerB -4m (Some "Leergut"); line ledgerB -8m (Some "Pfand") ]
+            Expect.equal
+                (p.Events |> List.map (fun e -> e.EntryId, e.Body))
+                [ c2.Id, EntryAmountChangedInBb { OldAmount = eur 5m; NewAmount = eur 4m }
+                  c1.Id, EntryAmountChangedInBb { OldAmount = eur 7m; NewAmount = eur 8m } ]
+                "nur Beträge"
+        }
+        test "ohne Memos an den Zeilen gilt die Reihenfolge der alten Zeilen, nicht die der Schlüssel" {
+            let k1, c1 = counterpart 1 ledgerB 5m (Some "Eigenes")
+            let k2, c2 = counterpart 2 ledgerB 7m (Some "Einkauf")
+            let p =
+                planFrom [ line ledgerB -7m None; line ledgerB -5m None ] [ k1, c1; k2, c2 ] [ line ledgerB -8m None; line ledgerB -4m None ]
+            Expect.equal
+                (p.Events |> List.map (fun e -> e.EntryId, e.Body))
+                [ c2.Id, EntryAmountChangedInBb { OldAmount = eur 7m; NewAmount = eur 8m }
+                  c1.Id, EntryAmountChangedInBb { OldAmount = eur 5m; NewAmount = eur 4m } ]
+                "erste Zeile zur ersten, zweite zur zweiten"
+        }
+        test "Zielwechsel: das eigene Memo zieht mit um, ein Memo der alten Zeile folgt der neuen" {
+            let old = [ line ledgerB -7m (Some "Pfand") ]
+            let moveWith memo = planFrom old [ counterpart 1 ledgerB 7m (Some memo) ] [ line ledgerC -7m (Some "Leergut") ] |> shape |> List.map snd
+            Expect.equal (moveWith "Eigenes") [ "TransferCounterpartMovedInBb" ] "eigenes Memo bleibt"
+            Expect.equal (moveWith "Pfand") [ "TransferCounterpartMovedInBb"; "EntryMemoChangedInBb" ] "folgt"
+        }
+        test "lässt sich die alte Zeile nicht bestimmen, bleibt das Memo der Gegenbuchung" {
+            // Altbestand: der Betrag der Gegenbuchung passt zu keiner alten Zeile.
+            let k1, c1 = counterpart 1 ledgerB 6m (Some "Einkauf")
+            let p = planFrom [ line ledgerB -7m None ] [ k1, c1 ] [ line ledgerB -7m (Some "Pfand") ]
+            Expect.equal (shape p) [ c1.Id, "EntryAmountChangedInBb" ] "nur der Betrag"
         }
     ]
 
