@@ -453,30 +453,9 @@ let undoneLineText (perspective: System.Guid option) (report: ApplyReport) : str
     | Some (amount, direction, name) -> $"Rückgängig: {amount} zurück {direction} {name}"
     | None -> $"Rückgängig: {moveSummaryText report}"
 
-/// Eine Zeile heißt: eine Seite ist Zu verteilen, es ging ums Zuweisen.
-let private failureHeadline (report: ApplyReport) : string =
-    if report.Lines.Length = 1 then "Nicht zugewiesen" else "Nicht vollständig verschoben"
-
-let private failureReason (report: ApplyReport) : string option =
-    report.Lines
-    |> List.tryPick (fun l ->
-        match l.Outcome with
-        | Failed reason -> Some reason
-        | _ -> None)
-
-let private failureLine (report: ApplyReport) (reason: string) : ExternalMsg =
-    lineOf LineError $"{failureHeadline report}: {reason}"
-
-/// Die Zeile zu einem Bericht, aus Sicht der Kategorie `perspective`: eine fehlgeschlagene Zeile nennt den Grund, eine in
-/// YNAB geänderte warnt. Der Server schreibt nur in BB, beides ist seit budgeting-tehy1 nicht erreichbar
-/// (`CommandHandlers.reportWith` meldet ohne Ergebnis-Ereignis `Written`) und fällt mit den Shared-Typen
-/// (ynab-sync-h9s8f).
+/// Die Zeile zu einem Bericht, aus Sicht der Kategorie `perspective`.
 let moveLine (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
-    match failureReason report with
-    | Some reason -> failureLine report reason
-    | None when report.Lines |> List.exists (fun l -> l.Outcome = ChangedInYnab) ->
-        lineOf LineWarning "In YNAB geändert, nichts überschrieben"
-    | None -> lineOf LineOk (moveLineText perspective report)
+    lineOf LineOk (moveLineText perspective report)
 
 // ============================================
 // Rückgängig (budgeting-y1kkr, ADR 0099)
@@ -495,27 +474,22 @@ let undoRequest (commandId: System.Guid) (sent: SentMove) : string * MoveRequest
       Amount = sent.Request.Amount
       CommandId = Some commandId }
 
-/// Bietet die Zeile nach dieser Antwort „Rückgängig“ an? Nur nach Holen, Abgeben oder dem Fehlbetrag-Knopf und nur, wenn
-/// jede Zeile des Berichts geschrieben ist. Bei fehlgeschlagener Zeile, bei „In YNAB geändert“ und „in BB zurückgezogen“
-/// gibt es keins, ebenso nach dem Rückgängig selbst.
-let undoOffer (send: TabSend option) (report: ApplyReport) : SentMove option =
+/// Bietet die Zeile nach dem Bericht zu diesem Auftrag „Rückgängig“ an? Nach Holen, Abgeben und dem Fehlbetrag-Knopf,
+/// nicht nach dem Rückgängig selbst.
+let undoOffer (send: TabSend option) : SentMove option =
     match send with
-    | Some (ForwardMove (_, sent)) when not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written) ->
-        Some sent
+    | Some (ForwardMove (_, sent)) -> Some sent
     | _ -> None
 
-/// Die Zeile zur Antwort auf das Rückgängig: wie jede Verschiebung, nur heißt der Erfolg "Rückgängig: …" und trägt keine
-/// Aktion.
+/// Die Zeile zur Antwort auf das Rückgängig: "Rückgängig: …", ohne Aktion.
 let undoneLine (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
-    match moveLine perspective report with
-    | ShowLine ({ Tone = LineOk } as line) -> ShowLine { line with Text = undoneLineText perspective report }
-    | other -> other
+    lineOf LineOk (undoneLineText perspective report)
 
 /// Die Zeile zur Antwort auf einen Auftrag aus dem Tab: nach dem Rückgängig `undoneLine`, sonst `moveLine` mit dem Angebot.
 let private tabMoveLine (send: TabSend option) (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
     match send, moveLine perspective report with
     | Some (UndoingMove _), _ -> undoneLine perspective report
-    | _, ShowLine line -> ShowLine { line with Undo = undoOffer send report }
+    | _, ShowLine line -> ShowLine { line with Undo = undoOffer send }
     | _, other -> other
 
 /// Die Aktion rechts in der Zeile, in Sheet und Panel gleich: „Rückgängig“ beim Angebot, sonst keine.
@@ -531,12 +505,6 @@ let confirmUndo (model: Model) : Model * SentMove option =
     | Some sent -> { model with TabSend = Some (UndoingMove sent); SheetLine = None }, Some sent
     | None -> model, None
 
-/// Zuweisen im Feld zeigt keinen Erfolgstext: die Zahl ist die Antwort, dazu leuchtet "Verfügbar".
-let private assignLine (report: ApplyReport) : ExternalMsg =
-    match failureReason report with
-    | Some reason -> failureLine report reason
-    | None -> NoOp
-
 /// Die gewählte Kategorie, aus deren Sicht die Zeile spricht. Wartet die Auswahl auf die Rückkehr von einer anderen
 /// Seite, steht die Meldung in der Leiste und nennt beide Seiten.
 let private perspectiveOf (model: Model) : System.Guid option =
@@ -546,7 +514,7 @@ let private perspectiveOf (model: Model) : System.Guid option =
 let flashAfterReport (report: ApplyReport) (model: Model) : Model =
     let written =
         report.Lines
-        |> List.exists (fun l -> l.Outcome = Written && Some l.CategoryId = perspectiveOf model)
+        |> List.exists (fun l -> Some l.CategoryId = perspectiveOf model)
     if written then
         { model with AvailableFlash = { Count = model.AvailableFlash.Count + 1; On = true } }
     else
@@ -558,8 +526,8 @@ let applyAssignAnswered (result: Result<ApplyReport, string>) (model: Model) : M
     let rest = dropRunning model
     let noted, external =
         match result with
-        | Ok report ->
-            flashAfterReport report rest, assignLine report
+        // Kein Erfolgstext: die Zahl im Feld ist die Antwort, dazu leuchtet "Verfügbar".
+        | Ok report -> flashAfterReport report rest, NoOp
         | Error message -> rest, lineOf LineError $"Nicht zugewiesen: {message}"
     if List.isEmpty noted.AssignQueue then awaitFreshMonth noted, external, true
     else noted, external, false

@@ -178,7 +178,7 @@ let buildingBlockTests =
             Expect.isNone (Components.Ledger.View.payeeFilterLabel { entryOf 1 with Payee = None }) "kein „alle zeigen“"
 
         testCase "Sperre: gelöscht und Übertrag; abgeglichen bleibt änderbar" <| fun () ->
-            Expect.equal (payeeLockFor { entryOf 1 with Removal = Some RemovedInYnab }) (Some (payeeRemovedReason RemovedInYnab)) "gelöscht"
+            Expect.equal (payeeLockFor { entryOf 1 with Removal = Some RemovedDeleted }) (Some (payeeRemovedReason RemovedDeleted)) "gelöscht"
             Expect.equal (payeeLockFor { entryOf 1 with IsTransfer = true }) (Some payeeTransferReason) "Übertrag"
             Expect.isNone (payeeLockFor { entryOf 1 with Reconciled = true }) "abgeglichen"
 

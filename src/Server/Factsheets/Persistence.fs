@@ -189,17 +189,6 @@ let loadFactsheetsOn (conn: SqliteConnection) : Factsheet list =
     |> Seq.map factsheetOfRow
     |> List.ofSeq
 
-/// Ein Steckbrief, `None`, wenn es ihn nicht gibt.
-let tryLoadFactsheetOn (conn: SqliteConnection) (id: Guid) : Factsheet option =
-    conn.Query<FactsheetRow>(
-        """SELECT factsheet_id, category_id, kind, state, provider, customer_number, runs_until, renews_months, notice_count,
-                  notice_unit, portal_url, cancellation_url, documents_url, note, person_id, created_at, changed_at
-           FROM factsheets WHERE factsheet_id = @id""",
-        {| id = string id |}
-    )
-    |> Seq.tryHead
-    |> Option.map factsheetOfRow
-
 /// Legt einen Steckbrief in der Transaktion `tx` an, Anlage- und Änderungszeitpunkt sind `at`.
 let insertFactsheetOn (conn: SqliteConnection) (tx: SqliteTransaction) (id: Guid) (save: FactsheetSave) (at: DateTime) : unit =
     conn.Execute(

@@ -85,9 +85,9 @@ let memoBuildingBlockTests =
             Expect.equal (memoActionFor (withMemo 1 "   ")).Label "Memo hinzufügen" "Leerraum ist kein Memo"
             Expect.isNone (memoActionFor (entryOf 1)).DisabledReason "aktiv"
 
-        testCase "in YNAB gelöschte Buchungen: die Aktion ist gesperrt und nennt den Grund" <| fun () ->
-            let deleted = { entryOf 1 with Removal = Some RemovedInYnab }
-            Expect.equal (memoActionFor deleted).DisabledReason (Some (memoRemovedReason RemovedInYnab)) "gelöscht"
+        testCase "gelöschte Buchungen: die Aktion ist gesperrt und nennt den Grund" <| fun () ->
+            let deleted = { entryOf 1 with Removal = Some RemovedDeleted }
+            Expect.equal (memoActionFor deleted).DisabledReason (Some (memoRemovedReason RemovedDeleted)) "gelöscht"
 
         testCase "der Entwurf: zu lang ist ein Problem, gleiches Memo ist keine Änderung" <| fun () ->
             Expect.isNone (memoDraftProblem "kurz") "kurz geht"
@@ -138,7 +138,7 @@ let memoReducerTests =
             Expect.equal (empty.MemoEdit |> Option.map (fun e -> e.MemoDraft)) (Some "") "leerer Entwurf"
 
         testCase "bei gelöschter Buchung oder laufendem Aufruf öffnet das Feld nicht" <| fun () ->
-            let deleted = modelWith [ { entryOf 1 with Removal = Some RemovedInYnab } ]
+            let deleted = modelWith [ { entryOf 1 with Removal = Some RemovedDeleted } ]
             let m1, _, _ = run (StartMemoEdit (idOf 1)) deleted
             Expect.isNone m1.MemoEdit "gelöscht"
             let sending = { modelWith [ entryOf 1 ] with MemoRows = Map.ofList [ idOf 1, MemoSending ] }

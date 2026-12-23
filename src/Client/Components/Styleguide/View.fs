@@ -490,19 +490,6 @@ let private buttonSection =
                         ]
                         Feedback.sheetLineWrapping
                             ({ Tone = Feedback.Tone.Ok; Action = "182,90 € aus 3 Kategorien zurückgenommen"; Detail = None; Act = Some { Label = "Rückgängig"; OnClick = ignore } } : Feedback.Message)
-                        note "sheetBlock: eine Rückmeldung aus mehreren Zeilen als eine Live-Region (role status), Zeilen darin ohne eigene (sheetLineInBlock), gescheiterte Zeilen mit sheetFailure."
-                        Html.div [
-                            prop.className "max-w-sm"
-                            prop.children [
-                                Feedback.sheetBlock "styleguide-sheet-block" [
-                                    Feedback.sheetLineInBlock { Tone = Feedback.Tone.Ok; Action = "1 von 2 zurückgenommen, 92,00 €"; Detail = None; Act = None }
-                                    Html.div [
-                                        prop.className "flex min-w-0 flex-col"
-                                        prop.children [ Feedback.sheetFailure "Urlaub: in BB zurückgezogen" ]
-                                    ]
-                                ]
-                            ]
-                        ]
                         note "viewBlock: ein Knopf über die volle Breite auch ab md (Knopf unten im Panel Minus ausgleichen)."
                         Html.div [
                             prop.className "max-w-sm"
@@ -836,7 +823,7 @@ let private badgeSection =
                     Badge.neutralSmall "in BB ersetzt"
                 ]
                 note "In BB ersetzt (budgeting-dgrp7): eine Rückschreibung, die eine spätere Entscheidung in BB zurückgezogen hat. Neutral, ohne Wertung: nichts ist schiefgegangen, die neuere Entscheidung gilt."
-                note "Marke einer Buchung, die nicht mehr zählt (ledger-k2p9w): das Wort ihres Grunds, neutral wie jeder Stand ohne Wertung. „in YNAB gelöscht“ nur bei Buchungen, die der Spiegel bis Dezember 2026 als in YNAB gelöscht sah (ADR 0119)."
+                note "Marke einer Buchung, die nicht mehr zählt (ledger-k2p9w): das Wort ihres Grunds, neutral wie jeder Stand ohne Wertung."
                 row [
                     for removal in allRemovalViews do
                         Badge.neutralSmall (removalWord removal)
@@ -3203,10 +3190,9 @@ let private SegmentedDemo () =
                 Segmented.viewColumns
                     "demo-segmented-columns"
                     "Schnellwahl"
-                    Segmented.TwoColumns
                     [ for label in [ "Dieser Monat"; "Letzter Monat"; "Dieses Jahr"; "12 Monate" ] do
                           Segmented.segment label (label = "Dieser Monat") ignore ]
-                caption "viewColumns TwoColumns: vier Optionen in zwei Reihen, wenn sie nebeneinander bei 320 px nicht sicher passen (Schnellwahl Zeitraum im Filter des Kassenbuchs)"
+                caption "viewColumns: vier Optionen in zwei Reihen, wenn sie nebeneinander bei 320 px nicht sicher passen (Schnellwahl Zeitraum im Filter des Kassenbuchs)"
                 Segmented.view
                     "demo-segmented-keeps-focus"
                     "Ausgabe oder Einnahme"
@@ -3254,18 +3240,17 @@ let private SegmentedDemo () =
         ]
     ]
 
-/// ChipBar: aktive und inaktive Chips, mit und ohne "×", "Alle Filter löschen".
+/// ChipBar: aktive und inaktive Chips, mit und ohne "×".
 let private chipBarSection =
     section "23. ChipBar" [
         note "Filterleiste des Kassenbuchs: jeder Chip ist ein Rahmen mit zwei Knöpfen \
               (Auswahl öffnen, Filter entfernen mit ×). Aktive Chips im Akzent, inaktive \
-              gedämpft. \"Alle Filter löschen\" steht am Ende und erscheint nur bei aktivem \
-              Filter. Der Tastatur-Fokus liegt als Ring direkt auf dem Rand der Pille, \
+              gedämpft. Der Tastatur-Fokus liegt als Ring direkt auf dem Rand der Pille, \
               am aktiven Chip als eine dickere Akzent-Linie. ADR 0043, styleguide.md §5 und §7.3."
         Html.div [
             prop.custom ("data-ds-card", "components-chipbar")
             prop.custom ("data-ds-card-name", "ChipBar")
-            prop.custom ("data-ds-card-subtitle", "Filter-Chips mit Entfernen-Knopf und Alle Filter löschen")
+            prop.custom ("data-ds-card-subtitle", "Filter-Chips mit Entfernen-Knopf")
             prop.custom ("data-ds-group", "Components")
             prop.children [
                 ChipBar.bar None [
@@ -3274,7 +3259,6 @@ let private chipBarSection =
                     ChipBar.chip { Label = "Zeitraum"; IsActive = false; OnClick = ignore; OnRemove = Some ignore }
                     ChipBar.chip { Label = "Zu prüfen"; IsActive = true; OnClick = ignore; OnRemove = None }
                     ChipBar.chip { Label = "Ohne Kategorie"; IsActive = false; OnClick = ignore; OnRemove = None }
-                    ChipBar.clearAllButton ignore
                 ]
                 // chipWith (ledger-cnaz3): Filterleiste am PC mit Zahl hinter dem Umschalter und Pfeil am Chip
                 // „Kategorie“, „Filter löschen“ als Chip und die Suche rechtsbündig (Prototyp Version 17).

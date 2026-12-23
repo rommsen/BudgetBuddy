@@ -260,23 +260,20 @@ let private missingTests =
     ]
 
 let private windowTests =
-    let line outcome amount : ApplyLineResult =
-        { CategoryId = Guid.NewGuid(); CategoryName = "k"; OldAssigned = euro 0m; NewAssigned = euro amount; Outcome = outcome }
+    let line amount : ApplyLineResult =
+        { CategoryId = Guid.NewGuid(); CategoryName = "k"; OldAssigned = euro 0m; NewAssigned = euro amount }
     let report month lines : ApplyReport =
         { ApplicationId = "a"; Month = month; Lines = lines; ActualToBeBudgeted = None }
     let months = [ "2026-11-01"; "2026-12-01" ]
     testList "Fenster wächst (ADR 0074)" [
         test "Geschrieben, ungleich 0, im letzten Monat: das Fenster kann gewachsen sein" {
-            Expect.isTrue (windowMayHaveGrown months (report "2026-12-01" [ line Written 10m ])) "gewachsen"
+            Expect.isTrue (windowMayHaveGrown months (report "2026-12-01" [ line 10m ])) "gewachsen"
         }
         test "Mit neuem Zugewiesen 0 wächst es nicht" {
-            Expect.isFalse (windowMayHaveGrown months (report "2026-12-01" [ line Written 0m ])) "0"
-        }
-        test "Nur fehlgeschlagene Zeilen öffnen nichts" {
-            Expect.isFalse (windowMayHaveGrown months (report "2026-12-01" [ line (Failed "x") 10m; line ChangedInYnab 5m ])) "nichts geschrieben"
+            Expect.isFalse (windowMayHaveGrown months (report "2026-12-01" [ line 0m ])) "0"
         }
         test "In einem anderen Monat wächst es nicht" {
-            Expect.isFalse (windowMayHaveGrown months (report "2026-11-01" [ line Written 10m ])) "nicht der letzte"
+            Expect.isFalse (windowMayHaveGrown months (report "2026-11-01" [ line 10m ])) "nicht der letzte"
         }
     ]
 

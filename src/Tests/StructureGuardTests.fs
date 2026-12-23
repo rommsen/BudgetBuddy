@@ -1333,11 +1333,11 @@ let ingWiringGuardTests =
 /// Die Anschlüsse der ING an den Abruflauf in `Api.fs`. String-Literale stehen nach `lex` als Platzhalter da.
 let private ingFetchRunWirings =
     [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutIng\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s*\}"
-      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s+RecordDepotHoldings\s*=\s*Ledger\.CommandHandlers\.recordDepotHoldings\s+liveBerlinZone\.Value\s*\}"
+      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s+RecordDepotHoldings\s*=\s*Ledger\.CommandHandlers\.recordDepotHoldings\s+liveBerlinZone\.Value\s*\}"
       // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests), hier
       // bleibt, dass es das Konto des Importkontos auflöst. Der Name des Ziels (banking-import-sw1zc) steht davor, sein
       // Wert ist per Verhalten geprüft (`DuplicateCandidateTests`). Seit banking-import-rw1j5 liest das Ziel YNAB nicht.
-      @"\{\s*Name\s*=\s*[^\n]+\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
+      @"\{\s*Name\s*=\s*[^\n]+\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+accountIdOpt\s*\}"
       @"\bAddBank\s*=\s*SyncSessionManager\.addBank\b" ]
 
 /// Die Muster aus `ingFetchRunWirings`, die im Quelltext fehlen.
@@ -1355,18 +1355,18 @@ let ingFetchRunWiringGuardTests =
         testCase "Gegenbeweis: ein Ersatz an der ING des Abruflaufs wird gemeldet" <| fun () ->
             let real =
                 String.concat "\n" [
-                    "let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget ="
+                    "let liveIngImportTargetWith (account: IngImportAccount) : BankImport.ImportTarget ="
                     "    let (YnabAccountId accountGuid) = account.YnabAccountId"
                     "    let accountIdOpt = Some (accountGuid.ToString())"
                     "    { Name = \"ING \" + Server.Ing.IngImport.kindName account.Kind"
-                    "      Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }"
+                    "      Resolve = fun () -> liveResolveTargetOfAccountWith accountIdOpt }"
                     ""
                     "    AddBank = SyncSessionManager.addBank"
                     ""
                     "let internal liveIngImportPorts () : Server.Ing.IngImport.IngImportPorts = {"
                     "    Import = liveImportPortsWithoutIng"
                     "    Settings = Server.Ing.IngSettings.livePorts ()"
-                    "    TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting"
+                    "    TargetOf = liveIngImportTargetWith"
                     "    BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To"
                     "    RecordDepotHoldings = Ledger.CommandHandlers.recordDepotHoldings liveBerlinZone.Value"
                     "}"
@@ -1379,9 +1379,8 @@ let ingFetchRunWiringGuardTests =
                   "ingFetchPortWith liveIngImportPorts", "ingFetchPortWith fakeIngPorts", "ING mit anderen Ports"
                   "Settings = Server.Ing.IngSettings.livePorts ()", "Settings = fakeIngSettings", "ING ohne die Einstellungen des Servers"
                   "Import = liveImportPortsWithoutIng", "Import = fakeImportPorts", "ING bucht über andere Ports"
-                  "TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting", "TargetOf = fun _ -> fakeTarget", "ING ohne Ziel je Konto"
-                  "liveIngImportTargetWith Persistence.Settings.getSetting", "liveIngImportTargetWith (fun _ -> async.Return None)", "ING-Ziel ohne Settings"
-                  "liveResolveTargetOfAccountWith setting accountIdOpt", "liveResolveTargetOfAccountWith setting (Some comdirectAccount)", "ING bucht in ein anderes Konto"
+                  "TargetOf = liveIngImportTargetWith", "TargetOf = fun _ -> fakeTarget", "ING ohne Ziel je Konto"
+                  "liveResolveTargetOfAccountWith accountIdOpt", "liveResolveTargetOfAccountWith (Some comdirectAccount)", "ING bucht in ein anderes Konto"
                   "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank"
                   "BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To", "BookedOf = fun _ _ -> async.Return []", "ING ohne Netz „Bei der ING geändert?“"
                   "loadIngBookedEntries account days.From days.To", "loadIngBookedEntries account days.To days.To", "Netz nur am heutigen Tag"

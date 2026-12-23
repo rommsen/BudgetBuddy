@@ -45,8 +45,7 @@ let private factsheetFor (personId: Guid option) (n: int) : FactsheetView =
       Anchor = Active
       Target = None
       PersonName = None
-      Deadline = NoDeadline
-      FactsheetsOnCategory = 1 }
+      Deadline = NoDeadline }
 
 /// Die Steckbriefe des Lesemodells: Anna an drei, Bruno an einem, Clara an keinem, einer ohne Person.
 let private factsheets =

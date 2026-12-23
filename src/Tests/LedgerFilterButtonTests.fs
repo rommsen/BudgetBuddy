@@ -119,8 +119,8 @@ let filterButtonTests =
                     (categoryFilterLabel inBudget { view (Some "Umbuchung") None with IsTransfer = true })
                     "Übertrag ohne Kategorie"
             }
-            test "Auch eine in YNAB gelöschte Buchung bekommt beide Knöpfe (Filtern ändert die Buchung nicht)" {
-                let entry = { view (Some "REWE") (Some categoryGuid) with Removal = Some RemovedInYnab }
+            test "Auch eine gelöschte Buchung bekommt beide Knöpfe (Filtern ändert die Buchung nicht)" {
+                let entry = { view (Some "REWE") (Some categoryGuid) with Removal = Some RemovedDeleted }
                 Expect.isSome (payeeFilterLabel entry) "Payee"
                 Expect.isSome (categoryFilterLabel inBudget entry) "Kategorie"
             }

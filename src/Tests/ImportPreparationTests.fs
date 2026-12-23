@@ -44,7 +44,7 @@ let private makeTx (id: string) (status: TransactionStatus) (date: DateTime) : S
     MatchedRuleId = None
     PayeeOverride = None
     ExternalLinks = []
-    DuplicateStatus = NotDuplicate (emptyDetectionDetails id)
+    DuplicateStatus = NotDuplicate
     Splits = None
     SuggestedByOrderId = None
     ReviewSteps = []
@@ -126,11 +126,6 @@ let importPreparationTests =
             let lateToday = makeTx "tx-late" AutoCategorized (today.AddHours 23.0)
             let prepared, futureDated = prepare ing.ImportIdOf ing.MemoOf today [ lateToday ]
             Expect.equal (prepared |> List.map (fun p -> p.Id), futureDated) ([ lateToday.Transaction.Id ], []) "heute ist fällig"
-
-        testCase "ein übersprungener Umsatz wird nie vorbereitet und zählt nicht als FutureDated" <| fun () ->
-            let skipped = makeTx "tx-skip" Skipped (today.AddDays 2.0)
-            let prepared, futureDated = prepare comdirect.ImportIdOf comdirect.MemoOf today [ skipped ]
-            Expect.equal (prepared, futureDated) ([], []) "nichts"
 
         testCase "die Reihenfolge der Umsätze bleibt" <| fun () ->
             let txs = [ makeTx "c" AutoCategorized today; makeTx "a" AutoCategorized today; makeTx "b" AutoCategorized today ]

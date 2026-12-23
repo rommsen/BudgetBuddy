@@ -212,20 +212,13 @@ let explanationLine (result: Components.Budget.Overspent.CoverResult) : External
 
 /// Die Antwort an ein geschlossenes Sheet „Minus ausgleichen“ als Meldung (budgeting-vk926): `routeSheetLine` setzt sie
 /// in den offenen Inspektor, sonst in die Leiste, am PC als Toast. Die Leiste teilt den Text am ersten „: “
-/// (`FeedbackSlot.splitText`): beim Teilfehler steht der Kopf oben („1 von 2 zurückgenommen, 92,00 €“ für den Lauf,
-/// „1 von 2 zurückgeholt, 92,00 €“ für das Rückgängig), die gescheiterten Kategorien darunter. Ein voller Erfolg des
-/// Rückgängig beginnt mit „Zurückgeholt: “, oben steht dann „Zurückgeholt“, darunter Summe und Zahl der Kategorien.
+/// (`FeedbackSlot.splitText`): der Erfolg des Rückgängig beginnt mit „Zurückgeholt: “, oben steht dann „Zurückgeholt“,
+/// darunter Summe und Zahl der Kategorien.
 let balanceLine (result: Components.Budget.Balance.BalanceResult) : ExternalMsg =
     match result with
     | Components.Budget.Balance.ResultDone (text, _) -> lineOf LineOk text
     | Components.Budget.Balance.ResultRefused text -> lineOf LineError text
     | Components.Budget.Balance.ResultUnclear text -> lineOf LineWarning text
-    | Components.Budget.Balance.ResultPartial (head, failures) ->
-        match failures with
-        | [] -> lineOf LineWarning head
-        | _ ->
-            let reasons = failures |> List.map (fun (name, reason) -> $"{name}: {reason}") |> String.concat ", "
-            lineOf LineWarning $"{head}: {reasons}"
 
 // ADR 0078: absolut. Jeder Eintrag der Schlange ist eine eigene Absicht mit eigener Befehls-Id, so setzt
 // ein verspäteter zweiter Versuch keinen späteren Wert zurück. Der Ausgang geht an die Schlange.

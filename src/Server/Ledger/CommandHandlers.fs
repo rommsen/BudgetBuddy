@@ -185,7 +185,7 @@ let addCashBookingWith
 /// Die Sätze, mit denen die drei Befehle eine Buchung ablehnen (ledger-r7h2w).
 let duplicateNotAwaitingText = "Die Buchung wartet nicht als vielleicht doppelt"
 let duplicateAlreadyDiscardedText = "Die Buchung ist schon als doppelt verworfen"
-let duplicateAlreadyInYnabText = "Die Buchung ist schon in YNAB"
+let duplicateAlreadyTakenOverText = "Die Buchung ist schon übernommen"
 let duplicateNotDiscardedText = "Nur eine als doppelt verworfene Buchung lässt sich zurückholen"
 
 /// Die Ablehnung für „Ist neu“ und „Ist doppelt, verwerfen“: nur eine wartende, nicht verworfene,
@@ -194,7 +194,7 @@ let duplicateDecisionRefusal (entry: Entry option) : string option =
     match entry with
     | None -> Some "Buchung nicht gefunden"
     | Some e when isDiscardedAsDuplicate e -> Some duplicateAlreadyDiscardedText
-    | Some e when e.LinkedToYnab -> Some duplicateAlreadyInYnabText
+    | Some e when e.LinkedToYnab -> Some duplicateAlreadyTakenOverText
     | Some e when not (isAwaitingDuplicateDecision e) -> Some duplicateNotAwaitingText
     | Some _ -> None
 
@@ -442,8 +442,7 @@ let pushBankImports
                             | Some entry ->
                                 match knownImportDecision entry with
                                 | AlreadyLinkedImport -> return prepared.TransactionId, AlreadyImported entryId
-                                | SkipKnownImport
-                                | SendImportAgain -> return prepared.TransactionId, SkippedKnownImport entryId
+                                | SkipKnownImport -> return prepared.TransactionId, SkippedKnownImport entryId
                             | None -> return prepared.TransactionId, LedgerWriteFailed "Buchung zur ImportId nicht lesbar"
                         | None ->
                             let entryId = newEntryId ()

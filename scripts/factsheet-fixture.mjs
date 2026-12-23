@@ -35,7 +35,7 @@ const sheet = (n, o) => ({
   CategoryName: o.category, GroupName: o.group, Anchor: "Active",
   Target: o.amount == null ? null : { Goal: eur(o.amount), Rhythm: o.rhythm ?? { Months: 1 }, MonthlyValue: eur(o.amount) },
   PersonName: o.person === PERSONS[0].Id ? "Erika" : o.person === PERSONS[1].Id ? "Max" : null,
-  Deadline: o.deadline ?? "NoDeadline", FactsheetsOnCategory: o.onCategory ?? 1,
+  Deadline: o.deadline ?? "NoDeadline",
 });
 
 const cancelBy = (lastDays, periodMonths) => ({ CancelBy: [day(lastDays, periodMonths), day(lastDays)] });
@@ -67,9 +67,9 @@ const FACTSHEETS = () => [
   sheet(5, { category: "Internet", group: "Wohnen", kind: "OtherContract", state: "Cancelled", provider: "Glasnetz Süd", amount: 49.99,
     until: day(47), renew: 12, notice: { Count: 3, Unit: "NoticeMonths" }, deadline: { EndsOn: day(47) } }),
   sheet(6, { cat: 6, category: "Handy", group: "Alltag", kind: "OtherContract", provider: "Wellenfunk Mobil", amount: 49.98, until: day(77, 1),
-    renew: 12, notice: { Count: 1, Unit: "NoticeMonths" }, person: PERSONS[0].Id, deadline: cancelBy(77, 1), onCategory: 2 }),
+    renew: 12, notice: { Count: 1, Unit: "NoticeMonths" }, person: PERSONS[0].Id, deadline: cancelBy(77, 1) }),
   sheet(7, { cat: 6, category: "Handy", group: "Alltag", kind: "OtherContract", provider: "Funkfeld", amount: 49.98, until: day(247, 1),
-    renew: 12, notice: { Count: 1, Unit: "NoticeMonths" }, person: PERSONS[1].Id, deadline: cancelBy(247, 1), onCategory: 2 }),
+    renew: 12, notice: { Count: 1, Unit: "NoticeMonths" }, person: PERSONS[1].Id, deadline: cancelBy(247, 1) }),
   sheet(8, { category: "Schulgeld", group: "Ausbildung/Karriere", kind: "Free", amount: 180, note: "Lastschrift zum 1." }),
   sheet(9, { category: "Fitness", group: "Sport", kind: "Subscription", state: "Ended", provider: "Kraftraum 24" }),
 ];
@@ -119,7 +119,7 @@ export async function mockFactsheets(page, { empty = false, firstOn = null, docu
     const view = {
       Factsheet: { ...fields, Id: id, CreatedAt: "2026-12-15T00:00:00", ChangedAt: "2026-12-15T00:00:00" },
       CategoryName: known?.CategoryName ?? "Kategorie", GroupName: known?.GroupName ?? "Gruppe", Anchor: "Active", Target: known?.Target ?? null,
-      PersonName: null, Deadline: "NoDeadline", FactsheetsOnCategory: 1,
+      PersonName: null, Deadline: "NoDeadline",
     };
     state.factsheets = [...state.factsheets.filter((v) => v.Factsheet.Id !== id), view];
     state.inbox = state.inbox.filter((c) => c.CategoryId !== save.CategoryId);

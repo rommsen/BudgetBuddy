@@ -840,7 +840,7 @@ async function mockSettings(page) {
             DocumentsUrl: null, Note: null, PersonId: guid(9501), CreatedAt: "2026-12-01T00:00:00", ChangedAt: "2026-12-01T00:00:00",
           },
           CategoryName: "Versicherungen", GroupName: "Fixkosten", Anchor: "Active", Target: null, PersonName: null,
-          Deadline: "NoDeadline", FactsheetsOnCategory: 2,
+          Deadline: "NoDeadline",
         })),
         CategoriesWithoutFactsheet: [],
         // factsheets-aa7y2 (parallel auf main): die Liste „Keiner nötig“; ein Feld zu viel liest der heutige Client nicht.
@@ -1188,7 +1188,7 @@ const reviewPrimary = (name) => (page) => page.getByRole("button", { name, exact
 // budgeting-q8m4z: Minus in „Zu verteilen“ ausgleichen. Das Sheet (am PC das Panel) öffnet über den Kopf; „Kleidung“ hat
 // 1.600,00 € verfügbar, „Kategorie 1“ 10,00 €. Der Bericht von `assignMany` kommt je Zustand fertig.
 const balanceReport = (lines) => ({ ApplicationId: guid(89), Month: CURRENT, Lines: lines, ActualToBeBudgeted: null });
-const balanceLine = (n, name, amount, outcome) => ({ CategoryId: guid(n), CategoryName: name, OldAssigned: eur(1600), NewAssigned: eur(1600 - amount), Outcome: outcome });
+const balanceLine = (n, name, amount) => ({ CategoryId: guid(n), CategoryName: name, OldAssigned: eur(1600), NewAssigned: eur(1600 - amount) });
 const mockBudgetBalance = (report) => async (page) => {
   await mockBudget(page);
   await page.route("**/api/BudgetApi/assignMany", (r) => json(r, { Ok: report }));
@@ -1331,15 +1331,15 @@ export const STATES = [
       reach: (page) => page.locator('.bottom-sheet.fixed-height.active [data-testid="balance-row"] input').first(),
     },
   },
-  // budgeting-q8m4z: Teilfehler, je gescheiterte Zeile der Grund, der Knopf bleibt im Bild.
+  // budgeting-q8m4z: die Zeile nach dem Lauf mit „Rückgängig“ bricht um, der Knopf bleibt im Bild.
   {
-    name: "budget-ausgleichen-teilfehler",
+    name: "budget-ausgleichen-ergebnis",
     route: "/budget",
     widths: [390, HANDY_WIDTH, 1280],
     mock: mockBudgetBalance(
       balanceReport([
-        balanceLine(3, "Kleidung", 100, "Written"),
-        balanceLine(2, LONG_CATEGORY, 10, { Failed: "Der Monat war beim Schreiben nicht lesbar, bitte später noch einmal zurücknehmen" }),
+        balanceLine(3, "Kleidung", 100),
+        balanceLine(2, LONG_CATEGORY, 10),
       ])
     ),
     open: async (page, { mobile }) => {
@@ -1347,15 +1347,7 @@ export const STATES = [
       await balanceField(page, mobile, "Kleidung").fill("100");
       await balanceField(page, mobile, LONG_CATEGORY).fill("10");
       await balanceSubmit(page).click();
-      await page.locator('[data-testid="balance-partial"]:visible').waitFor();
-      // Regression Design-Review budgeting-q8m4z: nur die grüne Kopfzeile war eine Live-Region, die gescheiterten Zeilen
-      // wurden nicht vorgelesen. Der ganze Block ist eine Live-Region, ohne zweite darin (sonst doppelte Ansage).
-      const live = await page.locator('[data-testid="balance-partial"]:visible').evaluate((block) => ({
-        role: block.getAttribute("role"),
-        inner: block.querySelectorAll('[aria-live], [role="status"], [role="alert"]').length,
-      }));
-      if (live.role !== "status" || live.inner !== 0)
-        throw new Error(`Teilfehler-Block: role ${live.role}, ${live.inner} Live-Regionen darin`);
+      await balanceScope(page, mobile).locator('[data-testid="feedback-sheet-line"]').getByText("zurückgenommen").waitFor();
     },
     primary: (page) => balanceSubmit(page),
   },

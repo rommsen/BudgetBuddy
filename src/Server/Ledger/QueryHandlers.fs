@@ -1448,13 +1448,12 @@ let quickAddAccountSettingKey = "ynab_quickadd_account_id"
 
 let quickAddAccountMissingText = "Kein Quick-Add-Konto eingerichtet. Wähle es in den Einstellungen aus."
 let quickAddAccountInvalidText = "Das Quick-Add-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus."
-let quickAddAccountNotMirroredText =
-    "Das Quick-Add-Konto ist im Kassenbuch noch nicht bekannt. Einmal \"Jetzt spiegeln\" ausführen, dann erneut versuchen."
+let quickAddAccountUnknownText =
+    "Das Quick-Add-Konto gibt es im Kassenbuch nicht. Wähle es in den Einstellungen neu aus."
 
 /// Löst das Quick-Add-Konto auf (Bobs Vorschau, Vorbelegung von "Neue Buchung", ledger-bk3q8): Setting lesen,
-/// als Guid lesen, das gespiegelte Kassenbuch-Konto suchen. Jeder Fehlschlag hat einen
-/// festen deutschen Satz. Ohne gespiegeltes Konto gibt es kein Ersatzkonto (ADR 0016,
-/// ADR 0021: erst Kassenbuch, dann Push). `setting` liest die Einstellung.
+/// als Guid lesen, das Kassenbuch-Konto suchen. Jeder Fehlschlag hat einen festen deutschen Satz. Ohne Konto gibt es
+/// kein Ersatzkonto (ADR 0016). `setting` liest die Einstellung.
 let resolveQuickAddAccountWith (setting: string -> Async<string option>) : Async<Result<QuickAddAccount, string>> =
     async {
         let! accountOpt = setting quickAddAccountSettingKey
@@ -1464,7 +1463,7 @@ let resolveQuickAddAccountWith (setting: string -> Async<string option>) : Async
         | Some (true, guid) ->
             let ynabAccountId = YnabAccountId guid
             match! Ledger.Persistence.findAccountByYnabAccountId ynabAccountId with
-            | None -> return Error quickAddAccountNotMirroredText
+            | None -> return Error quickAddAccountUnknownText
             | Some account ->
                 return
                     Ok { LedgerAccountId = account.Id

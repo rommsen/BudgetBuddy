@@ -124,9 +124,9 @@ let domainTests =
                 "verknüpft"
             Expect.equal
                 (decide (base' @ [ ev entryId ComdirectImport (EntryPushToYnabFailed { Reason = "Timeout" }) ]))
-                SendImportAgain
+                SkipKnownImport
                 "Push gescheitert"
-            Expect.equal (decide base') SendImportAgain "Ausgang unbekannt"
+            Expect.equal (decide base') SkipKnownImport "Ausgang unbekannt"
     ]
 
 [<Tests>]

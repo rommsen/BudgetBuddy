@@ -296,7 +296,7 @@ let classifyTransactions
                         MatchedRuleId = Some matchedRule.Id
                         PayeeOverride = matchedRule.PayeeOverride
                         ExternalLinks = externalLinks
-                        DuplicateStatus = NotDuplicate (emptyDetectionDetails transaction.Reference)  // Will be updated by DuplicateDetection
+                        DuplicateStatus = NotDuplicate  // Will be updated by DuplicateDetection
                         Splits = None
                         SuggestedByOrderId = None
                         ReviewSteps = []
@@ -311,7 +311,7 @@ let classifyTransactions
                         MatchedRuleId = None
                         PayeeOverride = None
                         ExternalLinks = externalLinks
-                        DuplicateStatus = NotDuplicate (emptyDetectionDetails transaction.Reference)  // Will be updated by DuplicateDetection
+                        DuplicateStatus = NotDuplicate  // Will be updated by DuplicateDetection
                         Splits = None
                         SuggestedByOrderId = None
                         ReviewSteps = []  // No rule matched: nothing to record yet

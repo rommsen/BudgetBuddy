@@ -165,8 +165,8 @@ let memoWithReferenceTests =
                   Payee = None; Memo = Some constructedMemo; CategoryId = None; CategoryName = None; ImportIds = []
                   TransferAccountId = None; TransferEntryId = None; YnabTransactionId = None }
 
-            match detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId [ inLedger ] bankTx with
-            | ConfirmedDuplicate _, Some hit -> Expect.equal hit.EntryId inLedger.EntryId "über die Reference im Memo"
+            match detectDuplicateInLedger comdirectReferenceOf generateImportId [ inLedger ] bankTx with
+            | ConfirmedDuplicate, Some hit -> Expect.equal hit.EntryId inLedger.EntryId "über die Reference im Memo"
             | other -> failtestf "sicheres Duplikat erwartet, war %A" other
         }
 
@@ -207,9 +207,9 @@ let memoWithReferenceTests =
 /// Das Urteil als Wort, damit die erwarteten Urteile als Literale im Test stehen.
 let private verdictOf (status: DuplicateStatus) =
     match status with
-    | ConfirmedDuplicate _ -> "sicher"
-    | PossibleDuplicate _ -> "unsicher"
-    | NotDuplicate _ -> "kein"
+    | ConfirmedDuplicate -> "sicher"
+    | PossibleDuplicate -> "unsicher"
+    | NotDuplicate -> "kein"
 
 /// Eine Buchung im Kassenbuch als Kandidat, erfundene Daten. Ohne Angabe kein Übertrag, ohne Kategorie, mit YNAB verknüpft.
 let private candidate (date: DateTime) (amount: decimal) (payee: string option) (memo: string option) (importIds: string list) : Ledger.Persistence.DuplicateCandidate =
@@ -232,7 +232,7 @@ let ledgerDuplicateTests =
     let day = DateTime(2026, 11, 20)
     let bankTx = createBankTransaction "REF-KASSENBUCH-1" (Some "Bäckerei Beispiel") "Brötchen" -4.20m day
     let judge candidates =
-        detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId candidates bankTx
+        detectDuplicateInLedger comdirectReferenceOf generateImportId candidates bankTx
         |> fun (status, hit) -> status, hit |> Option.map (fun (c: Ledger.Persistence.DuplicateCandidate) -> c.EntryId)
     let verdict candidates = judge candidates |> fst |> verdictOf
     let unrelated = candidate day -99m (Some "Anderer Laden") None []
@@ -255,7 +255,7 @@ let ledgerDuplicateTests =
             for comdirectId in [ "3I2C21XS1ZXDAP9P/33825"; "CT5C21XS1QDXBSSR/1"; "812C21XO44C45GZB/71930" ] do
                 let tx = { bankTx with Id = TransactionId comdirectId; Reference = "andere" }
                 let hit = candidate (day.AddDays 9.0) -1m None None [ generateImportId (TransactionId comdirectId) ]
-                let status, _ = detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId [ hit ] tx
+                let status, _ = detectDuplicateInLedger comdirectReferenceOf generateImportId [ hit ] tx
                 Expect.equal (verdictOf status) "sicher" comdirectId
         }
 
@@ -338,7 +338,7 @@ let ledgerDuplicateTests =
         test "eine Quelle ohne Reference im Memo erkennt kein sicheres Duplikat über ein Ref im Memo" {
             let withRef = candidate (day.AddDays 9.0) -1m None (Some "Text, Ref: ING:0123456789abcdef0123456789ab") []
             let ingTx = createBankTransaction "ING:0123456789abcdef0123456789ab" (Some "Kiosk") "Text" -1m day
-            let status, hit = detectDuplicateInLedger defaultConfig (fun _ -> None) (fun (TransactionId id) -> id) [ withRef ] ingTx
+            let status, hit = detectDuplicateInLedger (fun _ -> None) (fun (TransactionId id) -> id) [ withRef ] ingTx
             Expect.equal (verdictOf status, hit) ("kein", None) "ING: kein Abgleich übers Memo"
         }
 
@@ -346,7 +346,7 @@ let ledgerDuplicateTests =
         test "markDuplicates setzt je Umsatz das Urteil gegen das Kassenbuch und nennt den Treffer" {
             let sync (tx: BankTransaction) =
                 { Transaction = tx; Status = Pending; CategoryId = None; CategoryName = None; MatchedRuleId = None
-                  PayeeOverride = None; ExternalLinks = []; DuplicateStatus = NotDuplicate (emptyDetectionDetails tx.Reference)
+                  PayeeOverride = None; ExternalLinks = []; DuplicateStatus = NotDuplicate
                   Splits = None; SuggestedByOrderId = None; ReviewSteps = [] }
             let byReference = candidate (day.AddDays 9.0) -1m None (Some "Brötchen, Ref: REF-KASSENBUCH-1") []
             let fuzzy = candidate day -7m (Some "Kiosk") None []

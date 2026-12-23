@@ -207,8 +207,6 @@ let private moveOk (f: FakeMonth) req : ApplyReport =
     | Ok (Ok report) -> report
     | other -> failtest $"Bericht erwartet: {other}"
 
-let private outcomes (report: ApplyReport) = report.Lines |> List.map (fun l -> l.Outcome)
-
 let private lines (report: ApplyReport) =
     report.Lines |> List.map (fun l -> l.CategoryId, l.OldAssigned, l.NewAssigned)
 
@@ -252,7 +250,6 @@ let private flowTests =
             Expect.equal (states |> List.map (fun s -> s.Movement.Origin)) [ MoneyMoved; MoneyMoved ] "Herkunft"
             Expect.equal (states |> List.map (fun s -> s.Movement.CategoryId)) [ a; b ] "Quelle vor Ziel"
             Expect.equal (states |> List.map (fun s -> string s.Movement.ApplicationId) |> List.distinct) [ report.ApplicationId ] "eine Gruppe"
-            Expect.equal (outcomes report) [ Written; Written ] "geschrieben"
             Expect.equal (f.AssignedIn monthKey a, f.AssignedIn monthKey b) (70000L, 50000L) "BBs Soll"
 
         testCase "Zuweisen hält eine Bewegung mit Herkunft Zuweisen fest" <| fun () ->
@@ -535,7 +532,6 @@ let private assignFlowTests =
             let report = assignOk f (assign a 120000L)
             Expect.equal f.Reads 1 "einmal gelesen"
             Expect.equal (lines report) [ a, eur 100000L, eur 120000L ] "absolut"
-            Expect.equal (outcomes report) [ Written ] "geschrieben"
             Expect.equal (movementsOf report).Head.Movement.Origin MoneyAssigned "Herkunft"
             Expect.isNone report.ActualToBeBudgeted "liest Zu verteilen nicht neu"
             Expect.equal (f.AssignedIn monthKey a) 120000L "BBs Soll"
@@ -828,7 +824,6 @@ let private commandTests =
             f.AssignInBb monthKey a 80000L
             let again = assignIdOk f x (assign a 100000L)
             Expect.equal (lines again) [ a, eur 80000L, eur 100000L ] "neu ausgewertet"
-            Expect.equal (outcomes again) [ Written ] "geschrieben"
 
         testCase "Die Id eines Verschiebens als Zuweisen gesendet wird abgelehnt, ohne Ereignis und ohne Lesen" <| fun () ->
             let f, a, b = fake ()

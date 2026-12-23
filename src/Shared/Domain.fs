@@ -93,10 +93,7 @@ type BankTransaction = {
 type TransactionStatus =
     | Pending           // Newly fetched, no categorization
     | AutoCategorized   // Rule applied automatically
-    | ManualCategorized // User assigned category
     | NeedsAttention    // Special case (Amazon, PayPal)
-    | Skipped           // User chose to skip
-    | Imported          // Successfully sent to YNAB
 
 type ExternalLink = {
     Label: string
@@ -175,45 +172,11 @@ let mkSplits (total: Money) (lines: TransactionSplit list) : Result<TransactionS
 // Duplicate Detection (BudgetBuddy's pre-import analysis)
 // ============================================
 
-/// Details about why BudgetBuddy detected (or didn't detect) this as a duplicate.
-/// Purpose: Provides transparency into the duplicate detection algorithm for debugging.
-type DuplicateDetectionDetails = {
-    /// The bank transaction's Reference field from Comdirect
-    TransactionReference: string
-    /// Did we find this Reference in any YNAB transaction memo ("Ref: X")?
-    ReferenceFoundInYnab: bool
-    /// Did we find an ImportId matching our format (BB:{txId}) in YNAB?
-    ImportIdFoundInYnab: bool
-    /// If fuzzy matched: matched YNAB transaction date
-    FuzzyMatchDate: DateTime option
-    /// If fuzzy matched: matched YNAB transaction amount
-    FuzzyMatchAmount: decimal option
-    /// If fuzzy matched: matched YNAB transaction payee
-    FuzzyMatchPayee: string option
-}
-
-/// Default empty detection details (used when no YNAB data available for comparison)
-let emptyDetectionDetails reference = {
-    TransactionReference = reference
-    ReferenceFoundInYnab = false
-    ImportIdFoundInYnab = false
-    FuzzyMatchDate = None
-    FuzzyMatchAmount = None
-    FuzzyMatchPayee = None
-}
-
 /// Indicates whether a transaction is a potential duplicate (BudgetBuddy's analysis BEFORE import)
 type DuplicateStatus =
-    | NotDuplicate of details: DuplicateDetectionDetails
-    | PossibleDuplicate of details: DuplicateDetectionDetails
-    | ConfirmedDuplicate of reference: string * details: DuplicateDetectionDetails
-
-/// Helper to extract details from any DuplicateStatus
-let getDuplicateDetails (status: DuplicateStatus) : DuplicateDetectionDetails =
-    match status with
-    | NotDuplicate details -> details
-    | PossibleDuplicate details -> details
-    | ConfirmedDuplicate (_, details) -> details
+    | NotDuplicate
+    | PossibleDuplicate
+    | ConfirmedDuplicate
 
 // ============================================
 // Review Trail (categorization-gdrx8)
@@ -1059,11 +1022,10 @@ type PossibleDuplicateView = {
 let possibleDuplicateLockedText = "Die Buchung ist vielleicht doppelt. Erst entscheiden: Ist neu oder verwerfen."
 
 /// Warum eine Buchung nicht mehr zählt, wie BB es nennt (ledger-k2p9w). Der Server übersetzt den Grund aus dem Zustand
-/// (`Ledger.Domain.removalShown`): eine vom Spiegel gesehene Löschung heißt seit ledger-cmd1j immer `RemovedDeleted` (bis
-/// dahin vor dem Umschalten auf „ohne YNAB“ `RemovedInYnab`). Eine Gegenbuchung, die BB mit weggenommen hat, heißt wie ihr Partner
+/// (`Ledger.Domain.removalShown`): eine vom Spiegel gesehene Löschung heißt `RemovedDeleted`. Eine Gegenbuchung, die BB mit weggenommen hat, heißt wie ihr Partner
 /// (gelöscht oder verworfen) oder `RemovedTransferCleared`.
 type EntryRemovalView =
-    /// In BB gelöscht, nach dem Umschalten auch eine in YNAB gesehene Löschung.
+    /// In BB gelöscht, auch eine früher in YNAB gesehene Löschung.
     | RemovedDeleted
     /// Erfassung verworfen („Rückgängig“).
     | RemovedDiscarded
@@ -1071,8 +1033,6 @@ type EntryRemovalView =
     | RemovedAsDuplicate
     /// In YNAB mit einer anderen Buchung zusammengelegt.
     | RemovedMerged
-    /// Der Spiegel hat die Löschung in YNAB gesehen, BB lief noch mit YNAB. Der Server liefert es seit ledger-cmd1j nicht mehr.
-    | RemovedInYnab
     /// Gegenbuchung eines Übertrags, den Roman aufgehoben hat.
     | RemovedTransferCleared
     /// Gegenbuchung aus BB, an deren Stelle der Abruf den Import der Bank gesetzt hat (ledger-xbgv2).
@@ -1081,10 +1041,10 @@ type EntryRemovalView =
 /// Alle Gründe in der Reihenfolge des Typs. Der Toast der Sammelaktion nennt die Wörter in dieser Reihenfolge,
 /// die Styleguide-Zeile zeigt die Marken so.
 let allRemovalViews : EntryRemovalView list =
-    [ RemovedDeleted; RemovedDiscarded; RemovedAsDuplicate; RemovedMerged; RemovedInYnab; RemovedTransferCleared; RemovedReplacedByImport ]
+    [ RemovedDeleted; RemovedDiscarded; RemovedAsDuplicate; RemovedMerged; RemovedTransferCleared; RemovedReplacedByImport ]
 
 /// Das Wort für den Grund, klein wie in der Marke: „gelöscht“, „verworfen“, „als doppelt verworfen“,
-/// „zusammengelegt“, „in YNAB gelöscht“, „Übertrag aufgehoben“, „durch Import ersetzt“. Die eine Stelle dieser Wörter
+/// „zusammengelegt“, „Übertrag aufgehoben“, „durch Import ersetzt“. Die eine Stelle dieser Wörter
 /// für Client und Server.
 let removalWord (removal: EntryRemovalView) : string =
     match removal with
@@ -1092,11 +1052,10 @@ let removalWord (removal: EntryRemovalView) : string =
     | RemovedDiscarded -> "verworfen"
     | RemovedAsDuplicate -> "als doppelt verworfen"
     | RemovedMerged -> "zusammengelegt"
-    | RemovedInYnab -> "in YNAB gelöscht"
     | RemovedTransferCleared -> "Übertrag aufgehoben"
     | RemovedReplacedByImport -> "durch Import ersetzt"
 
-/// Das Wort am Satzanfang: „Gelöscht“, „In YNAB gelöscht“.
+/// Das Wort am Satzanfang: „Gelöscht“, „Verworfen“.
 let removalWordAtStart (removal: EntryRemovalView) : string =
     let word = removalWord removal
     word.Substring(0, 1).ToUpperInvariant() + word.Substring 1

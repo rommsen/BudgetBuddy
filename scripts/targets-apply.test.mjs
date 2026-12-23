@@ -60,15 +60,14 @@ const previewFixture = (count, toBeBudgeted = 5000) => {
   };
 };
 
-const reportFixture = (preview, outcomes, actual) => ({
+const reportFixture = (preview, actual) => ({
   ApplicationId: "11111111-1111-1111-1111-111111111111",
   Month: "2026-11-01",
-  Lines: preview.Lines.map((l, i) => ({
+  Lines: preview.Lines.map((l) => ({
     CategoryId: l.CategoryId,
     CategoryName: l.CategoryName,
     OldAssigned: l.OldAssigned,
     NewAssigned: l.NewAssigned,
-    Outcome: outcomes[i],
   })),
   ActualToBeBudgeted: actual,
 });
@@ -130,7 +129,7 @@ test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine
   const preview = previewFixture(3);
   // Die zweite Zeile wird abgewählt: gesendet und berichtet werden nur die erste und dritte.
   const sent = { ...preview, Lines: [preview.Lines[0], preview.Lines[2]] };
-  const applied = reportFixture(sent, ["Written", "Written"], eur(4980));
+  const applied = reportFixture(sent, eur(4980));
   const { context, page, calls } = await openPage(390, 844, {
     preview,
     apply: () => ({ Ok: { Applied: applied } }),

@@ -102,7 +102,7 @@ test("[scroll] Mehrere Steckbriefe: die Übersicht rollt zum Sammeltopf der Kate
       factsheetOn(10 + i, guid(500 + i), { category: `Vertrag ${i + 1}`, group: `Gruppe ${String.fromCharCode(65 + i)}`, kind: "Subscription", provider: `Anbieter ${i + 1}` })
     );
     const pot = ["Wellenfunk Mobil", "Funkfeld"].map((provider, i) =>
-      factsheetOn(30 + i, ESSEN, { category: "Essen", group: "Zuletzt", kind: "OtherContract", provider, onCategory: 2 })
+      factsheetOn(30 + i, ESSEN, { category: "Essen", group: "Zuletzt", kind: "OtherContract", provider })
     );
     await mockAll(page, [...singles, ...pot]);
     await page.goto(`http://127.0.0.1:${port}/#/budget`, { waitUntil: "load" });

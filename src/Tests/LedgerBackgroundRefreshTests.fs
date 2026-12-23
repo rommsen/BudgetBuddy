@@ -395,8 +395,8 @@ let outsideWindowTests =
             Expect.equal totals.Amount (eur -585m) "-30 und der zuletzt geladene Betrag -555"
         }
 
-        test "Eine in YNAB gelöschte gewählte Buchung außerhalb des Fensters zählt mit, aber nicht in die Summe" {
-            let after = pickedThenPushedOut { entry 100 with Removal = Some RemovedInYnab }
+        test "Eine gelöschte gewählte Buchung außerhalb des Fensters zählt mit, aber nicht in die Summe" {
+            let after = pickedThenPushedOut { entry 100 with Removal = Some RemovedDeleted }
             let totals = selectionTotals after
             Expect.equal totals.Count 2 "beide gezählt"
             Expect.equal totals.Amount (eur -30m) "nur 3"
@@ -711,7 +711,7 @@ let ownActionTests =
             | None -> failtest "keine Abfrage"
             let rows =
                 model.Entries |> RemoteData.withDefault []
-                |> List.map (fun e -> if e.Id = idOf 120 then { e with Removal = Some RemovedInYnab } else e)
+                |> List.map (fun e -> if e.Id = idOf 120 then { e with Removal = Some RemovedDeleted } else e)
             let after, _, _ = update (answer (Ok { pageOf rows 300 (sumOf rows) with DeletedCount = 1 })) started
             match after.Entries with
             | Success list ->

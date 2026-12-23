@@ -96,16 +96,16 @@ let reviewMarkReducerTests =
 
         testCase "Fehler des Befehls: Zeile bleibt unverändert und zeigt den Fehler" <| fun () ->
             let a = entryView 1 true
-            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Error "Die Buchung ist in YNAB gelöscht")) (modelWith false [ a ])
+            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Error "Die Buchung ist gelöscht")) (modelWith false [ a ])
             Expect.isTrue (entriesOf model |> List.head).NeedsReview "unverändert"
             Expect.equal
                 (model.ReviewMarkRows |> Map.tryFind a.Id)
-                (Some (ReviewMarkCommandFailed "Die Buchung ist in YNAB gelöscht"))
+                (Some (ReviewMarkCommandFailed "Die Buchung ist gelöscht"))
                 "Fehler an der Zeile"
             let hint = reviewMarkHintFor (model.ReviewMarkRows |> Map.tryFind a.Id)
             Expect.equal
                 (hint |> Option.map (fun h -> h.Title, h.Reason))
-                (Some ("Prüfvermerk nicht gesetzt", "Die Buchung ist in YNAB gelöscht"))
+                (Some ("Prüfvermerk nicht gesetzt", "Die Buchung ist gelöscht"))
                 "Hinweis nennt Titel und Fehler"
     ]
 
@@ -235,8 +235,8 @@ let swipeReviewedTests =
 
         // Ersetzt die entfallene Zusicherung aus `[flow:buchung-pruefen]` (ledger-cnaz3): früher bekamen in YNAB gelöschte
         // Buchungen die Prüf-Schaltfläche an der Zeile, und der Server lehnte den Prüfvermerk ab.
-        testCase "Wisch auf eine in YNAB gelöschte Buchung: kein Aufruf, kein Toast" <| fun () ->
-            let e = { entryView 1 true with Removal = Some RemovedInYnab }
+        testCase "Wisch auf eine gelöschte Buchung: kein Aufruf, kein Toast" <| fun () ->
+            let e = { entryView 1 true with Removal = Some RemovedDeleted }
             Expect.isFalse (swipeAppliesTo e) "der Wisch wirkt nicht"
             let before = modelWith false [ e ]
             let model, cmd, external = update (StartSwipeReviewed e.Id) before

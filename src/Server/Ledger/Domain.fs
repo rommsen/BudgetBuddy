@@ -300,24 +300,19 @@ let isAwaitingDuplicateDecision (entry: Entry) : bool =
 /// Was ein erneuter Abruf mit einer Comdirect-Buchung tut, deren `import_id` das Kassenbuch
 /// schon kennt (ADR 0093 Punkt 7).
 type KnownImportDecision =
-    /// Wartet als unsicheres Duplikat oder ist verworfen: kein Ereignis, kein Push.
+    /// Schon im Kassenbuch, ohne YNAB-Verknüpfung oder in YNAB zusammengelegt: kein Ereignis.
     | SkipKnownImport
-    /// Schon mit YNAB verknüpft: nicht erneut senden.
+    /// Aus der Zeit mit YNAB und dort verknüpft: kein Ereignis.
     | AlreadyLinkedImport
-    /// Unverknüpft mit offenem Fehlschlag oder unbekanntem Ausgang: erneut senden, die feste
-    /// `import_id` hält YNAB von einer zweiten Buchung ab.
-    | SendImportAgain
 
-/// Die Entscheidung über eine schon bekannte Comdirect-Buchung. Rein. Verworfen heißt hier:
-/// gelöscht, ohne je mit YNAB verknüpft gewesen zu sein.
+/// Die Entscheidung über eine schon bekannte Comdirect-Buchung. Rein.
 let knownImportDecision (entry: Entry) : KnownImportDecision =
     if isHeldAsPossibleDuplicate entry then SkipKnownImport
     // ADR 0093 Punkt 7, Nachtrag 2026-11-13 (ledger-nkwqb): in YNAB zusammengelegt gilt wie
     // verworfen, obwohl die Buchung mit YNAB verknüpft ist.
     elif entry.MergedIntoEntryId.IsSome then SkipKnownImport
     elif entry.LinkedToYnab then AlreadyLinkedImport
-    elif entry.Removal.IsSome then SkipKnownImport
-    else SendImportAgain
+    else SkipKnownImport
 
 /// Steht der rohe Flag-Name für eine Frage an Lena? "Lena" nach Trim, ohne Beachtung der
 /// Groß-/Kleinschreibung (ADR 0032, Punkt 5). Nur für Ereignisse von vor ledger-p2hd0: `apply` und die Sätze der

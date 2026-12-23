@@ -51,7 +51,7 @@ const reportFor = (sent, id) => ({
     const name = month.Groups.flatMap((g) => g.Categories).find((c) => c.Id === l.CategoryId).Name;
     const amount = Number(l.Amount.Amount);
     const sign = sent.Direction === "ToToBeBudgeted" ? -1 : 1;
-    return { CategoryId: l.CategoryId, CategoryName: name, OldAssigned: eur(0), NewAssigned: eur(sign * amount), Outcome: "Written" };
+    return { CategoryId: l.CategoryId, CategoryName: name, OldAssigned: eur(0), NewAssigned: eur(sign * amount) };
   }),
   ActualToBeBudgeted: null,
 });

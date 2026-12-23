@@ -57,7 +57,7 @@ let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
     let placements = ordered |> List.choose (fun c -> c.GroupId |> Option.map (fun g -> g, (let (Shared.Domain.YnabCategoryId id) = c.Id in id)))
     let deactivated = effectiveDeactivated source.Layout placements
     let personNames = source.Persons |> List.map (fun p -> p.Id, p.Name) |> Map.ofList
-    let perCategory = source.Factsheets |> List.countBy (fun f -> f.CategoryId) |> Map.ofList
+    let withFactsheet = source.Factsheets |> List.map (fun f -> f.CategoryId) |> Set.ofList
     let targetOf (categoryId: Guid) =
         source.Targets
         |> Map.tryFind categoryId
@@ -82,15 +82,14 @@ let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
               Anchor = anchor
               Target = targetOf f.CategoryId
               PersonName = f.PersonId |> Option.bind (fun p -> personNames |> Map.tryFind p)
-              Deadline = deadlineOf today f
-              FactsheetsOnCategory = perCategory |> Map.tryFind f.CategoryId |> Option.defaultValue 1 })
+              Deadline = deadlineOf today f })
         |> List.sortBy (fun (order, v) -> order, v.Factsheet.Provider |> Option.defaultValue "", v.Factsheet.CreatedAt)
         |> List.map snd
     let withoutFactsheet =
         categoryPageGroups source.List
         |> List.collect (fun g ->
             g.Categories
-            |> List.filter (fun c -> not (deactivated.Contains c.Id) && not (perCategory.ContainsKey c.Id))
+            |> List.filter (fun c -> not (deactivated.Contains c.Id) && not (withFactsheet.Contains c.Id))
             |> List.map (fun c -> { CategoryId = c.Id; CategoryName = c.Name; GroupName = g.Name; Target = targetOf c.Id }))
     let notNeeded, inbox =
         withoutFactsheet |> List.partition (fun c -> source.NoFactsheetNeeded.Contains c.CategoryId)

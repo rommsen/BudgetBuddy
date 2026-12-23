@@ -180,7 +180,7 @@ let withAssigned (categoryId: System.Guid) (assigned: Money) (month: BudgetMonth
             Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map written }) }
     | None -> month
 
-/// Trägt die geschriebenen Zeilen eines Berichts ein (Verschiebung, Zuweisung, Targets-Lauf). Bis das
+/// Trägt die Zeilen eines Berichts ein (Verschiebung, Zuweisung, Targets-Lauf). Bis das
 /// Neu-Lesen antwortet, rechnet das Feld sonst vom alten Stand und seine absolute Zuweisung nähme den
 /// Bericht zurück (ADR 0078 Punkt 5).
 let withReport (report: ApplyReport) (model: Model) : Model =
@@ -188,7 +188,6 @@ let withReport (report: ApplyReport) (model: Model) : Model =
     | Success month when month.Month = report.Month ->
         let written =
             report.Lines
-            |> List.filter (fun l -> l.Outcome = Written)
             |> List.fold (fun current l -> withAssigned l.CategoryId l.NewAssigned current) month
         { model with Month = Success written }
     | _ -> model
@@ -508,13 +507,6 @@ let missingText (status: ListStatus) : string option =
 /// Der Fehlbetrag im Tab Target. Bei einem pausierten Target zählt er nicht.
 let targetUnderfunded (category: BudgetCategory) : Money option =
     if isPaused category then None else category.Underfunded
-
-/// Die Zeile unter dem neuen Betrag in der Vorschau.
-let previewDetailText (line: TargetLine) : string =
-    let amounts = $"Zugewiesen {moneyText line.OldAssigned}, Fehlbetrag {moneyText line.Underfunded}"
-    match line.Target with
-    | Some target -> $"Target {targetText target}, {amounts}"
-    | None -> amounts
 
 /// Die Kategorien eines Monats als flache Zählung, für die Leer-Anzeige.
 let categoryCount (month: BudgetMonth) : int =

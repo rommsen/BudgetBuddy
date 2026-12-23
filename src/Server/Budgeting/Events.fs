@@ -296,11 +296,6 @@ module EventTypes =
     /// führt BB das Target der Kategorie.
     let targetRules : string list = targetTakenOver :: targetChanges
 
-    /// Die Ergebnisse des Schreibens eines Targets nach YNAB (budgeting-e2z7v). Nicht in `targetRules`: sie ändern
-    /// BBs Regel nicht und führen kein Target.
-    let targetWrites : string list =
-        [ BudgetEvent.TargetWrittenToYnab none; BudgetEvent.TargetWriteToYnabFailed (none, none) ] |> List.map eventTypeName
-
     /// Der Anker aus YNABs Vormonat (budgeting-j5v7a).
     let anchored : string = eventTypeName (BudgetEvent.BudgetAnchoredFromYnab none)
 
@@ -362,7 +357,7 @@ let writeBackEvent (reference: WriteBackRef) (outcome: WriteBackOutcome) : Budge
     | SupersededInYnab -> BudgetEvent.AssignmentWriteBackSupersededInYnab reference
     | Withdrawn -> BudgetEvent.AssignmentWriteBackWithdrawn reference
 
-/// Was Historie und Bericht zeigen. Ersetzt heißt "in YNAB geändert", Zurückgezogen "in BB zurückgezogen"
+/// Was die Historie zeigt. Ersetzt heißt "in YNAB geändert", Zurückgezogen "in BB zurückgezogen"
 /// (budgeting-my8p8): YNAB hat eine zurückgezogene Zeile nie berührt. Beide schließen die Zeile für "erneut
 /// senden" (budgeting-hyn77).
 let lineOutcomeOf (outcome: WriteBackOutcome) : LineOutcome =

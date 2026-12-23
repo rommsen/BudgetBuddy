@@ -431,11 +431,11 @@ let lockTests =
                 Expect.equal (categoryLockHint (categoryLockFor split)) (Some reason) "Pfeil mit Tooltip"
                 Expect.isNone (Components.Ledger.View.categoryArrowMsg (modelWith [ split ]) split) "Pfeil inaktiv"
 
-        testCase "in YNAB gelöscht sperrt alles mit eigenem Hinweis" <| fun () ->
-            let deleted = { entryOf 1 with Removal = Some RemovedInYnab }
+        testCase "gelöscht sperrt alles mit eigenem Hinweis" <| fun () ->
+            let deleted = { entryOf 1 with Removal = Some RemovedDeleted }
             Expect.isNone (Components.Ledger.View.splitActionMsg inBudget deleted) "gesperrt"
             Expect.isSome (splitLockReason deleted) "Hinweis"
-            let deletedSplit = { splitEntry 1 with Removal = Some RemovedInYnab }
+            let deletedSplit = { splitEntry 1 with Removal = Some RemovedDeleted }
             Expect.isNone (Components.Ledger.View.splitActionMsg inBudget deletedSplit) "aufgeteilt und gelöscht"
 
         testCase "der Pfeil an der Kategorie öffnet bei einer Split-Buchung den Editor" <| fun () ->
@@ -479,7 +479,7 @@ let reducerTests =
                 Expect.isEmpty sent "kein Folgebefehl"
             blocked { entryOf 1 with SplitLockReason = Some "abgeglichen" }
             blocked { splitEntry 1 with SplitLockReason = Some "abgeglichen" }
-            blocked { entryOf 1 with Removal = Some RemovedInYnab }
+            blocked { entryOf 1 with Removal = Some RemovedDeleted }
             // Eine Buchung, die nicht im Detail steht, öffnet nichts.
             let model, _, _ = run (OpenSplitEditor (idOf 2)) (modelWith [ entryOf 1; entryOf 2 ])
             Expect.isNone model.SplitEditor "nicht die Buchung im Detail"

@@ -484,19 +484,18 @@ let factsheetTests =
                 "unbekannt"
             Expect.equal (countOf anchor "factsheets") 0L "keine Zeile"
 
-        testCase "zwei Steckbriefe an derselben Kategorie tragen beide die Zahl 2" <| fun () ->
+        testCase "zwei Steckbriefe an derselben Kategorie stehen beide in der Übersicht, in der Folge der Liste, darin nach Anbieter" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
             use _ = anchor
             let api = FactsheetFixture.api connect
             let ai, single = match withCategories connect [ "AI"; "Strom" ] with [ a; b ] -> a, b | _ -> failwith "zwei"
-            for provider in [ "Beispiel KI Eins"; "Beispiel KI Zwei" ] do
-                api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) ai Subscription with Provider = Some provider } |> run |> ok provider |> ignore
             api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) single OtherContract with Provider = Some "Beispiel Strom" } |> run |> ok "Strom" |> ignore
-            let counts = (overview api).Factsheets |> List.map (fun v -> v.Factsheet.Provider, v.FactsheetsOnCategory)
+            for provider in [ "Beispiel KI Zwei"; "Beispiel KI Eins" ] do
+                api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) ai Subscription with Provider = Some provider } |> run |> ok provider |> ignore
             Expect.equal
-                counts
-                [ Some "Beispiel KI Eins", 2; Some "Beispiel KI Zwei", 2; Some "Beispiel Strom", 1 ]
-                "Sammeltopf mit 2, Folge der Liste"
+                ((overview api).Factsheets |> List.map (fun v -> v.Factsheet.Provider))
+                [ Some "Beispiel KI Eins"; Some "Beispiel KI Zwei"; Some "Beispiel Strom" ]
+                "Folge der Liste, dann Anbieter"
 
         testCase "unbekannte Kategorie, javascript-Link und Frist 0 kommen als drei Meldungen, nichts ist gespeichert" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()

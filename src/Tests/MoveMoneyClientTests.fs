@@ -115,17 +115,16 @@ let private takeReady =
     run [ SwitchMoneyMode TakeMode; TransferAmountChanged "20,00"; PickCounterpart (CategorySide trip.Id) ] onFood
 let private sending () = fst (confirmTransfer takeReady)
 
-let private report (lines: (string * decimal * decimal * LineOutcome) list) : ApplyReport =
+let private report (lines: (string * decimal * decimal) list) : ApplyReport =
     { ApplicationId = "app-1"
       Month = "2026-11-01"
       Lines =
         lines
-        |> List.map (fun (name, oldA, newA, outcome) ->
+        |> List.map (fun (name, oldA, newA) ->
             { CategoryId = Guid.NewGuid()
               CategoryName = name
               OldAssigned = eur oldA
-              NewAssigned = eur newA
-              Outcome = outcome })
+              NewAssigned = eur newA })
       ActualToBeBudgeted = None }
 
 let private fieldTests =
@@ -313,14 +312,14 @@ let private queueTests =
         test "Bericht ohne Zeilen und Erfolg zeigen keinen Toast" {
             let model = onFood |> saved food "+1"
             Expect.equal (snd (answer model)) NoOp "ohne Zeilen"
-            let written = report [ "Lebensmittel", 900m, 901m, Written ]
+            let written = report [ "Lebensmittel", 900m, 901m ]
             Expect.equal (snd (update (AssignAnswered (Ok written)) model)) NoOp "Erfolg"
         }
         test "Eine Zuweisung im letzten Monat zieht den Rahmen still nach" {
             // Der Cmd läuft unter .NET nicht, gezählt wird: Neu-Lesen des Monats, dazu der Rahmen.
             let model = onFood |> saved food "+1"
-            let last = { (report [ "Lebensmittel", 900m, 901m, Written ]) with Month = "2026-12-01" }
-            let inner = report [ "Lebensmittel", 900m, 901m, Written ]
+            let last = { (report [ "Lebensmittel", 900m, 901m ]) with Month = "2026-12-01" }
+            let inner = report [ "Lebensmittel", 900m, 901m ]
             Expect.equal (commands (AssignAnswered (Ok last)) model) 2 "letzter Monat"
             Expect.equal (commands (AssignAnswered (Ok inner)) model) 1 "Monat davor"
             Expect.equal (commands (AssignAnswered (Error "x")) model) 1 "nichts geschrieben"
@@ -339,8 +338,8 @@ let private rentMonth = monthOf 100m [ food; trip; rent ]
 let private onRent =
     run [ SelectCategory rent.Id; SwitchMoneyMode AssignMode ] { loaded with Month = Success rentMonth }
 
-let private line (c: BudgetCategory) (oldA: decimal) (newA: decimal) (outcome: LineOutcome) : ApplyLineResult =
-    { CategoryId = c.Id; CategoryName = c.Name; OldAssigned = eur oldA; NewAssigned = eur newA; Outcome = outcome }
+let private line (c: BudgetCategory) (oldA: decimal) (newA: decimal) : ApplyLineResult =
+    { CategoryId = c.Id; CategoryName = c.Name; OldAssigned = eur oldA; NewAssigned = eur newA }
 
 let private answered (lines: ApplyLineResult list) : Msg =
     MoveAnswered (Ok { ApplicationId = "app-2"; Month = monthKey; Lines = lines; ActualToBeBudgeted = None })
@@ -362,7 +361,7 @@ let private busyTests =
         }
         test "Stand 900, Knopf 12,30, Schritt während des Aufrufs: das Verlassen schickt 922,30" {
             let duringCall = run [ AssignStepped 10m; AssignFieldLeft ] covering
-            let afterAnswer = run [ answered [ line rent 900m 912.3m Written ] ] duringCall
+            let afterAnswer = run [ answered [ line rent 900m 912.3m ] ] duringCall
             let model = run [ reloadedRent afterAnswer; AssignStepped 10m; AssignFieldLeft ] afterAnswer
             Expect.equal (queued model) [ rent.Id, monthKey, 922.3m ] "auf dem neuen Stand"
         }
@@ -372,7 +371,7 @@ let private busyTests =
             Expect.isFalse (assignFieldReadOnly (run [ answered [] ] covering)) "Antwort da"
         }
         test "Nach der Antwort rechnet das Feld vom neuen Stand, auch wenn das Neu-Lesen noch läuft" {
-            let afterAnswer = run [ answered [ line rent 900m 912.3m Written ] ] covering
+            let afterAnswer = run [ answered [ line rent 900m 912.3m ] ] covering
             Expect.equal (categoryIn afterAnswer rent).Assigned (eur 912.3m) "Zugewiesen"
             Expect.equal (categoryIn afterAnswer rent).Available (eur 0m) "Verfügbar"
             Expect.equal (monthOfModel afterAnswer).ToBeBudgeted (eur 87.7m) "Zu verteilen"
@@ -380,15 +379,13 @@ let private busyTests =
             let model = run [ AssignStepped 10m; AssignFieldLeft ] afterAnswer
             Expect.equal (queued model) [ rent.Id, monthKey, 922.3m ] "auf dem neuen Stand"
         }
-        test "Eine gescheiterte Zeile ändert den Stand nicht, Holen zwischen Kategorien lässt Zu verteilen stehen" {
-            let failed = run [ answered [ line rent 900m 912.3m (Failed "weg") ] ] covering
-            Expect.equal (categoryIn failed rent).Assigned (eur 900m) "gescheitert"
-            let moved = run [ answered [ line food 900m 880m Written; line rent 900m 920m Written ] ] covering
+        test "Holen zwischen Kategorien lässt Zu verteilen stehen" {
+            let moved = run [ answered [ line food 900m 880m; line rent 900m 920m ] ] covering
             Expect.equal (categoryIn moved food).Assigned (eur 880m) "Quelle"
             Expect.equal (categoryIn moved rent).Assigned (eur 920m) "Ziel"
             Expect.equal (monthOfModel moved).ToBeBudgeted (eur 100m) "Zu verteilen"
             let other =
-                MoveAnswered (Ok { ApplicationId = "app-3"; Month = "2026-12-01"; Lines = [ line rent 900m 912.3m Written ]; ActualToBeBudgeted = None })
+                MoveAnswered (Ok { ApplicationId = "app-3"; Month = "2026-12-01"; Lines = [ line rent 900m 912.3m ]; ActualToBeBudgeted = None })
             Expect.equal (categoryIn (run [ other ] covering) rent).Assigned (eur 900m) "anderer Monat"
         }
         test "Eine vorhandene Eingabe bleibt beim Verlassen während des Aufrufs stehen und wird danach gespeichert" {
@@ -463,7 +460,7 @@ let private noExtra (_: Model) : (string * Msg) list = []
 
 let private moveWays : MoveWay list =
     let reportFrom (stand: Stand) : ApplyReport =
-        { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand.Rent (stand.Rent + 12.3m) Written ]; ActualToBeBudgeted = None }
+        { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand.Rent (stand.Rent + 12.3m) ]; ActualToBeBudgeted = None }
     let targetLine : TargetLine =
         { CategoryId = rent.Id
           CategoryName = rent.Name
@@ -508,7 +505,7 @@ let private moveWays : MoveWay list =
         Start = BalanceMsg Components.Budget.Balance.Submit
         Moved = fun stand -> { stand with Food = stand.Food - 12.3m }
         Landed = fun model stand ->
-            let report = { reportFrom stand with Lines = [ line food stand.Food (stand.Food - 12.3m) Written ] }
+            let report = { reportFrom stand with Lines = [ line food stand.Food (stand.Food - 12.3m) ] }
             BalanceMsg (Components.Budget.Balance.Answered (model.BalanceCalls, Ok report))
         Lost = fun model -> BalanceMsg (Components.Budget.Balance.CallLost (model.BalanceCalls, "weg"))
         Extra = fun model -> if model.Balance.IsSome then [ "Sheet zu", BalanceMsg Components.Budget.Balance.Close ] else [] } ]
@@ -526,7 +523,7 @@ let private coverWay : MoveWay =
       Start = CoverMissing
       Moved = rentFilled
       Landed = fun _ stand ->
-        MoveAnswered (Ok { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand.Rent (stand.Rent + 12.3m) Written ]; ActualToBeBudgeted = None })
+        MoveAnswered (Ok { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand.Rent (stand.Rent + 12.3m) ]; ActualToBeBudgeted = None })
       Lost = fun _ -> MoveCallLost "weg"
       Extra = noExtra }
 
@@ -715,7 +712,7 @@ let private settledTests =
             Expect.isNone gone.TabMoney "Vorbedingung: der Tab ist weg"
             let back = run [ Reloaded (gone.MonthGeneration, Ok rentMonth); SelectCategory rent.Id; AssignStepped 10m; AssignFieldLeft ] gone
             Expect.isEmpty back.AssignQueue "nichts geschrieben"
-            Expect.isFalse (moveRunning (run [ answered [ line rent 900m 912.3m Written ] ] back)) "die Antwort beendet ihn"
+            Expect.isFalse (moveRunning (run [ answered [ line rent 900m 912.3m ] ] back)) "die Antwort beendet ihn"
         }
         // Wie Holen und Abgeben: der gezeigte Stand gilt erst wieder, wenn der Dialog mit dem Bericht zu ist.
         test "Solange der Bericht von Targets anwenden offen ist, starten decken und Minus ausgleichen nicht" {
@@ -746,7 +743,7 @@ let private reviewTests =
     let gap = { category "Reparatur" 200m 0m with Underfunded = Some (eur 100m); Target = Some { Goal = eur 300m; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None } }
     let gapMonth = monthOf 500m [ gap; food ]
     let onGap = run [ SelectCategory gap.Id ] { loaded with Month = Success gapMonth }
-    let gapReport = { ApplicationId = "gap"; Month = monthKey; Lines = [ line gap 200m 300m Written ]; ActualToBeBudgeted = None }
+    let gapReport = { ApplicationId = "gap"; Month = monthKey; Lines = [ line gap 200m 300m ]; ActualToBeBudgeted = None }
     let gapFilled = monthOf 400m [ { gap with Assigned = eur 300m; Available = eur 100m; Underfunded = Some (eur 0m) }; food ]
     let rejected = run [ ConfirmTransfer; MoveAnswered (Error "abgelehnt") ] takeReady
     testList "Review-Funde" [
@@ -1081,7 +1078,7 @@ let private transferTests =
         }
         // budgeting-gtrgk: die Zeile spricht aus Sicht der gewählten Kategorie, „Verfügbar“ leuchtet.
         test "Nach Erfolg bleibt der Modus, Betrag und Gegenseite sind zurückgesetzt, die Zeile nennt die Verschiebung" {
-            let r = { report [] with Lines = [ line trip 0m -20m Written; line food 900m 920m Written ] }
+            let r = { report [] with Lines = [ line trip 0m -20m; line food 900m 920m ] }
             let model, external, reload = applyMoveAnswered (Ok r) (sending ())
             Expect.equal (tabOf model).Mode TakeMode "Modus"
             Expect.isNone (tabOf model).Transfer.AmountInput "Betrag"
@@ -1193,26 +1190,6 @@ let private keyTests =
         }
     ]
 
-let private openRetryTests =
-    testList "Fehlgeschlagene Zeile im Tab" [
-        test "Eine fehlgeschlagene Zuweisung steht rot als Nicht zugewiesen, ohne Aktion" {
-            let model = run [ typed "+20"; AssignFieldLeft ] onFood
-            let failed = report [ "Lebensmittel", 900m, 920m, Failed "Rate-Limit" ]
-            let next, external = update (AssignAnswered (Ok failed)) model
-            Expect.equal
-                (next.SheetLine, external)
-                (Some { Tone = LineError; Text = "Nicht zugewiesen: Rate-Limit"; Undo = None }, NoOp)
-                "rote Zeile"
-        }
-        test "Ein fehlgeschlagener Fehlbetrag-Knopf heißt ebenso Nicht zugewiesen" {
-            let red = selected trip loaded
-            let sent, _ = confirmMissing red
-            let failed = report [ "Urlaub", 0m, 30.5m, Failed "Rate-Limit" ]
-            let _, external, _ = applyMoveAnswered (Ok failed) sent
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht zugewiesen: Rate-Limit"; Undo = None }) "Text"
-        }
-    ]
-
 let private pageChangeTests =
     testList "Seitenwechsel" [
         // Ohne `PageLeft` ginge eine offene Eingabe beim Rücksprung per Browser verloren.
@@ -1244,39 +1221,26 @@ let private pageChangeTests =
 let private summaryTests =
     testList "Berichte" [
         test "Zuweisen nennt Zu verteilen, in beide Richtungen" {
-            Expect.equal (moveSummaryText (report [ "Urlaub", 0m, 20m, Written ])) "20,00 € von Zu verteilen nach Urlaub" "Zuweisen"
-            Expect.equal (moveSummaryText (report [ "Urlaub", 20m, 15m, Written ])) "5,00 € von Urlaub nach Zu verteilen" "Zurücknehmen"
+            Expect.equal (moveSummaryText (report [ "Urlaub", 0m, 20m ])) "20,00 € von Zu verteilen nach Urlaub" "Zuweisen"
+            Expect.equal (moveSummaryText (report [ "Urlaub", 20m, 15m ])) "5,00 € von Urlaub nach Zu verteilen" "Zurücknehmen"
         }
         // budgeting-gtrgk: die Zeile im Sheet spricht aus Sicht der gewählten Kategorie (Skizze ledger-vf5h6).
         test "Die Zeile nennt die Verschiebung aus Sicht der gewählten Kategorie: nach bei Abgeben, von bei Holen" {
-            let r = report [ "Essen", 80m, 30m, Written; "Reise", 0m, 50m, Written ]
+            let r = report [ "Essen", 80m, 30m; "Reise", 0m, 50m ]
             let source, target = r.Lines.[0].CategoryId, r.Lines.[1].CategoryId
             Expect.equal (moveLine (Some source) r) (ShowLine { Tone = LineOk; Text = "50,00 € nach Reise"; Undo = None }) "Abgeben"
             Expect.equal (moveLine (Some target) r) (ShowLine { Tone = LineOk; Text = "50,00 € von Essen"; Undo = None }) "Holen"
         }
         test "Mit Zu verteilen auf der anderen Seite: von Zu verteilen beim Holen und Fehlbetrag, nach Zu verteilen beim Abgeben" {
-            let taken = report [ "Essen", 900m, 912.3m, Written ]
-            let given = report [ "Essen", 100m, 50m, Written ]
+            let taken = report [ "Essen", 900m, 912.3m ]
+            let given = report [ "Essen", 100m, 50m ]
             Expect.equal (moveLineText (Some taken.Lines.Head.CategoryId) taken) "12,30 € von Zu verteilen" "Holen, Fehlbetrag"
             Expect.equal (moveLineText (Some given.Lines.Head.CategoryId) given) "50,00 € nach Zu verteilen" "Abgeben"
         }
         test "Steht die gewählte Kategorie nicht im Bericht, nennt die Zeile beide Seiten" {
-            let r = report [ "Essen", 80m, 30m, Written; "Reise", 0m, 50m, Written ]
+            let r = report [ "Essen", 80m, 30m; "Reise", 0m, 50m ]
             Expect.equal (moveLineText (Some (Guid.NewGuid ())) r) "50,00 € von Essen nach Reise" "andere Kategorie"
             Expect.equal (moveLineText None r) "50,00 € von Essen nach Reise" "keine Auswahl"
-        }
-        test "Fehlgeschlagene Zeile: rote Zeile mit Grund, ohne Aktion" {
-            let r = report [ "Lebensmittel", 80m, 60m, Written; "Urlaub", 0m, 20m, Failed "Rate-Limit" ]
-            Expect.equal
-                (moveLine None r)
-                (ShowLine { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Undo = None })
-                "rot"
-        }
-        test "Hat YNAB gewonnen, warnt die Zeile gelb statt Erfolg zu melden, ohne Aktion" {
-            Expect.equal
-                (moveLine None (report [ "Lebensmittel", 80m, 60m, ChangedInYnab; "Urlaub", 0m, 20m, ChangedInYnab ]))
-                (ShowLine { Tone = LineWarning; Text = "In YNAB geändert, nichts überschrieben"; Undo = None })
-                "gelb"
         }
     ]
 
@@ -1361,7 +1325,7 @@ let private givingToTrip =
     run [ SwitchMoneyMode GiveMode; TransferAmountChanged "5"; PickCounterpart (CategorySide trip.Id); ConfirmTransfer ] onFood
 
 /// Die Antwort auf `givingToTrip`: 5,00 € geschrieben.
-let private gaveToTrip = answered [ line food 900m 895m Written; line trip 0m 5m Written ]
+let private gaveToTrip = answered [ line food 900m 895m; line trip 0m 5m ]
 
 /// Nach dem Abgeben steht die Zeile „✓ 5,00 € nach Urlaub“.
 let private afterGive = run [ gaveToTrip ] givingToTrip
@@ -1378,15 +1342,15 @@ let private sheetLineRouteTests =
             Expect.equal (model.SheetLine, external) (None, ShowToast ("5,00 € von Lebensmittel nach Urlaub", ToastSuccess)) "Leiste"
         }
         test "Eine rote Zeile steht bei offenem Sheet in der Zeile, ohne Sheet in der Leiste" {
-            let failed = answered [ line food 900m 895m Written; line trip 0m 5m (Failed "Rate-Limit") ]
+            let failed = MoveAnswered (Error "abgelehnt")
             let model, external = update failed givingToTrip
             Expect.equal
                 model.SheetLine
-                (Some { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Undo = None })
+                (Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Undo = None })
                 "Zeile"
             Expect.equal external NoOp "kein Toast"
             let _, closed = update failed { givingToTrip with Selected = None }
-            Expect.equal closed (ShowToast ("Nicht vollständig verschoben · Lebensmittel: Rate-Limit", ToastError)) "Leiste"
+            Expect.equal closed (ShowToast ("Nicht verschoben · Lebensmittel: abgelehnt", ToastError)) "Leiste"
         }
         test "Wartet die Auswahl auf die Rückkehr aus dem Kassenbuch, gilt das Sheet als zu" {
             let away = { givingToTrip with Selected = givingToTrip.Selected |> Option.map (fun s -> { s with ReturnPending = true }) }
@@ -1431,7 +1395,7 @@ let private sheetLineLifeTests =
                 Expect.equal (run [ msg ] afterGive).SheetLine (okLine "5,00 € nach Urlaub") name
         }
         test "Ein Fehler bleibt ebenso bis zur nächsten Aktion" {
-            let failed = run [ answered [ line food 900m 895m (Failed "weg"); line trip 0m 5m (Failed "weg") ] ] givingToTrip
+            let failed = run [ MoveAnswered (Error "weg") ] givingToTrip
             let waited = run [ Reloaded (failed.MonthGeneration, Ok month); SwitchMoneyMode TakeMode ] failed
             Expect.equal (waited.SheetLine |> Option.map (fun l -> l.Tone)) (Some LineError) "bleibt"
             Expect.isNone (run [ TransferAmountChanged "1" ] waited).SheetLine "geht mit der nächsten Eingabe"
@@ -1448,17 +1412,15 @@ let private availableFlashTests =
             Expect.isFalse ended.AvailableFlash.On "aus"
         }
         test "Zuweisen und Fehlbetrag leuchten ebenso" {
-            let assigned = run [ typed "+1"; AssignFieldLeft; AssignAnswered (Ok { ApplicationId = "a"; Month = monthKey; Lines = [ line food 900m 901m Written ]; ActualToBeBudgeted = None }) ] onFood
+            let assigned = run [ typed "+1"; AssignFieldLeft; AssignAnswered (Ok { ApplicationId = "a"; Month = monthKey; Lines = [ line food 900m 901m ]; ActualToBeBudgeted = None }) ] onFood
             Expect.isTrue assigned.AvailableFlash.On "Zuweisen"
-            let covered = run [ CoverMissing; answered [ line rent 900m 912.3m Written ] ] onRent
+            let covered = run [ CoverMissing; answered [ line rent 900m 912.3m ] ] onRent
             Expect.isTrue covered.AvailableFlash.On "Fehlbetrag"
-            let failedCover = run [ CoverMissing; answered [ line rent 900m 912.3m (Failed "weg") ] ] onRent
-            Expect.isFalse failedCover.AvailableFlash.On "ein Fehler leuchtet nicht"
         }
         test "Nach einem Fehler, einer Absage oder einer Zeile für eine andere Kategorie leuchtet nichts" {
             Expect.isFalse (run [ MoveAnswered (Error "abgelehnt") ] givingToTrip).AvailableFlash.On "Absage"
             Expect.isFalse (run [ MoveCallLost "weg" ] givingToTrip).AvailableFlash.On "abgebrochen"
-            Expect.isFalse (run [ answered [ line clothes 50m 55m Written ] ] givingToTrip).AvailableFlash.On "andere Kategorie"
+            Expect.isFalse (run [ answered [ line clothes 50m 55m ] ] givingToTrip).AvailableFlash.On "andere Kategorie"
         }
         test "Das Ende eines älteren Leuchtens nimmt ein neueres nicht ab" {
             let first = run [ gaveToTrip ] givingToTrip
@@ -1526,8 +1488,8 @@ let private staleHintTests =
 // ============================================
 
 /// Die Antwort auf das Rückgängig von `afterGive`: 5,00 € von Urlaub zurück nach Lebensmittel.
-let private undidGive (outcome: LineOutcome) =
-    answered [ line trip 5m 0m outcome; line food 895m 900m Written ]
+let private undidGive =
+    answered [ line trip 5m 0m; line food 895m 900m ]
 
 /// Das Angebot der Zeile, wenn eine steht.
 let private offerOf (model: Model) : SentMove option =
@@ -1560,35 +1522,21 @@ let private undoRequestTests =
     ]
 
 let private undoOfferTests =
-    let written = { report [ "Lebensmittel", 900m, 895m, Written; "Urlaub", 0m, 5m, Written ] with ApplicationId = "app-2" }
-    let withSecond outcome = { written with Lines = [ written.Lines.Head; { written.Lines[1] with Outcome = outcome } ] }
     let forward = Some (ForwardMove (TransferButton, gaveOffer))
     testList "Rückgängig: Angebot" [
-        test "Nach Holen, Abgeben oder Fehlbetrag mit jeder Zeile geschrieben steht das Angebot" {
-            Expect.equal (undoOffer forward written) (Some gaveOffer) "angeboten"
-        }
-        test "Eine fehlgeschlagene Zeile: kein Angebot" {
-            Expect.isNone (undoOffer forward (withSecond (Failed "Rate-Limit"))) "Failed"
-        }
-        test "In YNAB geändert: kein Angebot" {
-            Expect.isNone (undoOffer forward (withSecond ChangedInYnab)) "ChangedInYnab"
-        }
-        test "In BB zurückgezogen: kein Angebot" {
-            Expect.isNone (undoOffer forward (withSecond WithdrawnInBb)) "WithdrawnInBb"
-        }
-        test "Ein Bericht ohne Zeilen: kein Angebot" {
-            Expect.isNone (undoOffer forward { written with Lines = [] }) "leer"
+        test "Nach Holen, Abgeben oder Fehlbetrag steht das Angebot" {
+            Expect.equal (undoOffer forward) (Some gaveOffer) "angeboten"
         }
         test "Nach dem Rückgängig selbst und ohne Auftrag aus dem Tab: kein Angebot" {
-            Expect.isNone (undoOffer (Some (UndoingMove gaveOffer)) written) "kein Rückgängig des Rückgängig"
-            Expect.isNone (undoOffer None written) "ohne Auftrag"
+            Expect.isNone (undoOffer (Some (UndoingMove gaveOffer))) "kein Rückgängig des Rückgängig"
+            Expect.isNone (undoOffer None) "ohne Auftrag"
         }
         test "Die Zeile nach Abgeben trägt das Angebot mit dem gesendeten Auftrag" {
             Expect.equal afterGive.SheetLine (okLine "5,00 € nach Urlaub") "✓ 5,00 € nach Urlaub · Rückgängig"
             Expect.equal (sheetLineAction afterGive.SheetLine.Value) (Some ("Rückgängig", UndoMove)) "Aktion rechts"
         }
         test "Der Fehlbetrag-Knopf merkt sich den Auftrag von Zu verteilen an die Kategorie" {
-            let covered = run [ CoverMissing; answered [ line rent 900m 912.3m Written ] ] onRent
+            let covered = run [ CoverMissing; answered [ line rent 900m 912.3m ] ] onRent
             Expect.equal
                 (offerOf covered)
                 (Some { CategoryId = rent.Id; Month = monthKey; Request = { Source = ToBeBudgetedSide; Target = CategorySide rent.Id; Amount = eur 12.3m; CommandId = None } })
@@ -1598,7 +1546,7 @@ let private undoOfferTests =
             let assigned = run [ typed "+20"; AssignFieldLeft ] onFood
             Expect.isNonEmpty assigned.AssignQueue "gesendet"
             let answeredAssign =
-                run [ AssignAnswered (Ok { ApplicationId = "a"; Month = monthKey; Lines = [ line food 900m 920m Written ]; ActualToBeBudgeted = None }) ] assigned
+                run [ AssignAnswered (Ok { ApplicationId = "a"; Month = monthKey; Lines = [ line food 900m 920m ]; ActualToBeBudgeted = None }) ] assigned
             Expect.isNone (offerOf answeredAssign) "kein Angebot"
         }
         test "Targets anwenden bietet kein Rückgängig an" {
@@ -1609,7 +1557,7 @@ let private undoOfferTests =
                 { Month = monthKey; Lines = [ targetLine ]; Skipped = []; Total = eur 12.3m; ToBeBudgeted = eur 100m; ToBeBudgetedAfter = eur 87.7m; CommandId = None }
             let applying = run [ ConfirmTargets ] { onRent with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             let applied =
-                run [ TargetsApplied (Ok (Applied { ApplicationId = "t"; Month = monthKey; Lines = [ line rent 900m 912.3m Written ]; ActualToBeBudgeted = None })) ] applying
+                run [ TargetsApplied (Ok (Applied { ApplicationId = "t"; Month = monthKey; Lines = [ line rent 900m 912.3m ]; ActualToBeBudgeted = None })) ] applying
             Expect.isNone (offerOf applied) "kein Angebot"
             Expect.isNone applied.TabSend "kein Auftrag aus dem Tab"
         }
@@ -1672,7 +1620,7 @@ let private undoFlowTests =
         }
         test "Nach dem Rückgängig steht „✓ Rückgängig: …“ ohne Aktion, Verfügbar leuchtet" {
             let undoing = run [ UndoMove ] afterGive
-            let model, external = update (undidGive Written) undoing
+            let model, external = update (undidGive) undoing
             Expect.equal external NoOp "kein Toast"
             Expect.equal model.SheetLine (Some { Tone = LineOk; Text = "Rückgängig: 5,00 € zurück von Urlaub"; Undo = None }) "ohne Aktion"
             Expect.isNone (sheetLineAction model.SheetLine.Value) "kein Rückgängig des Rückgängig"
@@ -1682,18 +1630,13 @@ let private undoFlowTests =
         test "Aus Sicht von Holen: „Rückgängig: … zurück nach …“" {
             let taking =
                 run [ SwitchMoneyMode TakeMode; TransferAmountChanged "5"; PickCounterpart (CategorySide trip.Id); ConfirmTransfer ] onFood
-            let took = run [ answered [ line trip 0m -5m Written; line food 900m 905m Written ] ] taking
+            let took = run [ answered [ line trip 0m -5m; line food 900m 905m ] ] taking
             Expect.equal (offerOf took |> Option.map (fun o -> o.Request.Source, o.Request.Target)) (Some (CategorySide trip.Id, CategorySide food.Id)) "Angebot"
-            let undone = run [ UndoMove; answered [ line food 905m 900m Written; line trip -5m 0m Written ] ] took
+            let undone = run [ UndoMove; answered [ line food 905m 900m; line trip -5m 0m ] ] took
             Expect.equal (undone.SheetLine |> Option.map (fun l -> l.Text)) (Some "Rückgängig: 5,00 € zurück nach Urlaub") "Text"
         }
         test "Scheitert das Rückgängig, steht die Zeile wie bei jeder Verschiebung" {
             let undoing = run [ UndoMove ] afterGive
-            let failed = run [ undidGive (Failed "Rate-Limit") ] undoing
-            Expect.equal
-                failed.SheetLine
-                (Some { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Undo = None })
-                "rot"
             let rejected = run [ MoveAnswered (Error Server.Budgeting.Domain.CategoryNotVisibleText) ] undoing
             Expect.equal
                 (rejected.SheetLine |> Option.map (fun l -> l.Tone, l.Text, l.Undo))
@@ -1744,7 +1687,7 @@ let private undoEvents (model: Model) (state: UndoWalk) : (string * Msg list * U
       match state.Pending with
       | Some (Some _) -> "Antwort Verschiebung", [ gaveToTrip ], Answer
       | Some None ->
-          "Antwort Rückgängig", [ undidGive Written ], Answer
+          "Antwort Rückgängig", [ undidGive ], Answer
           "Abbruch Rückgängig", [ MoveCallLost "weg" ], Answer
       | None -> ()
       match model.AssignQueue with
@@ -1818,7 +1761,7 @@ type private RunningCall =
 /// Die Ereignisse der Aufzählung: die vier Knöpfe, alle Antworten und was dazwischen passieren kann. Ein Eintrag mit
 /// `Some` startet einen Aufruf, wenn seine letzte Nachricht einen Befehl ergibt.
 let private busyEvents (model: Model) (pending: RunningCall option) : (string * Msg list * RunningCall option) list =
-    let written = answered [ line rent 900m 912.3m Written ]
+    let written = answered [ line rent 900m 912.3m ]
     [ "Fehlbetrag", [ SwitchMoneyMode AssignMode; CoverMissing ], Some CoverCall
       "Holen", [ SwitchMoneyMode TakeMode; PickCounterpart ToBeBudgetedSide; ConfirmTransfer ], Some TransferCall
       "Abgeben", [ SwitchMoneyMode GiveMode; TransferAmountChanged "5"; PickCounterpart ToBeBudgetedSide; ConfirmTransfer ], Some TransferCall
@@ -1890,6 +1833,6 @@ let tests =
     testList
         "Tab Geld, Client"
         [ fieldTests; leaveTests; queueTests; busyTests; unclearTests; settledTests; reviewTests; activeTests; missingTests; modeTests; transferTests; pickerTests
-          keyTests; fieldKeyTests; openRetryTests; pageChangeTests; summaryTests; reloadTests
+          keyTests; fieldKeyTests; pageChangeTests; summaryTests; reloadTests
           sheetLineRouteTests; sheetLineLifeTests; availableFlashTests; staleHintTests
           undoRequestTests; undoOfferTests; undoFlowTests; undoLifeTests; busyTabTests ]

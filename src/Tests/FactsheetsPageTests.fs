@@ -29,7 +29,7 @@ let private sheet (categoryId: Guid) (kind: FactsheetKind) (state: FactsheetStat
 
 let private viewOf (group: string) (deadline: Deadline) (f: Factsheet) : FactsheetView =
     { Factsheet = f; CategoryName = Some "Kategorie"; GroupName = Some group; Anchor = Active; Target = None
-      PersonName = None; Deadline = deadline; FactsheetsOnCategory = 1 }
+      PersonName = None; Deadline = deadline }
 
 let private overviewOf (views: FactsheetView list) : FactsheetOverview =
     { Factsheets = views; CategoriesWithoutFactsheet = []; NoFactsheetNeeded = [] }

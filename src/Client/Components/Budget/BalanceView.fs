@@ -170,8 +170,7 @@ let private rowsView (month: BudgetMonth) (recent: System.Guid list) (sheet: Bal
     ]
 
 /// Das Ergebnis über dem Knopf (R3, kein Toast). Ein unklarer Ausgang steht gelb (Styleguide §7.13: Warnungen gelb am
-/// selben Platz). Der Teilfehler ist ein Block, der als Ganzes vorgelesen wird (`Feedback.sheetBlock`): seine Zeilen
-/// tragen keine eigene Live-Region.
+/// selben Platz).
 let private resultLine (result: BalanceResult) (dispatch: Msg -> unit) =
     let line tone text act =
         Feedback.sheetLineWrapping ({ Tone = tone; Action = text; Detail = None; Act = act } : Feedback.Message)
@@ -182,14 +181,6 @@ let private resultLine (result: BalanceResult) (dispatch: Msg -> unit) =
         line Feedback.Tone.Ok text act
     | ResultRefused text -> line Feedback.Tone.Error text None
     | ResultUnclear text -> line Feedback.Tone.Warning text None
-    | ResultPartial (head, failures) ->
-        Feedback.sheetBlock "balance-partial" [
-            Feedback.sheetLineInBlock { Tone = Feedback.Tone.Ok; Action = head; Detail = None; Act = None }
-            Html.div [
-                prop.className "flex min-w-0 flex-col"
-                prop.children [ for name, reason in failures do Feedback.sheetFailure $"{name}: {reason}" ]
-            ]
-        ]
 
 let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
     match result sheet with

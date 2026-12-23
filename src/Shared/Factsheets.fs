@@ -264,8 +264,6 @@ type FactsheetView = {
     PersonName: string option
     /// Das Ergebnis der Terminregel für heute (Europe/Berlin).
     Deadline: Deadline
-    /// Wie viele Steckbriefe an derselben Kategorie hängen (Sammeltopf), mindestens 1.
-    FactsheetsOnCategory: int
 }
 
 /// Eine aktive Kategorie ohne Steckbrief: im Eingangskorb oder, wenn als „Keiner nötig“ markiert, in dieser Liste.

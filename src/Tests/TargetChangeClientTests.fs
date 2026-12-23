@@ -272,7 +272,7 @@ let private flowTests =
                 |> step SaveTarget
                 |> step (SelectInspectorTab MoneyTab)
                 |> step CoverMissing
-                |> step (MoveAnswered (Ok { ApplicationId = "app-1"; Month = current; Lines = [ { CategoryId = tripId; CategoryName = "Ausflug"; OldAssigned = eur 0m; NewAssigned = eur 50m; Outcome = Written } ]; ActualToBeBudgeted = None }))
+                |> step (MoveAnswered (Ok { ApplicationId = "app-1"; Month = current; Lines = [ { CategoryId = tripId; CategoryName = "Ausflug"; OldAssigned = eur 0m; NewAssigned = eur 50m } ]; ActualToBeBudgeted = None }))
             Expect.equal (covered.SheetLine |> Option.map (fun l -> l.Tone)) (Some LineOk) "Vorbedingung: grüne Zeile"
             let back = covered |> step (SelectInspectorTab TargetTab)
             Expect.equal back.TargetCall (TargetSaving (tripId, current, SavingTarget, FromTargetTab)) "Vorbedingung: Speichern läuft"

@@ -57,7 +57,7 @@ let tests =
             Expect.equal (rowStatusMark (held 1)) RowPossibleDuplicate "Handy-Zeile"
             Expect.equal (payeeMarks (held 1)) [ PayeePossibleDuplicate ] "Payee-Zelle am PC"
             Expect.equal (rowStatusMark (entryOf 1)) RowOtherStates "ohne Wartemarke kein Kennzeichen"
-            Expect.equal (rowStatusMark { held 1 with Removal = Some RemovedInYnab }) (RowRemoved RemovedInYnab) "gelöscht hat Vorrang"
+            Expect.equal (rowStatusMark { held 1 with Removal = Some RemovedDeleted }) (RowRemoved RemovedDeleted) "gelöscht hat Vorrang"
 
         testCase "das Detail zeigt die gelbe Leiste ohne Aktion" <| fun () ->
             Expect.equal (detailNoticeFor None NotAsked (held 1)) (Some PossibleDuplicateNotice) "Leiste"

@@ -68,7 +68,6 @@
     <Compile Include="Budgeting/TargetRules.fs" />
     <Compile Include="Budgeting/EventMigration.fs" />
     <Compile Include="Budgeting/Persistence.fs" />
-    <Compile Include="Budgeting/EventMigrationProbe.fs" />
     <Compile Include="Budgeting/CommandHandlers.fs" />
     <Compile Include="Budgeting/ReadTiming.fs" />
     <Compile Include="Budgeting/QueryHandlers.fs" />

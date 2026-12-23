@@ -3944,27 +3944,6 @@ let saveBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<
         tx.Commit()
     }
 
-/// Der zuletzt abgelegte Bankstand eines Kassenbuch-Kontos, `None` ohne Abruf mit Saldo. Nur Tests rufen ihn; der
-/// Bankvergleich liest alle Konten auf einmal über `loadBankBalances`.
-let loadBankBalance (accountId: LedgerAccountId) : Async<BankBalance option> =
-    async {
-        let (LedgerAccountId id) = accountId
-        use conn = Core.getConnection ()
-        let! row =
-            conn.QueryFirstOrDefaultAsync<BankBalanceRow>(
-                "SELECT amount, currency, observed_at FROM ledger_bank_balances WHERE account_id = @accountId",
-                {| accountId = id.ToString() |}
-            )
-            |> Async.AwaitTask
-        if isNull (box row) then
-            return None
-        else
-            return
-                Some
-                    { Amount = { Amount = decimalFromText row.amount; Currency = row.currency }
-                      ObservedAt = dateFromText row.observed_at }
-    }
-
 [<CLIMutable>]
 type private BankBalanceAccountRow = { account_id: string; amount: string; currency: string; observed_at: string }
 

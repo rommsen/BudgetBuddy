@@ -760,7 +760,7 @@ type DrillRequest =
 /// sie da ist.
 [<Literal>]
 let NoIncomeCategoryText =
-    "Die Kategorie „Inflow: Ready to Assign“ ist noch nicht geladen. In ein paar Sekunden erneut laden."
+    "Die Kategorien sind noch nicht geladen. In ein paar Sekunden erneut laden."
 
 /// Die Anfrage zu den Buchungen, `Error` ohne bekannte Kategorie der Einnahmen.
 let drillRequest (drill: Drill) : Result<DrillRequest, string> =

@@ -1,10 +1,9 @@
 module BudgetEventMigrationTests
 
 // Budget-Ereignisse in `events` (budgeting-hyn77, ADR 0084 Punkte 1, 2 und 4): Codec, Startmigration der
-// fünf früheren Tabellen, Probe, Leser vorher und nachher, Replay und Abbruchregeln. Jeder Migrationsfall
+// fünf früheren Tabellen, Replay und Abbruchregeln. Jeder Migrationsfall
 // öffnet eine eigene In-Memory-Datenbank mit `events` und den früheren Tabellen in ihrer letzten Form
-// (`legacyDdl`). Die Probe gegen eine Kopie der Produktions-Datenbank läuft nur mit
-// `BUDGET_MIGRATION_PROBE_DB` (Liste "(requires .env)").
+// (`legacyDdl`).
 
 open System
 open System.IO
@@ -19,7 +18,6 @@ open Shared.Domain
 open Shared.Budgeting
 open Budgeting.Events
 open Budgeting.EventMigration
-open Budgeting.EventMigrationProbe
 open Budgeting.Persistence
 
 /// Hängt das Ergebnis des Altbestands zu einer Zeile an den Monats-Stream ihrer Entscheidung, wie es bis
@@ -441,20 +439,17 @@ let migrationTests =
                 [ c1, Some { Amount = 50m; Currency = "EUR" }, Some { Amount = 60m; Currency = "EUR" } ]
                 "Teilwerte"
 
-        testCase "Jeder Leser liefert vor und nach der Migration dasselbe" <| fun () ->
+        testCase "Jede Zeile des Altbestands wird genau ein Ereignis ihres Typs, eine Anwendung ein Ereignis mit allen Zeilen" <| fun () ->
             use conn = freshDb ()
             seedLegacy conn |> ignore
-            let probe = probeBudgetEventMigrationOn conn
+            migrateBudgetEventsOn conn |> ignore
+            let eventTypes =
+                conn.Query<string>("SELECT event_type FROM events WHERE context = @context", {| context = Budgeting.Events.Context |})
+                |> Seq.countBy id
+                |> Seq.sort
+                |> List.ofSeq
             Expect.equal
-                probe.RowsBefore
-                [ "budget_movements", 6
-                  "budget_movement_results", 5
-                  "target_pause_events", 4
-                  "target_changes", 2
-                  "target_change_results", 3 ]
-                "Zeilen vorher"
-            Expect.equal
-                probe.EventsAfter
+                eventTypes
                 ([ "AssignmentChangedInBb", 2
                    "AssignmentWriteBackFailed", 1
                    "AssignmentWriteBackSupersededInYnab", 1
@@ -468,26 +463,7 @@ let migrationTests =
                    "YnabGoalStepWrittenToYnab", 2 ]
                  |> List.sort)
                 "Ereignisse je Typ"
-            Expect.isTrue probe.StreamVersionsGapless "lückenlos"
-            Expect.isTrue probe.OccurredAtUnchanged "Zeitpunkte als Text"
-            Expect.isTrue probe.HistoryUnchanged "allgemeine Historie"
-            Expect.isTrue probe.CategoryHistoriesUnchanged "Historie je Kategorie"
-            Expect.isTrue probe.RecentCategoriesUnchanged "Zuletzt verwendet"
-            Expect.isTrue probe.PausesUnchanged "Pausen je Monat"
-            Expect.isTrue probe.LastTargetChangesUnchanged "letzte Target-Änderung"
-            Expect.isTrue probe.ApplicationsUnchanged "Anwendungen"
-            Expect.isTrue probe.LegacyTablesGone "Tabellen entfernt"
-
-        // Gegenbeweis: die Probe vergleicht wirklich. Lagen Pausen in der rowid-Reihenfolge anders als in der
-        // Zeit, ordnet `events` nach Zeitpunkt, und der Stand der Pause ändert sich.
-        testCase "Die Probe meldet einen Leser, der nach der Migration anderes liefert" <| fun () ->
-            use conn = freshDb ()
-            let k = Guid.NewGuid()
-            pauseRow conn (string (Guid.NewGuid())) (time 10 0) "2026-10-01" k "A" "Pausiert"
-            pauseRow conn (string (Guid.NewGuid())) (time 9 0) "2026-10-01" k "A" "Aufgehoben"
-            let probe = probeBudgetEventMigrationOn conn
-            Expect.isFalse probe.PausesUnchanged "Pausenstand gekippt"
-            Expect.isFalse probe.CategoryHistoriesUnchanged "Reihenfolge in der Historie gekippt"
+            Expect.isEmpty (existingLegacyTables conn null) "Tabellen entfernt"
 
         testCase "Replay: die Leser liefern aus migrierten Ereignissen dasselbe wie aus neu geschriebenen" <| fun () ->
             use migrated = freshDb ()
@@ -757,54 +733,4 @@ let startTests =
             conn.Open()
             Expect.isEmpty (existingLegacyTables conn null) "keine der fünf Tabellen"
             Expect.equal (conn.ExecuteScalar<int64>("SELECT COUNT(*) FROM sqlite_master WHERE name = 'events'")) 1L "events steht"
-    ]
-
-// ============================================
-// Probe gegen eine Kopie der Produktions-Datenbank (opt-in)
-// ============================================
-
-/// Opt-in: nur mit `BUDGET_MIGRATION_PROBE_DB` (Pfad einer Datenbank-Datei). Die Datei selbst wird nie
-/// geöffnet; die Probe läuft auf einer Kopie im Temp-Verzeichnis, die danach gelöscht wird. Ins Protokoll
-/// gehen nur Zahlen und Wahrheitswerte.
-[<Tests>]
-let probeTests =
-    testList "Budget-Migration: Probe gegen eine Kopie (requires .env)" [
-        testCase "Die Migration einer Kopie behält jeden Leser und entfernt die Tabellen" <| fun () ->
-            let source = Environment.GetEnvironmentVariable "BUDGET_MIGRATION_PROBE_DB"
-            if String.IsNullOrWhiteSpace source then
-                Tests.skiptest "BUDGET_MIGRATION_PROBE_DB nicht gesetzt - Probe übersprungen"
-            if not (File.Exists source) then
-                failtest "BUDGET_MIGRATION_PROBE_DB zeigt auf keine Datei"
-            let copy = Path.Combine(Path.GetTempPath(), $"bb-budget-probe-{Guid.NewGuid():N}.db")
-            let sidecars = [ "-wal"; "-shm" ]
-            try
-                File.Copy(source, copy)
-                for suffix in sidecars do
-                    if File.Exists(source + suffix) then File.Copy(source + suffix, copy + suffix)
-                let probe =
-                    use conn = new SqliteConnection($"Data Source={copy};Pooling=False")
-                    conn.Open()
-                    probeBudgetEventMigrationOn conn
-                let flags =
-                    [ "StreamVersionsGapless", probe.StreamVersionsGapless
-                      "OccurredAtUnchanged", probe.OccurredAtUnchanged
-                      "HistoryUnchanged", probe.HistoryUnchanged
-                      "CategoryHistoriesUnchanged", probe.CategoryHistoriesUnchanged
-                      "RecentCategoriesUnchanged", probe.RecentCategoriesUnchanged
-                      "PausesUnchanged", probe.PausesUnchanged
-                      "LastTargetChangesUnchanged", probe.LastTargetChangesUnchanged
-                      "ApplicationsUnchanged", probe.ApplicationsUnchanged
-                      "LegacyTablesGone", probe.LegacyTablesGone ]
-                printfn "Budget-Migrationsprobe:"
-                for table, n in probe.RowsBefore do
-                    printfn "  vorher %s: %d" table n
-                for eventType, n in probe.EventsAfter do
-                    printfn "  nachher %s: %d" eventType n
-                for name, value in flags do
-                    printfn "  %s: %b" name value
-                for name, value in flags do
-                    Expect.isTrue value name
-            finally
-                for path in copy :: (sidecars |> List.map (fun s -> copy + s)) do
-                    if File.Exists path then File.Delete path
     ]

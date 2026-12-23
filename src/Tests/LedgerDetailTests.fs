@@ -299,8 +299,8 @@ let noticeTests =
 
         testCase "gelöscht schlägt den Hinweis zum gescheiterten Prüfvermerk" <| fun () ->
             let failedRow = Some (ReviewMarkCommandFailed "Netz")
-            match noticeOf failedRow NotAsked { linked with Removal = Some RemovedInYnab } with
-            | Some (RemovedNotice (RemovedInYnab, _)) -> ()
+            match noticeOf failedRow NotAsked { linked with Removal = Some RemovedDeleted } with
+            | Some (RemovedNotice (RemovedDeleted, _)) -> ()
             | other -> failtestf "Erwartet RemovedNotice, war %A" other
             match noticeOf failedRow NotAsked linked with
             | Some (ReviewMarkNotice hint) -> Expect.equal hint.Reason "Netz" "Grund des Prüfvermerks"
@@ -316,12 +316,12 @@ let noticeTests =
                     [ { historyLine 1 ImportedFromComdirect "Comdirect-Import: Buchung erfasst" with OccurredAt = at.AddDays -1.0 }
                       { historyLine 2 MirroredFromYnab "In YNAB gelöscht" with OccurredAt = at; Removes = true } ]
             Expect.equal
-                (removedNoticeReason RemovedInYnab history)
-                "In YNAB gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
+                (removedNoticeReason RemovedDeleted history)
+                "Gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
                 "Zeitpunkt aus der Historie"
             Expect.equal
-                (removedNoticeReason RemovedInYnab Loading)
-                "In YNAB gelöscht. Zählt nicht zum Kontostand."
+                (removedNoticeReason RemovedDeleted Loading)
+                "Gelöscht. Zählt nicht zum Kontostand."
                 "ohne geladene Historie"
             Expect.equal
                 (removedNoticeReason RemovedMerged Loading)
@@ -465,11 +465,11 @@ let deletedTests =
         testCase "eine gelöschte Buchung ist ein Lesezustand, eine offene nicht" <| fun () ->
             // ledger-r8h19: ersetzt den Quelltext-Test; Betrag, Text und Geprüft-Schalter des
             // Details hängen nur an `detailReadOnly`.
-            Expect.isTrue (detailReadOnly { entry 1 with Removal = Some RemovedInYnab }) "gelöscht: gedämpft, kein Schalter"
+            Expect.isTrue (detailReadOnly { entry 1 with Removal = Some RemovedDeleted }) "gelöscht: gedämpft, kein Schalter"
             Expect.isFalse (detailReadOnly (entry 1)) "offen: Schalter und voller Betrag"
 
         testCase "die gelöschte Buchung bekommt trotzdem beide Filter-Knöpfe" <| fun () ->
-            let deleted = { entry 1 with Removal = Some RemovedInYnab; Payee = Some "Café Lotte"; CategoryId = Some (Guid.NewGuid()); CategoryName = Some "Restaurants" }
+            let deleted = { entry 1 with Removal = Some RemovedDeleted; Payee = Some "Café Lotte"; CategoryId = Some (Guid.NewGuid()); CategoryName = Some "Restaurants" }
             Expect.isSome (payeeFilterLabel deleted) "Payee"
             Expect.isSome (categoryFilterLabel inBudget deleted) "Kategorie"
     ]

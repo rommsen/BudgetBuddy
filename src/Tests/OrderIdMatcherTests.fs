@@ -29,7 +29,7 @@ let createSyncTransaction payee memo status categoryId categoryName =
         MatchedRuleId = None
         PayeeOverride = None
         ExternalLinks = []
-        DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF")
+        DuplicateStatus = NotDuplicate
         Splits = None
         SuggestedByOrderId = None
         ReviewSteps = []
@@ -174,33 +174,6 @@ let applySuggestionsTests =
             let tx = createSyncTransaction (Some "AMAZON") "ABC-1234567-1234567" Pending None None
             let result = applySuggestions DateTime.UtcNow orderIdMap [ tx ]
             Expect.isNone result.[0].CategoryId "Non-matching Order ID should not get suggestion"
-
-        testCase "Imported status transaction is not given a suggestion" <| fun () ->
-            let orderIdMap = Map.ofList [
-                "ABC-1234567-1234567", { OrderId = "ABC-1234567-1234567"; CategoryId = testCategoryIdStr; CategoryName = "Electronics"; SourceDate = DateTime.Today }
-            ]
-            let tx = createSyncTransaction (Some "AMAZON") "ABC-1234567-1234567" Imported None None
-            let result = applySuggestions DateTime.UtcNow orderIdMap [ tx ]
-            Expect.isNone result.[0].CategoryId "Imported transaction should not get suggestion"
-            Expect.isNone result.[0].SuggestedByOrderId "SuggestedByOrderId should remain None"
-
-        testCase "Skipped status transaction is not given a suggestion" <| fun () ->
-            let orderIdMap = Map.ofList [
-                "ABC-1234567-1234567", { OrderId = "ABC-1234567-1234567"; CategoryId = testCategoryIdStr; CategoryName = "Electronics"; SourceDate = DateTime.Today }
-            ]
-            let tx = createSyncTransaction (Some "AMAZON") "ABC-1234567-1234567" Skipped None None
-            let result = applySuggestions DateTime.UtcNow orderIdMap [ tx ]
-            Expect.isNone result.[0].CategoryId "Skipped transaction should not get suggestion"
-            Expect.isNone result.[0].SuggestedByOrderId "SuggestedByOrderId should remain None"
-
-        testCase "ManualCategorized status transaction is not given a suggestion" <| fun () ->
-            let orderIdMap = Map.ofList [
-                "ABC-1234567-1234567", { OrderId = "ABC-1234567-1234567"; CategoryId = testCategoryIdStr; CategoryName = "Electronics"; SourceDate = DateTime.Today }
-            ]
-            let tx = createSyncTransaction (Some "AMAZON") "ABC-1234567-1234567" ManualCategorized None None
-            let result = applySuggestions DateTime.UtcNow orderIdMap [ tx ]
-            Expect.isNone result.[0].CategoryId "ManualCategorized transaction should not get suggestion"
-            Expect.isNone result.[0].SuggestedByOrderId "SuggestedByOrderId should remain None"
 
         testCase "mixed list: only eligible transactions get suggestions" <| fun () ->
             let orderIdMap = Map.ofList [

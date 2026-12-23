@@ -42,17 +42,15 @@ let private frame : BudgetFrame =
 let private loaded = { init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success month }
 let private preview = previewOf 50m [ line "Essen" 0m 30m; line "Kleidung" 20m 20m ]
 
-let private reportOf (outcomes: LineOutcome list) (actual: Money option) : ApplyReport =
+let private reportOf (count: int) (actual: Money option) : ApplyReport =
     { ApplicationId = Guid.NewGuid().ToString()
       Month = "2026-11-01"
       Lines =
-        outcomes
-        |> List.mapi (fun i o ->
+        [ for i in 1..count ->
             { CategoryId = Guid.NewGuid()
               CategoryName = $"K{i}"
               OldAssigned = eur 0m
-              NewAssigned = eur 10m
-              Outcome = o })
+              NewAssigned = eur 10m } ]
       ActualToBeBudgeted = actual }
 
 let private openTests =
@@ -127,7 +125,7 @@ let private confirmTests =
         }
         test "Der Ausgang wird gezeigt, eine Ablehnung des Servers bleibt sichtbar" {
             let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
-            let report = reportOf [ Written; Written ] (Some preview.ToBeBudgetedAfter)
+            let report = reportOf 2 (Some preview.ToBeBudgetedAfter)
             Expect.equal (applyApplied (Ok (Applied report)) applying).Targets (ApplyDone { Sent = preview; Report = report }) "fertig"
             Expect.equal (applyApplied (Error "Kein Budget eingerichtet.") applying).Targets (ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.")) "Ablehnung"
         }
@@ -182,7 +180,7 @@ let private confirmTests =
 let private closeTests =
     testList "Schließen (h2zfn)" [
         test "Schließen nach einer Anwendung lädt den Monat neu, davor nicht" {
-            let report = reportOf [ Written ] None
+            let report = reportOf 1 None
             let _, reload = closeTargets { loaded with Targets = ApplyDone { Sent = preview; Report = report } }
             Expect.isSome reload "nach Anwendung neu laden"
             let _, reloadFailed = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost) }
@@ -200,7 +198,7 @@ let private closeTests =
         // budgeting-r7t3k: Schließen nach einem Lauf setzte `Month = Loading`. Liste und Inspektor
         // verschwanden kurz, Fokus und Scrollposition gingen verloren.
         test "Schließen nach einem Lauf lässt den Monat stehen und liest ihn still neu, die Antwort setzt die neuen Beträge" {
-            let report = reportOf [ Written ] None
+            let report = reportOf 1 None
             let applied = { loaded with Targets = ApplyDone { Sent = preview; Report = report } }
             let closed, cmd, _ = Components.Budget.State.update CloseTargets applied
             Expect.equal closed.Targets TargetsClosed "Dialog zu"
@@ -217,7 +215,7 @@ let private closeTests =
         }
         // budgeting-r7t3k: Die Liste bleibt jetzt stehen. Ohne die geschriebenen Zeilen rechnete ein
         // Schritt im Feld bis zur Antwort vom Stand vor dem Lauf und nähme ihn zurück.
-        test "Schließen nach einem Lauf trägt die geschriebenen Zeilen ein, die fehlgeschlagenen nicht" {
+        test "Schließen nach einem Lauf trägt die Zeilen des Berichts ein, andere Kategorien nicht" {
             let essen = Guid.Parse "00000000-0000-0000-0000-0000000a7001"
             let kino = Guid.Parse "00000000-0000-0000-0000-0000000a7002"
             let category id : BudgetCategory =
@@ -225,10 +223,9 @@ let private closeTests =
                   Underfunded = None; Target = None; Pause = None; Deactivated = None }
             let withCategories = { month with Groups = [ { Name = "Alltag"; Categories = [ category essen; category kino ] } ] }
             let report =
-                { reportOf [] None with
+                { reportOf 0 None with
                     Lines =
-                      [ { CategoryId = essen; CategoryName = "Essen"; OldAssigned = eur 0m; NewAssigned = eur 30m; Outcome = Written }
-                        { CategoryId = kino; CategoryName = "Kino"; OldAssigned = eur 0m; NewAssigned = eur 20m; Outcome = Failed "x" } ] }
+                      [ { CategoryId = essen; CategoryName = "Essen"; OldAssigned = eur 0m; NewAssigned = eur 30m } ] }
             let applied = { loaded with Month = Success withCategories; Targets = ApplyDone { Sent = preview; Report = report } }
             let closed, _ = closeTargets applied
             let assigned id =
@@ -236,7 +233,7 @@ let private closeTests =
                 | Success m -> categoriesOf m |> List.find (fun c -> c.Id = id) |> fun c -> c.Assigned.Amount
                 | other -> failtest $"Monat erwartet, kam {other}"
             Expect.equal (assigned essen) 30m "geschrieben"
-            Expect.equal (assigned kino) 0m "fehlgeschlagen"
+            Expect.equal (assigned kino) 0m "nicht im Bericht"
         }
         test "Ist der Ausgang des Laufs unklar oder abgelehnt, lädt Schließen den Monat wie bisher" {
             let closed, reread = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost) }
@@ -254,39 +251,14 @@ let private closeTests =
         }
     ]
 
-// infrastructure-t5m2b: aus dem Browser gezogen.
-let private reportLineTests =
-    testList "Bericht (h2zfn)" [
-        test "Probleme stehen vor den geschriebenen Zeilen, sonst bleibt die Folge" {
-            let report = reportOf [ Written; Failed "a"; Written; ChangedInYnab ] None
-            Expect.equal (reportLines report |> List.map (fun l -> l.CategoryName)) [ "K1"; "K3"; "K0"; "K2" ] "Folge"
-        }
-        // budgeting-my8p8: eine in BB zurückgezogene Zeile hieß im Bericht "in YNAB geändert".
-        test "Satz und Badge je Stand" {
-            let look outcome =
-                let detail, badge = Components.Budget.TargetsView.outcomeLook (reportOf [ outcome ] None).Lines.Head
-                detail, badge.Text, badge.Variant, badge.Size
-            Expect.equal (look Written) ("0,00 € auf 10,00 €", "geschrieben", Badge.Success, Badge.Medium) "geschrieben"
-            Expect.equal (look (Failed "Rate-Limit")) ("Rate-Limit", "fehlgeschlagen", Badge.Error, Badge.Medium) "fehlgeschlagen"
-            Expect.equal
-                (look ChangedInYnab)
-                ("YNAB steht anders als erwartet, nichts überschrieben", "in YNAB geändert", Badge.Warning, Badge.Medium)
-                "in YNAB geändert"
-            Expect.equal
-                (look WithdrawnInBb)
-                ("Nicht gesendet, BB hat die Zeile zurückgezogen. YNAB blieb unverändert.", "in BB zurückgezogen", Badge.Neutral, Badge.Small)
-                "in BB zurückgezogen, neutral und klein wie in BB ersetzt"
-        }
-    ]
-
 let private actualTests =
     testList "Zu verteilen nach dem Lauf (h2zfn)" [
         test "Gleich der Vorschau, abweichend oder unbekannt" {
-            let same = reportOf [ Written ] (Some (eur 50m))
+            let same = reportOf 1 (Some (eur 50m))
             Expect.equal (actualCheck preview same) SameAsPreview "gleich"
-            let differs = reportOf [ Written ] (Some (eur 47m))
+            let differs = reportOf 1 (Some (eur 47m))
             Expect.equal (actualCheck preview differs) (DiffersFromPreview (eur 47m)) "weicht ab"
-            Expect.equal (actualCheck preview (reportOf [ Written ] None)) ActualUnknown "unbekannt"
+            Expect.equal (actualCheck preview (reportOf 1 None)) ActualUnknown "unbekannt"
         }
     ]
 
@@ -379,4 +351,4 @@ let private lateAnswerTests =
 
 [<Tests>]
 let tests =
-    testList "Targets anwenden, Client (budgeting-h2zfn)" [ openTests; confirmTests; closeTests; actualTests; reportLineTests; viewSourceTests; lateAnswerTests ]
+    testList "Targets anwenden, Client (budgeting-h2zfn)" [ openTests; confirmTests; closeTests; actualTests; viewSourceTests; lateAnswerTests ]
