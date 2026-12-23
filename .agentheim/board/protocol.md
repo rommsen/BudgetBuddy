@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 17:37 -- Batch started: [infrastructure-wk8wp]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-wk8wp - "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme"
+**Parallel:** no (1 worker, berührt fast alle Client-Komponenten; vier weitere warten über depends_on)
+
+---
+
 ## 2026-12-23 17:37 -- Review-Lauf: 932545b8..b3f4ead1
 
 **Type:** Review / Review-Lauf

@@ -11,19 +11,19 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 1
+- **Doing:** 1
 - **Done:** 74
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
 - **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `todo/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
-- **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `todo/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `doing/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
