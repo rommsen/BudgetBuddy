@@ -1491,10 +1491,10 @@ let private loadingSection =
                     prop.className "max-w-sm"
                     prop.children [ Loading.firstItemListSkeleton 1 ]
                 ]
+                caption "firstItemListSkeleton: großer erster Eintrag mit Knopf und eine Zeile, „Zu tun“ beim Laden (ledger-s1weh)"
                 Html.div [ prop.className "max-w-sm rounded-xl bg-surface-card p-4"; prop.children [ Loading.bar "h-4 w-40" ] ]
                 Html.div [ prop.className "max-w-sm rounded-xl bg-surface-elevated p-4"; prop.children [ Loading.barOnElevated "h-4 w-40" ] ]
                 caption "bar auf einer Karte, barOnElevated auf surface-elevated (Budget-Liste und Vorschau beim Laden, budgeting-wnkgj)"
-                caption "firstItemListSkeleton: großer erster Eintrag mit Knopf und eine Zeile, „Zu tun“ beim Laden (ledger-s1weh)"
             ]
         ]
     ]

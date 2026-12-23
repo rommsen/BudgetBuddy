@@ -273,7 +273,8 @@ let private groupNameOf (groups: ManagedCategoryGroup list) (groupId: System.Gui
 
 /// Der Inhalt des Formulars: Name, bei einer Kategorie das Feld Gruppe (öffnet die Auswahl, G13), in beiden
 /// Formularen der Hinweis zu YNAB, darunter ein Fehler.
-let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: Form) (dispatch: Msg -> unit) =
+/// `fieldId`: die Id des Felds Name, je Ort eine (Panel, Sheet).
+let private formBody (fieldId: string) (model: Model) (groups: ManagedCategoryGroup list) (form: Form) (dispatch: Msg -> unit) =
     let name =
         match form.Editor with
         | EditingCategory editor -> editor.Name
@@ -290,7 +291,8 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
             // Feld Name, das Deaktivieren am Schalter Aktiv.
             let nameFailure = nameFailureOf form
             let nameError = nameErrorOf form
-            Input.groupWithError
+            Input.groupFor
+                fieldId
                 "Name"
                 nameError
                 (Input.text
@@ -301,6 +303,8 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
                         AriaLabel = Some "Name"
                         State = (match nameError with Some message -> Input.Error message | None -> Input.Normal)
                         AriaInvalid = nameError.IsSome
+                        Id = Some fieldId
+                        DescribedBy = (if nameError.IsSome then Some (Input.fieldErrorId fieldId) else None)
                         // Nur lesbar statt gesperrt: Fokus und Tastatur bleiben bis zur Antwort im Feld, nach einer
                         // Ablehnung tippt man weiter (Styleguide §5, budgeting-kyxjj). Ein zweites Enter sendet nicht
                         // (`canSave`).
@@ -386,7 +390,7 @@ let private sidePanel (model: Model) (groups: ManagedCategoryGroup list) (form: 
       Html.div [
         prop.className "flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-1 pb-4"
         prop.children [
-            formBody model groups form dispatch
+            formBody "category-name-panel" model groups form dispatch
             Html.div [ prop.className "grid grid-cols-2 gap-3"; prop.children (formButtons form dispatch) ]
             groupChoiceDialog groups form dispatch
         ]
@@ -413,7 +417,7 @@ let private sheet (model: Model) (groups: ManagedCategoryGroup list) (form: Form
               Title = formTitle form.Editor
               Subtitle = None
               Footer = Some (formButtons form dispatch) }
-            [ Html.div [ prop.className "py-2"; prop.children [ formBody model groups form dispatch ] ] ]
+            [ Html.div [ prop.className "py-2"; prop.children [ formBody "category-name-sheet" model groups form dispatch ] ] ]
     | None ->
         BottomSheet.view { IsOpen = false; OnClose = ignore; Title = ""; Subtitle = None; Footer = None } []
 

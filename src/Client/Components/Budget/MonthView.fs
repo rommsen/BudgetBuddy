@@ -618,9 +618,9 @@ let categoriesPlaceholder () =
                       Html.div [ prop.className ListRoles.mobileLine2; prop.children [ Loading.bar "h-3 w-40" ] ]
                   ]
               ] ]
-    let cell (paint: string -> ReactElement) (align: string option) (width: string) =
-        Table.cell { Table.defaultCellProps with Align = align } [
-            Html.div [ prop.className (if align.IsSome then "flex justify-end" else "flex"); prop.children [ paint width ] ]
+    let amountCell (paint: string -> ReactElement) (width: string) =
+        Table.cell { Table.defaultCellProps with Align = Some "right" } [
+            Html.div [ prop.className "flex justify-end"; prop.children [ paint width ] ]
         ]
     let headerCell (align: string option) =
         Html.th [
@@ -653,7 +653,7 @@ let categoriesPlaceholder () =
                                     prop.children [
                                         Html.td [ prop.colSpan 2; prop.className ListRoles.cellPaddingX; prop.children [ Loading.barOnElevated "h-4 w-40" ] ]
                                         for _ in amountColumns do
-                                            cell Loading.barOnElevated (Some "right") "h-3 w-20"
+                                            amountCell Loading.barOnElevated "h-3 w-20"
                                     ]
                                 ]
                                 for row in 1..rows do
@@ -662,9 +662,9 @@ let categoriesPlaceholder () =
                                         prop.className $"{ListRoles.denseRowHeight} border-b border-border-subtle"
                                         prop.children [
                                             Table.cell { Table.defaultCellProps with ClassName = Some "w-full" } [ Loading.bar "h-4 w-40" ]
-                                            cell Loading.bar (Some "right") "h-3.5 w-28"
+                                            amountCell Loading.bar "h-3.5 w-28"
                                             for column in amountColumns do
-                                                cell Loading.bar (Some "right") (if column.IsAvailable then "h-5 w-24 rounded-xl" else "h-3.5 w-20")
+                                                amountCell Loading.bar (if column.IsAvailable then "h-5 w-24 rounded-xl" else "h-3.5 w-20")
                                         ]
                                     ]
                         ]
