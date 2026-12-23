@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:57 -- Review-Lauf: budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c
+
+**Type:** Review / Review-Lauf
+**Bereich:** 1ba0b6c5..eaa1d29c
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 10, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Commits:** 798d1b8e, 544a2d9e, 562422e5, 182e01ed
+**Verworfen:** Zuordnung alter Zeilen als eigene Funktion (Umbau ohne Verhaltensnutzen, Namen und Kommentare reichen), role=status am Sperrsatz (kein Screenreader im Haushalt)
+**Verifikation:** VERIFY: PASS auf 182e01ed, Sweeps folgen am Endstand nach Welle 2
+
+---
+
 ## 2026-12-23 13:32 -- Task verified and completed: budgeting-wks7m - "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück"
 
 **Type:** Work / Task completion
