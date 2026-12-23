@@ -1,7 +1,7 @@
 ---
 id: budgeting-wnkgj
 title: "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-11-11

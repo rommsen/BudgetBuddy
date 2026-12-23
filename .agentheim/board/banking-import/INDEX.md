@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 46
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `todo/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `doing/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

@@ -1,7 +1,7 @@
 ---
 id: budgeting-c6t9m
 title: "„Zu tun“ auf der Übersicht bietet an, alle überzogenen Kategorien zusammen zu decken, zusätzlich zu den einzelnen"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-23

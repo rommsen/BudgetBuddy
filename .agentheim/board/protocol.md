@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 21:59 -- Batch started: [budgeting-wnkgj, budgeting-c6t9m, banking-import-r9tfx]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-wnkgj - "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche", budgeting-c6t9m - "„Zu tun“ auf der Übersicht bietet an, alle überzogenen Kategorien zusammen zu decken, zusätzlich zu den einzelnen", banking-import-r9tfx - "Verlust der Bankverbindung per Web-Push melden"
+**Parallel:** yes (3 workers)
+
+---
+
 ## 2026-12-23 21:59 -- Review-Lauf: 17b40e92..6a36aa81
 
 **Type:** Review / Review-Lauf
