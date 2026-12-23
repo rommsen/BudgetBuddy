@@ -26,6 +26,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 5. Bewegungen und Pausen der Budget-Historie zeigen nach dem Umbenennen einer Kategorie den alten Namen, Target-Zeilen seit budgeting-nnn6y den heutigen.
 6. „Minus ausgleichen“ am PC: Nach einer verlorenen Antwort wird der Knopf gesperrt, der Tastaturfokus geht dabei vermutlich verloren (am Code gelesen). Der Fehlbetrag-Knopf hat dasselbe Muster.
 7. Scheitert auf dem Server nach dem Schreiben das Lesen des Berichts (`reportWith` in `recordPlan`), meldet „Minus ausgleichen“ „Nicht zurückgenommen“, obwohl geschrieben ist, und liest nicht neu. Setzt einen Lesefehler der lokalen Datenbank voraus.
+8. Kategorien verwalten: Kommt eine Ablehnung, während das Formular offen und die Seite verlassen ist, steht sie nur im Formular (`Categories.failedIn`). Aus budgeting-nv1td, am Code gelesen.
 
 **Umbau, wenn die Stelle ohnehin angefasst wird**
 
