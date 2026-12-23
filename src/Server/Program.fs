@@ -71,11 +71,12 @@ let main args =
     Persistence.Settings.removeStoredYnabSecrets ()
     // „ohne YNAB seit“ einmal löschen, hinter einer eigenen Marke (ynab-sync-h9s8f, ADR 0119).
     Persistence.Settings.removeStoredWithoutYnabSince ()
-    // Die Flag-Farbe für „Lena fragen“ einmal löschen, Fragen tragen kein Flag mehr (ledger-p2hd0).
-    Persistence.Settings.removeStoredLenaFlagColor ()
     EventStore.initializeSchema()
     Server.UserStore.initializeUsersSchema()
     Ledger.Persistence.initializeLedgerSchema()
+    // Die Flag-Farbe für „Lena fragen“ einmal löschen, Fragen tragen kein Flag mehr (ledger-p2hd0). Erst nach der Umstellung
+    // der Lena-Flags: Bricht sie den Start ab, bleibt die Farbe für den älteren Stand da.
+    Persistence.Settings.removeStoredLenaFlagColor ()
     Budgeting.Persistence.initializeBudgetingSchema()
     Server.Factsheets.Persistence.initializeFactsheetsSchema()
     printfn "✅ Database initialized"

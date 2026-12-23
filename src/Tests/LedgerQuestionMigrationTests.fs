@@ -14,7 +14,8 @@ open Ledger.Persistence
 open Server.Users
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
-let private at (hour: int) = DateTime(2026, 6, 1, hour, 0, 0, DateTimeKind.Utc)
+/// Mit Bruchteilen einer Sekunde wie echte Ereignisse: der Zeitpunkt der Frage übersteht Log und Spalte.
+let private at (hour: int) = DateTime(2026, 6, 1, hour, 0, 0, DateTimeKind.Utc).AddTicks 1234567L
 let private account = LedgerAccountId (Guid.Parse "0195e900-0000-7000-8000-00000000f1a6")
 let private entry (n: int) = EntryId (Guid.Parse $"0195f1a6-0000-7000-8000-{n:D12}")
 let private guidOf (EntryId id) = id
@@ -206,15 +207,27 @@ let migrationTests =
             Expect.equal (failure |> Option.map (fun f -> f.Reason)) (Some "Zeitüberschreitung") "der offene Fehlschlag bleibt"
             Expect.equal (eventRows conn) events "keine Zeile in events"
 
-        testCase "alle übrigen Spalten bleiben, wie sie waren" <| fun () ->
+        testCase "die Umstellung schreibt nur Flag und Frage, auch bei einer Buchung, deren übrige Spalten vom Log abweichen" <| fun () ->
             use conn = isolated ()
-            appendAndApplyOn conn log
-            let before = otherColumns conn
-            conn.Execute "DELETE FROM ledger_entries; DELETE FROM ledger_entry_links; DROP TRIGGER events_no_delete; DELETE FROM events" |> ignore
-            EventStore.createSchemaOn conn
             seedBeforeMigration conn
+            createLedgerSchemaOn conn
+            conn.Execute("UPDATE ledger_entries SET payee = 'Von Hand' WHERE id = @id", {| id = (guidOf (entry 1)).ToString() |}) |> ignore
+            let before = otherColumns conn
             initializeLedgerSchemaOn conn
-            Expect.equal (otherColumns conn |> List.length, otherColumns conn) (9, before) "derselbe Zustand"
+            Expect.equal (before |> List.filter (fun e -> e.Payee = Some "Von Hand") |> List.map (fun e -> e.Id)) [ entry 1 ] "Ausgangslage"
+            Expect.equal (otherColumns conn) before "übrige Spalten wie vorher"
+
+        testCase "die Umstellung zählt geänderte Buchungen und offene Fragen und nennt ein Flag, das schon vorher vom Log abwich" <| fun () ->
+            use conn = isolated ()
+            seedBeforeMigration conn
+            createLedgerSchemaOn conn
+            conn.Execute("UPDATE ledger_entries SET flag_color = 'red' WHERE id = @id", {| id = (guidOf (entry 9)).ToString() |}) |> ignore
+            Expect.equal
+                (migrateLenaFlagsToQuestionsOn conn)
+                // 1 bis 6 trugen „Lena“, davon ist 5 gelöscht; 9 wich von Hand ab.
+                (Some { Rewritten = 7; OpenQuestions = 5; DeviatedBefore = [ entry 9 ] })
+                "Ergebnis"
+            Expect.equal (replayAllOn conn) (loadAllEntriesOn conn) "danach wie im Log"
 
         testCase "ein zweiter Start schreibt nichts, auch nicht über eine neue Frage" <| fun () ->
             use conn = isolated ()
@@ -227,19 +240,26 @@ let migrationTests =
 
             Expect.equal (loadAllEntriesOn conn) state "Zustand"
             Expect.equal (eventRows conn) events "Log"
-            Expect.equal (migrateLenaFlagsToQuestionsOn conn, markCount conn) (0, 1L) "hinter der Marke kein Lauf"
+            Expect.equal (migrateLenaFlagsToQuestionsOn conn, markCount conn) (None, 1L) "hinter der Marke kein Lauf"
 
-        // Eine Abweichung kann nur aus einem Zustand kommen, der nicht zum Log passt: eine Zeile ohne Ereignisse oder
-        // Ereignisse ohne Zeile. Beides bricht den Start ab, statt still weiterzulaufen.
+        // Eine Abweichung kommt aus einem Zustand, der nicht zum Log passt (eine Zeile ohne Ereignisse, Ereignisse ohne
+        // Zeile), oder aus einem Fehler beim Schreiben. Alles bricht den Start ab, statt still weiterzulaufen.
         for name, damage in
             [ "eine Buchung ohne Ereignisse im Log",
               "INSERT INTO ledger_entries (id, account_id, date, amount, currency, splits, cleared, flag_color, flag_name)
                SELECT '0195f1a6-0000-7000-8000-0000000000ff', account_id, date, amount, currency, splits, cleared, 'purple', 'Lena'
                FROM ledger_entries LIMIT 1"
-              "ein Log ohne Buchung im Zustand", "DELETE FROM ledger_entries WHERE id = '0195f1a6-0000-7000-8000-000000000008'" ] do
+              "ein Log ohne Buchung im Zustand", "DELETE FROM ledger_entries WHERE id = '0195f1a6-0000-7000-8000-000000000008'"
+              "ein falsch geschriebener Zeitpunkt der Frage",
+              "CREATE TRIGGER verfaelscht AFTER UPDATE ON ledger_entries
+               WHEN NEW.id = '0195f1a6-0000-7000-8000-000000000001'
+               BEGIN
+                 UPDATE ledger_entries SET question_asked_at = '2026-06-01T01:00:00.0000000Z' WHERE id = NEW.id;
+               END" ] do
             testCase $"{name} bricht den Start ab und lässt alles stehen" <| fun () ->
                 use conn = isolated ()
                 seedBeforeMigration conn
+                createLedgerSchemaOn conn
                 conn.Execute damage |> ignore
                 let flags () =
                     conn.Query<string>("SELECT id || COALESCE(flag_color, '-') || COALESCE(flag_name, '-') FROM ledger_entries ORDER BY id") |> Seq.toList
@@ -254,4 +274,18 @@ let migrationTests =
                     0L
                     "keine Frage geschrieben"
                 Expect.equal (eventRows conn, markCount conn) (events, 0L) "Log unverändert, keine Marke: der nächste Start versucht es wieder"
+    ]
+
+[<Tests>]
+let startTests =
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Lena-Flags werden Rückfragen: Aufruf beim Serverstart (ledger-p2hd0)" [
+        // Alle Fälle oben rufen `initializeLedgerSchemaOn`, der Serverstart ruft `initializeLedgerSchema`.
+        testCase "das Anlegen des Schemas beim Serverstart stellt um" <| fun () ->
+            global.Persistence.initializeDatabase ()
+            initializeLedgerSchema ()
+            use conn = global.Persistence.getConnection ()
+            Expect.equal (markCount conn) 1L "die Marke steht einmal"
     ]

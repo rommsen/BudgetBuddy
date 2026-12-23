@@ -144,6 +144,15 @@ let commandTests =
             undoQuestion roman knownUsers first.Undo.Value |> run |> expectError questionChangedText
             Expect.equal ((questionOf id).Value.QuestionId, List.length (typesOf id)) (current, 2) "unverändert")
 
+        testCase "Rückgängig nach dem Ersetzen wird abgelehnt, wenn die neue Frage inzwischen erledigt ist" <| onDb (fun () ->
+            let id = cash ()
+            ask roman lenaUser id |> ignore
+            let second = ask roman maxUser id
+            resolveQuestion max' knownUsers id second.Question.Value.QuestionId |> run |> okOrFail |> ignore
+            let before = typesOf id
+            undoQuestion roman knownUsers second.Undo.Value |> run |> expectError questionChangedText
+            Expect.equal (questionOf id, typesOf id) (None, before) "Lena ist nicht wieder gefragt")
+
         testCase "ist die Frage schon zu, ändern Erledigt und Zurücknehmen nichts" <| onDb (fun () ->
             let id, question = questioned lenaUser
             resolveQuestion lena knownUsers id question |> run |> okOrFail |> ignore
@@ -185,12 +194,16 @@ let commandTests =
             |> run
             |> expectError questionNotInLogText)
 
-        testCase "eine Frage aus einem alten Lena-Flag lässt sich erledigen und mit ihrem Datum zurückholen" <| onDb (fun () ->
+        testCase "eine Frage aus einem alten Lena-Flag lässt sich erledigen und mit ihrem letzten Datum zurückholen" <| onDb (fun () ->
             let id = cash ()
-            appendAndApply
-                [ { EntryId = id; OccurredAt = at 7; Actor = romanInBb
-                    Body = EntryFlagChangedInBb { OldFlagColor = None; OldFlagName = None; NewFlagColor = Some "purple"; NewFlagName = Some "Lena" } } ]
-            |> run
+            // Gefragt, zurückgenommen, wieder gefragt: Fragen aus Flags tragen alle die Id der Buchung.
+            let flag hour (oldName: string option) (newName: string option) : LedgerEvent =
+                let color = Option.map (fun _ -> "purple")
+                { EntryId = id; OccurredAt = at hour; Actor = romanInBb
+                  Body =
+                    EntryFlagChangedInBb
+                        { OldFlagColor = color oldName; OldFlagName = oldName; NewFlagColor = color newName; NewFlagName = newName } }
+            appendAndApply [ flag 5 None (Some "Lena"); flag 6 (Some "Lena") None; flag 7 None (Some "Lena") ] |> run
             let asked = (questionOf id).Value
             let closed = resolveQuestion lena knownUsers id asked.QuestionId |> run |> okOrFail
             undoQuestion lena knownUsers closed.Undo.Value |> run |> okOrFail |> ignore

@@ -48,3 +48,8 @@ type UserNames = Map<UserId, string>
 
 let userNames (users: User list) : UserNames =
     users |> List.map (fun user -> user.Id, user.Name) |> Map.ofList
+
+/// Der heutige Name eines Nutzers. Nutzer werden nie gelöscht, „Unbekannt“ steht nur bei einer Id aus einem fremden
+/// Datenbankstand.
+let nameOrUnknown (names: UserNames) (user: UserId) : string =
+    Map.tryFind user names |> Option.defaultValue "Unbekannt"

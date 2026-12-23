@@ -368,7 +368,7 @@ module ReadModel =
     /// anderen. „Erledigt“ und „Zurücknehmen“ tragen nur die Id der Frage, der Gefragte steht in der offenen Frage davor
     /// (`before`). Wer gehandelt hat, steht wie überall in der Marke der Zeile.
     let private describeQuestion (names: UserNames) (before: Entry option) (body: LedgerEventBody) : string option =
-        let nameOf userId = Map.tryFind userId names |> Option.defaultValue "Unbekannt"
+        let nameOf = nameOrUnknown names
         let askedBefore () =
             before
             |> Option.bind (fun e -> e.OpenQuestion)
@@ -643,9 +643,10 @@ module ReadModel =
         Removes = removes
     }
 
-    /// Die Historie einer Buchung aus ihren Ereignissen, nach laufender Nummer. Sätze zur Rückfrage nennen den Gefragten. Faltet sie mit `apply` und markiert
+    /// Die Historie einer Buchung aus ihren Ereignissen, nach laufender Nummer. Faltet sie mit `apply` und markiert
     /// jedes Ereignis, nach dem die Buchung nicht mehr zählt und vorher noch zählte (`Removes`, ledger-k2p9w). Die
-    /// Markierung hängt am Zustand, nicht am Satz, damit jede Ursache ihren Zeitpunkt findet. Rein.
+    /// Markierung hängt am Zustand, nicht am Satz, damit jede Ursache ihren Zeitpunkt findet. Sätze zur Rückfrage nennen
+    /// den Gefragten. Rein.
     /// Seit ledger-k2p9w hängt die Historie damit an derselben Zusage wie der Zustand: das Log lässt sich mit `apply`
     /// falten. Ein Log, das sich nicht falten lässt, bricht hier mit dem `invalidOp` aus `apply` ab, wie beim Laden.
     let historyLinesOf (names: UserNames) (recorded: RecordedLedgerEvent list) : LedgerHistoryLine list =
