@@ -1146,8 +1146,8 @@ let private storedCategoryNameIn (events: RecordedBudgetEvent list) : string =
 /// fehlt die Id dort, den gespeicherten.
 let private targetChangesIn (names: UserNames) (categoryNames: Map<Guid, string>) (categoryId: Guid) (events: RecordedBudgetEvent list) : HistoryTargetChange list =
     let steps = latestGoalSteps events
-    let currentName = Map.tryFind categoryId categoryNames
-    let name = currentName |> Option.defaultWith (fun () -> storedCategoryNameIn events)
+    let currentNameOr (stored: string) = Map.tryFind categoryId categoryNames |> Option.defaultValue stored
+    let name = currentNameOr (storedCategoryNameIn events)
     let states = events |> List.map (fun e -> e.Event) |> Server.Budgeting.TargetRules.withStates
     List.zip events states
     |> List.choose (fun (e, (_, before, after)) ->
@@ -1179,7 +1179,7 @@ let private targetChangesIn (names: UserNames) (categoryNames: Map<Guid, string>
                   UserName = userNameIn names e
                   Month = monthKeyOfId p.Month
                   CategoryId = categoryId
-                  CategoryName = currentName |> Option.defaultValue p.CategoryName
+                  CategoryName = currentNameOr p.CategoryName
                   ChangeKind = p.ChangeKind
                   GoalBefore = p.OldGoalTarget |> Option.map euroOfMilliunits
                   GoalAfter = p.NewGoalTarget |> Option.map euroOfMilliunits

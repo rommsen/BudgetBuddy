@@ -495,17 +495,20 @@ let targetNameTests =
     let set goal = Budgeting.Events.BudgetEvent.TargetSet { Rule = takeoverTarget goal; EffectiveFrom = "2026-12" }
     let append conn (k: Guid) events =
         Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream k) (events |> List.map (fun (at, event) -> romanAt at, event)) |> ignore
-    let listAs conn (k: Guid) (name: string) =
+    let listIn conn (group: Guid option) (k: Guid) (name: string) =
         Server.Budgeting.CategoryList.upsertOn
             conn
-            ([],
+            (group |> Option.map (fun id -> ({ Id = id; Name = "Gruppe"; Position = 0; HiddenInYnab = false; DeletedInYnab = false }: Server.Budgeting.CategoryList.ListedGroup)) |> Option.toList,
              [ { Id = YnabCategoryId k
-                 GroupId = None
+                 GroupId = group
                  Name = name
                  Kind = Server.Budgeting.CategoryList.Normal
                  Position = 0
                  HiddenInYnab = false
                  DeletedInYnab = false } ])
+    let group = Guid.NewGuid()
+    /// Eine Kategorie in einer Gruppe, der Normalfall.
+    let listAs conn = listIn conn (Some group)
     /// Die Texte der allgemeinen Historie.
     let texts connect =
         match generalWith { quietPort with LoadAllTargetChanges = fun () -> Budgeting.Persistence.loadAllTargetChangesWith connect } with
@@ -526,6 +529,10 @@ let targetNameTests =
             append anchor k [ time 8, set 50m ]
             Expect.equal (texts connect) [ "Target angelegt, 50,00 € monatlich, Haustier" ] "allgemeine Historie"
             Expect.equal (tabNames connect k) [ "Haustier" ] "Tab Historie"
+            let ungrouped = Guid.NewGuid()
+            listIn anchor None ungrouped "Lose"
+            append anchor ungrouped [ time 9, set 20m ]
+            Expect.equal (tabNames connect ungrouped) [ "Lose" ] "ohne Gruppe"
         }
         test "Nach dem Umbenennen steht an übernommenem Target und Altbestand der heutige Name" {
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
