@@ -264,26 +264,42 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
         ]
     )
 
+/// Das schlichte Sheet, von dem jede Variante unten nur abweicht.
+let private plain (props: BottomSheetProps) (children: ReactElement list) : BottomSheetInternalProps =
+    { Props = props
+      Children = children
+      FixedHeight = false
+      Held = false
+      HeaderActions = []
+      Pinned = []
+      BodyRef = None
+      Tall = false
+      Overline = None
+      CustomHead = None
+      TestId = None
+      BelowLgOnly = false
+      OnBack = None }
+
 /// Renders a bottom sheet with overlay, drag handle, header and scrollable body.
 /// The sheet and overlay are always in the DOM; visibility is toggled via the `.active` CSS class.
 let view (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
+    BottomSheetInternal (plain props children)
 
 /// Wie `view`, `onBack` ist der Weg der Zurücktaste am Handy, solange er gesetzt ist: für ein Sheet, dessen Schließen aus
 /// einer Auswahl heraus alles schließt, während „Zurück“ erst ins Sheet zurückführt (Filter im Kassenbuch, §7.15).
 let viewWithBack (onBack: (unit -> unit) option) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = onBack }
+    BottomSheetInternal { plain props children with OnBack = onBack }
 
 /// Wie `view`, mit `data-testid` am offenen Sheet (`.bottom-sheet`), nur unter 1024 px (`lg:hidden` an der Hülle): ab
 /// 1024 px steht an seiner Stelle ein Panel oder Dialog. Detail einer Position und „Neues Papier im Depot“ im Kassenbuch
 /// (ledger-qj7tk).
 let viewBelowLg (testId: string) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = Some testId; BelowLgOnly = true; OnBack = None }
+    BottomSheetInternal { plain props children with TestId = Some testId; BelowLgOnly = true }
 
 /// Wie `view`, `bodyRef` zeigt auf den scrollenden Inhalt (`.sheet-body`). Für ein Sheet, das seinen Inhalt wechselt
 /// und bei der Rückkehr die Stelle wieder setzt (Detail-Sheet im Kassenbuch, ledger-hme9k).
 let viewWithBody (bodyRef: IRefValue<Browser.Types.HTMLElement option>) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = Some bodyRef; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
+    BottomSheetInternal { plain props children with BodyRef = Some bodyRef }
 
 type private HeldContent = {
     Overline: string option
@@ -323,16 +339,12 @@ let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, overline: str
         held.current
         |> Option.defaultValue { Overline = overline; Title = props.Title; Subtitle = props.Subtitle; Footer = props.Footer; HeaderActions = []; Pinned = []; Children = [] }
     BottomSheetInternal
-        { Props = { props with Title = shown.Title; Subtitle = shown.Subtitle; Footer = shown.Footer }
-          Children = shown.Children
-          FixedHeight = fixedHeight
-          Held = true
-          HeaderActions = shown.HeaderActions
-          Pinned = shown.Pinned
-          BodyRef = None
-          Tall = false
-          Overline = shown.Overline
-          CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
+        { plain { props with Title = shown.Title; Subtitle = shown.Subtitle; Footer = shown.Footer } shown.Children with
+            FixedHeight = fixedHeight
+            Held = true
+            HeaderActions = shown.HeaderActions
+            Pinned = shown.Pinned
+            Overline = shown.Overline }
 
 /// Das Sheet für den Inspektor (budgeting-g8s3w): feste Höhe, `headerActions` stehen im Kopf links
 /// neben Schließen, Titel und Unterzeile kürzen statt umzubrechen, `pinned` steht fest zwischen Kopf und
@@ -355,32 +367,21 @@ let tallInspector
     (children: ReactElement list)
     : ReactElement =
     BottomSheetInternal
-        { Props = props
-          Children = children
-          FixedHeight = true
-          Held = false
-          HeaderActions = headerActions
-          Pinned = pinned
-          BodyRef = None
-          Tall = true
-          Overline = None
-          CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
+        { plain props children with
+            FixedHeight = true
+            HeaderActions = headerActions
+            Pinned = pinned
+            Tall = true }
 
 /// Wie `withHead`, `pinned` steht fest zwischen Kopf und scrollendem Inhalt (`.sheet-pinned`), etwa die Meldungen beim
 /// „Speichern“ im Kopf (factsheets-n5b2z): sie bleiben sichtbar, wo auch immer der Inhalt gerade steht.
 let withHeadPinned (props: BottomSheetProps) (head: ReactElement list) (pinned: ReactElement list) (children: ReactElement list) : ReactElement =
     BottomSheetInternal
-        { Props = props
-          Children =
-            Html.h3 [ prop.className "sr-only"; prop.text props.Title ] :: children
-          FixedHeight = true
-          Held = false
-          HeaderActions = []
-          Pinned = pinned
-          BodyRef = None
-          Tall = true
-          Overline = None
-          CustomHead = Some head; TestId = None; BelowLgOnly = false; OnBack = None }
+        { plain props (Html.h3 [ prop.className "sr-only"; prop.text props.Title ] :: children) with
+            FixedHeight = true
+            Pinned = pinned
+            Tall = true
+            CustomHead = Some head }
 
 /// Sheet mit eigenem Kopf (factsheets-rxszj, Skizze der Steckbriefe am Handy): statt Titel und Schließen steht oben
 /// `head`, eine Zeile 56 px mit Linie `border-subtle` darunter, etwa „‹ Übersicht“ links und „Bearbeiten“ rechts oder

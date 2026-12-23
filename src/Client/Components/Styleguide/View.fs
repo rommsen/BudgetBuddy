@@ -2228,6 +2228,11 @@ let private BottomSheetDemo () =
     let confirmOpen, setConfirmOpen = React.useState false
     let changeOpen, setChangeOpen = React.useState false
     let belowLgOpen, setBelowLgOpen = React.useState false
+    let backOpen, setBackOpen = React.useState false
+    let backChoosing, setBackChoosing = React.useState false
+    let closeBack () =
+        setBackOpen false
+        setBackChoosing false
 
     section "18. BottomSheet (mobiles Picker-Muster)" [
         note "Mobile Auswahl-/Picker-Flows (keyboard-aware, visual-viewport-Anker, Click-Commit). Baust du ein neues Sheet, erbe das Muster — erfinde Anker/Commit nicht neu. ADR 0005, styleguide.md §7.1."
@@ -2403,6 +2408,21 @@ let private BottomSheetDemo () =
               Subtitle = Some "WKN XX0A1B · ISIN XX0000A1B014"
               Footer = None }
             [ Detail.fieldRow "styleguide-sheet-below-lg-quantity" "Stück" (Detail.valueText Tokens.Colors.textPrimary "152,318") None ]
+        subTitle "Zurücktaste am Handy (BottomSheet.viewWithBack)"
+        note "Unter 1024 px schließt die Zurücktaste jedes Sheet wie ×, ohne Zutun des Aufrufers (§7.1 Punkt 5). viewWithBack ist für ein Sheet, in dem × aus einer Auswahl heraus alles schließt: Zurück führt dort erst zum Inhalt, der nächste Druck schließt das Sheet (Filter im Kassenbuch)."
+        row [ Button.secondary "Sheet mit Auswahl" (fun () -> setBackOpen true) ]
+        BottomSheet.viewWithBack
+            (if backChoosing then Some (fun () -> setBackChoosing false) else None)
+            { IsOpen = backOpen
+              OnClose = closeBack
+              Title = (if backChoosing then "Sortieren" else "Filter")
+              Subtitle = None
+              Footer = None }
+            [ if backChoosing then
+                  BottomSheet.optionRow "Neueste zuerst" true (fun () -> setBackChoosing false)
+                  BottomSheet.optionRow "Älteste zuerst" false (fun () -> setBackChoosing false)
+              else
+                  Button.secondary "Sortieren" (fun () -> setBackChoosing true) ]
         subTitle "Feste Höhe (BottomSheet.inspector)"
         note "500 px hoch, wird mit offener Tastatur kleiner. Der feste Bereich bleibt stehen, nur der Inhalt scrollt. Im Kopf stehen sheetArrow neben Schließen, je 48 px, am Rand hält sheetArrowGap den Platz. Titel und Unterzeile kürzen."
         row [ Button.secondary "Sheet mit fester Höhe" (fun () -> setInspectorOpen true) ]

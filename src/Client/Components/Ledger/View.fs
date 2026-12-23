@@ -2497,9 +2497,9 @@ let private scrollIntoViewNearest (element: Browser.Types.Element) : unit = jsNa
 /// Nachrichten. Ein Ereignis aus einem Eingabefeld oder mit Strg/Meta/Alt bleibt unberührt,
 /// ebenso eines, das schon jemand behandelt hat. Folgt der Fokus einer anderen Zeile, rollt
 /// die Liste sie ins Bild. Über einem offenen Regel-Formular gilt nur Esc, eine Stufe zurück (ledger-hg5m5).
-/// `leavesEscape`: Esc bleibt liegen, weil ein Sheet es braucht (`sheetOwnsEscape`).
+/// `leavesEscape`: Esc bleibt liegen, weil ein Sheet es braucht (`sheetOwnsEscape`), je nach Breite beim Tastendruck.
 [<ReactComponent>]
-let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit) (ruleForm: EntryRuleForm option) (leavesEscape: bool) =
+let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit) (ruleForm: EntryRuleForm option) (leavesEscape: bool -> bool) =
     let leavesEscapeRef = React.useRef leavesEscape
     leavesEscapeRef.current <- leavesEscape
     let dispatchRef = React.useRef dispatch
@@ -2517,7 +2517,7 @@ let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit)
                 // Aus der Suche wirken die Pfeile auf die Liste (ADR 0087 Punkt 18, ledger-cnaz3).
                 let inSearch =
                     not (isNull (box target)) && (target.closest ($"[data-testid='{ledgerSearchTestId}']")).IsSome
-                if not ke.defaultPrevented && not (ke.key = "Escape" && leavesEscapeRef.current) then
+                if not ke.defaultPrevented && not (ke.key = "Escape" && leavesEscapeRef.current (Viewport.isInspectorPanelViewport ())) then
                     let form = ruleFormRef.current
                     match ledgerKeyFor form.IsSome tagName editable inSearch (ke.ctrlKey || ke.metaKey) ke.altKey ke.shiftKey ke.key with
                     | Some (PageAction msg) ->
@@ -6544,12 +6544,11 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
             if Components.Ledger.State.positionsOpen model then
                 positionKeys model dispatch
             else
-                let panelViewport = Viewport.isInspectorPanelViewport ()
                 KeyboardNavigation
                     model.FocusedRow
                     dispatch
-                    (ruleForm (not panelViewport))
-                    (Components.Ledger.State.sheetOwnsEscape panelViewport tabs.FetchOpen model)
+                    (ruleForm (not (Viewport.isInspectorPanelViewport ())))
+                    (fun panelViewport -> Components.Ledger.State.sheetOwnsEscape panelViewport tabs.FetchOpen model)
        ]
       ]
     ]
