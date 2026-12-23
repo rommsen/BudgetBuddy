@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 10:58 -- Review-Lauf: ledger-fkbqw und ledger-xh9mz
+
+**Type:** Review / Review-Lauf
+**Bereich:** 402941a0..a0397f8b (ledger-fkbqw, ledger-xh9mz)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 24, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 2, Prüfliste 1 (Symbol in der Statusleiste)
+**Commits:** 1a3cba28, 6142330c
+**Wichtigste:** Ein ausgeschaltetes Gerät konnte sich beim nächsten Start wieder einschalten; ein Tipp auf die Nachricht tat bei offener Karte nichts; Start und Einstellungen konnten je ein Abo anlegen; Schlüsselpaar ohne BUDGETBUDDY_ENCRYPTION_KEY
+**Verworfen:** eigene Variante von `Input.switchRow` mit aria-busy (die Statuszeile darunter liest den Fortschritt vor)
+**Verifikation:** VERIFY: PASS (dotnet 7261, node 567) auf 6142330c, Sweeps 63/63. Der erste Gate-Lauf war rot: Inventar der lesenden Abfragen in RetryTests nicht nachgezogen
+
+---
+
 ## 2026-12-23 10:05 -- Task verified and completed: ledger-xh9mz - "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen"
 
 **Type:** Work / Task completion
