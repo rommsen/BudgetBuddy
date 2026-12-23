@@ -888,7 +888,9 @@ Reihenfolge:
 2. **Sheet offen:** eine Zeile im Sheet über dem Hauptknopf (`Feedback.sheetLine`; ist der Satz des Erfolgs selbst die
    Aussage, `Feedback.sheetLineWrapping`, die umbricht statt zu kürzen), nie darüber. Ausnahme: Steht der Hauptknopf im
    Kopf des Sheets, steht die Zeile direkt unter dem Kopf, fest außerhalb des rollenden Inhalts
-   (`BottomSheet.withHeadPinned`; Meldungen ohne Feld im Formular eines Steckbriefs, factsheets-n5b2z).
+   (`BottomSheet.withHeadPinned`; Meldungen ohne Feld im Formular eines Steckbriefs, factsheets-n5b2z). Im Budget steht
+   eine Meldung zu einer Kategorie nur im Sheet dieser Kategorie, sonst an Platz 3 mit ihrem Namen vor dem Grund
+   („Nicht zugewiesen“, darunter „Essen: <Grund>“, budgeting-nv1td).
 3. **Sonst:** die Meldungsleiste über der Navigation (`Feedback.bar`). Auf Seiten mit „+ Buchung“ trägt sie den
    Knopf (kein schwebender Knopf, die Liste endet über der Leiste); kommt eine Meldung, wird der Knopf zum runden
    „+“, links steht die Meldung zweizeilig: oben die Aktion (nie gekürzt, sie bricht um), darunter Name oder Grund

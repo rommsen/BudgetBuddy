@@ -58,7 +58,7 @@ let private assignManyRunning (model: Model) : bool =
 
 /// Läuft eine Bewegung, unter der der Inspektor stehen bleibt: aus dem Tab oder über Targets anwenden?
 let private holdingMoveRunning (model: Model) : bool =
-    model.MoveInFlight <> NoMoveCall
+    model.TabSend.IsSome
     || (match model.Targets with
         | Applying _ -> true
         | _ -> false)
@@ -528,7 +528,7 @@ let sheetLineAction (line: SheetLine) : (string * Msg) option =
 /// Aufrufer (`canSend`). Ohne Angebot geschieht nichts.
 let confirmUndo (model: Model) : Model * SentMove option =
     match model.SheetLine |> Option.bind (fun line -> line.Undo) with
-    | Some sent -> { model with MoveInFlight = MoveCallRunning; TabSend = Some (UndoingMove sent); SheetLine = None }, Some sent
+    | Some sent -> { model with TabSend = Some (UndoingMove sent); SheetLine = None }, Some sent
     | None -> model, None
 
 /// Zuweisen im Feld zeigt keinen Erfolgstext: die Zahl ist die Antwort, dazu leuchtet "Verfügbar".
@@ -620,7 +620,6 @@ let confirmMissing (model: Model) : Model * (string * MoveRequest) option =
         | Some (AssignMissing amount) ->
             let request = { Source = ToBeBudgetedSide; Target = CategorySide tab.CategoryId; Amount = amount; CommandId = None }
             { model with
-                MoveInFlight = MoveCallRunning
                 TabSend = Some (ForwardMove (CoverButton, { CategoryId = tab.CategoryId; Month = month.Month; Request = request }))
                 TabMoney = Some { tab with Entry = None } },
             Some (month.Month, request)
@@ -712,11 +711,10 @@ type MoveButtonState = { Busy: bool; Disabled: bool }
 /// Spinner gesperrt, wie immer, wenn `allowed` (die Sperre des Knopfs, etwa `canCover`) nein sagt.
 let moveButtonState (button: MoveButton) (allowed: bool) (model: Model) : MoveButtonState =
     let busy =
-        model.MoveInFlight <> NoMoveCall
-        && (match model.TabSend with
-            | Some (ForwardMove (sentBy, _)) -> sentBy = button
-            | Some (UndoingMove _)
-            | None -> false)
+        match model.TabSend with
+        | Some (ForwardMove (sentBy, _)) -> sentBy = button
+        | Some (UndoingMove _)
+        | None -> false
     { Busy = busy; Disabled = not busy && not allowed }
 
 /// "20,00 € aus Kleidung holen", "20,00 € an Kleidung abgeben". Solange etwas fehlt, die bloße Handlung.
@@ -806,7 +804,6 @@ let confirmTransfer (model: Model) : Model * (string * MoveRequest) option =
         match transferRequest month tab with
         | Some request ->
             { model with
-                MoveInFlight = MoveCallRunning
                 TabSend = Some (ForwardMove (TransferButton, { CategoryId = tab.CategoryId; Month = month.Month; Request = request })) },
             Some (month.Month, request)
         | None -> model, None
@@ -825,7 +822,7 @@ let rejectedMoveText (send: TabSend option) (message: string) : string =
 /// Hauptknopf nennt den Grund (Styleguide §7.13 Platz 2, budgeting-kyxjj), bei geschlossenem Sheet und verlassener Seite
 /// die Leiste. Mit Bericht ist die Form zurückgesetzt, der Modus bleibt, der Monat wird neu gelesen (`true`).
 let applyMoveAnswered (result: Result<ApplyReport, string>) (model: Model) : Model * ExternalMsg * bool =
-    let finished = { model with MoveInFlight = NoMoveCall; TabSend = None }
+    let finished = { model with TabSend = None }
     match result with
     | Ok report ->
         awaitFreshMonth (flashAfterReport report (resetTransfer (withReport report finished))),
@@ -836,5 +833,5 @@ let applyMoveAnswered (result: Result<ApplyReport, string>) (model: Model) : Mod
 /// Der Aufruf brach ab. Weil der Server relativ rechnet, wäre ein zweiter Versuch im Formular
 /// gefährlich: es wird zurückgesetzt, und der Monat wird neu gelesen.
 let applyMoveCallLost (message: string) (model: Model) : Model * ExternalMsg =
-    awaitMonth (resetTransfer { model with MoveInFlight = NoMoveCall; TabSend = None }),
+    awaitMonth (resetTransfer { model with TabSend = None }),
     lineOf LineError $"Ob verschoben wurde, ist unklar: {message}. Der Stand wird gleich neu gelesen."

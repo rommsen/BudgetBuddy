@@ -133,15 +133,6 @@ let applyFailureLine (failure: ApplyFailure) : SheetLineTone * string =
     | ApplyRefused message -> LineError, $"Nicht angewendet: {message}"
     | ApplyLost -> LineWarning, ApplyLostText
 
-/// Die Meldung, wenn „Übernehmen“ scheitert, während die Budget-Seite verlassen ist (budgeting-nv1td): den Dialog sieht
-/// dann niemand. Beim Wiederkommen steht er noch da. Ein Erfolg meldet nichts.
-let applyAwayLine (result: Result<ApplyResult, ApplyFailure>) : (SheetLineTone * string) option =
-    match result with
-    | Ok (Applied _) -> None
-    | Ok (PreviewChanged _) -> Some (LineWarning, "Targets nicht angewendet: Der Stand hat sich geändert.")
-    | Error (ApplyRefused message) -> Some (LineError, $"Targets nicht angewendet: {message}")
-    | Error ApplyLost -> Some (LineWarning, "Ob Targets angewendet wurden, ist unklar: keine Antwort vom Server.")
-
 /// Dialog schließen. Während Übernehmen läuft, bleibt er offen. Nach einer Anwendung (auch nach einem gescheiterten
 /// Aufruf) muss die Seite den Monat neu lesen (`Some`), weil sich BBs Stand geändert haben kann. Nach einem Bericht
 /// bleibt die Liste stehen, mit den geschriebenen Zeilen eingetragen, und der Monat wird still gelesen. Ist der Ausgang

@@ -167,8 +167,10 @@ let private pageTests =
             Expect.isTrue root.Budget.TargetCheck.ReturnPending "wartet"
             let ledger, _ = Components.Ledger.State.init ()
             let messages = dispatched (State.urlChangedCmd ledger Page.Budget BudgetTargetCheck)
-            Expect.contains messages (State.BudgetMsg PageLeft) "PageLeft"
-            Expect.contains messages (State.BudgetMsg TargetCheckEntered) "die Prüfung lädt"
+            // Die Reihenfolge zählt: `PageLeft` nach dem Betreten nähme `OnPage` wieder weg, und jede Ablehnung ginge in
+            // die Leiste statt in die Zeile (budgeting-nv1td).
+            let pageMessages = messages |> List.filter (fun m -> m = State.BudgetMsg PageLeft || m = State.BudgetMsg TargetCheckEntered)
+            Expect.equal pageMessages [ State.BudgetMsg PageLeft; State.BudgetMsg TargetCheckEntered ] "verlassen, dann laden"
         }
         test "Zurück nach dem Knopf geht einen Schritt zurück, Monat und Auswahl bleiben, der Monat wird still gelesen" {
             let chosen = { page with ChosenMonth = Some past; Month = Success (budgetMonth past) } |> step (SelectCategory moreId)
@@ -417,11 +419,15 @@ let private takeTests =
             Expect.equal afterStaleLoad.TargetCheck.Data Loading "die ältere Antwort beim Betreten zählt nicht"
         }
         // Review zu budgeting-q4v8n: der Satz versprach das Neuladen auch, wenn die Prüfung nicht neu lud.
-        test "Lädt die Prüfung nach einem Abbruch nicht neu, verspricht der Satz in Toast und Panel kein Neuladen" {
+        // Bug: Scheiterte das Laden, stand die Meldung an einer Zeile, die es nicht gibt, und „Wiederholen“ löschte sie.
+        test "Lädt die Prüfung nach einem Abbruch nicht neu, verspricht der Satz in Leiste und Panel kein Neuladen" {
             let failedRow = loaded () |> step (TakeSuggestion moreId) |> step TargetCheckEntered |> answer (Error "kaputt")
             let lost, _, external = update (TargetChangeCallLost (moreId, current, "weg")) failedRow
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal (noteOf lost) (Some (LineError, targetCallLostText false "weg")) "in der Zeile"
+            Expect.equal
+                external
+                (ShowToast (Tests.MoveMoneyClientTests.namedText "Strom" (targetCallLostText false "weg"), ToastError))
+                "ohne Zeile in der Leiste"
+            Expect.isNone (noteOf lost) "nicht an einer Zeile, die es nicht gibt"
             Expect.equal lost.TargetCheck.Generation failedRow.TargetCheck.Generation "lädt nicht"
             let failedPanel =
                 loaded () |> step (AdjustTarget moreId) |> step SaveCheckTarget |> step RetryTargetCheck |> answer (Error "kaputt")

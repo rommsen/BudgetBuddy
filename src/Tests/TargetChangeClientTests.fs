@@ -293,7 +293,7 @@ let private flowTests =
         test "Bricht der Aufruf ab, während eine andere Kategorie gezeigt wird, steht der Satz rot mit Namen in der Leiste" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectCategory holidayId)
             let lost, _, external = update (TargetChangeCallLost (tripId, current, "Netz weg.")) running
-            let named = ShowToast ("Ausflug: " + targetCallLostText true "Netz weg.", ToastError)
+            let named = ShowToast (Tests.MoveMoneyClientTests.namedText "Ausflug" (targetCallLostText true "Netz weg."), ToastError)
             Expect.equal (sheetLineOf lost, external) (None, named) "nicht im Panel der anderen Kategorie"
             let closed = running |> step CloseInspector
             let _, _, away = update (TargetChangeCallLost (tripId, current, "Netz weg.")) closed
@@ -344,7 +344,7 @@ let private flowTests =
         test "Ein Fehler, während eine andere Kategorie gezeigt wird oder das Sheet zu ist, steht gelb mit Namen in der Leiste" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectCategory holidayId)
             let answered, _, external = update (TargetChangeAnswered (tripId, current, Error "kaputt")) running
-            let named = ShowToast ("Ausflug: " + targetRejectedText "kaputt", ToastWarning)
+            let named = ShowToast (Tests.MoveMoneyClientTests.namedText "Ausflug" (targetRejectedText "kaputt"), ToastWarning)
             Expect.equal (sheetLineOf answered, external) (None, named) "nicht im Panel der anderen Kategorie"
             let _, _, away = update (TargetChangeAnswered (tripId, current, Error "kaputt")) (running |> step CloseInspector)
             Expect.equal away named "Sheet zu: Leiste, am PC Toast"
