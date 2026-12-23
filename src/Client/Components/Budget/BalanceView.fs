@@ -217,7 +217,10 @@ let private footer (model: Model) (month: BudgetMonth) (sheet: BalanceSheet) (di
                     (Some { Label = "Neu laden"; OnClick = fun () -> dispatch RereadStale })
                     hint.Running
             | None -> ()
-            match submitHint (Components.Budget.Month.balanceNamesLock model) month sheet with
+            let hint =
+                submitHint (Components.Budget.Month.balanceNamesLock model) month sheet
+                |> Option.orElse (rereadNote (Components.Budget.Month.monthIsFresh model) sheet)
+            match hint with
             | Some hint -> Html.p [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text hint ]
             | None -> ()
             Html.div [

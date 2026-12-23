@@ -278,7 +278,8 @@ let toBeBudgetedButtonLabel (toBeBudgeted: Money) : string = $"Zu verteilen {mon
 let AwaitsReadText = "Zurücknehmen geht erst wieder, wenn die Beträge neu geladen sind."
 
 /// Der Hinweis über dem gesperrten Knopf: der Monat ist nach einer verlorenen Antwort oder einem gescheiterten Versuch
-/// nicht neu gelesen (`namesLock`, `Month.balanceNamesLock`), oder ein Feld hat einen Fehler (Skizze `Pc.dc.html`). Während des eigenen Aufrufs zeigt der Knopf, dass er läuft.
+/// nicht neu gelesen (`namesLock`, `Month.balanceNamesLock`), oder ein Feld hat einen Fehler (Skizze `Pc.dc.html`).
+/// Während des eigenen Aufrufs zeigt der Knopf, dass er läuft.
 let submitHint (namesLock: bool) (month: BudgetMonth) (sheet: BalanceSheet) : string option =
     if sheet.Run.IsSome then
         None
@@ -327,11 +328,12 @@ let private failureReason (outcome: LineOutcome) : string option =
     | WithdrawnInBb -> Some "in BB zurückgezogen"
 
 /// Ein Aufruf ohne Bericht als Zeile: `refused` ist der Anfang bei einer Ablehnung, `unclear` das Verb im Satz
-/// „Unklar, ob <unclear> wurde“ bei einem Abbruch.
+/// „Unklar, ob <unclear> wurde“ bei einem Abbruch. Wie es um das Neu-Lesen steht, sagen im Sheet `submitHint`,
+/// `rereadNote` und der Hinweis mit „Neu laden“.
 let private failureLine (refused: string) (unclear: string) (failure: CallFailure) : BalanceResult =
     match failure with
     | CallRefused reason -> ResultRefused $"{refused}: {reason}"
-    | CallBroken message -> ResultUnclear $"Unklar, ob {unclear} wurde: {message}. Der Stand wird neu gelesen."
+    | CallBroken message -> ResultUnclear $"Unklar, ob {unclear} wurde: {message}."
 
 let private partial (head: string) (report: ApplyReport) : BalanceResult =
     let failures =
@@ -370,11 +372,7 @@ let private closedUndoResult (undo: ApplyReport) : BalanceResult =
 /// Die Zeile über dem Knopf.
 let result (sheet: BalanceSheet) : BalanceResult option =
     match sheet.Run with
-    // Ob der Stand neu gelesen wird, sagen hier `submitHint` und der Hinweis mit „Neu laden“.
-    | None ->
-        match sheet.Failure with
-        | Some (CallBroken message) -> Some (ResultUnclear $"Unklar, ob zurückgenommen wurde: {message}.")
-        | failure -> failure |> Option.map (failureLine "Nicht zurückgenommen" "zurückgenommen")
+    | None -> sheet.Failure |> Option.map (failureLine "Nicht zurückgenommen" "zurückgenommen")
     | Some run ->
         match run.Undo with
         | Some undo -> Some (undoResult undo)
@@ -382,6 +380,16 @@ let result (sheet: BalanceSheet) : BalanceResult option =
         | None when allWritten run.Report && run.FollowUp.IsSome ->
             run.FollowUp |> Option.map (failureLine "Nicht zurückgeholt" "zurückgeholt")
         | None -> Some (runResult run.Report (undoOffered run))
+
+[<Literal>]
+let RereadText = "Die Beträge sind jetzt neu geladen. Sie zeigen, ob es geklappt hat."
+
+/// Der Satz unter einem unklaren Ausgang, sobald der Monat neu gelesen ist (`fresh`): vorher sagt `submitHint` oder der
+/// Hinweis mit „Neu laden“, worauf das Sheet wartet.
+let rereadNote (fresh: bool) (sheet: BalanceSheet) : string option =
+    match result sheet with
+    | Some (ResultUnclear _) when fresh -> Some RereadText
+    | _ -> None
 
 // ============================================
 // Nachrichten
@@ -479,15 +487,16 @@ let private written (result: Result<ApplyReport, string>) =
 
 /// Was eine Antwort meldet, deren Sheet zu ist: dieselben Texte wie im Sheet, allein aus Bericht oder Fehler, nur das
 /// Rückgängig mit eigenem Kopf („Zurückgeholt: …“, `closedUndoResult`). Ohne Sheet
-/// gibt es kein „Rückgängig“ (das Angebot endet mit Schließen).
+/// gibt es kein „Rückgängig“ (das Angebot endet mit Schließen). Ein Abbruch sagt hier selbst, dass neu gelesen wird: die
+/// Meldung steht allein.
 let closedResult (msg: Msg) : BalanceResult option =
     match msg with
     | Answered (_, Ok report) -> Some (runResult report false)
     | Answered (_, Error reason) -> Some (failureLine "Nicht zurückgenommen" "zurückgenommen" (CallRefused reason))
-    | CallLost (_, message) -> Some (failureLine "Nicht zurückgenommen" "zurückgenommen" (CallBroken message))
+    | CallLost (_, message) -> Some (ResultUnclear $"Unklar, ob zurückgenommen wurde: {message}. Der Stand wird neu gelesen.")
     | UndoAnswered (_, Ok report) -> Some (closedUndoResult report)
     | UndoAnswered (_, Error reason) -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" (CallRefused reason))
-    | UndoLost (_, message) -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" (CallBroken message))
+    | UndoLost (_, message) -> Some (ResultUnclear $"Unklar, ob zurückgeholt wurde: {message}. Der Stand wird neu gelesen.")
     | _ -> None
 
 /// Eine Antwort, die zu keinem laufenden Aufruf gehört (Sheet zu, anderer Aufruf): sie ändert kein Sheet, steht als
