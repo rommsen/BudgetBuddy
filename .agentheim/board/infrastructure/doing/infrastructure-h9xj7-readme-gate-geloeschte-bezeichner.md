@@ -1,7 +1,7 @@
 ---
 id: infrastructure-h9xj7
 title: "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt"
-status: todo
+status: doing
 type: feature
 context: infrastructure
 created: 2026-12-20

@@ -11,8 +11,8 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 3
-- **Doing:** 0
+- **Todo:** 2
+- **Doing:** 1
 - **Done:** 73
 <!-- task-counts:end -->
 
@@ -20,11 +20,11 @@ research touching this BC, and concept synthesis pages.
 <!-- todo-list:start -->
 - **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `todo/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
 - **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `todo/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
-- **infrastructure-h9xj7** — "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt" (feature) — `todo/infrastructure-h9xj7-readme-gate-geloeschte-bezeichner.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **infrastructure-h9xj7** — "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt" (feature) — `doing/infrastructure-h9xj7-readme-gate-geloeschte-bezeichner.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
