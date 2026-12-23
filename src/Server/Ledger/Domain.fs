@@ -1892,23 +1892,26 @@ let splitCounterpartEvents
         open' |> List.fold folder ([], [], free)
 
     let sameAccount account _ (cp: Entry) = cp.AccountId = account
-    let sameAmount account line (cp: Entry) = cp.AccountId = account && cp.Amount = wanted line
+    let sameAccountAndAmount account line (cp: Entry) = sameAccount account line cp && cp.Amount = wanted line
 
     // Die alte Zeile jeder Gegenbuchung: zuerst die, deren Memo sie noch trägt, dann über Konto und Betrag (eigenes Memo).
     let carriesLineMemo line (cp: Entry) = memoKey cp.Memo = memoKey (splitCounterpartMemo split.Memo line)
-    let withLineMemo, oldOpen, rest =
-        pairUp (fun account line cp -> sameAmount account line cp && carriesLineMemo line cp) (itemsOf split.Splits) counterparts
-    let withOwnMemo, _, withoutOldLine = pairUp sameAmount oldOpen rest
+    let withLineMemo, oldLinesLeft, counterpartsLeft =
+        pairUp (fun account line cp -> sameAccountAndAmount account line cp && carriesLineMemo line cp) (itemsOf split.Splits) counterparts
+    let withOwnMemo, _, withoutOldLine = pairUp sameAccountAndAmount oldLinesLeft counterpartsLeft
     let knownOldLines = withLineMemo @ withOwnMemo |> List.sortBy (fun ((index, _, _), _) -> index)
     let oldLineMemos = knownOldLines |> List.map (fun ((_, _, line), (_, cp)) -> cp.Id, line.Memo) |> Map.ofList
     let followsMemo = withLineMemo |> List.map (fun (_, (_, cp)) -> cp.Id) |> Set.ofList
     let sameLineMemo (line: TransactionSplit) (cp: Entry) = Map.tryFind cp.Id oldLineMemos = Some line.Memo
 
     let paired, toAdd, toRemove =
-        [ fun account line cp -> sameAmount account line cp && sameLineMemo line cp
-          sameAmount
+        [ // Konto und Betrag gleich, zuerst mit demselben Zeilen-Memo.
+          fun account line cp -> sameAccountAndAmount account line cp && sameLineMemo line cp
+          sameAccountAndAmount
+          // Nur das Konto gleich (neuer Betrag), zuerst mit demselben Zeilen-Memo.
           fun account line cp -> sameAccount account line cp && sameLineMemo line cp
           sameAccount
+          // Der Rest in Reihenfolge: Zielwechsel.
           fun _ _ _ -> true ]
         |> List.fold
             (fun (pairs, open', free) fits ->

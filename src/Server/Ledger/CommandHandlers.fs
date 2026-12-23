@@ -2317,8 +2317,8 @@ let private splitCounterpartMemoEvents (by: Decision) (entry: Entry) (newMemo: s
 /// unbekannte Buchungen werden abgelehnt. Ziel gleich Ist: kein Ereignis (`MemoUnchanged`). Sonst schreibt der Befehl
 /// `EntryMemoChangedInBb`. Läuft unter der Schreib-Sperre (`WriteGuard`). Die andere Seite eines ganzen Übertrags trägt im
 /// selben Anhängen dasselbe Memo (ledger-g6x1m), nur im Paar mit BBs eigener Gegenbuchung (`transferPairOrigin`,
-/// ledger-s5ytq); an einer Aufteilung folgt die Gegenbuchung jeder Übertragszeile ohne eigenes Memo
-/// (`splitCounterpartMemoEvents`, ledger-s2f8v). Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119).
+/// ledger-s5ytq); an einer Aufteilung folgt die Gegenbuchung jeder Übertragszeile ohne eigenes Memo,
+/// solange sie selbst kein eigenes trägt (`splitCounterpartMemoEvents`, ledger-s2f8v, ledger-k5g7c). Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119).
 let setEntryMemo (by: Decision) (entryId: EntryId) (text: string) : Async<Result<MemoOutcome, string>> =
     match normalizeMemo text with
     | Error reason -> async { return Error reason }
