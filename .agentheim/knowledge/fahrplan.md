@@ -46,6 +46,13 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-23 nachmittags (Backlog leer bis auf Kann-Sammlungen und Consors-Sonde):** Auftrag Roman. Die sieben übrigen Tasks sind am Code
+  geprüft, verfeinert und in `todo/`. Verworfen ist banking-import-h6m2w (Satz der Bank in der Meldung, Roman).
+  **Reihenfolge** (über `depends_on`): budgeting-nv1td (Ablehnung geht beim Seitenwechsel verloren) und infrastructure-h9xj7
+  (Prüfung 9 im README-Gate), dann infrastructure-wk8wp (deutsche Fehlertexte) allein, dann infrastructure-pdp2v (toter Code nach YNAB),
+  dann design-system-cz7w7 (Bausteine ohne Aufrufer), zuletzt budgeting-wnkgj (Budget-Ansichten angleichen) und banking-import-r9tfx
+  (Verlust der Bankverbindung per Web-Push). Danach `/architecture-review ledger` (fällig).
+  **Nächster Schritt:** `/agentheim:work`, sobald Roman es beauftragt.
 - **2026-12-23 nachmittags (vier Bugs aus der Triage gebaut, nicht deployt):** Auftrag Roman, zwei Wellen, alles auf `main`.
   budgeting-wks7m („Minus ausgleichen“ nimmt nach verlorener Antwort nicht mehr doppelt zurück, eaa1d29c), budgeting-nnn6y (Historie nennt
   die Kategorie beim Namen, 1ed091c4), ledger-k5g7c (eigenes Memo der Gegenbuchung bleibt, 7a85b937), ledger-q8a02 (Zahl „zu prüfen“ zieht
