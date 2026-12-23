@@ -15,8 +15,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **Purpose:** Transaktionen aus Bankquellen holen (Comdirect via OAuth + Push-TAN;
   perspektivisch ING) und *vor* dem Buchen ins Kassenbuch beurteilen, ob sie Duplikate sind.
 - **Core language:** BankTransaction, Reference (Comdirect-Dedup-Schlüssel),
-  DuplicateStatus, DuplicateDetectionDetails (Fuzzy-Match Amount/Date/Payee),
-  Push-TAN.
+  DuplicateStatus, Push-TAN.
 - **Classification:** core — der zuverlässige Comdirect-Import ist ein Hauptgrund für
   die Existenz des Tools.
 - **Key actors:** Roman (löst Sync aus, bestätigt TAN), Comdirect (externe Quelle).
