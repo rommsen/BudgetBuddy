@@ -696,9 +696,13 @@ let getLedgerAccounts () : Async<LedgerAccountsView> =
 let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
     entries |> List.choose (fun e -> e.TransferEntryId) |> Ledger.Persistence.loadEntries
 
-/// Geladene Buchungen als Sichten, in ihrer Reihenfolge. Jeder Leser baut seine Sichten hier.
+/// Geladene Buchungen als Sichten, in ihrer Reihenfolge. Jeder Leser baut seine Sichten hier. Ohne Buchung liest er nichts:
+/// die Herkunft kommt sonst für das ganze Buch, und die Übersicht fragt bei jedem Betreten.
 let private entryViewsOf (entries: Entry list) : Async<LedgerEntryView list> =
     async {
+      if entries.IsEmpty then
+        return []
+      else
         let! origins = Ledger.Persistence.loadEntryOrigins ()
         let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
         let! categoryNames = Ledger.Persistence.loadCategoryNames ()

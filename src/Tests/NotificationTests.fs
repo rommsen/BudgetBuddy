@@ -71,6 +71,9 @@ let ruleTests =
             let (Topic text) as topic = newTopic ()
             Expect.isTrue (text.Length >= 22 && text.Length <= 64 && text |> Seq.forall Char.IsAsciiLetterOrDigit) "Zeichen und Länge"
             Expect.notEqual (newTopic ()) topic "Zufall"
+            // 22 Zeichen aus einem kleinen Vorrat wären erratbar.
+            let used = [ for _ in 1..200 -> newTopic () ] |> List.collect (fun (Topic text) -> List.ofSeq text) |> List.distinct
+            Expect.isGreaterThan used.Length 50 "Zeichenvorrat"
             for shown in [ string topic; $"{topic}"; sprintf "%A" topic; sprintf "%A" { Topic = topic; Sentence = "x"; Click = url } ] do
                 Expect.isFalse (shown.Contains text) shown
     ]
@@ -98,6 +101,7 @@ type private Story() =
             return
                 { Recipients = [ { UserId = lenaUserId; Topic = this.Topic; EnabledSince = this.EnabledSince } ]
                   OpenQuestions = this.Open; Reported = this.Reported; Names = names } }
+        StillCurrent = fun _ -> async.Return true
         MarkNotified = fun _ ids -> async {
             if this.MarkFails then failwith "Datenbank gesperrt"
             this.Reported <- Set.union this.Reported (Set.ofList ids) }
@@ -209,6 +213,7 @@ let tickTests =
             story.Until (at 10 30, [ question ])
             Expect.equal (story.Sent |> List.map fst) [ "10:05" ] "eine Nachricht"
             Expect.isEmpty story.Reported "noch nicht eingetragen"
+            Expect.isNonEmpty story.LogLines "gemeldet"
             Expect.allEqual story.LogLines "Gemeldete Fragen nicht eingetragen: Exception" "nur der Typ im Log"
             story.MarkFails <- false
             story.Until (at 10 32)
@@ -256,6 +261,33 @@ let tickTests =
                 [ "10:05", romanUserId; "10:05", lenaUserId; "10:25", lenaUserId ]
                 "Roman ruht nach der Ablehnung, Lena bekommt beide"
             Expect.equal (story.Memory.RefusedStatus (romanUserId, romansTopic)) (Some 403) "Romans Ablehnung steht noch"
+
+        // Der Stand gilt für alle Empfänger eines Takts, die Sendungen laufen nacheinander: bis zu zehn Sekunden je Hänger.
+        testCase "wer während der Nachricht an einen anderen ausschaltet oder das Thema ersetzt, bekommt keine an das alte" <| fun () ->
+            let story = Story ()
+            let romansTopic = Topic "thema-von-roman-erfunden"
+            let mutable romanChanged = false
+            let ports =
+                { story.Ports with
+                    LoadPending = fun () -> async {
+                        let! pending = story.Ports.LoadPending ()
+                        let roman = { UserId = romanUserId; Topic = romansTopic; EnabledSince = story.EnabledSince }
+                        return { pending with Recipients = pending.Recipients @ [ roman ] } }
+                    StillCurrent = fun recipient -> async { return recipient.UserId <> romanUserId || not romanChanged }
+                    Send = fun message -> async {
+                        Expect.notEqual message.Topic romansTopic "nichts an das alte Thema"
+                        romanChanged <- true
+                        return Delivered } }
+            let toRoman = askedBy lenaUserId romanUserId (at 10 0)
+            story.Open <- [ toLenaAt (at 10 0); toRoman ]
+            story.Now <- at 10 5
+            reportQuestionsWith (Some url) story.Memory ports |> run
+            Expect.isTrue romanChanged "Lena bekam ihre Nachricht"
+            Expect.isFalse (story.Reported.Contains toRoman.QuestionId) "Romans Frage bleibt für das neue Thema offen"
+
+        testCase "ein Fehler der Datenbank steht mit seinem Code im Log, nie mit seinem Text" <| fun () ->
+            Expect.equal (errorName (Microsoft.Data.Sqlite.SqliteException ("geheim", 5))) "SqliteException, Code 5" "gesperrt"
+            Expect.equal (errorName (InvalidOperationException "geheim")) "InvalidOperationException" "sonst nur der Typ"
 
         testCase "ohne Adresse von BB liest und sendet der Takt nichts" <| fun () ->
             let story = Story ()
@@ -422,6 +454,19 @@ let settingsTests =
             use conn = connect ()
             Expect.equal (conn.Query<string> "SELECT enabled_since FROM user_notifications" |> Seq.exactlyOne) "2026-12-20T09:00:00.0000000Z" "Zeitpunkt"
 
+        testCase "nach dem Ausschalten oder einem neuen Thema gilt der gelesene Empfänger nicht mehr" <| fun () ->
+            let anchor, connect = ownDb ()
+            use _ = anchor
+            let api = apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some lenaUserId)
+            let recipientOf (settings: NotificationSettings) =
+                { UserId = lenaUserId; Topic = Topic (topicOf settings); EnabledSince = at 9 0 }
+            let first = api.setNotificationsEnabled true |> run |> okOf |> recipientOf
+            Expect.isTrue (isCurrentWith connect first |> run) "unverändert"
+            let second = api.renewNotificationTopic () |> run |> okOf |> recipientOf
+            Expect.equal (isCurrentWith connect first |> run, isCurrentWith connect second |> run) (false, true) "neues Thema"
+            api.setNotificationsEnabled false |> run |> okOf |> ignore
+            Expect.isFalse (isCurrentWith connect second |> run) "ausgeschaltet"
+
         testCase "jeder Nutzer bekommt nur sein eigenes Thema, ohne Nutzer gibt es keines" <| fun () ->
             let anchor, connect = ownDb ()
             use _ = anchor
@@ -516,6 +561,7 @@ let private tickOn (client: HttpClient) (memory: DeliveryMemory) (now: DateTime)
     reportQuestionsWith (Some url) memory {
         UtcNow = fun () -> now
         LoadPending = loadPendingWith connect
+        StillCurrent = isCurrentWith connect
         MarkNotified = markNotifiedWith connect
         Send = sendWith client
         Log = ignore }

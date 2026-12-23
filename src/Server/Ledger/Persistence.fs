@@ -3130,32 +3130,19 @@ let loadOrderIdCategorizedEntries (entryIds: EntryId list) : Async<Set<Guid>> =
         return Set.ofSeq found
     }
 
-/// Die Buchungen mit einer sichtbaren offenen Frage über alle Konten (ledger-g6jy5): dieselbe Bedingung wie
+/// Die Buchungen mit einer sichtbaren offenen Frage über alle Konten (ledger-g6jy5, ledger-g47hp): dieselbe Bedingung wie
 /// `countOpenQuestions`, gelöschte und wartende also nie. Die Reihenfolge legt der Lesepfad fest.
+let loadOpenQuestionEntriesOn (conn: SqliteConnection) : Entry list =
+    conn.Query<EntryRow>($"SELECT * FROM ledger_entries WHERE {openQuestionSqlClause}")
+    |> Seq.map rowToEntry
+    |> List.ofSeq
+
+/// Wie `loadOpenQuestionEntriesOn`, auf der Datenbank der Anwendung.
 let loadOpenQuestionEntries () : Async<Entry list> =
     async {
         use conn = Core.getConnection ()
-        let! rows =
-            conn.QueryAsync<EntryRow>($"SELECT * FROM ledger_entries WHERE {openQuestionSqlClause}")
-            |> Async.AwaitTask
-        return rows |> Seq.map rowToEntry |> Seq.toList
+        return loadOpenQuestionEntriesOn conn
     }
-
-[<CLIMutable>]
-type private OpenQuestionRow =
-    { question_id: string; question_asked_user_id: string; question_asked_by_user_id: string; question_asked_at: string }
-
-/// Alle sichtbaren offenen Fragen über alle Konten, für die Nachrichten über ntfy (ledger-g47hp).
-let loadOpenQuestionsOn (conn: SqliteConnection) : EntryQuestion list =
-    conn.Query<OpenQuestionRow>(
-        $"SELECT question_id, question_asked_user_id, question_asked_by_user_id, question_asked_at FROM ledger_entries WHERE {openQuestionSqlClause}"
-    )
-    |> Seq.map (fun row ->
-        { QuestionId = Guid.Parse row.question_id
-          AskedUserId = UserId (Guid.Parse row.question_asked_user_id)
-          AskedByUserId = UserId (Guid.Parse row.question_asked_by_user_id)
-          AskedAt = dateFromText row.question_asked_at })
-    |> List.ofSeq
 
 [<CLIMutable>]
 type private QuestionCountRow = { user_id: string; question_count: int64 }
