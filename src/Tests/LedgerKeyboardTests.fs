@@ -489,6 +489,21 @@ let selectionRulesTests =
             Expect.isFalse third.SelectionMode "Modus aus"
             Expect.equal (step EscapePressed third) third "4. Esc: nichts"
 
+        testCase "Unter 1024 px gehört Esc den Sheets, die die Kette nicht kennt; die Sortierung im Filter-Sheet und der PC bleiben bei der Kette" <| fun () ->
+            // design-system-b4k7r: die Seite nahm Esc, Konto, Sortieren und Abrufen blieben offen.
+            let closed = modelWith (rows 3)
+            let account = { closed with AccountSheetOpen = true }
+            let sort = { closed with SortSheetOpen = true }
+            let sortInFilter = { sort with FilterSheetOpen = true }
+            for name, fetchOpen, model, expected in
+                [ "nichts offen", false, closed, false
+                  "Konto", false, account, true
+                  "Sortieren", false, sort, true
+                  "Sortieren im Filter", false, sortInFilter, false
+                  "Abrufen", true, closed, true ] do
+                Expect.equal (Components.Ledger.State.sheetOwnsEscape false fetchOpen model) expected name
+                Expect.isFalse (Components.Ledger.State.sheetOwnsEscape true fetchOpen model) $"{name}, ab 1024 px"
+
         testCase "Esc hebt auch eine Auswahl am PC ohne Modus auf" <| fun () ->
             let selecting = { modelWith (rows 3) with Selection = Picked (Set.singleton (idOf 1)) }
             Expect.equal (step EscapePressed selecting).Selection NoSelection "aufgehoben"

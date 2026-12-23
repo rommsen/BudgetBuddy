@@ -124,7 +124,7 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   sie im Verlauf direkt davor, mit einem Schritt zurück, nach Umwegen (Tab „Regeln“, „Kategorien verwalten“) mit einem neuen
   Eintrag. Dafür führt die App die Seiten vor und hinter dem aktuellen Eintrag mit (`HistoryTrail`, `trailAfter`); ist die
   Stelle nach Browser-Zurück oder Vorwärts nicht eindeutig, nimmt der Knopf den neuen Eintrag. Zurück-Geste und
-  Browser-Zurück gehen immer einen Schritt im Verlauf. Wer so oder mit dem Knopf vom Ziel an den Ausgangspunkt kommt, nimmt
+  Browser-Zurück gehen einen Schritt im Verlauf; unter 1024 px schließt die Zurück-Geste zuerst ein offenes Sheet (design-system-b4k7r). Wer so oder mit dem Knopf vom Ziel an den Ausgangspunkt kommt, nimmt
   den Sprung vom Stapel; der Ausgangspunkt steht wieder da (im Budget Monat, Kategorie und Tab, auf der Seite Steckbriefe
   gewählter Steckbrief, Sortierung und Filter nach Art). Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke,
   Zahnrad) leert den Stapel. Trifft ein Sprung aus dem Budget auf der Seite Steckbriefe

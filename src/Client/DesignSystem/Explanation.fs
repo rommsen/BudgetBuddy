@@ -55,8 +55,9 @@ let private PopoverShell (testId: string, title: string, onClose: unit -> unit, 
 let popover (testId: string) (title: string) (onClose: unit -> unit) (onClickOutside: unit -> unit) (children: ReactElement list) =
     PopoverShell(testId, title, onClose, onClickOutside, children)
 
-/// Esc schließt die Erklärung auch im Sheet (unter 1024 px): `BottomSheet.view` hört Esc nicht selbst, und die Tasten der
-/// Seite lassen Esc liegen, solange die Erklärung offen ist. Wie im Popover nur Esc und nur ungenommen.
+/// Esc schließt die Erklärung auch im Sheet (unter 1024 px): `BottomSheet.view` hört Esc nicht selbst (nur ein
+/// Browser mit `CloseWatcher` schließt es, `CloseRequests`), und die Tasten der Seite lassen Esc liegen, solange die
+/// Erklärung offen ist. Wie im Popover nur Esc und nur ungenommen.
 let escapeCloses (onClose: unit -> unit) =
     PageKeys.OnDocument (fun e ->
         if e.key = "Escape" && not e.defaultPrevented then

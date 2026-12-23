@@ -564,7 +564,9 @@ let private Content (input: ContentProps) =
                 e.preventDefault ()
                 props.OnSelect choice
             | CloseOnly ->
-                // Esc bleibt im Picker: das Dokument schließt sonst zugleich das Detail.
+                // Esc bleibt im Picker: das Dokument schließt sonst zugleich das Detail, am Handy der Watcher des Browsers
+                // das Sheet (`CloseRequests`).
+                e.preventDefault ()
                 e.stopPropagation ()
                 props.OnClose ()
                 match returnTo.current with

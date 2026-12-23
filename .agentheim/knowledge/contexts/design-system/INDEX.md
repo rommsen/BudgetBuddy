@@ -1,6 +1,7 @@
 ## ADRs scoped to this BC
 
 <!-- adr-local:start -->
+- **0125** — Die Zurücktaste am Handy schließt die oberste offene Ebene über genau einen `CloseWatcher`, ohne Eintrag im Verlauf; wer Esc nimmt, ruft `preventDefault` — 2026-12-23 — `../../decisions/0125-zuruecktaste-ueber-closewatcher.md`
 - **0041**: Tailwind-Klassen-Wächter prüft jeden className-Token gegen den echten Tailwind-4-Compiler und `styles.css`, läuft in `dotnet test` mit; dynamische Tokens nur per Textanalyse aufgelöst, der Rest steht begründet in einer mechanisch geprüften Ausnahmeliste (2026-09-25), `../../decisions/0041-tailwind-klassen-waechter-echter-compiler-textanalyse-grenzen.md`
 - **0035** — `Stats.NoAccent` statt ClassName-Override: der Gradient-Akzentstreifen von `Stats.view` lässt sich jetzt ganz abschalten, statt nur umgefärbt zu werden. Additiver siebter `StatAccent`-Fall, gewählt gegen ein Verstecken per CSS-Positionsselektor am Aufrufer — 2026-09-19 — `knowledge/decisions/0035-stats-noaccent-statt-classname-override.md`
 - **0031** — DaisyUI raus: Tailwind plus eigener Token-Layer, die inerten Klassen ersetzt — 2026-09-13 — `../../decisions/0031-daisyui-raus-tailwind-eigener-token-layer.md`

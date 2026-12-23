@@ -316,7 +316,9 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
         prop.custom (
             "onKeyDownCapture",
             fun (e: Browser.Types.KeyboardEvent) ->
-                if (escapeFocusTarget e.key model.Menu).IsSome then dispatch MenuDismissedByEscape
+                if (escapeFocusTarget e.key model.Menu).IsSome then
+                    e.preventDefault ()
+                    dispatch MenuDismissedByEscape
         )
     if desktop then
         Html.div [
