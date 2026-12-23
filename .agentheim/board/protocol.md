@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 18:43 -- Modeling / Captured: design-system-b4k7r - "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** todo
+**Summary:** Unter 1024 px schließt die Zurücktaste die oberste offene Ebene (Sheet, Dialog, Rückfrage), statt die Seite zu verlassen. Vorschlag: CloseWatcher im Design-System.
+
+---
+
+## 2026-12-23 18:43 -- Modeling / Captured: budgeting-c6t9m - "„Zu tun“ auf der Übersicht bietet an, alle überzogenen Kategorien zusammen zu decken, zusätzlich zu den einzelnen"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Sind mindestens zwei Kategorien im Minus und Zu verteilen reicht, bekommt Zu tun auf der Übersicht einen Sammeleintrag, der die Erklärung mit dem Knopf zum Decken öffnet. Die einzelnen Einträge bleiben.
+
+---
+
 ## 2026-12-23 17:49 -- Modeling / Captured: budgeting-v7e3k - "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
 
 **Type:** Modeling / Capture

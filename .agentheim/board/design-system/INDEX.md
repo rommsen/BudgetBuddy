@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 62
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **design-system-b4k7r** — "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen" (bug) — `todo/design-system-b4k7r-zuruecktaste-schliesst-sheet.md`
 - **design-system-cz7w7** — "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen" (refactor) — `todo/design-system-cz7w7-bausteine-ohne-aufrufer.md`
 <!-- todo-list:end -->
 
