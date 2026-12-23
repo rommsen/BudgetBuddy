@@ -1,7 +1,7 @@
 ---
 id: ledger-xh9mz
 title: "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-23
