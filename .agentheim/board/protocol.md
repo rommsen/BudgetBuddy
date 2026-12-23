@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:26 -- Task verified and completed: ledger-k5g7c - "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
+
+**Type:** Work / Task completion
+**Task:** ledger-k5g7c - "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
+**Summary:** Das Memo der Gegenbuchung einer Übertragszeile folgt nur noch, solange sie das Memo ihrer alten Zeile trägt
+**Duration:** 14m
+**Verification:** PASS (iteration 1)
+**Files changed:** 3
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 13:26 -- Task verified and completed: budgeting-nnn6y - "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“"
 
 **Type:** Work / Task completion

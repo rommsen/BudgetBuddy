@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 230
+- **Doing:** 0
+- **Done:** 231
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-k5g7c** — "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung" (bug) — `doing/ledger-k5g7c-memo-der-gegenbuchung-geht-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-k5g7c** — "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung" (bug) — `done/ledger-k5g7c-memo-der-gegenbuchung-geht-verloren.md`
 - **ledger-qg85z** — "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt" (bug) — `done/ledger-qg85z-bewertung-kopf-und-doppeltes-wiederherstellen.md`
 - **ledger-xh9mz** — "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen" (feature) — `done/ledger-xh9mz-antworten-zu-rueckfragen-und-historie.md`
 - **ledger-fkbqw** — "Nachrichten bei neuen Fragen über Web-Push statt ntfy" (feature) — `done/ledger-fkbqw-nachrichten-ueber-web-push-statt-ntfy.md`

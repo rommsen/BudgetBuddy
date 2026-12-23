@@ -1840,19 +1840,25 @@ type SplitCounterpartPlan = {
     Counterparts: Map<string, EntryId>
 }
 
-/// Das Memo der Gegenbuchung einer Übertragszeile: das der Zeile, ohne Zeilen-Memo das der Buchung (Roman, 2026-12-09). Rein.
-let splitCounterpartMemo (split: Entry) (line: TransactionSplit) : string option =
-    line.Memo |> Option.orElse split.Memo
+/// Das Memo der Gegenbuchung einer Übertragszeile: das der Zeile, ohne Zeilen-Memo das der aufgeteilten Buchung
+/// (`splitMemo`; Roman, 2026-12-09). Rein.
+let splitCounterpartMemo (splitMemo: string option) (line: TransactionSplit) : string option =
+    line.Memo |> Option.orElse splitMemo
 
 /// Plant die Gegenbuchungen der Übertragszeilen einer Aufteilung ohne YNAB-Ziel (ledger-s2f8v). Eine Split-Zeile hat
 /// keine Id; Zeile und Gegenbuchung ordnet die Funktion über Zielkonto und Betrag zu: zuerst je Konto bei gleichem
-/// Betrag (minus Zeilenbetrag), dann je Konto in Reihenfolge, dann der Rest in Reihenfolge (Zielwechsel). Eine Zeile ohne
-/// Gegenbuchung bekommt eine neue (`TransferCounterpartAddedInBb` mit der nächsten Id aus `newIds`), eine Gegenbuchung ohne
+/// Betrag (minus Zeilenbetrag), dann je Konto in Reihenfolge, dann der Rest in Reihenfolge (Zielwechsel). In den beiden
+/// ersten Schritten geht die Gegenbuchung vor, deren alte Zeile dasselbe Zeilen-Memo trug, und Reihenfolge heißt die der
+/// alten Zeilen (ledger-k5g7c). Eine Zeile ohne Gegenbuchung bekommt eine neue (`TransferCounterpartAddedInBb` mit der nächsten Id aus `newIds`), eine Gegenbuchung ohne
 /// Zeile fällt weg (`TransferCounterpartRemovedInBb`, `TransferCleared`). An einer zugeordneten Gegenbuchung folgen Konto
 /// (`TransferCounterpartMovedInBb`), Betrag (`EntryAmountChangedInBb`) und Memo (`EntryMemoChangedInBb`), nur wenn sie
 /// abweichen.
 ///
-/// `split`: die aufgeteilte Buchung (Id, Datum, Memo). `ownTransferAccount` und `ownAccountName`: ihr Konto, für Payee und
+/// Das Memo folgt nur, solange die Gegenbuchung das ihrer alten Zeile trägt (`splitCounterpartMemo`). Ein eigenes bleibt
+/// stehen (ledger-k5g7c), ebenso das Memo einer Gegenbuchung, zu der sich keine alte Zeile bestimmen lässt (Altbestand).
+///
+/// `split`: die aufgeteilte Buchung vor dem Befehl (Id, Datum, alte Zeilen, altes Memo). `newMemo`: ihr Memo nach dem
+/// Befehl. `ownTransferAccount` und `ownAccountName`: ihr Konto, für Payee und
 /// Gegenkonto einer neuen Gegenbuchung (das Kassenbuch-Konto, `None`, wenn es nicht gespiegelt ist). `counterparts`: die lebenden Gegenbuchungen, die BB zu ihr kennt, mit Schlüssel,
 /// in der Reihenfolge der Schlüssel. `lines`: die neuen Zeilen. `targets`: das Kassenbuch-Konto jedes Zeilenziels (vom
 /// Befehl geprüft, `Validation.checkTransferTargetInLedger`). `newIds`: frische Ids, mindestens eine je Übertragszeile.
@@ -1860,6 +1866,7 @@ let splitCounterpartMemo (split: Entry) (line: TransactionSplit) : string option
 let splitCounterpartEvents
     (by: Decision)
     (split: Entry)
+    (newMemo: string option)
     (ownTransferAccount: LedgerAccountId option)
     (ownAccountName: string)
     (counterparts: (string * Entry) list)
@@ -1873,28 +1880,47 @@ let splitCounterpartEvents
         // Der Befehl prüft jedes Zeilenziel vor der Planung; ein fehlendes ist ein Programmierfehler.
         | None -> invalidOp $"Kein Kassenbuch-Konto für das Ziel {account} einer Übertragszeile"
     let wanted (line: TransactionSplit) = { line.Amount with Amount = -line.Amount.Amount }
-    // Je Übertragszeile ihre Stelle, ihr Ziel und die Zeile.
-    let lineItems =
-        splitTransferLines lines |> List.mapi (fun index (account, line) -> index, targetOf account, line)
+    // Je Übertragszeile ihre Stelle, ihr Zielkonto und die Zeile.
+    let itemsOf splits = splitTransferLines splits |> List.mapi (fun index (account, line) -> index, account, line)
 
     // Ordnet jeder offenen Zeile (in Reihenfolge) die erste noch freie Gegenbuchung zu, die `fits` erfüllt.
-    let pairUp fits (open': (int * SplitLineTarget * TransactionSplit) list) (free: (string * Entry) list) =
-        let folder (pairs, rest, free) ((_, target, line) as item) =
-            match free |> List.tryFind (fun (_, cp) -> fits target line cp) with
+    let pairUp fits (open': (int * LedgerAccountId * TransactionSplit) list) (free: (string * Entry) list) =
+        let folder (pairs, rest, free) ((_, account, line) as item) =
+            match free |> List.tryFind (fun (_, cp) -> fits account line cp) with
             | Some found -> (pairs @ [ item, found ]), rest, (free |> List.filter (fun f -> fst f <> fst found))
             | None -> pairs, rest @ [ item ], free
         open' |> List.fold folder ([], [], free)
 
-    let sameAmount, open1, free1 =
-        pairUp (fun t l (cp: Entry) -> cp.AccountId = t.Account && cp.Amount = wanted l) lineItems counterparts
-    let sameAccount, open2, free2 = pairUp (fun t _ (cp: Entry) -> cp.AccountId = t.Account) open1 free1
-    let moved, toAdd, toRemove = pairUp (fun _ _ _ -> true) open2 free2
+    let sameAccount account _ (cp: Entry) = cp.AccountId = account
+    let sameAmount account line (cp: Entry) = cp.AccountId = account && cp.Amount = wanted line
+
+    // Die alte Zeile jeder Gegenbuchung: zuerst die, deren Memo sie noch trägt, dann über Konto und Betrag (eigenes Memo).
+    let carriesLineMemo line (cp: Entry) = memoKey cp.Memo = memoKey (splitCounterpartMemo split.Memo line)
+    let withLineMemo, oldOpen, rest =
+        pairUp (fun account line cp -> sameAmount account line cp && carriesLineMemo line cp) (itemsOf split.Splits) counterparts
+    let withOwnMemo, _, withoutOldLine = pairUp sameAmount oldOpen rest
+    let knownOldLines = withLineMemo @ withOwnMemo |> List.sortBy (fun ((index, _, _), _) -> index)
+    let oldLineMemos = knownOldLines |> List.map (fun ((_, _, line), (_, cp)) -> cp.Id, line.Memo) |> Map.ofList
+    let followsMemo = withLineMemo |> List.map (fun (_, (_, cp)) -> cp.Id) |> Set.ofList
+    let sameLineMemo (line: TransactionSplit) (cp: Entry) = Map.tryFind cp.Id oldLineMemos = Some line.Memo
+
+    let paired, toAdd, toRemove =
+        [ fun account line cp -> sameAmount account line cp && sameLineMemo line cp
+          sameAmount
+          fun account line cp -> sameAccount account line cp && sameLineMemo line cp
+          sameAccount
+          fun _ _ _ -> true ]
+        |> List.fold
+            (fun (pairs, open', free) fits ->
+                let found, open', free = pairUp fits open' free
+                pairs @ found, open', free)
+            ([], itemsOf lines, (knownOldLines |> List.map snd) @ withoutOldLine)
     // In der Reihenfolge der Zeilen, damit die Ereignisse der Aufteilung folgen.
     let paired =
-        (sameAmount @ sameAccount @ moved)
+        paired
         |> List.sortBy (fun ((index, _, _), _) -> index)
-        |> List.map (fun ((_, target, line), found) -> (target, line), found)
-    let toAdd = toAdd |> List.map (fun (_, target, line) -> target, line)
+        |> List.map (fun ((_, account, line), found) -> (targetOf account, line), found)
+    let toAdd = toAdd |> List.map (fun (_, account, line) -> targetOf account, line)
 
     let pairEvents ((target: SplitLineTarget, line: TransactionSplit), (_, cp: Entry)) =
         let moveEvents = transferPairEvents by split (Some cp) (CounterpartMoved (target.Account, target.AccountName))
@@ -1903,7 +1929,11 @@ let splitCounterpartEvents
             else
                 [ { EntryId = cp.Id; OccurredAt = by.At; Actor = UserInBb by.User
                     Body = EntryAmountChangedInBb { OldAmount = cp.Amount; NewAmount = wanted line } } ]
-        let memoEvents = transferPairEvents by split (Some cp) (MemoFollowed (splitCounterpartMemo split line))
+        let memoEvents =
+            if followsMemo.Contains cp.Id then
+                transferPairEvents by split (Some cp) (MemoFollowed (splitCounterpartMemo newMemo line))
+            else
+                []
         moveEvents @ amountEvents @ memoEvents
 
     if List.length newIds < List.length toAdd then
@@ -1911,7 +1941,7 @@ let splitCounterpartEvents
     let added = List.zip toAdd (List.truncate (List.length toAdd) newIds)
     let addEvents ((target: SplitLineTarget, line: TransactionSplit), counterpartId: EntryId) =
         // Wie beim ganzen Übertrag (`CounterpartAdded`), mit Betrag und Memo der Zeile statt der Buchung.
-        let side = { split with Amount = line.Amount; Memo = splitCounterpartMemo split line }
+        let side = { split with Amount = line.Amount; Memo = splitCounterpartMemo newMemo line }
         transferPairEvents by side None (CounterpartAdded (counterpartId, target.Account, ownTransferAccount, ownAccountName))
 
     let removeEvents (_, cp: Entry) = transferPairEvents by split (Some cp) (CounterpartRemoved TransferCleared)
