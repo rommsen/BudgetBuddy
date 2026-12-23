@@ -4,7 +4,11 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-23 nachmittags (vier Bugs seit dem Deploy vom Mittag noch nicht deployt). Zuletzt deployt am 2026-12-23 12:50 auf Romans Auftrag (Stand 92b0eb6f, über
+Zuletzt aktualisiert: 2026-12-23 nachmittags. Zuletzt deployt am 2026-12-23 15:43 auf Romans Auftrag (Stand d2f6063a, Code wie 64cacfdd, über
+`scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup vor-triage-fixes` nach
+`/home/roman/budgetbuddy-backups/20261223-153052-vor-triage-fixes.db`): budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c und ledger-q8a02 samt
+Review-Fixes. Keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, nicht nach
+GitHub gepusht. Davor am 2026-12-23 12:50 auf Romans Auftrag (Stand 92b0eb6f, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup vor-multiuser` nach
 `/home/roman/budgetbuddy-backups/20261223-124207-vor-multiuser.db`): Multi-User (infrastructure-dt2ta, infrastructure-hndrc,
 ledger-p2hd0, ledger-g47hp, ledger-g6jy5), Web-Push (ledger-fkbqw), ledger-xh9mz und ledger-qg85z samt Review-Fixes. Vorher den
@@ -52,8 +56,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   (Prüfung 9 im README-Gate), dann infrastructure-wk8wp (deutsche Fehlertexte) allein, dann infrastructure-pdp2v (toter Code nach YNAB),
   dann design-system-cz7w7 (Bausteine ohne Aufrufer), zuletzt budgeting-wnkgj (Budget-Ansichten angleichen) und banking-import-r9tfx
   (Verlust der Bankverbindung per Web-Push). Danach `/architecture-review ledger` (fällig).
-  **Nächster Schritt:** `/agentheim:work`, sobald Roman es beauftragt.
-- **2026-12-23 nachmittags (vier Bugs aus der Triage gebaut, nicht deployt):** Auftrag Roman, zwei Wellen, alles auf `main`.
+  Bau von Roman beauftragt (2026-12-23), läuft.
+- **2026-12-23 nachmittags (vier Bugs aus der Triage gebaut, deployt um 15:43):** Auftrag Roman, zwei Wellen, alles auf `main`.
   budgeting-wks7m („Minus ausgleichen“ nimmt nach verlorener Antwort nicht mehr doppelt zurück, eaa1d29c), budgeting-nnn6y (Historie nennt
   die Kategorie beim Namen, 1ed091c4), ledger-k5g7c (eigenes Memo der Gegenbuchung bleibt, 7a85b937), ledger-q8a02 (Zahl „zu prüfen“ zieht
   auf jeder Seite nach, 7cff51a9). Verifier PASS in Iteration 1, budgeting-wks7m in Iteration 2 nach zwei README-Sätzen. Nach jeder Welle ein
