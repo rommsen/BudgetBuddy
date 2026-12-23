@@ -691,6 +691,15 @@ let reviewCountTests =
                 Expect.equal (dispatched cmd |> timesSent countsNeeded) 0 $"{answer}: nicht neu gelesen"
                 Expect.equal (shownCount after) 5 $"{answer}: Zahl steht"
 
+        testCase "Ein Prüfvermerk ohne Änderung liest die Zahl neu: ein anderes Gerät hat schon geprüft" <| fun () ->
+            let unchanged = { markOutcome with Change = ReviewMarkUnchanged }
+            for answer in
+                [ ReviewMarkSet (row.Id, Reviewed, Ok unchanged)
+                  SwipeReviewedDone (row.Id, None, Ok unchanged)
+                  ReviewMarkRestored (row.Id, markState, Ok unchanged)
+                  ReviewConfirmed (row.Id, Ok unchanged) ] do
+                Expect.equal (sentBy (ledgerMsg answer) (onOneAccount ()) |> timesSent countsNeeded) 1 $"{answer}"
+
         testCase "Übertrag und Aufteilung ohne Änderung lesen die Zahl nicht neu" <| fun () ->
             let unchanged = { fromTransfer with Change = CategoryUnchanged }
             for answer in
