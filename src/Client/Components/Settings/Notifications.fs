@@ -1,5 +1,5 @@
-/// Die Karte „Nachrichten an <Name>“ in den Einstellungen (ledger-fkbqw, ADR 0124): dieses Gerät ein- und ausschalten und eine
-/// Testnachricht senden. Den Stand aus Browser und Server bildet `PushDevice`.
+/// Die Karte „Nachrichten an <Name>“ in den Einstellungen (ledger-fkbqw, ADR 0124): je Nachricht dieses Gerät ein- und
+/// ausschalten und eine Testnachricht senden. Den Stand aus Browser und Server bildet `PushDevice`.
 module Components.Settings.Notifications
 
 open Elmish
@@ -13,12 +13,12 @@ open PushDevice
 
 /// Was gerade läuft, immer höchstens eines.
 type Action =
-    | Switching of enabled: bool
+    | Switching of Notice * enabled: bool
     | Testing
 
 /// Wo die Rückmeldung steht (Regel R3: am Ort).
 type NotePlace =
-    | AtSwitch
+    | AtSwitch of Notice
     | AtTest
 
 type NoteTone =
@@ -44,7 +44,7 @@ type Msg =
     | Load
     /// Die Antwort auf das Lesen mit dieser Nummer (`ReadVersion`).
     | Loaded of version: int * Result<Device, string>
-    | SetEnabled of bool
+    | SetEnabled of Notice * bool
     | SendTest
     | Answered of Action * Result<Device, Failure>
 
@@ -74,37 +74,46 @@ let title (user: Shared.Domain.User option) : string =
     | Some user -> $"Nachrichten an {user.Name}"
     | None -> "Nachrichten an dich"
 
-/// Lässt sich hier überhaupt schalten? Sonst ist der Schalter gesperrt. Beim eigenen Umschalten bleibt er frei, sonst
-/// verlöre er den Fokus; ein zweiter Tipp tut dann nichts (`updateWith`).
-let switchLocked (model: Model) (device: Device) : bool =
+/// Was ein Tipp auf eine Nachricht dieses Geräts öffnet.
+let tapText (notices: DeviceNotices) : string =
+    match notices with
+    | { Questions = true; BankLoss = true } -> "Ein Tipp auf die Nachricht öffnet deine Fragen, bei der Bankverbindung die Übersicht zum Abrufen."
+    | { BankLoss = true } -> "Ein Tipp auf die Nachricht öffnet die Übersicht zum Abrufen."
+    | _ -> "Ein Tipp auf die Nachricht öffnet deine Fragen."
+
+/// Lässt sich hier überhaupt schalten? Sonst ist der Schalter gesperrt, auch während der andere umschaltet. Beim eigenen
+/// Umschalten bleibt er frei, sonst verlöre er den Fokus; ein zweiter Tipp tut dann nichts (`updateWith`).
+let switchLocked (notice: Notice) (model: Model) (device: Device) : bool =
     match device.State with
     | Unsupported
     | NotConfigured
     | Blocked -> true
     | On
     | Lost
-    | Off -> model.Running = Some Testing
+    | Off ->
+        match model.Running with
+        | Some (Switching (running, _)) -> running <> notice
+        | Some Testing -> true
+        | None -> false
 
 /// Was unter dem Schalter steht, solange er umschaltet. „An“ zeigt er erst mit der Bestätigung des Servers.
-let switchingText (model: Model) : string option =
+let switchingText (notice: Notice) (model: Model) : string option =
     match model.Running with
-    | Some (Switching true) -> Some "Wird eingeschaltet …"
-    | Some (Switching false) -> Some "Wird ausgeschaltet …"
-    | Some Testing
-    | None -> None
+    | Some (Switching (running, enabled)) when running = notice -> Some (if enabled then "Wird eingeschaltet …" else "Wird ausgeschaltet …")
+    | _ -> None
 
 let noteAt (place: NotePlace) (model: Model) : Note option = model.Note |> Option.filter (fun note -> note.Place = place)
 
 let private placeOf (action: Action) : NotePlace =
     match action with
-    | Switching _ -> AtSwitch
+    | Switching (notice, _) -> AtSwitch notice
     | Testing -> AtTest
 
 /// Die grüne Rückmeldung. Nach einem abgelehnten Einschalten steht stattdessen der Satz zum Zustand da.
 let private doneNote (action: Action) (device: Device) : Note option =
     let text =
         match action with
-        | Switching true when device.State <> On -> None
+        | Switching (notice, true) when not (isOn notice device.Notices) -> None
         | Switching _ -> Some "Gespeichert"
         | Testing -> Some "Testnachricht gesendet"
     text |> Option.map (fun text -> { Place = placeOf action; Tone = Done; Text = text })
@@ -117,8 +126,9 @@ let private doneNote (action: Action) (device: Device) : Note option =
 type NotificationsPorts = {
     LoadDevice: unit -> Async<Result<Device, string>>
     /// Schaltet mit BBs öffentlichem Schlüssel ein.
-    Enable: string -> Async<Result<Device, Failure>>
-    Disable: unit -> Async<Result<Device, Failure>>
+    Enable: string -> Notice -> Async<Result<Device, Failure>>
+    /// Schaltet aus; `DeviceNotices` ist, was die Karte dabei zeigt.
+    Disable: DeviceNotices -> Notice -> Async<Result<Device, Failure>>
     /// Die Testnachricht an das Gerät mit diesem Endpoint.
     SendTest: string -> Async<Result<NotificationSettings, TestMessageFailure>>
 }
@@ -126,8 +136,8 @@ type NotificationsPorts = {
 let livePorts : NotificationsPorts = {
     // Wiederholbar trotz des Nachziehens darin: dasselbe Abo noch einmal zu speichern ändert nichts.
     LoadDevice = fun () -> Client.Retry.reading (fun () -> loadWith liveBrowser Api.notifications (DeviceUser.read ())) ()
-    Enable = fun publicKey -> async { return! enableWith liveBrowser Api.notifications (DeviceUser.read ()) publicKey }
-    Disable = fun () -> async { return! disableWith liveBrowser Api.notifications }
+    Enable = fun publicKey notice -> async { return! enableWith liveBrowser Api.notifications (DeviceUser.read ()) publicKey notice }
+    Disable = fun shown notice -> async { return! disableWith liveBrowser Api.notifications (DeviceUser.read ()) shown notice }
     SendTest = fun endpoint -> async { return! Api.notifications.sendTestMessage endpoint }
 }
 
@@ -177,11 +187,11 @@ let updateWith (ports: NotificationsPorts) (msg: Msg) (model: Model) : Model * C
     | SetEnabled _
     | SendTest when model.Running.IsSome -> model, Cmd.none
 
-    | SetEnabled true ->
+    | SetEnabled (notice, enabled) ->
         match model.Device with
-        | Success { PublicKey = Some publicKey } -> start (Switching true) (ports.Enable publicKey) model
+        | Success { PublicKey = Some publicKey } when enabled -> start (Switching (notice, true)) (ports.Enable publicKey notice) model
+        | Success device when not enabled -> start (Switching (notice, false)) (ports.Disable device.Notices notice) model
         | _ -> model, Cmd.none
-    | SetEnabled false -> start (Switching false) (ports.Disable ()) model
     | SendTest ->
         match model.Device with
         | Success ({ Endpoint = Some endpoint } as device) ->
@@ -203,7 +213,7 @@ let updateWith (ports: NotificationsPorts) (msg: Msg) (model: Model) : Model * C
         // Ein Lesen, das während des Schreibens lief, kennt den neuen Stand nicht: seine Antwort gilt nicht mehr. Nach einer
         // Ablehnung gilt sie, sonst bliebe ein Stand von vor einer verlorenen Antwort stehen.
         let changed (state: DeviceState) =
-            let device = model.Device |> RemoteData.map (fun device -> { device with State = state; Problem = None })
+            let device = model.Device |> RemoteData.map (fun device -> { device with State = state; Notices = DeviceNotices.none; Problem = None })
             { answered with ReadVersion = model.ReadVersion + 1; Device = device }
         match result, action with
         | Ok device, _ -> { answered with ReadVersion = model.ReadVersion + 1; Device = Success device; Note = doneNote action device }, Cmd.none

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 22:38 -- Task verified and completed: banking-import-r9tfx - "Verlust der Bankverbindung per Web-Push melden"
+
+**Type:** Work / Task completion
+**Task:** banking-import-r9tfx - "Verlust der Bankverbindung per Web-Push melden"
+**Summary:** Verliert BB die Verbindung zur Comdirect, merkt es den Verlust in der Datenbank vor und schickt nach 5 Minuten (nachts erst um 8 Uhr) eine Nachricht an Romans Geräte mit eingeschaltetem Schalter
+**Duration:** 39m
+**Verification:** PASS (iteration 1)
+**Files changed:** 27
+**Tests added:** 38
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 22:32 -- Task verified and completed: budgeting-c6t9m - "„Zu tun“ auf der Übersicht bietet an, alle überzogenen Kategorien zusammen zu decken, zusätzlich zu den einzelnen"
 
 **Type:** Work / Task completion

@@ -23,8 +23,17 @@ export const openQuestion = (questionId, by, asked, askedAt = new Date().toISOSt
   AskedAt: askedAt,
 });
 
-/// Die Nachrichten eines Geräts als `NotificationSettings` (ledger-fkbqw), eingeschaltet. Der Schlüssel ist erfunden.
-export const notifications = (over = {}) => ({ PublicKey: "oeffentlicher-schluessel-erfunden", Subscribed: true, Problem: null, ...over });
+/// Die Nachrichten eines Geräts als `NotificationSettings` (ledger-fkbqw): Fragen eingeschaltet, die Bankmeldung nicht angeboten
+/// (nur Roman bekommt sie, banking-import-r9tfx). Der Schlüssel ist erfunden.
+export const notifications = (over = {}) => ({
+  PublicKey: "oeffentlicher-schluessel-erfunden",
+  Notices: { Questions: true, BankLoss: false },
+  BankLossOffered: false,
+  Problem: null,
+  ...over,
+});
+
+export const NOTICES_OFF = { Questions: false, BankLoss: false };
 
 /// Das erfundene Abo aus `mockPush`.
 export const PUSH_ENDPOINT = "https://fcm.googleapis.com/fcm/send/erfunden";
@@ -90,7 +99,7 @@ export const rememberUser = (target, id = ROMAN_ID) =>
 export async function mockUsers(page, users = USERS) {
   await mockPush(page);
   await page.route("**/api/NotificationsApi/getNotificationSettings", (r) =>
-    r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: notifications({ Subscribed: false }) }) }),
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: notifications({ Notices: NOTICES_OFF, BankLossOffered: true }) }) }),
   );
   await page.route("**/api/UsersApi/getUsers", (r) =>
     r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: users }) }),

@@ -167,6 +167,7 @@
     <Compile Include="UserStoreTests.fs" />
     <Compile Include="StaticFilesTests.fs" />
     <Compile Include="NotificationTests.fs" />
+    <Compile Include="BankConnectionLossTests.fs" />
     <Compile Include="LedgerEntryDeletionTests.fs" />
     <Compile Include="LedgerYnabMergeTests.fs" />
     <Compile Include="LedgerIngImportTests.fs" />

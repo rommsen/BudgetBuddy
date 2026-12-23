@@ -50,10 +50,10 @@ let main args =
         new Server.AutoFetchWorker.AutoFetchWorker(Server.Api.runAutoFetch, Server.AutoFetchWorker.tickPeriod))
     |> ignore
 
-    // Meldet dem Gefragten neue Fragen über Web-Push (ledger-fkbqw, ADR 0124). Nur hier registriert, im TestServer läuft der
-    // Dienst nie (ADR 0071 Punkt 8, Wächter in StructureGuardTests.fs).
+    // Meldet über Web-Push neue Fragen an den Gefragten und den Verlust der Bankverbindung an Roman (ledger-fkbqw, ADR 0124).
+    // Nur hier registriert, im TestServer läuft der Dienst nie (ADR 0071 Punkt 8, Wächter in StructureGuardTests.fs).
     builder.Services.AddHostedService(fun (_: System.IServiceProvider) ->
-        new Server.NotificationWorker.NotificationWorker(Server.NotificationWorker.runTick, Server.NotificationWorker.tickPeriod))
+        new Server.NotificationWorker.NotificationWorker(Server.NotificationWorker.runTick berlinZone, Server.NotificationWorker.tickPeriod))
     |> ignore
     printfn "%s" (Server.ServerConfig.publicUrlLogLine (System.Environment.GetEnvironmentVariable Server.ServerConfig.publicUrlVariable))
 

@@ -220,13 +220,27 @@ type DeviceSubscription =
       Auth: string }
     override _.ToString () = "(Abo)"
 
+/// Welche Nachrichten ein Gerät bekommt. Sein Abo gibt es, solange eine davon an ist.
+type DeviceNotices = {
+    /// Jemand hat den Nutzer etwas gefragt.
+    Questions: bool
+    /// Die Verbindung zur Comdirect ist verloren (banking-import-r9tfx). Nur für Romans Geräte.
+    BankLoss: bool
+}
+
+module DeviceNotices =
+    let none : DeviceNotices = { Questions = false; BankLoss = false }
+    let any (notices: DeviceNotices) : bool = notices.Questions || notices.BankLoss
+
 /// Die Nachrichten dieses Geräts, wie die Einstellungen sie zeigen.
 type NotificationSettings = {
     /// BBs öffentlicher Schlüssel, mit dem der Browser das Abo anlegt. `None`: Der Server hat keine Adresse
     /// (`BB_PUBLIC_URL`) und sendet nichts.
     PublicKey: string option
-    /// Kennt der Server genau dieses Abo als eines des Nutzers der Anfrage?
-    Subscribed: bool
+    /// Was der Server für genau dieses Abo und den Nutzer der Anfrage eingeschaltet hat. Kennt er es nicht, ist alles aus.
+    Notices: DeviceNotices
+    /// Kann dieser Nutzer die Bankmeldung einschalten?
+    BankLossOffered: bool
     /// Ein Satz, warum gerade nichts ankommt.
     Problem: string option
 }
@@ -245,8 +259,9 @@ type NotificationsApi = {
     /// Der Stand zum Abo im Browser, ohne Abo `None`.
     getNotificationSettings: string option -> Async<Result<NotificationSettings, string>>
 
-    /// Speichert das Abo für den Nutzer der Anfrage. Gehörte es einem anderen, wechselt es. Fragen von vorher meldet BB nicht.
-    subscribeDevice: DeviceSubscription -> Async<Result<NotificationSettings, string>>
+    /// Speichert das Abo mit seinen Nachrichten für den Nutzer der Anfrage. Gehörte es einem anderen, wechselt es, und die
+    /// Bankmeldung ist aus. Fragen von vor dem Einschalten meldet BB nicht. Ist nichts eingeschaltet, löscht er das Abo.
+    subscribeDevice: DeviceSubscription -> DeviceNotices -> Async<Result<NotificationSettings, string>>
 
     /// Löscht das Abo mit diesem Endpoint.
     unsubscribeDevice: string -> Async<Result<NotificationSettings, string>>

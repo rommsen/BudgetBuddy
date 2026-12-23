@@ -1,5 +1,6 @@
-/// Nachrichten über Web-Push an den Gefragten (ledger-fkbqw, ADR 0124): wann eine fällig ist, was sie sagt, der Versand an
-/// den Push-Dienst des Browsers, die Abos je Gerät und was BB gemeldet hat. Der Takt steht in `Server.NotificationWorker`.
+/// Nachrichten über Web-Push (ledger-fkbqw, ADR 0124), bei neuen Fragen an den Gefragten und beim Verlust der Bankverbindung an
+/// Roman (banking-import-r9tfx): wann eine fällig ist, was sie sagt, der Versand an den Push-Dienst des Browsers, die Abos je
+/// Gerät und was BB gemeldet hat. Der Takt steht in `Server.NotificationWorker`.
 ///
 /// Wer Endpoint, `p256dh` und `auth` eines Abos kennt, könnte mit BBs privatem Schlüssel an das Gerät senden. Keines davon
 /// steht in Log oder Fehlertext, der private Schlüssel liegt verschlüsselt in der Datenbank und geht nie an den Client.
@@ -22,7 +23,8 @@ open Server.Users
 // Wann eine Nachricht fällig ist und was sie sagt
 // ============================================
 
-/// So lange nach der letzten Frage wartet BB, damit mehrere Fragen in einer Nachricht kommen.
+/// So lange nach der letzten Frage wartet BB, damit mehrere Fragen in einer Nachricht kommen. Ebenso lange nach dem Verlust der
+/// Bankverbindung: Wer gerade abruft, verbindet in dieser Zeit neu.
 let quietPeriod = TimeSpan.FromMinutes 5.0
 
 /// So lange wartet die älteste Frage höchstens, auch wenn immer neue dazukommen.
@@ -61,6 +63,24 @@ let testSentence = "Testnachricht von BudgetBuddy"
 /// Was ein Tipp auf die Nachricht öffnet: „Fragen an dich“.
 let questionsTarget = "#/fragen"
 
+/// Nachrichten mit derselben Kennung ersetzen einander auf dem Gerät.
+let questionsTag = "bb-fragen"
+
+let bankLossSentence = "Bankverbindung verloren. Beim nächsten Abrufen ist eine TAN nötig."
+
+/// Die Übersicht mit „Abrufen“.
+let bankLossTarget = "#/"
+let bankLossTag = "bb-bank"
+
+/// Von 22 bis 8 Uhr in `zone` schickt BB keine Bankmeldung.
+let isNight (zone: TimeZoneInfo) (now: DateTime) : bool =
+    let hour = (TimeZoneInfo.ConvertTimeFromUtc (now, zone)).Hour
+    hour >= 22 || hour < 8
+
+/// Ist die Nachricht zu diesem Verlust jetzt fällig?
+let isLossDue (zone: TimeZoneInfo) (now: DateTime) (lostAt: DateTime) : bool =
+    now >= lostAt + quietPeriod && not (isNight zone now)
+
 // ============================================
 // Abo eines Geräts und Schlüssel des Servers
 // ============================================
@@ -86,6 +106,9 @@ let newVapidKeys () : VapidKeys =
 type PushNotice = {
     Subscription: DeviceSubscription
     Sentence: string
+    /// Die Seite, die ein Tipp öffnet.
+    Target: string
+    Tag: string
     /// Die Adresse von BB. Sie geht als Absender (VAPID `sub`) an den Push-Dienst.
     Sender: string
 }
@@ -115,7 +138,7 @@ let resultOfStatus (status: int) : SendResult =
 
 /// Der Inhalt der Nachricht für den Service Worker (`push-sw.js`), auf dem Weg verschlüsselt.
 let private contentOf (notice: PushNotice) : string =
-    System.Text.Json.JsonSerializer.Serialize {| sentence = notice.Sentence; target = questionsTarget |}
+    System.Text.Json.JsonSerializer.Serialize {| sentence = notice.Sentence; target = notice.Target; tag = notice.Tag |}
 
 /// Schickt die Nachricht über `client` an den Push-Dienst des Geräts.
 let sendWith (client: HttpClient) (keys: VapidKeys) (notice: PushNotice) : Async<SendResult> =
@@ -167,11 +190,18 @@ type private Trouble =
     | RetryAfter of failures: int * nextTry: DateTime
     | RefusedByPushService of status: int
 
-/// Was der laufende Server über den Versand weiß, nur im Speicher: Pausen und Ablehnungen je Gerät (Endpoint), dazu Fragen,
-/// die gesendet, aber noch nicht eingetragen sind. Ein Neustart vergisst alles und versucht es neu.
+/// Gesendetes, dessen Eintrag in der Datenbank noch fehlt. Ohne das ginge bei gestörter Datenbank jede Minute dieselbe
+/// Nachricht raus.
+type Unsaved () =
+    let ids = ConcurrentDictionary<Guid, unit> ()
+    member _.Ids : Set<Guid> = ids.Keys |> Set.ofSeq
+    member _.Sent (sent: Guid list) : unit = for id in sent do ids[id] <- ()
+    member _.Saved (saved: Guid seq) : unit = for id in saved do ids.TryRemove id |> ignore
+
+/// Was der laufende Server über den Versand weiß, nur im Speicher: Pausen und Ablehnungen je Gerät (Endpoint), gleich für
+/// welche Nachricht, dazu Gesendetes ohne Eintrag. Ein Neustart vergisst alles und versucht es neu.
 type DeliveryMemory () =
     let troubles = ConcurrentDictionary<string, Trouble> ()
-    let unsaved = ConcurrentDictionary<Guid, unit> ()
 
     let troubleOf (endpoint: string) =
         match troubles.TryGetValue endpoint with
@@ -202,11 +232,8 @@ type DeliveryMemory () =
     /// Nach einer gelungenen Nachricht oder wenn das Gerät ein- oder ausschaltet.
     member _.Forget (endpoint: string) : unit = troubles.TryRemove endpoint |> ignore
 
-    /// Gesendete Fragen, deren Eintrag in der Datenbank noch fehlt. Ohne sie ginge bei gestörter Datenbank jede Minute
-    /// dieselbe Nachricht raus.
-    member _.Unsaved : Set<Guid> = unsaved.Keys |> Set.ofSeq
-    member _.Sent (questions: Guid list) : unit = for id in questions do unsaved[id] <- ()
-    member _.Saved (questions: Guid seq) : unit = for id in questions do unsaved.TryRemove id |> ignore
+    member val UnsavedQuestions = Unsaved ()
+    member val UnsavedLosses = Unsaved ()
 
 /// Das Gedächtnis des laufenden Servers: der Takt schreibt es, die Einstellungen lesen die Ablehnung.
 let liveMemory = DeliveryMemory ()
@@ -215,7 +242,8 @@ let liveMemory = DeliveryMemory ()
 // Speicher
 // ============================================
 
-/// Legt die Tabellen an: die Abos je Gerät, BBs Schlüsselpaar (eine Zeile) und die gemeldeten Fragen.
+/// Legt die Tabellen an: die Abos je Gerät, BBs Schlüsselpaar (eine Zeile), die gemeldeten Fragen und die Verluste der
+/// Bankverbindung.
 let createSchemaOn (conn: SqliteConnection) : unit =
     conn.Execute(
         """CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -223,10 +251,17 @@ let createSchemaOn (conn: SqliteConnection) : unit =
                user_id       TEXT NOT NULL,
                p256dh        TEXT NOT NULL,
                auth          TEXT NOT NULL,
-               enabled_since TEXT NOT NULL
+               enabled_since TEXT NOT NULL,
+               questions     INTEGER NOT NULL DEFAULT 1,
+               bank_loss     INTEGER NOT NULL DEFAULT 0
            )"""
     )
     |> ignore
+    // Tabellen von vor banking-import-r9tfx: Ihre Abos melden weiter Fragen, die Bankmeldung ist aus.
+    let columns = conn.Query<string> "SELECT name FROM pragma_table_info('push_subscriptions')" |> Set.ofSeq
+    for name, initial in [ "questions", 1; "bank_loss", 0 ] do
+        if not (columns.Contains name) then
+            conn.Execute $"ALTER TABLE push_subscriptions ADD COLUMN {name} INTEGER NOT NULL DEFAULT {initial}" |> ignore
     conn.Execute(
         """CREATE TABLE IF NOT EXISTS push_keys (
                id          INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
@@ -242,6 +277,7 @@ let createSchemaOn (conn: SqliteConnection) : unit =
            )"""
     )
     |> ignore
+    BankConnectionLoss.createSchemaOn conn
 
 /// `createSchemaOn` auf der Datenbank der Anwendung, beim Start (`Program.fs`).
 let initializeNotificationsSchema () =
@@ -309,27 +345,41 @@ let liveSend (notice: PushNotice) : Async<SendResult> =
     }
 
 [<CLIMutable>]
-type private SubscriptionRow = { endpoint: string; user_id: string; p256dh: string; auth: string; enabled_since: string }
+type private SubscriptionRow =
+    { endpoint: string; user_id: string; p256dh: string; auth: string; enabled_since: string; questions: int64; bank_loss: int64 }
 
-/// Ein Gerät mit eingeschalteten Nachrichten.
-type Recipient = { UserId: UserId; Subscription: DeviceSubscription; EnabledSince: DateTime }
+/// Ein Gerät mit eingeschalteten Nachrichten. `EnabledSince` gilt nur für Fragen.
+type Recipient = { UserId: UserId; Subscription: DeviceSubscription; EnabledSince: DateTime; Notices: DeviceNotices }
 
+/// Die Bankverbindung gehört Roman, nur seine Geräte bekommen eine Bankmeldung.
+let private offersBankLoss (user: UserId) : bool = user = romanUserId
+
+/// Was in der Datenbank eingeschaltet ist, gilt für die Bankmeldung nur bei Roman.
 let private recipientOf (row: SubscriptionRow) : Recipient =
-    { UserId = UserId (Guid.Parse row.user_id)
+    let user = UserId (Guid.Parse row.user_id)
+    { UserId = user
       Subscription = { Endpoint = row.endpoint; P256dh = row.p256dh; Auth = row.auth }
-      EnabledSince = timeOf row.enabled_since }
+      EnabledSince = timeOf row.enabled_since
+      Notices = { Questions = row.questions <> 0L; BankLoss = row.bank_loss <> 0L && offersBankLoss user } }
+
+let private loadDevicesOn (conn: SqliteConnection) : Recipient list =
+    conn.Query<SubscriptionRow>
+        "SELECT endpoint, user_id, p256dh, auth, enabled_since, questions, bank_loss FROM push_subscriptions ORDER BY enabled_since, endpoint"
+    |> Seq.map recipientOf
+    |> List.ofSeq
 
 let private loadDeviceOn (conn: SqliteConnection) (tx: SqliteTransaction) (endpoint: string) : Recipient option =
     conn.Query<SubscriptionRow> (
-        "SELECT endpoint, user_id, p256dh, auth, enabled_since FROM push_subscriptions WHERE endpoint = @endpoint",
+        "SELECT endpoint, user_id, p256dh, auth, enabled_since, questions, bank_loss FROM push_subscriptions WHERE endpoint = @endpoint",
         {| endpoint = endpoint |},
         tx
     )
     |> Seq.tryHead
     |> Option.map recipientOf
 
-/// Der Stand für einen Takt.
+/// Der Stand der Fragen für einen Takt.
 type Pending = {
+    /// Die Geräte, die Fragen melden.
     Recipients: Recipient list
     /// Alle offenen Fragen an sichtbaren Buchungen.
     OpenQuestions: EntryQuestion list
@@ -337,14 +387,11 @@ type Pending = {
     Names: UserNames
 }
 
-/// Liest den Stand. Ohne eingeschaltetes Gerät liest er keine Fragen.
+/// Liest den Stand. Ohne ein Gerät, das Fragen meldet, liest er keine Fragen.
 let loadPendingWith (connect: unit -> SqliteConnection) () : Async<Pending> =
     async {
         use conn = connect ()
-        let recipients =
-            conn.Query<SubscriptionRow> "SELECT endpoint, user_id, p256dh, auth, enabled_since FROM push_subscriptions ORDER BY enabled_since, endpoint"
-            |> Seq.map recipientOf
-            |> List.ofSeq
+        let recipients = loadDevicesOn conn |> List.filter (fun device -> device.Notices.Questions)
         if recipients.IsEmpty then
             return { Recipients = []; OpenQuestions = []; Reported = Set.empty; Names = Map.empty }
         else
@@ -355,11 +402,40 @@ let loadPendingWith (connect: unit -> SqliteConnection) () : Async<Pending> =
                   Names = Server.UserStore.loadUserNamesOn conn }
     }
 
-/// Gilt dieser Empfänger noch? `false`, wenn das Gerät inzwischen ausgeschaltet ist oder einem anderen Nutzer gehört.
+/// Gilt dieser Empfänger für Fragen noch? `false`, wenn das Gerät sie inzwischen nicht mehr meldet oder einem anderen Nutzer
+/// gehört. Der Schalter der Bankmeldung zählt dabei nicht.
 let isCurrentWith (connect: unit -> SqliteConnection) (recipient: Recipient) : Async<bool> =
     async {
         use conn = connect ()
-        return loadDeviceOn conn null recipient.Subscription.Endpoint = Some recipient
+        return
+            match loadDeviceOn conn null recipient.Subscription.Endpoint with
+            | Some device -> device.Notices.Questions && { device with Notices = recipient.Notices } = recipient
+            | None -> false
+    }
+
+/// Der noch nicht gemeldete Verlust der Bankverbindung und Romans Geräte, die ihn melden.
+type PendingLoss = { Loss: BankConnectionLoss.OpenLoss; Recipients: Recipient list }
+
+let loadPendingLossWith (connect: unit -> SqliteConnection) () : Async<PendingLoss option> =
+    async {
+        use conn = connect ()
+        return
+            BankConnectionLoss.loadUnreportedOn conn
+            |> Option.map (fun loss -> { Loss = loss; Recipients = loadDevicesOn conn |> List.filter (fun device -> device.Notices.BankLoss) })
+    }
+
+/// Ist der Verlust noch offen, und meldet dieses Gerät ihn noch?
+let isLossCurrentWith (connect: unit -> SqliteConnection) (loss: BankConnectionLoss.OpenLoss) (recipient: Recipient) : Async<bool> =
+    async {
+        use conn = connect ()
+        let reports = loadDeviceOn conn null recipient.Subscription.Endpoint |> Option.exists (fun device -> device.Notices.BankLoss)
+        return reports && BankConnectionLoss.isOpenOn conn loss
+    }
+
+let markLossNotifiedWith (connect: unit -> SqliteConnection) (now: DateTime) (loss: Guid) : Async<unit> =
+    async {
+        use conn = connect ()
+        BankConnectionLoss.markNotifiedOn conn now loss
     }
 
 /// Trägt gemeldete Fragen ein. Eine schon eingetragene bleibt, wie sie ist.
@@ -392,7 +468,8 @@ let settingsNotSavedText = "Nicht gespeichert. Der Grund steht im Server-Log."
 let refusedText (status: int) =
     $"Der Push-Dienst des Browsers hat die letzte Nachricht abgelehnt (Status {status}). BudgetBuddy sendet wieder nach einer Testnachricht oder wenn du aus- und wieder einschaltest."
 
-let private notConfigured : NotificationSettings = { PublicKey = None; Subscribed = false; Problem = None }
+let private notConfigured (user: UserId) : NotificationSettings =
+    { PublicKey = None; Notices = DeviceNotices.none; BankLossOffered = offersBankLoss user; Problem = None }
 
 /// Was die Einstellungen eines Geräts zeigen. `endpoint` ist das Abo im Browser, ohne Abo `None`.
 let getSettingsWith
@@ -405,7 +482,7 @@ let getSettingsWith
     : Async<Result<NotificationSettings, string>> =
     async {
         match publicUrl with
-        | None -> return Ok notConfigured
+        | None -> return Ok (notConfigured user)
         | Some _ ->
             match! loadKeysWith connect log with
             | Error reason -> return Error reason
@@ -418,16 +495,27 @@ let getSettingsWith
                             |> Option.filter (fun device -> device.UserId = user)
                         Ok
                             { PublicKey = Some keys.PublicKey
-                              Subscribed = device.IsSome
+                              Notices = device |> Option.map (fun device -> device.Notices) |> Option.defaultValue DeviceNotices.none
+                              BankLossOffered = offersBankLoss user
                               Problem =
                                 device
                                 |> Option.bind (fun device -> memory.RefusedStatus device.Subscription.Endpoint)
                                 |> Option.map refusedText })
     }
 
-/// Speichert das Abo eines Geräts für `user`. Gehörte es einem anderen Nutzer oder ist es neu, gilt es ab `now`: ältere
-/// Fragen meldet BB dort nicht. Beim selben Nutzer bleibt der Zeitpunkt.
-let subscribeWith connect log (memory: DeliveryMemory) (publicUrl: string option) (now: DateTime) (user: UserId) (device: DeviceSubscription) : Async<Result<NotificationSettings, string>> =
+/// Speichert das Abo eines Geräts mit seinen Nachrichten für `user`. Fragen meldet BB ab `now`, wenn es neu ist, einem anderen
+/// Nutzer gehörte oder sie bisher nicht meldete; sonst bleibt der Zeitpunkt. Nach einem Wechsel des Nutzers ist die
+/// Bankmeldung aus. Bleibt nichts eingeschaltet, ist das Abo gelöscht.
+let subscribeWith
+    connect
+    log
+    (memory: DeliveryMemory)
+    (publicUrl: string option)
+    (now: DateTime)
+    (user: UserId)
+    (device: DeviceSubscription)
+    (notices: DeviceNotices)
+    : Async<Result<NotificationSettings, string>> =
     async {
         match publicUrl, Server.Validation.validateDeviceSubscription device with
         | None, _ -> return Error notConfiguredText
@@ -435,18 +523,24 @@ let subscribeWith connect log (memory: DeliveryMemory) (publicUrl: string option
         | Some _, Ok device ->
             let! saved =
                 Server.UserStore.onDatabase connect "Nachrichten einschalten" settingsNotSavedText (fun conn ->
-                    conn.Execute (
-                        """INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, enabled_since)
-                           VALUES (@endpoint, @user, @p256dh, @auth, @now)
-                           ON CONFLICT(endpoint) DO UPDATE SET
-                               p256dh = @p256dh,
-                               auth = @auth,
-                               enabled_since = CASE WHEN user_id = @user THEN enabled_since ELSE @now END,
-                               user_id = @user""",
-                        {| endpoint = device.Endpoint; user = userIdText user; p256dh = device.P256dh; auth = device.Auth; now = timeText now |}
-                    )
-                    |> ignore
-                    Ok ())
+                    Server.UserStore.inTransaction conn (fun tx ->
+                        conn.Execute (
+                            """INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, enabled_since, questions, bank_loss)
+                               VALUES (@endpoint, @user, @p256dh, @auth, @now, @questions, @bankLoss)
+                               ON CONFLICT(endpoint) DO UPDATE SET
+                                   p256dh = @p256dh,
+                                   auth = @auth,
+                                   enabled_since = CASE WHEN user_id = @user AND questions = 1 THEN enabled_since ELSE @now END,
+                                   questions = @questions,
+                                   bank_loss = CASE WHEN user_id = @user THEN @bankLoss ELSE 0 END,
+                                   user_id = @user;
+                               DELETE FROM push_subscriptions WHERE endpoint = @endpoint AND questions = 0 AND bank_loss = 0""",
+                            {| endpoint = device.Endpoint; user = userIdText user; p256dh = device.P256dh; auth = device.Auth; now = timeText now
+                               questions = notices.Questions; bankLoss = notices.BankLoss && offersBankLoss user |},
+                            tx
+                        )
+                        |> ignore
+                        Ok ()))
             match saved with
             | Error reason -> return Error reason
             | Ok () ->
@@ -486,7 +580,9 @@ let sendTestMessageWith
             | Error reason -> return Error (TestNotSent reason)
             | Ok None -> return Error DeviceLost
             | Ok (Some device) ->
-                match! send { Subscription = device.Subscription; Sentence = testSentence; Sender = url } with
+                // Sie öffnet, was auch die Nachrichten dieses Geräts öffnen, und ersetzt eine ungelesene derselben Art.
+                let target, tag = if device.Notices.Questions then questionsTarget, questionsTag else bankLossTarget, bankLossTag
+                match! send { Subscription = device.Subscription; Sentence = testSentence; Target = target; Tag = tag; Sender = url } with
                 | Delivered ->
                     memory.Forget endpoint
                     let! settings = getSettingsWith connect log memory publicUrl user (Some endpoint)

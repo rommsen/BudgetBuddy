@@ -119,6 +119,7 @@ type private Probe(initial: BankConnectionState) =
           ReportLoss = fun reason ->
               this.DisconnectedAtLoss.Add (cell.State.Value = Disconnected)
               this.Losses.Add reason
+          ResolveLoss = ignore
           Store =
             { Load = fun () -> async.Return this.StoredRead
               Save = fun stored -> async {

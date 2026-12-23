@@ -903,7 +903,7 @@ let private rows : Row list = [
                   (fun () -> failwith "öffnet nicht") ignore (Server.Notifications.DeliveryMemory ()) (fun _ -> failwith "sendet nicht")
                   (Some "https://bb.example") (fun () -> DateTime.UtcNow) asRoman
           Expect.equal
-              (untouched.subscribeDevice { Endpoint = "https://boese.example/x"; P256dh = ""; Auth = "" } |> run)
+              (untouched.subscribeDevice { Endpoint = "https://boese.example/x"; P256dh = ""; Auth = "" } { Questions = true; BankLoss = false } |> run)
               (Error (Server.Validation.EndpointUnknownHostText + " " + Server.Validation.SubscriptionKeysInvalidText))
               "beide Gründe" }
     { Endpoint = "NotificationsApi.unsubscribeDevice"; Case = "ohne Adresse von BB nicht eingerichtet"

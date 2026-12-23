@@ -45,6 +45,7 @@
     <Compile Include="Ing/IngImportKey.fs" />
     <Compile Include="BankConnectionStore.fs" />
     <Compile Include="BankConnection.fs" />
+    <Compile Include="BankConnectionLoss.fs" />
     <Compile Include="ComdirectAuthSession.fs" />
     <Compile Include="BankPort.fs" />
     <Compile Include="BankConnectionWorker.fs" />

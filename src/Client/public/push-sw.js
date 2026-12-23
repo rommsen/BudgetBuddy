@@ -4,8 +4,8 @@
 // (src/Client/PushDevice.fs).
 (() => {
   const DEFAULT_TARGET = "#/fragen";
-  // Alle Nachrichten teilen eine Kennung: Eine neuere ersetzt die ältere.
-  const NOTIFICATION_TAG = "bb-fragen";
+  // Eine neuere Nachricht ersetzt die ältere mit derselben Kennung. Fehlt sie im Inhalt, gilt die der Fragen.
+  const DEFAULT_TAG = "bb-fragen";
   // Gleich lautend in src/Client/Pwa.fs.
   const openPageMessage = "bb-open-page";
   // So lange wartet der Worker auf die Bestätigung der offenen App.
@@ -20,12 +20,12 @@
   };
 
   self.addEventListener("push", (event) => {
-    const { sentence, target } = contentOf(event);
+    const { sentence, target, tag } = contentOf(event);
     // Ohne sichtbare Nachricht entzieht der Browser irgendwann die Erlaubnis, deshalb auch bei leerem Inhalt ein Satz.
     event.waitUntil(
       self.registration.showNotification(sentence || "Neue Nachricht von BudgetBuddy", {
         icon: "/icons/icon-192.png",
-        tag: NOTIFICATION_TAG,
+        tag: tag || DEFAULT_TAG,
         // Auch die ersetzende Nachricht meldet sich mit Ton.
         renotify: true,
         data: { target },
