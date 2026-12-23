@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 18:43 -- Verification failed: infrastructure-wk8wp (iteration 1)
+
+**Type:** Work / Verification failure
+**Task:** infrastructure-wk8wp - "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme"
+**Verdict:** FAIL
+**Reasons:** Pin-Knopf im Budget-Panel zeigt einen Abbruch rot statt gelb; zwei README-Sätze und ein Kommentar stimmen nicht
+**Next:** vom Conductor behoben (PinFault, zwei Tests vorher rot), Verifier prüft nur die geänderte Stelle
+
+---
+
 ## 2026-12-23 18:43 -- Modeling / Captured: design-system-b4k7r - "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
 
 **Type:** Modeling / Capture
