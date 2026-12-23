@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 15:37 -- Modeling / Refined: budgeting-nv1td, infrastructure-h9xj7, infrastructure-wk8wp, infrastructure-pdp2v, design-system-cz7w7, budgeting-wnkgj, banking-import-r9tfx
+
+**Type:** Modeling / Refine
+**BC:** budgeting, infrastructure, design-system, banking-import
+**Status after:** todo
+**Summary:** Alle Backlog-Tasks außer den Kann-Sammlungen und banking-import-krjey (Consors-Depot-Sonde) am Code geprüft und baureif gemacht (Auftrag Roman). Reihenfolge über depends_on: nv1td und h9xj7, dann wk8wp, pdp2v, cz7w7, zuletzt wnkgj und r9tfx.
+
+---
+
 ## 2026-12-23 15:31 -- Modeling / Dismissed: banking-import-h6m2w
 
 **Type:** Modeling / Dismiss
