@@ -589,10 +589,9 @@ let private requireCategoryXorSplits
         | Error (SumMismatch (expected, actual)) when abs (expected - actual) <= 0.01m -> ()
         | Error err -> invalidOp $"{eventName}: Splits verletzen die mkSplits-Invarianten ({err})"
 
-/// Die offene Frage mit den heutigen Namen (ledger-p2hd0). Nutzer werden nie gelöscht; ohne Namen steht nur eine Id aus
-/// einem fremden Datenbankstand da.
+/// Die offene Frage mit den heutigen Namen (ledger-p2hd0).
 let questionViewOf (names: UserNames) (question: EntryQuestion) : OpenQuestionView =
-    let nameOf userId = Map.tryFind userId names |> Option.defaultValue "Unbekannt"
+    let nameOf = nameOrUnknown names
     {
         QuestionId = question.QuestionId
         AskedUserId = question.AskedUserId

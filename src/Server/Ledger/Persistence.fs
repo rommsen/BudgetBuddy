@@ -1917,14 +1917,23 @@ let internal lenaFlagsToQuestionsMigrationName = "lena-flags-to-questions"
 // Reiht gleichzeitige Umstellungen im Prozess ein, wie `transferTargetMigrationGate`.
 let private lenaFlagsToQuestionsGate = obj ()
 
+/// Was die Umstellung getan hat.
+type internal LenaFlagMigration = {
+    /// Buchungen mit neu geschriebenen Flag- oder Frage-Spalten.
+    Rewritten: int
+    /// Danach offene Fragen, ohne die an gelöschten Buchungen.
+    OpenQuestions: int
+    /// Umgeschriebene Buchungen ohne „Lena“ in den alten Spalten: Ihr Flag wich schon vorher vom Log ab.
+    DeviatedBefore: EntryId list
+}
+
 /// Einmalige Umstellung beim Start hinter der Marke `lenaFlagsToQuestionsMigrationName`: faltet das ganze Log mit `apply`,
 /// das ein altes Lena-Flag als Frage von Roman an Lena deutet, und schreibt Flag- und Frage-Spalten jeder Buchung, bei der
 /// sie abweichen, auch gelöschter. Ein UPDATE allein aus den Spalten reicht nicht: ein unter „Lena“ verdecktes Flag
 /// *Markiert* und das Datum der Frage stehen nur im Log. Danach werden diese Spalten aller Buchungen neu gelesen und mit
 /// dem Replay verglichen; eine Abweichung oder eine Buchung nur auf einer Seite bricht den Start ab und lässt die
-/// Datenbank unverändert (eine Transaktion). Das Log wird nur gelesen (ADR 0013 Punkt 7). Liefert die Zahl der
-/// umgeschriebenen Buchungen, ohne Lauf 0.
-let internal migrateLenaFlagsToQuestionsOn (conn: SqliteConnection) : int =
+/// Datenbank unverändert (eine Transaktion). Das Log wird nur gelesen (ADR 0013 Punkt 7). Ohne Lauf `None`.
+let internal migrateLenaFlagsToQuestionsOn (conn: SqliteConnection) : LenaFlagMigration option =
     if conn.State <> System.Data.ConnectionState.Open then
         conn.Open()
 
@@ -1939,13 +1948,13 @@ let internal migrateLenaFlagsToQuestionsOn (conn: SqliteConnection) : int =
         ) > 0L
 
     if isDone null then
-        0
+        None
     else
       lock lenaFlagsToQuestionsGate (fun () ->
         use tx = conn.BeginTransaction()
 
         if isDone tx then
-            0
+            None
         else
             let marksOf (entries: Entry list) =
                 entries |> List.map (fun e -> e.Id, (e.FlagColor, e.FlagName, e.OpenQuestion)) |> Map.ofList
@@ -1956,9 +1965,17 @@ let internal migrateLenaFlagsToQuestionsOn (conn: SqliteConnection) : int =
             let outdated =
                 replayed
                 |> List.filter (fun e ->
-                    Map.tryFind e.Id before |> Option.exists (fun marks -> marks <> expected.[e.Id]))
+                    let marks = Map.tryFind e.Id before
+                    marks.IsSome && marks <> Map.tryFind e.Id expected)
+            let deviatedBefore =
+                outdated
+                |> List.filter (fun e ->
+                    match Map.tryFind e.Id before with
+                    | Some (_, name, _) -> not (isLenaFlagName name)
+                    | None -> false)
 
-            // Ein UPDATE je Buchung mit Absicht: es sind nur die mit einem Lena-Flag, alle in derselben Transaktion.
+            // Ein UPDATE je Buchung mit Absicht: es sind die mit einem Lena-Flag (und `deviatedBefore`), alle in derselben
+            // Transaktion.
             for entry in outdated do
                 conn.Execute(
                     """UPDATE ledger_entries
@@ -1991,7 +2008,10 @@ let internal migrateLenaFlagsToQuestionsOn (conn: SqliteConnection) : int =
             |> ignore
 
             tx.Commit()
-            List.length outdated)
+            Some
+                { Rewritten = List.length outdated
+                  OpenQuestions = replayed |> List.filter (fun e -> e.OpenQuestion.IsSome && e.Removal.IsNone) |> List.length
+                  DeviatedBefore = deviatedBefore |> List.map (fun e -> e.Id) })
 
 /// Legt die Ereignistabelle (ADR 0083) und die Kassenbuch-Tabellen auf der
 /// übergebenen Verbindung an, überführt ein früheres Log nach `events` (ledger-k9tm2), führt
@@ -2001,7 +2021,13 @@ let internal migrateLenaFlagsToQuestionsOn (conn: SqliteConnection) : int =
 /// von `Persistence.initializeDatabase`.
 let internal initializeLedgerSchemaOn (conn: SqliteConnection) =
     createLedgerSchemaOn conn
-    migrateLenaFlagsToQuestionsOn conn |> ignore
+    match migrateLenaFlagsToQuestionsOn conn with
+    | Some result ->
+        printfn "Lena-Flags auf Rückfragen umgestellt: %d Buchungen geändert, %d Fragen offen" result.Rewritten result.OpenQuestions
+        if not result.DeviatedBefore.IsEmpty then
+            let ids = result.DeviatedBefore |> List.map (fun (EntryId id) -> string id) |> String.concat ", "
+            eprintfn "Flag wich schon vor der Umstellung vom Ereignis-Log ab, es steht jetzt wie im Log: %s" ids
+    | None -> ()
     rebuildSplitIndexes conn |> ignore
 
 /// `initializeLedgerSchemaOn` auf der Datenbank der Anwendung, beim Serverstart.
