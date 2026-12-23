@@ -40,3 +40,11 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 6. Popover und aufgeklappte Auswahlfelder sind keine Ebenen (ADR 0125): Zurück schließt das Sheet, in dem sie stehen, oder verlässt die Seite (Worker design-system-b4k7r).
 7. Dass Esc in einem `FilterPopover` innerhalb eines Sheets unter 1024 px nur das Popover schließt, prüft kein Browser-Test (`preventDefault` in `FilterPopover.fs`, Fokus außerhalb des Kategorie-Pickers; Review design-system-b4k7r).
+
+**Weitere Bausteine ohne Aufrufer**
+
+8. Ohne Aufrufer in Seiten und Galerie: `Loading.ring`, `dots`, `cardLoading`, `buttonSpinner`, `progressIndeterminate`, `withShimmerNeon`, `withShake`, `successMessage`, `Modal.alert`, `loading`, `fullScreen`, `custom`, `footerWithLeft`. `PageHeader.calm` steht nur in der Galerie. In `styles.css` nutzt keine F#-Datei `.progress-track`, `.progress-segment` samt Farben, `.tx-actions`, `.tx-payee-edit`, `.top-action-bar*` (Worker design-system-cz7w7).
+
+**Screenreader**
+
+9. Der Toast am PC (`Toast.single`) trägt weder `role` noch `aria-live`, ein Screenreader sagt dort keine Meldung an (Worker budgeting-v7e3k).
