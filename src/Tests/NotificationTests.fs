@@ -209,6 +209,7 @@ let tickTests =
             story.Until (at 10 30, [ question ])
             Expect.equal (story.Sent |> List.map fst) [ "10:05" ] "eine Nachricht"
             Expect.isEmpty story.Reported "noch nicht eingetragen"
+            Expect.allEqual story.LogLines "Gemeldete Fragen nicht eingetragen: Exception" "nur der Typ im Log"
             story.MarkFails <- false
             story.Until (at 10 32)
             Expect.equal (story.Reported, story.Memory.Unsaved) (set [ question.QuestionId ], Set.empty) "nachgetragen"
@@ -229,6 +230,32 @@ let tickTests =
                 story.Sent
                 [ "10:05", "Roman hat dir eine Frage gestellt"; "10:10", "Roman hat dir eine Frage gestellt" ]
                 "je einmal"
+
+        testCase "eine Ablehnung bei einem Nutzer hält den anderen nicht auf und bleibt, wenn der andere eine Nachricht bekommt" <| fun () ->
+            let story = Story ()
+            let romansTopic = Topic "thema-von-roman-erfunden"
+            let sent = ResizeArray<string * UserId> ()
+            let ports =
+                { story.Ports with
+                    LoadPending = fun () -> async {
+                        let! pending = story.Ports.LoadPending ()
+                        let roman = { UserId = romanUserId; Topic = romansTopic; EnabledSince = story.EnabledSince }
+                        // Die dritte Frage gibt es erst ab 10:20.
+                        let asked = pending.OpenQuestions |> List.filter (fun q -> q.AskedAt <= story.Now)
+                        return { pending with Recipients = roman :: pending.Recipients; OpenQuestions = asked } }
+                    Send = fun message -> async {
+                        let toRoman = message.Topic = romansTopic
+                        sent.Add (story.Now.ToString "HH:mm", (if toRoman then romanUserId else lenaUserId))
+                        return if toRoman then Rejected 403 else Delivered } }
+            story.Open <- [ askedBy lenaUserId romanUserId (at 10 0); toLenaAt (at 10 0); toLenaAt (at 10 20) ]
+            for minute in 5 .. 40 do
+                story.Now <- at 10 minute
+                reportQuestionsWith (Some url) story.Memory ports |> run
+            Expect.equal
+                (List.ofSeq sent)
+                [ "10:05", romanUserId; "10:05", lenaUserId; "10:25", lenaUserId ]
+                "Roman ruht nach der Ablehnung, Lena bekommt beide"
+            Expect.equal (story.Memory.RefusedStatus (romanUserId, romansTopic)) (Some 403) "Romans Ablehnung steht noch"
 
         testCase "ohne Adresse von BB liest und sendet der Takt nichts" <| fun () ->
             let story = Story ()

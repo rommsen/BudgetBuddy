@@ -615,6 +615,29 @@ let isNtfyTickWired (worker: string) : bool =
       @"\brunTick\s*\(\)\s*:\s*Async<unit>\s*=\s*reportQuestionsWith\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+Notifications\.liveMemory\s+livePorts\b" ]
     |> List.forall (fun pattern -> Regex.IsMatch(code, pattern))
 
+/// Der Versand an ntfy in `Notifications.fs`: Das Thema ist ein Secret (ADR 0123). Es kommt aus dem kryptografischen Zufall,
+/// und der echte Client folgt keiner Umleitung, sonst ginge der Rumpf samt Thema an einen fremden Host. Kein Test darf den
+/// echten Client benutzen, deshalb hier.
+let isNtfySecretKept (notifications: string) : bool =
+    let code = fst (lex notifications)
+    [ @"\bnewTopic\s*\(\)\s*:\s*Topic\s*=\s*Topic\s*\(RandomNumberGenerator\.GetString\s*\(topicAlphabet,\s*22\)\)"
+      @"\bliveHttp\s*=\s*lazy\s*\(httpClientOn\s*\(new SocketsHttpHandler\s*\(AllowAutoRedirect\s*=\s*false\)\)\)"
+      @"\bliveSend\s*\(message:\s*NtfyMessage\)\s*:\s*Async<SendResult>\s*=\s*sendWith\s+liveHttp\.Value\s+message\b" ]
+    |> List.forall (fun pattern -> Regex.IsMatch(code, pattern))
+
+/// Die Einstellungen lesen dasselbe Gedächtnis wie der Takt: Mit einem eigenen zeigten sie nie eine Ablehnung, und eine
+/// Testnachricht höbe sie nicht auf.
+let isNotificationsApiWired (api: string) : bool =
+    Regex.IsMatch(
+        fst (lex api),
+        @"\bnotificationsApi\s*\(user:\s*RequestUser\)\s*:\s*NotificationsApi\s*=\s*notificationsApiWith\s+Persistence\.getConnection\s+Notifications\.liveMemory\s+Notifications\.liveSend\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+user\b")
+
+/// `Program.fs` legt die Tabellen der Nachrichten nach der Datenbank und vor `app.Run` an. Die Tests legen sie selbst an.
+let isNotificationsSchemaWired (program: string) : bool =
+    Regex.IsMatch(
+        fst (lex program),
+        @"Persistence\.initializeDatabase\s*\(\s*\)[\s\S]*?Server\.Notifications\.initializeNotificationsSchema\s*\(\s*\)[\s\S]*?app\.Run\s*\(")
+
 /// `livePorts` trägt die Netzports, Tests dürfen ihn nicht anfassen (`NetworkCallGuardTests.fs`). Das
 /// Verhalten von Speicher und Schlüsseln prüfen die Tests direkt, hier bleibt nur der Anschluss.
 let isLivePortsStorageWired (session: string) : bool =
@@ -832,6 +855,36 @@ let hostedServiceGuardTests =
                 let changed = worker.Replace(real, fake)
                 Expect.notEqual changed worker $"{real} steht im Quelltext"
                 Expect.isFalse (isNtfyTickWired changed) $"Gegenbeweis: {fake} statt {real}"
+
+        testCase "das Thema bei ntfy ist kryptografischer Zufall und folgt keiner Umleitung" <| fun () ->
+            let notifications = serverSources "Notifications.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isNtfySecretKept notifications) "sonst lässt sich das Thema erraten oder geht an einen fremden Host"
+            for real, broken in
+                [ "AllowAutoRedirect = false", "AllowAutoRedirect = true"
+                  "RandomNumberGenerator.GetString (topicAlphabet, 22)", "Random.Shared.GetString (topicAlphabet, 22)"
+                  "(topicAlphabet, 22)", "(topicAlphabet, 6)"
+                  "sendWith liveHttp.Value message", "sendWith (new HttpClient ()) message" ] do
+                let changed = notifications.Replace(real, broken)
+                Expect.notEqual changed notifications $"{real} steht im Quelltext"
+                Expect.isFalse (isNtfySecretKept changed) $"Gegenbeweis: {broken}"
+
+        testCase "die Einstellungen der Nachrichten teilen Gedächtnis und Versand mit dem Takt" <| fun () ->
+            let api = serverSources "Api.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isNotificationsApiWired api) "sonst zeigen die Einstellungen keine Ablehnung"
+            for real, fake in
+                [ "Notifications.liveMemory", "(Notifications.DeliveryMemory())"
+                  "Notifications.liveSend", "(fun _ -> async.Return Notifications.Delivered)" ] do
+                let changed = api.Replace(real, fake)
+                Expect.notEqual changed api $"{real} steht im Quelltext"
+                Expect.isFalse (isNotificationsApiWired changed) $"Gegenbeweis: {fake} statt {real}"
+
+        testCase "Program.fs legt die Tabellen der Nachrichten an" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isNotificationsSchemaWired program) "sonst fehlen sie in der Produktion"
+            let call = "Server.Notifications.initializeNotificationsSchema()"
+            for changed in [ program.Replace(call, ""); program.Replace(call, "// " + call) ] do
+                Expect.notEqual changed program "der Aufruf steht im Quelltext"
+                Expect.isFalse (isNotificationsSchemaWired changed) "Gegenbeweis: fehlt oder steht im Kommentar"
 
         testCase "die Ports des Servers nutzen den echten Speicher und die echten Schlüssel" <| fun () ->
             let session = serverSources "ComdirectAuthSession.fs" |> List.exactlyOne |> snd
