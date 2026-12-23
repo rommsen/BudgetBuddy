@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 20:47 -- Review-Lauf: 4fd2bac3..2242171e
+
+**Type:** Review / Review-Lauf
+**Bereich:** 4fd2bac3..2242171e (infrastructure-pdp2v, design-system-b4k7r)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 21, verworfen 0, Rückfrage 1, Ticket 0, Kann-Sammlung 3
+**Commits:** 9efee19a, 8b8f6726, 2018510f, 2242171e
+**Verworfen:** keine
+**Rückfrage:** „3 von 3 angewendet“ und „geschrieben“ bei Targets anwenden weglassen (Prüfliste)
+**Verifikation:** VERIFY: PASS (dotnet 7406, node 589). Sweeps 62 von 63 grün, rot war nur der Gegenbeweis T10: Der Browser schließt das Sheet jetzt selbst. Test angepasst (2242171e) und einzeln grün gelaufen, der ganze Sweep-Lauf nicht wiederholt
+
+---
+
 ## 2026-12-23 20:22 -- Task verified and completed: design-system-b4k7r - "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
 
 **Type:** Work / Task completion
