@@ -11,19 +11,19 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 1
+- **Doing:** 1
 - **Done:** 230
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
 - **ledger-q8a02** — "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen" (bug) — `todo/ledger-q8a02-zahl-zu-pruefen-bleibt-stehen.md`
-- **ledger-k5g7c** — "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung" (bug) — `todo/ledger-k5g7c-memo-der-gegenbuchung-geht-verloren.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-k5g7c** — "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung" (bug) — `doing/ledger-k5g7c-memo-der-gegenbuchung-geht-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
