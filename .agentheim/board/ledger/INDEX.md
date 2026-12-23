@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 229
+- **Doing:** 0
+- **Done:** 230
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-qg85z** — "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt" (bug) — `doing/ledger-qg85z-bewertung-kopf-und-doppeltes-wiederherstellen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-qg85z** — "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt" (bug) — `done/ledger-qg85z-bewertung-kopf-und-doppeltes-wiederherstellen.md`
 - **ledger-xh9mz** — "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen" (feature) — `done/ledger-xh9mz-antworten-zu-rueckfragen-und-historie.md`
 - **ledger-fkbqw** — "Nachrichten bei neuen Fragen über Web-Push statt ntfy" (feature) — `done/ledger-fkbqw-nachrichten-ueber-web-push-statt-ntfy.md`
 - **ledger-g6jy5** — "„Fragen an dich“ in der Übersicht, eine nach der anderen" (feature) — `done/ledger-g6jy5-fragen-an-dich-in-der-uebersicht.md`

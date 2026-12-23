@@ -498,12 +498,36 @@ let private priceEffect
 /// Auf Cent, kaufmännisch.
 let private toCents (amount: decimal) : decimal = Math.Round(amount, 2, MidpointRounding.AwayFromZero)
 
+/// Der Betrag einer Bewertung und sein Ausgleich, ohne Rücksicht auf den Takt, auf Cent. Außerhalb des Budgets immer
+/// Marktwert der gezählten Positionen minus Kontostand (`Full`). Im Budget-Konto ebenso, solange kein Kauf oder Verkauf
+/// unzugeordnet ist und kein Übertrag ohne Stücke im Bestand steht (`unassignedTrade`), sonst nur der Kurseffekt auf die
+/// Stückzahl der Basis (`PriceEffectOnly`), ohne Basis 0. Für die Buchung (`valueAccount`) und ihre Ankündigung im Kopf
+/// (`depotAccountView`, ledger-qg85z).
+let private valuationAmount
+    (account: LedgerAccount)
+    (valuations: RecordedValuation list)
+    (transfers: AccountTransfer list)
+    (balance: Money)
+    (positions: ValuationPosition list)
+    : ValuationBalancing * Money =
+    let full = (positions |> List.sumBy (fun p -> p.Value.Amount)) - balance.Amount
+    let balancing, amount =
+        match account.BudgetAxis with
+        | OutsideBudget -> Full, full
+        | InBudget ->
+            let baseline = baseValuation valuations
+            let quantities = positions |> List.map (fun p -> p.Isin, p.Quantity) |> quantitiesOf
+            if not (unassignedTrade baseline transfers quantities) then Full, full
+            else
+                match baseline, List.tryLast (liveValuations valuations) with
+                | Some b, Some last -> PriceEffectOnly, priceEffect b last positions
+                | _ -> PriceEffectOnly, 0m
+    balancing, { balance with Amount = toCents amount }
+
 /// **KontoBewerten** für ein Konto des Depots (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 Punkt 5, 2026-12-21 und
-/// 2026-12-22):
-/// Marktwert der gezählten Positionen, Kurszeitpunkt des Kontos, Takt, dann der Betrag. Außerhalb des Budgets immer
-/// Marktwert minus Kontostand (`Full`, ohne Kategorie). Im Budget-Konto Marktwert minus Kontostand, solange kein Kauf
-/// oder Verkauf unzugeordnet ist und kein Übertrag ohne Stücke im Bestand steht (`unassignedTrade`), sonst nur der
-/// Kurseffekt auf die Stückzahl der Basis (`PriceEffectOnly`); beides mit der Kategorie `readyToAssign`. Datum ist der Berliner Tag des Kurszeitpunkts. Rein.
+/// 2026-12-22): Marktwert der gezählten Positionen, Kurszeitpunkt des Kontos, Takt, dann der Betrag
+/// (`valuationAmount`). Im Budget-Konto mit der Kategorie `readyToAssign`, außerhalb ohne. Datum ist der Berliner Tag des
+/// Kurszeitpunkts. Rein.
 let valueAccount
     (zone: TimeZoneInfo)
     (observation: DepotHoldingsObservation)
@@ -525,18 +549,7 @@ let valueAccount
     if not (valuationDue zone input.Valuations pricedAt) then NotDue
     else
     let positions = List.map2 toValuationPosition counted amounts
-    let full = marketValue.Amount - input.Balance.Amount
-    let balancing, amount =
-        match input.Account.BudgetAxis with
-        | OutsideBudget -> Full, full
-        | InBudget ->
-            let baseline = baseValuation input.Valuations
-            if not (unassignedTrade baseline input.Transfers (holdingQuantities counted)) then Full, full
-            else
-                match baseline, List.tryLast live with
-                | Some b, Some last -> PriceEffectOnly, priceEffect b last positions
-                | _ -> PriceEffectOnly, 0m
-    let amount = toCents amount
+    let balancing, amount = valuationAmount input.Account input.Valuations input.Transfers input.Balance positions
     let category =
         match input.Account.BudgetAxis with
         | OutsideBudget -> Ok None
@@ -544,7 +557,7 @@ let valueAccount
             match readyToAssign with
             | Some category -> Ok (Some category)
             | None -> Error readyToAssignMissingReason
-    match amount, category with
+    match amount.Amount, category with
     | 0m, _ -> ZeroAmount
     | _, Error reason -> NotValuable reason
     | _, Ok category ->
@@ -552,7 +565,7 @@ let valueAccount
         ValuationDue {
             AccountId = input.Account.Id
             Date = DateTime(day.Year, day.Month, day.Day)
-            Amount = { Amount = amount; Currency = marketValue.Currency }
+            Amount = amount
             Category = category
             MarketValue = marketValue
             BalanceBefore = input.Balance
@@ -604,6 +617,47 @@ let accountHistory
             | Some (position, _) -> Some { Position = position; Amount = entry.Amount }
             | None -> None)
     valuations, transfers
+
+/// Warum eine gelöschte Bewertung nicht zurückkommt: sie und eine lebende Bewertung des Kontos schließen sich aus.
+type ValuationRestoreConflict =
+    /// Die lebende ist die spätere, sie hat ohne die gelöschte ausgeglichen.
+    | ValuedSinceDeletion
+    /// Die lebende ist die frühere, die gelöschte hat ohne sie ausgeglichen.
+    | EarlierValuationIsBack
+
+/// Schließt sich die gelöschte Bewertung `deleted` mit einer lebenden desselben Kontos aus (ledger-qg85z)? Zwei
+/// Bewertungen schließen sich aus, wenn die frühere gelöscht war, als die spätere geschrieben wurde (Ereignisreihenfolge):
+/// die spätere enthält dann den Betrag der früheren, zusammen zählten beide doppelt. Rechnete die spätere mit der
+/// früheren, gehören beide in den Stand. `entries` und `events` wie in `accountHistory`. Rein.
+let valuationRestoreConflict
+    (deleted: EntryId)
+    (entries: Entry list)
+    (events: (int64 * LedgerEvent) list)
+    : ValuationRestoreConflict option =
+    let valuedAt =
+        events
+        |> List.choose (fun (position, e) -> match e.Body with ValuationRecorded _ -> Some (e.EntryId, position) | _ -> None)
+        |> Map.ofList
+    let wasDeletedAt (position: int64) (entryId: EntryId) =
+        events
+        |> List.filter (fun (at, e) -> e.EntryId = entryId && at < position)
+        |> List.sortBy fst
+        |> List.choose (fun (_, e) ->
+            match e.Body with
+            | EntryDeletedInBb _ -> Some true
+            | EntryRestoredInBb _ -> Some false
+            | _ -> None)
+        |> List.tryLast
+        |> Option.defaultValue false
+    let conflictWith (own: int64) (living: EntryId, position: int64) =
+        if position > own && wasDeletedAt position deleted then Some ValuedSinceDeletion
+        elif position < own && wasDeletedAt own living then Some EarlierValuationIsBack
+        else None
+    let living =
+        entries
+        |> List.filter (fun e -> e.Removal.IsNone && e.Id <> deleted)
+        |> List.choose (fun e -> valuedAt |> Map.tryFind e.Id |> Option.map (fun position -> e.Id, position))
+    valuedAt |> Map.tryFind deleted |> Option.bind (fun own -> living |> List.tryPick (conflictWith own))
 
 /// Der Stand eines Kontos: die Summe seiner nicht gelöschten Buchungen in EUR. Für die Bewertung
 /// (`CommandHandlers.recordDepotHoldings`) und die Lesesicht der Depot-Ansicht (`QueryHandlers.getDepotAccountView`).
@@ -811,11 +865,12 @@ let depotAccountView (zone: TimeZoneInfo) (input: DepotAccountViewInput) : Depot
             let gain = sumMoney currency (pairs |> List.map fst)
             let cost = pairs |> List.sumBy (fun (_, c) -> c.Amount)
             Some gain, (if cost = 0m then None else Some (gain.Amount / cost * 100m))
-    let marketValue =
+    let valued =
         let values = counted |> List.map (fun p -> p.Value)
         let amounts = values |> List.choose id
         if amounts.Length <> values.Length || amounts |> List.exists (fun m -> m.Currency <> currency) then None
-        else Some (sumMoney currency amounts)
+        else Some (List.map2 toValuationPosition counted amounts)
+    let marketValue = valued |> Option.map (List.map (fun p -> p.Value) >> sumMoney currency)
     let valuedOn = liveValuations input.Valuations |> List.tryLast |> Option.map (fun v -> v.Payload.Date)
     let unassigned =
         input.Gap
@@ -842,6 +897,8 @@ let depotAccountView (zone: TimeZoneInfo) (input: DepotAccountViewInput) : Depot
       ValuedOn = valuedOn
       MarketValue = marketValue
       MarketValueOverBalance = marketValue |> Option.map (fun m -> { m with Amount = m.Amount - input.Balance.Amount })
+      NextValuation =
+        valued |> Option.map (valuationAmount input.Account input.Valuations input.Transfers input.Balance >> snd)
       PricedAt = input.Latest |> Option.map (fun o -> accountPricedAt zone o counted)
       PriceChangeSinceValuation = priceChangeSinceValuation input.Valuations counted
       Fetch =

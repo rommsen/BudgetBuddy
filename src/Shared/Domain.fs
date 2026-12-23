@@ -1969,8 +1969,9 @@ type DepotFetchView = {
 /// nach der heutigen Zuordnung, Summen (Wert über die Positionen mit Wert, Einstand und Gewinn/Verlust über die mit
 /// Einstand, jede `None`, wenn ein Betrag nicht in der Währung des Kontostands steht), der Kontostand, der Tag der
 /// letzten nicht gelöschten Bewertung, der **Kurswert** der Papiere ohne Marke „neu“ mit Kurszeitpunkt (UTC) und
-/// gegenüber dem Stand, die Kursänderung seit der letzten Bewertung auf die Stückzahl der Basis, der Abruf und bei
-/// einem Konto im Budget der Befund „Kauf oder Verkauf nicht zugeordnet“.
+/// gegenüber dem Stand, der Betrag, den die Bewertung mit dem jüngsten Bestand buchen würde (`NextValuation`, ohne
+/// Rücksicht auf den Takt, `None` ohne Kurswert), die Kursänderung seit der letzten Bewertung auf die Stückzahl der
+/// Basis, der Abruf und bei einem Konto im Budget der Befund „Kauf oder Verkauf nicht zugeordnet“.
 type DepotAccountView = {
     AccountId: Guid
     DepotId: Guid
@@ -1984,6 +1985,7 @@ type DepotAccountView = {
     ValuedOn: DateTime option
     MarketValue: Money option
     MarketValueOverBalance: Money option
+    NextValuation: Money option
     PricedAt: DateTime option
     PriceChangeSinceValuation: Money option
     Fetch: DepotFetchView

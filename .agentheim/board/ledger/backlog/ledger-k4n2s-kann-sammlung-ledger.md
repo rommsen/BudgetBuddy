@@ -376,3 +376,4 @@ Sammelstelle für Befunde, die stimmen, aber die Schwelle der Backlog-Disziplin 
 - **Verifier 2026-12-23 (ledger-fkbqw)**: „Auf diesem Gerät kommen keine Nachrichten mehr an“ verschwindet nur durch Einschalten, nicht durch Wegklicken.
 - **Review-Lauf 2026-12-23 (ledger-fkbqw, review-tests)**: Scheitert `navigate` nach dem Tipp, öffnet `push-sw.js` ein neues Fenster. Dieser letzte Ausweg hat keinen Test.
 - **Review-Lauf 2026-12-23 (ledger-xh9mz, review-tests)**: Die Sperre des Links „Erledigt“ im Kasten beim Durchgehen ist im Zustand geprüft, die Anzeige (`questionBusy` in `Ledger/View.fs`) nicht.
+- Work-Lauf 2026-12-23 (ledger-qg85z, Worker): Ein Budget-Wertpapierkonto ohne gezähltes Papier und ohne Bewertung, dessen Stand nicht aus einem Übertrag in nur eine Richtung kommt (etwa aus einer gewöhnlichen Buchung), kündigt im Kopf weiter Kurswert minus Stand an, obwohl die Bewertung dort nichts bucht (`NothingToValue`).

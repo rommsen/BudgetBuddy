@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 12:22 -- Task verified and completed: ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
+
+**Type:** Work / Task completion
+**Task:** ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
+**Summary:** Der Kopf eines Wertpapierkontos im Budget kündigt den Betrag an, den die Bewertung bucht, und erklärt einen Übertrag ohne Änderung im Bestand in einer eigenen Zeile. Von zwei gelöschten Bewertungen, deren spätere ohne die frühere rechnete, kommt nur noch eine zurück.
+**Duration:** 18m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 8
+**Tests added:** 9
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 12:03 -- Batch started: [ledger-qg85z]
 
 **Type:** Work / Batch start

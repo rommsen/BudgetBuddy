@@ -2078,22 +2078,17 @@ let private restoreTransfer (by: Decision) (entry: Entry) (deleted: EntryDeleted
 let valuationRestoreSupersededText =
     "Das Konto ist seitdem neu bewertet, die alte Bewertung lässt sich nicht zurückholen."
 
-/// Ist das Konto einer gelöschten Bewertung seit ihrem Löschen neu bewertet (nicht gelöschte Bewertung, die im Log nach
-/// dem Löschen steht)? Die neue hat ohne die alte ausgeglichen, zusammen zählten beide (ledger-eaab1). Eine spätere
-/// Bewertung von vor dem Löschen hat mit der alten gerechnet und steht dem Wiederherstellen nicht im Weg. Fehlt das
-/// Löschen im Log, zählt jede nicht gelöschte Bewertung als neuere.
-let private revaluedSinceDeletion (deleted: Entry) : Async<bool> =
+let valuationRestoreEarlierIsBackText = "Eine frühere Bewertung ist wieder da, zusammen zählten beide doppelt."
+
+/// Warum eine gelöschte Bewertung nicht zurückkommt (`Ledger.Depot.valuationRestoreConflict`), oder `None`.
+let private valuationRestoreRefusal (deleted: Entry) : Async<string option> =
     async {
         let! entries, events = Ledger.Persistence.loadAccountHistory deleted.AccountId
-        let deletedAt =
-            events
-            |> List.choose (fun (position, e) ->
-                match e.Body with
-                | EntryDeletedInBb _ when e.EntryId = deleted.Id -> Some position
-                | _ -> None)
-            |> List.tryLast
-        let valuations, _ = Ledger.Depot.accountHistory entries events
-        return valuations |> List.exists (fun v -> not v.Removed && deletedAt |> Option.forall (fun at -> v.Position > at))
+        return
+            Ledger.Depot.valuationRestoreConflict deleted.Id entries events
+            |> Option.map (function
+                | Ledger.Depot.ValuedSinceDeletion -> valuationRestoreSupersededText
+                | Ledger.Depot.EarlierValuationIsBack -> valuationRestoreEarlierIsBackText)
     }
 
 /// Der Befehl *GelöschteBuchungWiederherstellen* (ledger-z6sya, ADR 0092 Punkt 2, ledger-t8k2h), "Rückgängig" nach dem
@@ -2104,7 +2099,7 @@ let private revaluedSinceDeletion (deleted: Entry) : Async<bool> =
 /// läuft in `restoreTransfer` (ledger-w4r8t): ein ganzer Übertrag kommt samt anderer Seite zurück, eine Aufteilung mit
 /// Übertragszeilen samt ihren Gegenbuchungen (ledger-s2f8v, `restoreSplitGroup`). An der mit weggenommenen Gegenbuchung
 /// einer Übertragszeile (ohne eigenes Löschen) holt „Rückgängig“ die ganze Aufteilung zurück. Eine Bewertung kommt nicht
-/// zurück, wenn das Konto seit dem Löschen neu bewertet ist (`valuationRestoreSupersededText`, ledger-eaab1). Seit
+/// zurück, wenn sie sich mit einer lebenden Bewertung des Kontos ausschließt (`valuationRestoreRefusal`, ledger-qg85z). Seit
 /// ledger-cmd1j ohne POST nach YNAB (ADR 0119); ein alter offener Ersatz sperrt nicht mehr.
 let restoreDeletedEntry (by: Decision) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
@@ -2132,11 +2127,12 @@ let restoreDeletedEntry (by: Decision) (entryId: EntryId) : Async<Result<unit, s
                     ->
                     return! restoreTransfer by entry deleted
                 | Some _ ->
-                    let! superseded =
-                        if isValuationOrigin (Ledger.Domain.originOf events) then revaluedSinceDeletion entry
-                        else async.Return false
-                    if superseded then return Error valuationRestoreSupersededText
-                    else
+                    let! refusal =
+                        if isValuationOrigin (Ledger.Domain.originOf events) then valuationRestoreRefusal entry
+                        else async.Return None
+                    match refusal with
+                    | Some reason -> return Error reason
+                    | None ->
                         do!
                             Ledger.Persistence.appendAndApply [
                                 { EntryId = entryId

@@ -1,7 +1,7 @@
 ---
 id: ledger-qg85z
 title: "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
-status: doing
+status: done
 type: bug
 context: ledger
 created: 2026-12-22
@@ -65,3 +65,40 @@ Verfeinert am 2026-12-23. Zeilennummern gelten für Stand 83e5b1a4.
 - Keine neue Skizze nötig (spätere Änderung an einer gebauten Seite). Die Skizze in `design/skizzen/ledger-qj7tk/` zeigt den Normalfall mit drei Zeilen und bleibt gültig.
 - Den zweiten Fehler erreicht man praktisch nur mit zwei Geräten oder Tabs, weil in der Liste nur die zuletzt gelöschte Zeile „Rückgängig“ zeigt. Roman will die Sperre trotzdem (2026-12-23).
 - Nicht Teil der Task: Der Knopf „Rückgängig“ bleibt nach einer dauerhaften Ablehnung stehen (Kann-Sammlung ledger-k4n2s), und ein Übertrag, zu dem nie Stücke kommen, hält das Konto beim Kurseffekt (Folge von ADR 0117).
+
+## Outcome
+
+- **Kopf:** `Ledger.Depot.valuationAmount` (rein) wählt zwischen vollem Ausgleich und Kurseffekt samt Betrag. `valueAccount` und `depotAccountView` rufen beide sie auf. `DepotAccountView.NextValuation` trägt den Betrag ohne Rücksicht auf den Takt, `None` ohne Kurswert. `depotGapDisplay` zeigt ihn im Budget in der letzten Zeile und davor „Übertrag ohne Änderung im Bestand“ mit der Differenz, wenn er auf den Cent von Kurswert minus Stand abweicht.
+- **Wiederherstellen:** `Ledger.Depot.valuationRestoreConflict` (rein) ersetzt `revaluedSinceDeletion`: Zwei Bewertungen schließen sich aus, wenn die frühere gelöscht war, als die spätere geschrieben wurde. `restoreDeletedEntry` lehnt dann ohne Ereignis ab, mit dem heutigen Text oder mit „Eine frühere Bewertung ist wieder da, zusammen zählten beide doppelt.“ (`valuationRestoreEarlierIsBackText`).
+- **Fixtures:** `scripts/depot-fixture.mjs` trägt `NextValuation`. `scripts/layout-states.mjs` und die Vergleiche der Skizzen bauen ihre Ansichten aus dieser Datei, eigene Records mit `DepotAccountView` gibt es dort nicht.
+
+**Tests:** 9 neue (`LedgerValuationTests` 4, `LedgerDepotViewTests` 3, `LedgerDepotViewClientTests` 2), dazu ein bestehender Client-Test, dessen Daten das neue Feld mitsetzen. Rot vor dem Fix, mit dem neuen Feld zunächst auf dem alten Wert Kurswert minus Stand:
+- „Übertrag ohne Stücke im Bestand: eigene Zeile …“: erwartet vier Zeilen mit −500,00 € und 0,00 €, war drei Zeilen mit −500,00 € für „Zu verteilen“. Der Test enthält auch den Kurs 101 und den Verkauf.
+- „Der angekündigte Betrag der nächsten Bewertung ist der, den die Bewertung bucht“: erwartet 0, war −500 (Übertrag hinein ohne Stücke). Acht Fälle, je gegen `valueAccount`.
+- „Ohne Basis, mit Übertrag hinein und ohne Stücke kündigt die Sicht 0 an“: erwartet 0, war −500.
+- „Von zwei gelöschten Bewertungen … kommt nur eine zurück“ (erster Weg): erwartet Ablehnung, war `Ok ()`.
+- „Ein weiteres Löschen der früheren Bewertung hebt die Sperre nicht auf“ (zweiter Weg): erwartet Ablehnung, war `Ok ()`.
+
+Die vier übrigen halten Verhalten fest und waren schon vorher grün: umgekehrte Reihenfolge, spätere rechnete mit der früheren (beide Reihenfolgen), drei Zeilen bei vollem Ausgleich, Betrag ohne Takt und ohne Kurswert. Die drei Wiederherstellen-Tests aus ledger-eaab1 (Randfälle der Depotbewertung) sind unverändert grün.
+
+**Gate:** `./verify.sh` endet mit `VERIFY: PASS` (dotnet 7270 grün, node 567 grün), Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qg85z.gate.log`. Danach keine Datei im Worktree geändert. Sweeps nicht gelaufen, die sichtbare Änderung braucht sie einmal auf dem Endstand.
+
+**Screenshots** (gemockte Fixtures mit einem Übertrag von 5.000 €, Kopf mit vier Zeilen, selbst angesehen, nichts abgeschnitten):
+- 412 px: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qg85z-shots/handy-412.png`, nur der Kopf: `handy-412-kopf.png` im selben Ordner
+- PC, 1440 px: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qg85z-shots/pc-1440.png`, nur der Kopf: `pc-1440-kopf.png` im selben Ordner
+
+Die Beispielseite `/styleguide` ist unverändert, ihr Hinweis zu `Card.valuationGap` stimmt weiter.
+
+**README:** `check:readme-delta` mit leerem Delta und `--hand` endet mit Exit 0, „Ganz nachlesen: keine Einträge“. Kein anderer BC betroffen (die Beschreibung von `Card.valuationGap` in der design-system-README bleibt richtig).
+
+Kann-Sammlung: Ein Budget-Konto ohne gezähltes Papier und ohne Bewertung, dessen Stand nicht aus einem Übertrag in nur eine Richtung kommt (etwa aus einer gewöhnlichen Buchung), kündigt weiter Kurswert minus Stand an, die Bewertung bucht dort nichts (`NothingToValue`). Das war schon vorher so.
+
+Handänderungen ledger:
+- ALT: Hat das Konto seit dem Löschen eine neue, nicht gelöschte Bewertung, lehnt „Rückgängig“ (`restoreDeletedEntry`) mit „Das Konto ist seitdem neu bewertet, die alte Bewertung lässt sich nicht zurückholen.“ ab (`valuationRestoreSupersededText`, ledger-eaab1); eine spätere Bewertung von vor dem Löschen hindert es nicht.
+  NEU: Zwei Bewertungen eines Kontos schließen sich aus, wenn die frühere gelöscht war, als die spätere geschrieben wurde (Ereignisreihenfolge, `Ledger.Depot.valuationRestoreConflict`, rein, ledger-qg85z): die spätere hat ohne die frühere ausgeglichen, zusammen zählten beide doppelt. „Rückgängig“ (`restoreDeletedEntry`) lehnt eine Bewertung ab, die sich mit einer nicht gelöschten des Kontos ausschließt: ist die nicht gelöschte die spätere, mit „Das Konto ist seitdem neu bewertet, die alte Bewertung lässt sich nicht zurückholen.“ (`valuationRestoreSupersededText`, ledger-eaab1), ist sie die frühere, mit „Eine frühere Bewertung ist wieder da, zusammen zählten beide doppelt.“ (`valuationRestoreEarlierIsBackText`). Rechnete die spätere mit der früheren, lassen sich beide zurückholen.
+- ALT: der Kurswert der Papiere ohne Marke „neu“ mit Kurszeitpunkt und gegenüber dem Stand, die Kursänderung
+  NEU: der Kurswert der Papiere ohne Marke „neu“ mit Kurszeitpunkt und gegenüber dem Stand, der Betrag, den die **Bewertung** mit dem jüngsten Bestand buchen würde (`NextValuation`, ohne Rücksicht auf den Takt, fehlt ohne Kurswert; dieselbe Funktion `Ledger.Depot.valuationAmount` wie in `valueAccount`, ledger-qg85z), die Kursänderung
+- ALT: im Budget „Mit der nächsten Bewertung nach „Zu verteilen““ mit Kurswert minus Stand, auch bei einem Übertrag ohne Stücke im Bestand, bei dem die Bewertung nur den Kurseffekt bucht (ledger-eaab1), außerhalb
+  NEU: im Budget „Mit der nächsten Bewertung nach „Zu verteilen““ mit dem Betrag, den die Bewertung bucht (`NextValuation`); weicht er bei einem Übertrag ohne Stücke im Bestand von Kurswert minus Stand ab, steht davor die Zeile „Übertrag ohne Änderung im Bestand“ mit der Differenz (ledger-qg85z); außerhalb
+- ALT: dazu eine **Bewertung**, deren Konto seit dem Löschen neu bewertet ist (`valuationRestoreSupersededText`, ledger-eaab1).
+  NEU: dazu eine **Bewertung**, die sich mit einer nicht gelöschten Bewertung des Kontos ausschließt (`valuationRestoreSupersededText` oder `valuationRestoreEarlierIsBackText`, ledger-qg85z).

@@ -169,7 +169,7 @@ let private securities (id: LedgerAccountId) (axis: BudgetAxis) : LedgerAccount 
     { Id = id; Name = "Konto erfunden"; Kind = SecuritiesAccount; BudgetAxis = axis; Link = BbOwned; Closed = false }
 
 /// Die Lesesicht wie `QueryHandlers.getDepotAccountView`: der Befund aus `unassignedTradeGap`, ohne Kauf-Kandidat.
-let private viewOf (account: LedgerAccount) (assignments: SecurityAssignment list) (positions: HoldingPosition list) (valuations: RecordedValuation list) (balance: decimal) =
+let private viewWith (transfers: AccountTransfer list) (account: LedgerAccount) (assignments: SecurityAssignment list) (positions: HoldingPosition list) (valuations: RecordedValuation list) (balance: decimal) =
     let depotState = state assignments
     let counted = countedPositions depotState account.Id positions
     depotAccountView berlin {
@@ -177,9 +177,11 @@ let private viewOf (account: LedgerAccount) (assignments: SecurityAssignment lis
         Account = account
         Latest = Some { DepotId = DepotId (Guid.NewGuid()); ObservedAt = DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc); StatementTime = None; Total = None; Positions = positions }
         Valuations = valuations
-        Transfers = []
+        Transfers = transfers
         Balance = eur balance
-        Gap = unassignedTradeGap account valuations [] counted |> Option.map (fun gap -> gap, None) }
+        Gap = unassignedTradeGap account valuations transfers counted |> Option.map (fun gap -> gap, None) }
+
+let private viewOf = viewWith []
 
 [<Tests>]
 let viewTests =
@@ -264,6 +266,51 @@ let viewTests =
                 (gap |> Option.map (fun g -> g.Isin, g.SecurityName, g.QuantityDifference, g.UnitValue))
                 (Some (isinA, "Fonds erfunden", -10m, None))
                 "10 Stück weniger, ohne Position kein Wert je Stück"
+        }
+        // Regression (ledger-qg85z): die Sicht kündigte bei einem Übertrag ohne Stücke im Bestand Kurswert minus Stand an,
+        // die Bewertung bucht nur den Kurseffekt. Je Fall steht der erwartete Betrag da, und `valueAccount` bucht ihn mit
+        // denselben Daten im Folgemonat der Basis.
+        test "Der angekündigte Betrag der nächsten Bewertung ist der, den die Bewertung bucht" {
+            let november = valuation 10L (DateTime(2026, 11, 27)) [ isinA, 10m, 1000m ]
+            let into, out = { Position = 11L; Amount = eur 500m }, { Position = 11L; Amount = eur -500m }
+            let cases =
+                [ "voller Ausgleich ohne Übertrag", InBudget, [ november ], [], 10m, 1010m, 1000m, 10m
+                  "Übertrag hinein mit Stücken", InBudget, [ november ], [ into ], 15m, 1515m, 1500m, 15m
+                  "Übertrag hinein ohne Stücke, Kurs gleich", InBudget, [ november ], [ into ], 10m, 1000m, 1500m, 0m
+                  "Übertrag hinein ohne Stücke, Kurs 101", InBudget, [ november ], [ into ], 10m, 1010m, 1500m, 10m
+                  "Übertrag hinaus, Stücke noch da", InBudget, [ november ], [ out ], 10m, 1010m, 500m, 10m
+                  "Stücke ohne Übertrag", InBudget, [ november ], [], 15m, 1515m, 1000m, 10m
+                  "Stücke ohne Übertrag, ohne Basis", InBudget, [], [], 10m, 1010m, 0m, 0m
+                  "außerhalb des Budgets", OutsideBudget, [ november ], [ into ], 10m, 1010m, 1500m, -490m ]
+            for name, axis, valuations, transfers, quantity, value, balance, expected in cases do
+                let account = securities budgetPaper axis
+                let positions = [ position isinA quantity value None ]
+                let view = viewWith transfers account [ assigned isinA budgetPaper Classified ] positions valuations balance
+                Expect.equal view.NextValuation (Some (eur expected)) $"{name}: angekündigt"
+                let observation =
+                    { DepotId = DepotId (Guid.NewGuid()); ObservedAt = DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)
+                      StatementTime = None; Total = None; Positions = positions }
+                let readyToAssign : CategoryRef = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "Inflow: Ready to Assign" }
+                let booked =
+                    match
+                        valueAccount berlin observation (Some readyToAssign)
+                            { Account = account; Counted = positions; Valuations = valuations; Transfers = transfers; Balance = eur balance }
+                    with
+                    | ValuationDue payload -> payload.Amount
+                    | ZeroAmount -> eur 0m
+                    | other -> failtest $"{name}: keine Bewertung, {other}"
+                Expect.equal booked (eur expected) $"{name}: gebucht"
+        }
+        test "Ohne Basis, mit Übertrag hinein und ohne Stücke kündigt die Sicht 0 an" {
+            let view = viewWith [ { Position = 11L; Amount = eur 500m } ] (securities budgetPaper InBudget) [] [] [] 500m
+            Expect.equal (view.MarketValueOverBalance, view.NextValuation) (Some (eur -500m), Some (eur 0m)) "nur der Kurseffekt"
+        }
+        test "Der Takt zählt für den angekündigten Betrag nicht, ohne Kurswert gibt es keinen" {
+            let account, assignments = securities budgetPaper InBudget, [ assigned isinA budgetPaper Classified ]
+            let paper = position isinA 10m 1010m None
+            let sameMonth = [ valuation 10L (DateTime(2026, 12, 18)) [ isinA, 10m, 1000m ] ]
+            Expect.equal (viewOf account assignments [ paper ] sameMonth 1000m).NextValuation (Some (eur 10m)) "Dezember schon bewertet"
+            Expect.isNone (viewOf account assignments [ { paper with Value = None } ] sameMonth 1000m).NextValuation "Position ohne Wert"
         }
         test "Die Depotnummer erscheint nie ganz" {
             Expect.equal (depotNumberEnd "1234") "" "vier Zeichen"

@@ -480,6 +480,31 @@ let commandTests =
         Expect.wantSome (Ledger.CommandHandlers.readyToAssignCategoryOf (Server.Budgeting.CategoryList.loadOn conn)) "Zu verteilen"
     let valuationsIn (account: LedgerAccountId) =
         Ledger.Persistence.loadEntriesForAccount account |> run |> List.filter (fun e -> e.Payee = Some valuationPayee)
+    let supersededText = "Das Konto ist seitdem neu bewertet, die alte Bewertung lässt sich nicht zurückholen."
+    let expectOk (step: string) (result: Result<'a, string>) = Expect.isOk result step
+    let restore (entry: EntryId) = Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) entry |> run
+    let balanceOf (account: LedgerAccountId) = accountBalance (Ledger.Persistence.loadEntriesForAccount account |> run)
+    /// Bewertet 10 Stück am Tag `day` und liefert die neue Bewertung.
+    let valueAgain (depot: Depot) (budget: LedgerAccountId) (day: DateTime) (worth: decimal) : EntryId =
+        let before = valuationsIn budget |> List.map (fun e -> e.Id)
+        let observedAt = DateTime.SpecifyKind(day.AddHours 17.0, DateTimeKind.Utc)
+        record (observationOf depot observedAt [ position isinA 10m worth (day.AddHours 17.5) ]) |> run |> ignore
+        let added = valuationsIn budget |> List.filter (fun e -> not (List.contains e.Id before))
+        (Expect.wantSome (List.tryExactlyOne added) $"Bewertung am {day}").Id
+    /// Ein Budget-Konto mit Übertrag über 1.000 € und einer Bewertung vom 18.12. auf 1.050 €.
+    let firstValuation () : Depot * LedgerAccountId * EntryId =
+        seededReadyToAssign () |> ignore
+        let _, depot = setUp ()
+        let budget = classify depot isinA (OpenBudgetAccount $"qg85z-{Guid.NewGuid()} ETF")
+        transferInto budget 1000m
+        depot, budget, valueAgain depot budget (DateTime(2026, 12, 18)) 1050m
+    /// Die erste Bewertung gelöscht, die zweite (21.12., 1.060 €) ohne sie gerechnet, dann auch gelöscht.
+    let secondValuedWithoutFirst () : LedgerAccountId * EntryId * EntryId =
+        let depot, budget, first = firstValuation ()
+        expectOk "erste löschen" (Ledger.CommandHandlers.deleteEntry (romanAt now) first |> run)
+        let second = valueAgain depot budget (DateTime(2026, 12, 21)) 1060m
+        expectOk "zweite löschen" (Ledger.CommandHandlers.deleteEntry (romanAt now) second |> run)
+        budget, first, second
     /// Das Server-Log (`eprintfn`) während `work`.
     let serverLogOf (work: unit -> 'a) : 'a * string =
         let original = Console.Error
@@ -611,6 +636,46 @@ let commandTests =
             Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) first.Id |> run) "Dezember löschen"
             Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) first.Id |> run) "Januar entstand vor dem Löschen"
             Expect.equal (accountBalance (Ledger.Persistence.loadEntriesForAccount budget |> run)) (eur 1080m) "Marktwert vom Januar"
+
+        // Regression (ledger-qg85z): A gelöscht, B ohne A gerechnet, B gelöscht: beide ließen sich zurückholen und zählten
+        // doppelt.
+        testCase "Von zwei gelöschten Bewertungen, deren spätere ohne die frühere rechnete, kommt nur eine zurück" <| fun () ->
+            let budget, first, second = secondValuedWithoutFirst ()
+            expectOk "erste zurück" (restore first)
+            let eventsBefore = Ledger.Persistence.loadEventsForEntry second |> run
+            Expect.equal (restore second) (Error "Eine frühere Bewertung ist wieder da, zusammen zählten beide doppelt.") "zweite abgelehnt"
+            Expect.equal (Ledger.Persistence.loadEventsForEntry second |> run) eventsBefore "kein Ereignis"
+            Expect.equal (balanceOf budget) (eur 1050m) "nur die erste zählt"
+
+        testCase "Ist die spätere der beiden Bewertungen zuerst zurück, bleibt die frühere gelöscht" <| fun () ->
+            let budget, first, second = secondValuedWithoutFirst ()
+            expectOk "zweite zurück" (restore second)
+            Expect.equal (restore first) (Error supersededText) "erste abgelehnt"
+            Expect.equal (balanceOf budget) (eur 1060m) "nur die zweite zählt"
+
+        // Regression (ledger-qg85z): geprüft wurde nur gegen das letzte Löschen; liegt es nach der späteren Bewertung, kam die
+        // frühere trotzdem zurück.
+        testCase "Ein weiteres Löschen der früheren Bewertung hebt die Sperre nicht auf" <| fun () ->
+            let budget, first, second = secondValuedWithoutFirst ()
+            expectOk "erste zurück" (restore first)
+            expectOk "erste wieder gelöscht" (Ledger.CommandHandlers.deleteEntry (romanAt now) first |> run)
+            expectOk "zweite zurück" (restore second)
+            Expect.equal (restore first) (Error supersededText) "erste abgelehnt"
+            Expect.equal (balanceOf budget) (eur 1060m) "nur die zweite zählt"
+
+        // Intakt-Szenario dazu. Die frühere war vor der späteren schon einmal gelöscht und wieder da: es zählt der Stand,
+        // als die spätere geschrieben wurde.
+        testCase "Rechnete die spätere Bewertung mit der früheren, kommen nach dem Löschen beide zurück" <| fun () ->
+            for earlierFirst in [ true; false ] do
+                let depot, budget, first = firstValuation ()
+                expectOk "erste löschen" (Ledger.CommandHandlers.deleteEntry (romanAt now) first |> run)
+                expectOk "erste zurück" (restore first)
+                let second = valueAgain depot budget (DateTime(2027, 1, 15)) 1080m
+                for entry in [ first; second ] do
+                    expectOk "löschen" (Ledger.CommandHandlers.deleteEntry (romanAt now) entry |> run)
+                for entry in (if earlierFirst then [ first; second ] else [ second; first ]) do
+                    expectOk $"zurück, frühere zuerst: {earlierFirst}" (restore entry)
+                Expect.equal (balanceOf budget) (eur 1080m) "Marktwert der späteren"
 
         // Intakt-Szenario dazu: die Sperre gilt nur für Bewertungen.
         testCase "Eine gewöhnliche Buchung lässt sich wiederherstellen, auch wenn das Konto seitdem neu bewertet ist" <| fun () ->
