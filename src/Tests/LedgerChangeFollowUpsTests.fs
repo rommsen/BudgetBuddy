@@ -124,46 +124,52 @@ type private Follow =
     /// Weder Geld noch Kategorie noch Memo: keine Kontostände.
     | NoMoney
 
+/// Zählt die Zahl „zu prüfen“ in Seitenleiste und Kopf danach neu (ledger-q8a02)? Ein Übertrag und eine Aufteilung können
+/// eine ungeprüfte Gegenbuchung anlegen oder wegnehmen.
+type private ReviewStand =
+    | CountsAgain
+    | CountStays
+
 /// Jede Antwort auf einen ändernden Befehl mit ihren Folgen. Eine neue Nachricht mit `Result` fehlt hier oder in
 /// `readAnswers` und macht den Test unten rot.
-let private changeAnswers : (string * Msg * Follow) list =
+let private changeAnswers : (string * Msg * Follow * ReviewStand) list =
     let id = row.Id
-    [ "Kategorie", EntryCategorySet (id, Some home.CategoryId, Ok plain), EntryOnly
-      "Kategorie Rückgängig", EntryCategoryRestored (id, Some home, Ok plain), EntryOnly
-      "Übertrag gelöst über die Kategorie", EntryCategorySet (id, Some home.CategoryId, Ok fromTransfer), Money
-      "Übertrag gelöst, Rückgängig", EntryCategoryRestored (id, Some home, Ok fromTransfer), Money
-      "Übertrag gesetzt", EntryTransferSet (id, LedgerAccountId accountB, false, Ok plain), Money
-      "Übertrag gewechselt", EntryTransferSet (id, LedgerAccountId accountB, false, Ok fromTransfer), Money
-      "Übertrag wiederhergestellt", EntryTransferSet (id, LedgerAccountId accountB, true, Ok plain), Money
-      "Aufteilung", SplitsSaved (id, lines, Ok plain), Money
-      "Aufteilung Rückgängig", SplitsRestored (id, lines, Ok plain), Money
-      "Betrag und Aufteilung", SplitsWithAmountSaved (id, lines, eur -40m, Ok plain), Money
-      "Betrag", AmountSet (id, Ok (amountOutcome -45m)), Money
-      "Betrag Rückgängig", AmountRestored (id, Ok (amountOutcome -45m)), Money
-      "Anlegen", CaptureSubmitted (Ok { EntryId = Guid.NewGuid(); AccountName = "Giro" }), Money
-      "Anlegen Rückgängig", CapturedDiscarded (id, Ok ()), Money
-      "Löschen", EntryDeleteFinished (id, Ok ()), Money
-      "Wiederherstellen", EntryRestoreFinished (id, Ok ()), Money
-      "Dublette ist neu", ReviewConfirmedNew (id, Ok ()), Money
-      "Dublette verworfen", ReviewDiscarded (id, Ok ()), Money
-      "Dublette Rückgängig", DiscardedDuplicateRestored (id, Ok ()), Money
-      "Gegenbuchung zurückgeholt", CounterpartTakeoverRevoked (id, Ok ()), Money
-      "Memo", MemoSet (id, Ok memoOutcome), EntryOnly
-      "Memo Rückgängig", MemoRestored (id, Ok memoOutcome), EntryOnly
-      "Kategorie für die Auswahl", CategoryBatchDone (Some home.CategoryId, Ok categoryBatch), EntryOnly
-      "Kategorie für die Auswahl Rückgängig", CategoryBatchRestored [ Some home, Ok categoryBatch ], EntryOnly
-      "Payee", PayeeSet (id, Ok payeeOutcome), NoMoney
-      "Payee Rückgängig", PayeeRestored (id, Ok payeeOutcome), NoMoney
-      "Rückfrage", QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id)), NoMoney
-      "Rückfrage Rückgängig", QuestionUndone (undoLenaAsked id, Ok (questionOutcome id (Some (toLena id)) None)), NoMoney
-      "Rückfrage für die Auswahl", QuestionBatchDone (BatchAsk lenaUser, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney
-      "Rückfrage für die Auswahl Rückgängig", QuestionBatchUndone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney
-      "Geprüft", ReviewMarkSet (id, Reviewed, Ok markOutcome), NoMoney
-      "Geprüft per Wisch", SwipeReviewedDone (id, None, Ok markOutcome), NoMoney
-      "Geprüft Rückgängig", ReviewMarkRestored (id, markState, Ok markOutcome), NoMoney
-      "Passt, weiter", ReviewConfirmed (id, Ok markOutcome), NoMoney
-      "Geprüft für die Auswahl", ReviewMarkBatchDone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney
-      "Geprüft für die Auswahl Rückgängig", ReviewMarkBatchRestored ([], Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney ]
+    [ "Kategorie", EntryCategorySet (id, Some home.CategoryId, Ok plain), EntryOnly, CountStays
+      "Kategorie Rückgängig", EntryCategoryRestored (id, Some home, Ok plain), EntryOnly, CountStays
+      "Übertrag gelöst über die Kategorie", EntryCategorySet (id, Some home.CategoryId, Ok fromTransfer), Money, CountsAgain
+      "Übertrag gelöst, Rückgängig", EntryCategoryRestored (id, Some home, Ok fromTransfer), Money, CountsAgain
+      "Übertrag gesetzt", EntryTransferSet (id, LedgerAccountId accountB, false, Ok plain), Money, CountsAgain
+      "Übertrag gewechselt", EntryTransferSet (id, LedgerAccountId accountB, false, Ok fromTransfer), Money, CountsAgain
+      "Übertrag wiederhergestellt", EntryTransferSet (id, LedgerAccountId accountB, true, Ok plain), Money, CountsAgain
+      "Aufteilung", SplitsSaved (id, lines, Ok plain), Money, CountsAgain
+      "Aufteilung Rückgängig", SplitsRestored (id, lines, Ok plain), Money, CountsAgain
+      "Betrag und Aufteilung", SplitsWithAmountSaved (id, lines, eur -40m, Ok plain), Money, CountsAgain
+      "Betrag", AmountSet (id, Ok (amountOutcome -45m)), Money, CountStays
+      "Betrag Rückgängig", AmountRestored (id, Ok (amountOutcome -45m)), Money, CountStays
+      "Anlegen", CaptureSubmitted (Ok { EntryId = Guid.NewGuid(); AccountName = "Giro" }), Money, CountsAgain
+      "Anlegen Rückgängig", CapturedDiscarded (id, Ok ()), Money, CountsAgain
+      "Löschen", EntryDeleteFinished (id, Ok ()), Money, CountsAgain
+      "Wiederherstellen", EntryRestoreFinished (id, Ok ()), Money, CountsAgain
+      "Dublette ist neu", ReviewConfirmedNew (id, Ok ()), Money, CountsAgain
+      "Dublette verworfen", ReviewDiscarded (id, Ok ()), Money, CountsAgain
+      "Dublette Rückgängig", DiscardedDuplicateRestored (id, Ok ()), Money, CountsAgain
+      "Gegenbuchung zurückgeholt", CounterpartTakeoverRevoked (id, Ok ()), Money, CountsAgain
+      "Memo", MemoSet (id, Ok memoOutcome), EntryOnly, CountStays
+      "Memo Rückgängig", MemoRestored (id, Ok memoOutcome), EntryOnly, CountStays
+      "Kategorie für die Auswahl", CategoryBatchDone (Some home.CategoryId, Ok categoryBatch), EntryOnly, CountStays
+      "Kategorie für die Auswahl Rückgängig", CategoryBatchRestored [ Some home, Ok categoryBatch ], EntryOnly, CountStays
+      "Payee", PayeeSet (id, Ok payeeOutcome), NoMoney, CountStays
+      "Payee Rückgängig", PayeeRestored (id, Ok payeeOutcome), NoMoney, CountStays
+      "Rückfrage", QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id)), NoMoney, CountStays
+      "Rückfrage Rückgängig", QuestionUndone (undoLenaAsked id, Ok (questionOutcome id (Some (toLena id)) None)), NoMoney, CountStays
+      "Rückfrage für die Auswahl", QuestionBatchDone (BatchAsk lenaUser, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays
+      "Rückfrage für die Auswahl Rückgängig", QuestionBatchUndone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays
+      "Geprüft", ReviewMarkSet (id, Reviewed, Ok markOutcome), NoMoney, CountsAgain
+      "Geprüft per Wisch", SwipeReviewedDone (id, None, Ok markOutcome), NoMoney, CountsAgain
+      "Geprüft Rückgängig", ReviewMarkRestored (id, markState, Ok markOutcome), NoMoney, CountsAgain
+      "Passt, weiter", ReviewConfirmed (id, Ok markOutcome), NoMoney, CountsAgain
+      "Geprüft für die Auswahl", ReviewMarkBatchDone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountsAgain
+      "Geprüft für die Auswahl Rückgängig", ReviewMarkBatchRestored ([], Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountsAgain ]
 
 /// Antworten auf Abfragen: sie ändern nichts auf dem Server. `SecurityClassified` steht für sich: die Liste lädt dort mit
 /// den Konten (`RefreshAccounts`), geprüft in LedgerDepotViewClientTests.
@@ -182,7 +188,7 @@ let followUpTests =
     testList "Kassenbuch: Folgen einer Änderung" [
 
         // Regression: nach Übertrag, Aufteilung, Verwerfen und „Gegenbuchung zurückholen“ blieben die Kontostände alt.
-        for name, answer, follow in changeAnswers do
+        for name, answer, follow, _ in changeAnswers do
             testCase $"Was nach der Antwort lädt: {name}" <| fun () ->
                 let _, sent = run answer (ledger ())
                 let loads = [ LoadBalances; RefreshEntries; LoadCategories ]
@@ -198,7 +204,7 @@ let followUpTests =
 
         testCase "Jede Nachricht mit einer Antwort des Servers ist als Änderung oder Abfrage eingeordnet" <| fun () ->
             let caseName (msg: Msg) = (FSharpValue.GetUnionFields (msg, typeof<Msg>) |> fst).Name
-            let changes = changeAnswers |> List.map (fun (_, msg, _) -> caseName msg) |> Set.ofList
+            let changes = changeAnswers |> List.map (fun (_, msg, _, _) -> caseName msg) |> Set.ofList
             let answers =
                 FSharpType.GetUnionCases typeof<Msg>
                 |> Array.filter (fun case -> case.GetFields () |> Array.exists (fun f -> f.PropertyType.ToString().Contains "FSharpResult"))
@@ -626,6 +632,89 @@ let private today = DateTime.Today
 let private ledgerMsg = State.LedgerMsg
 
 let private foreground (minutes: float) = State.VisibilityChanged (DateTime.Now.AddMinutes minutes, today)
+
+// ============================================
+// Root: die Zahl „zu prüfen“ (ledger-q8a02)
+// ============================================
+
+let private countsNeeded = State.OverviewMsg Components.Overview.Types.CountsNeeded
+let private overviewReload = State.OverviewMsg Components.Overview.Types.ReloadRequested
+let private timesSent (msg: State.Msg) (sent: State.Msg list) = sent |> List.filter ((=) msg) |> List.length
+
+/// Das Kassenbuch auf einem einzelnen Konto; die Übersicht kennt 5 zu prüfende Buchungen und ist nicht offen.
+let private onOneAccount () : State.Model =
+    let root = rootOn Ledger
+    { root with
+        Ledger = { root.Ledger with SelectedFilter = Some (OneAccount accountA) }
+        Overview = { root.Overview with Recent = Success []; NeedsReviewCount = 5 } }
+
+/// Die Zahl in der Seitenleiste; der Kopf nimmt sie im einzelnen Konto auch (`headerReviewCount`).
+let private shownCount (root: State.Model) = Components.Overview.Types.reviewCount root.Overview
+
+[<Tests>]
+let reviewCountTests =
+    testList "Kassenbuch: Zahl zu prüfen in Seitenleiste und Kopf" [
+
+        // Regression: nur das Betreten der Übersicht las die Zahl neu, nach dem Prüfen auf einem Konto stand weiter
+        // „5 durchgehen“.
+        for name, answer, _, stand in changeAnswers do
+            testCase $"Zahl zu prüfen nach der Antwort: {name}" <| fun () ->
+                let expected = match stand with CountsAgain -> 1 | CountStays -> 0
+                Expect.equal (sentBy (ledgerMsg answer) (onOneAccount ()) |> timesSent countsNeeded) expected "neu gelesen"
+
+        testCase "Auf der offenen Übersicht liest jede Änderung am Prüfstand die Zahl genau einmal" <| fun () ->
+            for name, answer, _, stand in changeAnswers do
+                if stand = CountsAgain then
+                    let sent = sentBy (ledgerMsg answer) (rootOn Overview)
+                    Expect.equal (timesSent countsNeeded sent + timesSent overviewReload sent) 1 name
+
+        testCase "Eine gescheiterte Änderung lässt die Zahl stehen" <| fun () ->
+            let id = row.Id
+            for answer in
+                [ ReviewMarkSet (id, Reviewed, Error "weg")
+                  SwipeReviewedDone (id, None, Error "weg")
+                  ReviewMarkRestored (id, markState, Error "weg")
+                  ReviewConfirmed (id, Error "weg")
+                  ReviewMarkBatchDone (Error "weg")
+                  ReviewMarkBatchRestored ([], Error "weg")
+                  CaptureSubmitted (Error "weg")
+                  CapturedDiscarded (id, Error "weg")
+                  EntryDeleteFinished (id, Error "weg")
+                  EntryRestoreFinished (id, Error "weg")
+                  ReviewConfirmedNew (id, Error "weg")
+                  ReviewDiscarded (id, Error "weg")
+                  DiscardedDuplicateRestored (id, Error "weg")
+                  CounterpartTakeoverRevoked (id, Error "weg")
+                  EntryTransferSet (id, LedgerAccountId accountB, false, Error "weg")
+                  SplitsSaved (id, lines, Error "weg") ] do
+                let after, cmd = State.update (ledgerMsg answer) (onOneAccount ())
+                Expect.equal (dispatched cmd |> timesSent countsNeeded) 0 $"{answer}: nicht neu gelesen"
+                Expect.equal (shownCount after) 5 $"{answer}: Zahl steht"
+
+        testCase "Übertrag und Aufteilung ohne Änderung lesen die Zahl nicht neu" <| fun () ->
+            let unchanged = { fromTransfer with Change = CategoryUnchanged }
+            for answer in
+                [ EntryCategorySet (row.Id, Some food.CategoryId, Ok unchanged)
+                  EntryTransferSet (row.Id, LedgerAccountId accountB, false, Ok unchanged)
+                  SplitsSaved (row.Id, lines, Ok unchanged) ] do
+                Expect.equal (sentBy (ledgerMsg answer) (onOneAccount ()) |> timesSent countsNeeded) 0 $"{answer}"
+
+        testCase "Zwei Prüfungen kurz hintereinander enden auf der neuesten Zahl, in jeder Reihenfolge der Antworten" <| fun () ->
+            /// Prüft eine Buchung und startet, was die Wurzel dazu schickt; dazu die Nummer der Anfrage.
+            let review (entryId: Guid) (root: State.Model) =
+                let answered, cmd = State.update (ledgerMsg (ReviewMarkSet (entryId, Reviewed, Ok markOutcome))) root
+                let started =
+                    dispatched cmd |> List.filter ((=) countsNeeded) |> List.fold (fun m msg -> State.update msg m |> fst) answered
+                started, started.Overview.RecentRequest
+            let answer (request: int, count: int) (root: State.Model) =
+                let page = { pageOf [] with NeedsReviewCount = count }
+                State.update (State.OverviewMsg (Components.Overview.Types.RecentLoaded (request, Ok page))) root |> fst
+            let afterFirst, first = review row.Id (onOneAccount ())
+            let afterBoth, second = review other.Id afterFirst
+            Expect.equal (shownCount afterBoth) 5 "bis zur Antwort steht die alte Zahl, ohne Lücke"
+            Expect.equal (afterBoth |> answer (first, 4) |> answer (second, 3) |> shownCount) 3 "der Reihe nach"
+            Expect.equal (afterBoth |> answer (second, 3) |> answer (first, 4) |> shownCount) 3 "die alte zuletzt"
+    ]
 
 let private november = "2026-11-01"
 let private december = "2026-12-01"

@@ -138,7 +138,7 @@ type Msg =
     /// Die Seitenleiste braucht Konten und Stände: beim Start der App, nach einem Import, „Erneut laden“.
     | SidebarNeedsAccounts
     /// Die Zahl an der Übersicht in Rail und Seitenleiste braucht die zu prüfenden Buchungen: beim Start der App auf
-    /// einer anderen Seite und nach einem Import (ledger-s1weh).
+    /// einer anderen Seite (ledger-s1weh) und nach jeder Änderung am Prüfstand (`changesReviewStand`, ledger-q8a02).
     | CountsNeeded
     /// Der gelesene Monat, mit der Nummer der Anfrage.
     | MonthLoaded of request: int * Result<BudgetMonth, string>

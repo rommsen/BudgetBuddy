@@ -1255,6 +1255,10 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Components.Ledger.Types.QuestionBatchDone _
             | Components.Ledger.Types.QuestionBatchUndone _ when model.CurrentPage = Overview ->
                 Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
+            // Seitenleiste und Kopf des Kassenbuchs zeigen die Zahl „zu prüfen“ auf jeder Seite (ledger-q8a02). Das
+            // Neuladen oben bringt sie schon mit.
+            | _ when Components.Ledger.State.changesReviewStand ledgerMsg ->
+                Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.CountsNeeded)
             | _ -> Cmd.none
 
         { model with
