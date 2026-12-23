@@ -101,6 +101,7 @@ export const direktView = (classified = false) => {
     ValuedOn: `${dayText(berlinDay()).slice(0, 8)}01T00:00:00`,
     MarketValue: eur(19159.73),
     MarketValueOverBalance: eur(1009.33),
+    NextValuation: eur(1009.33),
     PricedAt: t.freshAt,
     PriceChangeSinceValuation: eur(24.73),
     Fetch: { Bank: "ING", DepotNumberEnd: "4711", FetchedAt: fetchedAt() },
@@ -123,6 +124,7 @@ export const geldmarktView = () => {
     Balance: eur(44186.3),
     MarketValue: eur(44349.13),
     MarketValueOverBalance: eur(162.83),
+    NextValuation: eur(162.83),
   };
 };
 

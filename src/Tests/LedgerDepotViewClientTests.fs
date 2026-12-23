@@ -61,6 +61,7 @@ let private view (accountId: Guid) (onBudget: bool) (positions: DepotPositionVie
       ValuedOn = Some (DateTime(2026, 12, 1))
       MarketValue = Some (eur 19159.73m)
       MarketValueOverBalance = Some (eur 1009.33m)
+      NextValuation = Some (eur 1009.33m)
       PricedAt = Some (DateTime(2026, 12, 18, 17, 30, 0, DateTimeKind.Local).ToUniversalTime())
       PriceChangeSinceValuation = Some (eur 24.73m)
       Fetch = { Bank = "ING"; DepotNumberEnd = "4711"; FetchedAt = Some (DateTime(2026, 12, 19, 7, 19, 0, DateTimeKind.Local).ToUniversalTime()) }
@@ -297,10 +298,58 @@ let gapTests =
                 Expect.equal third.Value "+1.009,33 €" "Betrag"
                 Expect.equal third.ValueColor Tokens.Colors.successSoft "grün"
             | other -> failtest $"neutrale Lücke erwartet, war {other}"
-            let minus = { budgetWithGap with MarketValueOverBalance = Some (eur -50m) }
+            let minus = { budgetWithGap with MarketValueOverBalance = Some (eur -50m); NextValuation = Some (eur -50m) }
             match depotGapDisplay today minus with
             | Some (DepotGapNeutral (_, rows)) -> Expect.equal (List.last rows).ValueColor Tokens.Colors.error "rot"
             | other -> failtest $"neutrale Lücke erwartet, war {other}"
+        }
+
+        // Regression (ledger-qg85z): der Kopf kündigte bei einem Übertrag ohne Stücke im Bestand Kurswert minus Stand für
+        // „Zu verteilen“ an, die Bewertung bucht nur den Kurseffekt.
+        test "Übertrag ohne Stücke im Bestand: eigene Zeile mit der Differenz, darunter der Betrag der Bewertung" {
+            let rowsOf (market: decimal) (balance: decimal) (next: decimal) =
+                let view =
+                    { budgetWithGap with
+                        MarketValue = Some (eur market)
+                        Balance = eur balance
+                        MarketValueOverBalance = Some (eur (market - balance))
+                        NextValuation = Some (eur next) }
+                match depotGapDisplay today view with
+                | Some (DepotGapNeutral (headline, rows)) -> headline, rows
+                | other -> failtest $"neutrale Lücke erwartet, war {other}"
+            let headline, rows = rowsOf 1000m 1500m 0m
+            Expect.equal headline "Kurswert heute -500,00 € gegenüber dem Stand" "der Satz bleibt"
+            Expect.equal
+                (rows |> List.map (fun r -> r.Label, r.Value))
+                [ "Kurswert, 18.12. 17:30", "1.000,00 €"
+                  "Stand, bewertet am 01.12.", "1.500,00 €"
+                  "Übertrag ohne Änderung im Bestand", "-500,00 €"
+                  "Mit der nächsten Bewertung nach „Zu verteilen“", "0,00 €" ]
+                "Kauf gesetzt, Kurs unverändert"
+            let transfer = rows |> List.item 2
+            Expect.equal (transfer.ValueColor, transfer.Mono) (Tokens.Colors.textSecondary, true) "die Erklärung ist neutral, in Mono"
+            Expect.equal (List.last rows).ValueColor Tokens.Colors.textSecondary "0 ist neutral"
+            let lastTwo rows = rows |> List.skip 2 |> List.map (fun (r: Client.DesignSystem.Card.ValuationGapRow) -> r.Value, r.ValueColor)
+            Expect.equal
+                (rowsOf 1010m 1500m 10m |> snd |> lastTwo)
+                [ "-500,00 €", Tokens.Colors.textSecondary; "+10,00 €", Tokens.Colors.successSoft ]
+                "Kauf gesetzt, Kurs gestiegen"
+            Expect.equal
+                (rowsOf 1010m 500m 10m |> snd |> lastTwo)
+                [ "+500,00 €", Tokens.Colors.textSecondary; "+10,00 €", Tokens.Colors.successSoft ]
+                "Verkauf gesetzt, Stücke noch im Bestand"
+        }
+
+        test "Bucht die Bewertung den vollen Ausgleich, bleibt es bei drei Zeilen, auch bei Bruchteilen eines Cents" {
+            let rounded = { budgetWithGap with MarketValueOverBalance = Some (eur 10.005m); NextValuation = Some (eur 10.01m) }
+            for view in [ budgetWithGap; rounded ] do
+                match depotGapDisplay today view with
+                | Some (DepotGapNeutral (_, rows)) ->
+                    Expect.equal
+                        (rows |> List.map (fun r -> r.Label))
+                        [ "Kurswert, 18.12. 17:30"; "Stand, bewertet am 01.12."; "Mit der nächsten Bewertung nach „Zu verteilen“" ]
+                        "Zeilen"
+                | other -> failtest $"neutrale Lücke erwartet, war {other}"
         }
 
         test "Nicht zugeordnet im Budget: Abweichung = Kurswert − Stand − Kursänderung" {

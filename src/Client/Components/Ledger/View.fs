@@ -3760,7 +3760,9 @@ let nextValuationMonth (today: DateTime) : string =
     Shared.Budgeting.monthNameLabel (Client.BerlinDate.monthKey (DateTime(today.Year, today.Month, 1).AddMonths 1))
 
 /// Der Kopf eines Wertpapierkontos aus seiner Depot-Ansicht; ohne Kurswert nichts. Beträge wie im übrigen Kassenbuch,
-/// der Kurszeitpunkt als „18.12. 17:30“ (`depotTimeText`), der Tag der Bewertung als „01.12.“. Rein.
+/// der Kurszeitpunkt als „18.12. 17:30“ (`depotTimeText`), der Tag der Bewertung als „01.12.“. Im Budget steht unten der
+/// Betrag, den die Bewertung bucht (`NextValuation`); weicht er bei einem Übertrag ohne Stücke im Bestand von Kurswert
+/// minus Stand ab, erklärt eine Zeile davor die Differenz (ledger-qg85z). Rein.
 let depotGapDisplay (today: DateTime) (view: DepotAccountView) : DepotGapDisplay option =
     match view.MarketValue with
     | None -> None
@@ -3798,11 +3800,26 @@ let depotGapDisplay (today: DateTime) (view: DepotAccountView) : DepotGapDisplay
                 )
             )
         | None ->
-            let third : Card.ValuationGapRow =
+            let next = view.NextValuation |> Option.defaultValue over
+            let cents (money: Money) = roundHalfUp (money.Amount * 100m)
+            let compared : Card.ValuationGapRow list =
+                [ { Label = (match pricedAt with Some at -> $"Kurswert, {at}" | None -> "Kurswert")
+                    Value = amount false market
+                    ValueColor = balanceColor market
+                    Mono = true }
+                  { Label = stand; Value = amount false view.Balance; ValueColor = balanceColor view.Balance; Mono = true } ]
+            let transferWithoutPieces : Card.ValuationGapRow list =
+                if view.OnBudget && cents over <> cents next then
+                    [ { Label = "Übertrag ohne Änderung im Bestand"
+                        Value = gainText (Some { over with Amount = over.Amount - next.Amount })
+                        ValueColor = Tokens.Colors.textSecondary
+                        Mono = true } ]
+                else []
+            let outlook : Card.ValuationGapRow =
                 if view.OnBudget then
                     { Label = "Mit der nächsten Bewertung nach „Zu verteilen“"
-                      Value = gainText (Some over)
-                      ValueColor = gainColor (Some over)
+                      Value = gainText (Some next)
+                      ValueColor = gainColor (Some next)
                       Mono = true }
                 else
                     { Label = "Nächste Bewertung, ohne Budget-Wirkung"
@@ -3812,12 +3829,7 @@ let depotGapDisplay (today: DateTime) (view: DepotAccountView) : DepotGapDisplay
             Some (
                 DepotGapNeutral (
                     $"Kurswert heute {gainText (Some over)} gegenüber dem Stand",
-                    [ { Label = (match pricedAt with Some at -> $"Kurswert, {at}" | None -> "Kurswert")
-                        Value = amount false market
-                        ValueColor = balanceColor market
-                        Mono = true }
-                      { Label = stand; Value = amount false view.Balance; ValueColor = balanceColor view.Balance; Mono = true }
-                      third ]
+                    compared @ transferWithoutPieces @ [ outlook ]
                 )
             )
 

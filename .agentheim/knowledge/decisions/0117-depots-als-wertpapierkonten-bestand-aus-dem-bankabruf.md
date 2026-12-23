@@ -7,7 +7,7 @@ date: 2026-12-18
 supersedes: []
 superseded_by: []
 amends: [0016, 0102, 0103, 0114]
-related_tasks: [ledger-d3p7v, banking-import-vypb5, banking-import-g8j9q, ledger-fb961, ledger-r1w23, budgeting-wbvzn, ledger-zjh7n, banking-import-h6qw5, banking-import-rrvwj, ledger-nwd34, ledger-tfcyr, ledger-qj7tk, ledger-xk67j, banking-import-krjey, ledger-eaab1]
+related_tasks: [ledger-d3p7v, banking-import-vypb5, banking-import-g8j9q, ledger-fb961, ledger-r1w23, budgeting-wbvzn, ledger-zjh7n, banking-import-h6qw5, banking-import-rrvwj, ledger-nwd34, ledger-tfcyr, ledger-qj7tk, ledger-xk67j, banking-import-krjey, ledger-eaab1, ledger-qg85z]
 related_adrs: [0016, 0083, 0102, 0103, 0114]
 related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18, ing-fints-anbindung-2026-11-06]
 ---
