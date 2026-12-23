@@ -416,7 +416,7 @@ let historyLanguageTests =
         test "Eine Kategorie aus dem Order-ID-Abgleich hat ihren eigenen Urheber in der Historie" {
             // Akzeptanz (ledger-qvt84, Nachtrag Roman): eine Buchung, deren Kategorie
             // aus dem Order-ID-Abgleich stammt, belegt diesen Urheber, nicht "Regel"
-            // und nicht "Roman in BB".
+            // und nicht "Roman".
             Expect.equal (ReadModel.originOf (Actor.OrderIdMatch "order-42")) MatchedByOrderId
                 "Order-ID-Abgleich ist eine eigene Herkunft"
             Expect.equal (originLabel None MatchedByOrderId) "Order-ID-Abgleich" "Wortlaut aus dem README"

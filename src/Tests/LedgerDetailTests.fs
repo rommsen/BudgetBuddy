@@ -438,8 +438,8 @@ let contentTests =
             Expect.equal (originLabel None ImportedFromComdirect) "Comdirect-Import" "Comdirect-Import"
             Expect.equal (originLabel None DecidedByRule) "Regel" "Regel"
             Expect.equal (originLabel None MirroredFromYnab) "YNAB-Spiegel" "YNAB-Spiegel"
-            // Das Wort kommt aus `originLabel` (Domäne): in BB entschieden heißt dort „<Name> in BB“.
-            Expect.equal (originLabel (Some "Lena") DecidedInBb) "Lena in BB" "In BB entschieden, mit dem Namen des Nutzers"
+            // Das Wort kommt aus `originLabel` (Domäne): in BB entschieden heißt dort wie der Nutzer (ledger-xh9mz).
+            Expect.equal (originLabel (Some "Lena") DecidedInBb) "Lena" "In BB entschieden, mit dem Namen des Nutzers"
             Expect.equal (originLabel None DecidedInBb) "BB" "ohne Namen (älterer Server)"
 
         // ledger-zfj78: die Zeitleiste mit Punkten ist entfallen, die Historie folgt §7.11 (`historyItems`).

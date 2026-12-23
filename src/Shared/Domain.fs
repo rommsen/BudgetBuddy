@@ -960,12 +960,9 @@ type LedgerOrigin =
     /// Bewertungsbuchung aus dem Depotbestand des Bankabrufs (ADR 0117 Punkt 5, ledger-nwd34).
     | ValuedFromDepot
 
-/// Eine Entscheidung in BB in Historie und Herkunft: „<Name> in BB“, ohne bekannten Namen „BB“ (Antworten eines älteren
-/// Servers ohne `UserName`).
-let decidedInBbLabel (userName: string option) : string =
-    match userName with
-    | Some name -> $"{name} in BB"
-    | None -> "BB"
+/// Eine Entscheidung in BB in Historie und Herkunft: der Name des Nutzers (ledger-xh9mz), ohne bekannten Namen „BB“
+/// (Antworten eines älteren Servers ohne `UserName`).
+let decidedInBbLabel (userName: string option) : string = defaultArg userName "BB"
 
 /// Wie eine Herkunft im Kassenbuch heisst. Wortlaut aus dem Ubiquitous Language
 /// des Contexts; die Anzeige erfindet keine eigenen Worte. `userName` ist der Name des Nutzers, der entschieden hat

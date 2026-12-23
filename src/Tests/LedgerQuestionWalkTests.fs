@@ -13,6 +13,7 @@ open Expecto
 open Shared.Domain
 open Types
 open Components.Ledger.Types
+open Components.Ledger.View
 
 let private update = Components.Ledger.State.update
 
@@ -200,6 +201,28 @@ let walkTests =
                 for msg in [ ReviewConfirm; ReviewSkip; ReviewAsk ] do
                     let held, msgs, _ = run msg model
                     Expect.equal (cardId held, msgs) (Some a.Id, []) $"{name}: {msg}"
+
+        // ledger-xh9mz: am PC steht das Detail neben der Karte mit „Erledigt, weiter“, am Handy verdeckt das Sheet sie.
+        testCase "neben der Karte fehlt im Detail Erledigt und Geprüft bleibt Rahmenknopf, im Sheet steht Erledigt" <| fun () ->
+            let card : LedgerEntryView = { a with NeedsReview = true }
+            let gone : LedgerEntryView = { card with OpenQuestion = None }
+            let filled (model: Model) (entry: LedgerEntryView) =
+                [ if (detailResolveMsg model entry).IsSome then "Erledigt"
+                  if (detailReviewButtonFor model entry).Primary then "Geprüft" ]
+            let sheet = walking [ card; b ] |> step ReviewShowDetails
+            Expect.equal (filled sheet card) [ "Erledigt" ] "Handy"
+            Expect.equal (filled sheet gone) [ "Geprüft" ] "Handy, erledigt"
+            let panel = sheet |> step (DetailFormChanged DetailPanel)
+            Expect.equal (filled panel card, filled panel gone) ([], []) "PC"
+
+        testCase "beim Durchgehen am PC steht Erledigt auch im Detail neben der Karte" <| fun () ->
+            let card : LedgerEntryView = { a with NeedsReview = true }
+            let model, _ = Components.Ledger.State.init ()
+            let opened = { model with Users = withLena; DetailForm = DetailPanel; Categories = Success [] } |> step ReviewOpened
+            let walk = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ card ])) |> step ReviewShowDetails
+            Expect.equal (cardId walk) (Some a.Id) "die Karte steht"
+            Expect.isSome (detailResolveMsg walk card) "Erledigt"
+            Expect.isFalse (detailReviewButtonFor walk card).Primary "Geprüft als Rahmenknopf"
 
         testCase "Erledigt unter offenen Details lässt sie stehen, nach dem Schließen geht es weiter" <| fun () ->
             let detailed = walking [ a; b ] |> step ReviewShowDetails |> step (StartQuestion (a.Id, ResolveQuestion (questionIdOf a)))

@@ -40,7 +40,7 @@ let historyTests =
                 [ DecidedInBb; AddedViaQuickAdd; AddedByBob; MirroredFromYnab; DecidedByRule; ImportedFromComdirect; MatchedByOrderId
                   ValuedFromDepot ]
                 |> List.map (historyWhoTag (Some "Lena"))
-            Expect.equal tags [ "Lena in BB"; "Lena in BB"; "BOB"; "YNAB"; "REGEL"; "IMPORT"; "ABGLEICH"; "BEWERTUNG" ] "Kürzel je Herkunft"
+            Expect.equal tags [ "Lena"; "Lena"; "BOB"; "YNAB"; "REGEL"; "IMPORT"; "ABGLEICH"; "BEWERTUNG" ] "Kürzel je Herkunft"
 
         testCase "der Zeitpunkt steht als TT.MM. HH:MM in Ortszeit" <| fun () ->
             Expect.equal (historyWhenText (DateTime(2026, 11, 6, 18, 40, 0, DateTimeKind.Local))) "06.11. 18:40" "Ortszeit"
@@ -100,13 +100,13 @@ let reviewButtonTests =
     testList "Detail: Prüf-Knopf statt Schalter" [
 
         testCase "ungeprüft heißt der Knopf Geprüft und ist die Hauptaktion, er setzt den Prüfvermerk" <| fun () ->
-            let button = detailReviewButtonFor (entry 1 true)
+            let button = detailReviewButtonFor (modelWith []) (entry 1 true)
             Expect.equal button.Label "Geprüft" "Text"
             Expect.isTrue button.Primary "Hauptaktion"
             Expect.equal button.Msg (StartSetReviewMark ((entry 1 true).Id, Reviewed)) "derselbe Befehl wie der Schalter an"
 
         testCase "geprüft heißt der Knopf Als ungeprüft markieren, neutral, er nimmt den Prüfvermerk zurück" <| fun () ->
-            let button = detailReviewButtonFor (entry 1 false)
+            let button = detailReviewButtonFor (modelWith []) (entry 1 false)
             Expect.equal button.Label "Als ungeprüft markieren" "Text"
             Expect.isFalse button.Primary "neutral"
             Expect.equal button.Msg (StartSetReviewMark ((entry 1 false).Id, Unreviewed)) "derselbe Befehl wie der Schalter aus"

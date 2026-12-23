@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 10:05 -- Task verified and completed: ledger-xh9mz - "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen"
+
+**Type:** Work / Task completion
+**Task:** ledger-xh9mz - "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen"
+**Summary:** Historien zeigen nur noch den Namen des Nutzers. Im Detail ist bei einer Frage an mich nur „Erledigt“ gefüllt, beim Durchgehen steht sie im Kasten mit Flagge, und neben der Karte „Fragen an dich“ trägt nur „Erledigt, weiter“ die Füllung.
+**Duration:** 1h 0m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 17
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
+## 2026-12-23 10:04 -- Verification failed: ledger-xh9mz - Rückfragen und Historie nach Romans Prüfung
+
+**Type:** Work / Verification failure
+**Task:** ledger-xh9mz
+**Iteration:** 1 of 3
+**Reasons:** ledger-README, Bullet „Buchung erfassen“, behält den Satzteil Herkunft "Roman in BB", den die Task falsch macht
+**Iteration hint:** likely-fixable
+**Next:** Conductor zieht den Satz als zweites Handpaar nach, Verifier prüft nur diese Stelle
+
+---
+
 ## 2026-12-23 09:57 -- Task verified and completed: ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
 
 **Type:** Work / Task completion

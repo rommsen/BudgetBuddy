@@ -996,7 +996,7 @@ let dayTimeText (today: DateTime) (at: DateTime) : string =
 let historyLinesForDisplay (lines: LedgerHistoryLine list) : LedgerHistoryLine list = List.rev lines
 
 /// Das Kürzel der Herkunft in einer Zeile der Historie (§7.11, ledger-zfj78): wer den Eintrag schrieb, neutral und
-/// kurz. In BB entschieden und über Quick Add erfasst trägt den Namen des Nutzers („Lena in BB“, infrastructure-hndrc);
+/// kurz. In BB entschieden und über Quick Add erfasst trägt den Namen des Nutzers („Lena“, infrastructure-hndrc);
 /// der Order-ID-Abgleich steht als ABGLEICH, die Bewertungsbuchung aus dem Depotabruf als BEWERTUNG (ledger-nwd34).
 let historyWhoTag (userName: string option) (origin: LedgerOrigin) : string =
     match origin with
@@ -1168,17 +1168,19 @@ let reviewedSwitchMsg (entryId: Guid) (on: bool) : Msg =
 /// Der Prüf-Knopf im Detail (ledger-zfj78, Prototyp Version 17): ersetzt den Schalter „Geprüft“.
 type DetailReviewButton = {
     Label: string
-    /// Hauptaktion (gefüllt im Akzent) bei einer ungeprüften Buchung, sonst neutral.
+    /// Hauptaktion (gefüllt im Akzent), sonst Rahmenknopf.
     Primary: bool
     /// Was ein Tipp setzt: dieselbe Nachricht wie zuvor der Schalter (`reviewedSwitchMsg`).
     Msg: Msg
 }
 
 /// Text, Art und Wirkung des Prüf-Knopfs je Stand: ungeprüft „Geprüft“ als Hauptaktion, geprüft „Als ungeprüft
-/// markieren“ neutral.
-let detailReviewButtonFor (entry: LedgerEntryView) : DetailReviewButton =
+/// markieren“ als Rahmenknopf. Auch „Geprüft“ ist ein Rahmenknopf, solange „Erledigt“ die Hauptaktion ist (ledger-xh9mz):
+/// bei einer offenen Frage an den Nutzer dieses Geräts und neben der Karte „Fragen an dich“.
+let detailReviewButtonFor (model: Model) (entry: LedgerEntryView) : DetailReviewButton =
     if entry.NeedsReview then
-        { Label = "Geprüft"; Primary = true; Msg = reviewedSwitchMsg entry.Id true }
+        let resolveIsPrimary = detailBesideQuestionCard model || (entry.OpenQuestion |> Option.exists (asksMe model.Users))
+        { Label = "Geprüft"; Primary = not resolveIsPrimary; Msg = reviewedSwitchMsg entry.Id true }
     else
         { Label = "Als ungeprüft markieren"; Primary = false; Msg = reviewedSwitchMsg entry.Id false }
 
@@ -1646,8 +1648,16 @@ let private askMenuView (dispatch: Msg -> unit) (model: Model) (framed: bool) (p
         Some (Detail.AskMenu framed true items (fun () -> dispatch CloseAskMenu))
     | _ -> None
 
-/// Die offene Frage oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit „Erledigt“, sonst eine Zeile „Du hast Lena
-/// gefragt“. Nach „Erledigt“ steht an diesem Platz die Bestätigung mit „Rückgängig“.
+/// Die Nachricht von „Erledigt“ an der Frage oben im Detail. `None`: der Knopf fehlt, weil die Frage nicht an den Nutzer
+/// dieses Geräts geht oder „Erledigt, weiter“ auf der Karte daneben steht (ledger-xh9mz).
+let detailResolveMsg (model: Model) (entry: LedgerEntryView) : Msg option =
+    match entry.OpenQuestion with
+    | Some question when asksMe model.Users question && not (detailBesideQuestionCard model) ->
+        Some (StartQuestion (entry.Id, ResolveQuestion question.QuestionId))
+    | _ -> None
+
+/// Die offene Frage oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit „Erledigt“ (`detailResolveMsg`), sonst eine Zeile
+/// „Du hast Lena gefragt“. Nach „Erledigt“ steht an diesem Platz die Bestätigung mit „Rückgängig“.
 let private questionBlock (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) : ReactElement =
     React.Fragment [
         match entry.OpenQuestion with
@@ -1655,8 +1665,9 @@ let private questionBlock (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
             let text = questionText model.Users question
             let time = dayTimeText DateTime.Today question.AskedAt
             if asksMe model.Users question then
-                Detail.question text time resolveQuestionLabel (questionBusy model entry.Id) (fun () ->
-                    dispatch (StartQuestion (entry.Id, ResolveQuestion question.QuestionId)))
+                let resolve : Feedback.Act option =
+                    detailResolveMsg model entry |> Option.map (fun msg -> { Label = resolveQuestionLabel; OnClick = fun () -> dispatch msg })
+                Detail.question text time resolve (questionBusy model entry.Id)
             else
                 Detail.questionAsked text time
         | None -> ()
@@ -1881,7 +1892,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
       // Eine Buchung, die nicht mehr zählt, oder eine wartende nimmt keinen Prüfvermerk an: kein Knopf. Der Knopf schickt
       // dieselbe Nachricht wie zuvor der Schalter; Rückmeldung und Rückgängig bleiben (ledger-zfj78).
       if detailReviewSwitchVisible entry then
-          let button = detailReviewButtonFor entry
+          let button = detailReviewButtonFor model entry
           Detail.reviewButton button.Label button.Primary (rowState = Some ReviewMarkSending) (fun () -> dispatch button.Msg)
 
       Html.div [
@@ -6888,18 +6899,17 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             match entry.OpenQuestion with
             // Wer gefragt hat, steht bei „Fragen an dich“ oben, „Erledigt“ ist der Hauptknopf.
             | _ when questions -> ()
-            // An dich: „Lena fragt dich“ mit „Erledigt“; die Karte bleibt, der Prüfvermerk auch (ledger-p2hd0).
+            // An dich: „Lena fragt dich“ mit dem Link „Erledigt“ im selben Kasten wie eine Frage an andere (ledger-xh9mz); die
+            // Karte bleibt, der Prüfvermerk auch (ledger-p2hd0).
             | Some question when asksMe model.Users question ->
-                ReviewCard.stateNote
-                    "review-question"
-                    (questionText model.Users question)
-                    { Label = resolveQuestionLabel; OnClick = fun () -> dispatch (ReviewQuestion (ResolveQuestion question.QuestionId)) }
+                ReviewCard.questionNote
+                    "review-question-note"
+                    question.AskedByUserName
+                    asksYouText
+                    (Some { Label = resolveQuestionLabel; OnClick = fun () -> dispatch (ReviewQuestion (ResolveQuestion question.QuestionId)) })
                     (questionBusy model entry.Id)
             | Some question ->
-                ReviewCard.note "review-question-note" [
-                    Html.span [ prop.className "inline-flex shrink-0 pt-0.5"; prop.children [ Icons.flagSolid Icons.XS Icons.Question ] ]
-                    Html.span [ ReviewCard.noteName question.AskedUserName; Html.text $" {reviewAskedHintText question.AskedUserName}" ]
-                ]
+                ReviewCard.questionNote "review-question-note" question.AskedUserName (reviewAskedHintText question.AskedUserName) None false
             | None -> ()
             // „Regel anlegen“ wie im Detail (ledger-hg5m5), ohne Payee keiner; neben „Details“, damit „Passt, weiter“
             // am Handy im Bild bleibt.

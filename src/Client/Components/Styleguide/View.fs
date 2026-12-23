@@ -3626,6 +3626,8 @@ let private DetailDemo () =
                 false
                 (fun () -> setReviewed (not reviewed))
             Detail.reviewButton "Geprüft" true true ignore
+            // Rahmenknopf, solange eine Frage an dich offen ist (ledger-xh9mz).
+            Detail.reviewButton "Geprüft" false false ignore
         ]
         card "components-detail-fields" "Detail: Felder mit „alle zeigen“" "Kategorie mit Pfeil, gesperrt und ohne Klick, Split-Karte, Angebot, Memo als Block, Payee mit „alle zeigen“ und Pfeil, gesperrte Zeilen" [
             // Kategorie: „alle zeigen“ setzt den Filter, der Pfeil öffnet den Picker (ledger-sfab0, ledger-zfj78).
@@ -3716,8 +3718,9 @@ let private DetailDemo () =
                 (Detail.valueText Tokens.Colors.textMuted "REWE Mitte")
                 (Some (Detail.forwardArrow "styleguide-detail-payee-arrow-locked" "Payee ändern" (Some (payeeRemovedReason RemovedMerged)) ignore))
         ]
-        card "components-detail-question" "Detail: offene Frage" "An dich: Block mit Erledigt über die ganze Breite; an jemand anderen: eine Zeile" [
-            Detail.question "Lena fragt dich" "heute 20:14" "Erledigt" false ignore
+        card "components-detail-question" "Detail: offene Frage" "An dich: Block mit Erledigt über die ganze Breite, neben der Karte „Fragen an dich“ ohne den Knopf; an jemand anderen: eine Zeile" [
+            Detail.question "Lena fragt dich" "heute 20:14" (Some { Label = "Erledigt"; OnClick = ignore }) false
+            Detail.question "Lena fragt dich" "heute 20:14" None false
             Detail.questionAsked "Du hast Lena gefragt" "heute 20:14"
         ]
 
@@ -3799,7 +3802,7 @@ let private DetailDemo () =
                 (HistoryList.list
                     "styleguide-history"
                     [ { Key = "5"; When = "11.09. 08:20"; Who = "YNAB"; Text = "In YNAB gelöscht"; Amount = None }
-                      { Key = "4"; When = "10.09. 18:10"; Who = "Roman in BB"; Text = "In BB als geprüft markiert"; Amount = None }
+                      { Key = "4"; When = "10.09. 18:10"; Who = "Roman"; Text = "In BB als geprüft markiert"; Amount = None }
                       { Key = "3"; When = "10.09. 17:55"; Who = "REGEL"; Text = "Regel: Kategorie Lebensmittel gesetzt"; Amount = None }
                       { Key = "2"; When = "10.09. 17:55"; Who = "IMPORT"; Text = "Comdirect-Import: Buchung erfasst"; Amount = Some "-48,12 €" }
                       { Key = "1"; When = "10.09. 17:50"; Who = "BOB"; Text = "Barbuchung angelegt"; Amount = Some "-12,00 €" } ])
@@ -3814,13 +3817,13 @@ let private DetailDemo () =
                 prop.children [
                     HistoryList.listOf "styleguide-history-note" [
                         HistoryList.rowWithNote
-                            { Key = "3"; When = "05.11. 12:02"; Who = "Roman in BB"; Text = "Target 120,00 € → 150,00 €, Restaurant"; Amount = None }
+                            { Key = "3"; When = "05.11. 12:02"; Who = "Roman"; Text = "Target 120,00 € → 150,00 €, Restaurant"; Amount = None }
                             [ Html.span [ prop.text "November 2026" ] ]
                         HistoryList.rowWithNote
                             { Key = "2"; When = "04.11. 07:55"; Who = "YNAB"; Text = "In YNAB zugewiesen, Auto"; Amount = Some "+20,00 €" }
                             [ Html.span [ prop.text "November 2026" ] ]
                         HistoryList.disclosureRow
-                            { Key = "1"; When = "01.11. 08:12"; Who = "Roman in BB"; Text = "Targets anwenden, 2 Kategorien"; Amount = Some "+860,00 €" }
+                            { Key = "1"; When = "01.11. 08:12"; Who = "Roman"; Text = "Targets anwenden, 2 Kategorien"; Amount = Some "+860,00 €" }
                             [ Html.span [ prop.text "November 2026" ]; Badge.errorSmall "1 von 2 fehlgeschlagen" ]
                             "styleguide-history-note-lines"
                             true
@@ -4249,7 +4252,8 @@ let private reviewCardSection =
                     ReviewCard.caption "demo-review-order" "aus Bestellnummer"
                     ReviewCard.linkRow "Bestellung bei Amazon" (Some "302-1234567-2222222") "https://www.amazon.de/gp/your-account/order-history"
                     ReviewCard.memoBlock "demo-review-memo" "Abschlag November"
-                    ReviewCard.note "demo-review-note" [ Html.span [ ReviewCard.noteName "Lena"; Html.text " ist gefragt. Die Buchung bleibt offen, bis Lena oder du sie prüft." ] ]
+                    ReviewCard.questionNote "demo-review-note" "Lena" "ist gefragt. Die Buchung bleibt offen, bis Lena oder du sie prüft." None false
+                    ReviewCard.questionNote "demo-review-note-me" "Lena" "fragt dich" (Some { Label = "Erledigt"; OnClick = ignore }) false
                     ReviewCard.linksWithDetails "review" "demo-review-rule" "Regel anlegen" ignore ignore
                 ]
                 ReviewCard.card false [] [

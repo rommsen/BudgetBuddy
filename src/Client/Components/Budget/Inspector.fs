@@ -343,7 +343,7 @@ let historyChangeAmount (change: Money) : string * string =
         else Money.signedListAmountText change.Amount change.Currency
     text, Money.signedListAmountClass
 
-/// Das Kürzel der Herkunft einer Historie-Zeile (§7.11, budgeting-yarty): „<Name> in BB“ für eine Entscheidung in BB
+/// Das Kürzel der Herkunft einer Historie-Zeile (§7.11, budgeting-yarty): der Name des Nutzers für eine Entscheidung in BB
 /// (infrastructure-hndrc), „YNAB“ für Beobachtetes und Übernommenes.
 [<Literal>]
 let WhoYnab = "YNAB"
