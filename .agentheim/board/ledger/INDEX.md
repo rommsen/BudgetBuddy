@@ -10,14 +10,16 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
-- **Todo:** 0
+- **Backlog:** 1
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 230
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-q8a02** — "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen" (bug) — `todo/ledger-q8a02-zahl-zu-pruefen-bleibt-stehen.md`
+- **ledger-k5g7c** — "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung" (bug) — `todo/ledger-k5g7c-memo-der-gegenbuchung-geht-verloren.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -95,8 +97,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-q8a02** — "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen" (bug) — `backlog/ledger-q8a02-zahl-zu-pruefen-bleibt-stehen.md`
-- **ledger-k5g7c** — "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung" (bug) — `backlog/ledger-k5g7c-memo-der-gegenbuchung-geht-verloren.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 <!-- backlog-list:end -->
 

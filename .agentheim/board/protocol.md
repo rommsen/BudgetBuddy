@@ -5,6 +5,46 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:12 -- Modeling / Promoted: ledger-q8a02 - "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-23 13:12 -- Modeling / Promoted: ledger-k5g7c - "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-23 13:12 -- Modeling / Promoted: budgeting-nnn6y - "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-23 13:12 -- Modeling / Promoted: budgeting-wks7m - "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-23 13:12 -- Modeling / Dismissed: banking-import-q3v8k
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- banking-import-q3v8k - "Kontowahl in den Einstellungen am Handy als Sheet statt Dropdown" (banking-import)
+
+---
+
 ## 2026-12-23 13:06 -- Backlog-Triage
 
 **Type:** Modeling / Triage

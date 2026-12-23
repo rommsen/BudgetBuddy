@@ -1,7 +1,7 @@
 ---
 id: budgeting-wks7m
 title: "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück"
-status: backlog
+status: todo
 type: bug
 context: budgeting
 created: 2026-12-23

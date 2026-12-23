@@ -10,14 +10,16 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
-- **Todo:** 0
+- **Backlog:** 4
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 115
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-nnn6y** — "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“" (bug) — `todo/budgeting-nnn6y-historie-unbekannte-kategorie.md`
+- **budgeting-wks7m** — "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück" (bug) — `todo/budgeting-wks7m-minus-ausgleichen-nimmt-doppelt-zurueck.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -79,9 +81,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **budgeting-nnn6y** — "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“" (bug) — `backlog/budgeting-nnn6y-historie-unbekannte-kategorie.md`
 - **budgeting-nv1td** — "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht" (bug) — `backlog/budgeting-nv1td-ablehnung-geht-beim-verlassen-verloren.md`
-- **budgeting-wks7m** — "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück" (bug) — `backlog/budgeting-wks7m-minus-ausgleichen-nimmt-doppelt-zurueck.md`
 - **budgeting-wnkgj** — "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
 - **budgeting-bk6tq** — "Auffüllen auf einen festen Betrag rechnet am Monatswechsel falsch, weil späte Abbuchungen im neuen Monat landen" (spike) — `backlog/budgeting-bk6tq-vortrag-ab-dem-ersten-tag.md`

@@ -1,7 +1,7 @@
 ---
 id: ledger-k5g7c
 title: "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-23
@@ -22,7 +22,7 @@ BB zieht das Memo der Gegenbuchung nur nach, wenn sich das Soll-Memo (`splitCoun
 
 ## Acceptance criteria
 - [ ] GIVEN eine Gegenbuchung mit eigenem Memo WHEN nur Kategorie oder Betrag einer Zeile geändert wird THEN bleibt das Memo. Regressionstest, vor dem Fix rot.
-- [ ] GIVEN das Memo der Zeile ändert sich THEN zieht die Gegenbuchung nach wie heute. Trägt sie ein eigenes Memo, entscheidet die Verfeinerung, ob es bleibt (Vorschlag: es bleibt).
+- [ ] GIVEN das Memo der Zeile ändert sich THEN zieht die Gegenbuchung nach wie heute. Trägt sie ein eigenes Memo (weicht es vom alten Soll-Memo ab), bleibt es stehen.
 - [ ] Der Weg über das Memo der aufgeteilten Buchung (`splitCounterpartMemoEvents`) verhält sich gleich.
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
