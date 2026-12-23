@@ -6,7 +6,7 @@ type: refactor
 context: infrastructure
 created: 2026-12-23
 completed:
-depends_on: []
+depends_on: [infrastructure-wk8wp, infrastructure-h9xj7]
 blocks: []
 tags: [aufraeumen, ynab, texte]
 related_adrs: [0119]
@@ -15,10 +15,17 @@ prior_art: []
 ---
 
 ## Why
-Nach ADR 0119 stehen noch Reste, die nichts mehr tun, und vier Sätze, die Roman auf Abläufe verweisen, die es nicht gibt.
+Nach ADR 0119 stehen noch Reste, die nichts mehr tun, und fünf Sätze, die Roman auf Abläufe verweisen, die es nicht gibt.
 
 ## What
-**Sätze:** „Jetzt spiegeln“ (`quickAddAccountNotMirroredText`), „Sobald ein Spiegel-Lauf gelaufen ist“ (leerer Zustand im Kassenbuch), „Die Buchung ist schon in YNAB“ (`duplicateAlreadyInYnabText`), das „noch“ in `transferAccountNotBudgetText`, „Inflow: Ready to Assign“ in den Meldungen der Reports. Die Zitate in den READMEs mitziehen.
+**Sätze** (neuer Wortlaut, Namen der Konstanten ohne „Mirrored“ und „Ynab“):
+- `quickAddAccountNotMirroredText`: „Das Quick-Add-Konto gibt es im Kassenbuch nicht. Wähle es in den Einstellungen neu aus.“
+- Leerer Zustand im Kassenbuch (`Ledger/View.fs`, „Sobald ein Spiegel-Lauf gelaufen ist …“): „Hier stehen die Konten und ihre Buchungen, sobald es welche gibt.“
+- `duplicateAlreadyInYnabText`: „Die Buchung ist schon übernommen“
+- `transferAccountNotBudgetText`: „Ein Konto außerhalb des Budgets kann an keinem Übertrag teilnehmen.“
+- `NoIncomeCategoryText` in den Reports: „Die Kategorien sind noch nicht geladen. In ein paar Sekunden erneut laden.“
+
+Der Name der Kategorie „Inflow: Ready to Assign“ selbst bleibt (`readyToAssignCategoryName`), ebenso `InflowCategoryMissingText`. Die Zitate in den READMEs mitziehen.
 
 **Kassenbuch:** `loadBankBalance` (nur Tests), `RemovedInYnab`, `KnownImportDecision.SendImportAgain`, `Segmented.ThreeColumns`, `ChipBar.clearAllButton`, `.split-remainder*`.
 
@@ -30,6 +37,8 @@ Nach ADR 0119 stehen noch Reste, die nichts mehr tun, und vier Sätze, die Roman
 
 ## Acceptance criteria
 - [ ] Je Eintrag vor dem Löschen eine Suche über `src`, `scripts` und `fints-sidecar`: kein Aufrufer in der Produktion. Hat einer einen Aufrufer, bleibt er und steht im Outcome.
+- [ ] Fünf Playwright-Fixtures nutzen `RemovedInYnab` als Beispiel einer gelöschten Buchung (`ledger-memo`, `ledger-category-change`, `ledger-review-mark`, `ledger-status-column`): umgestellt auf `RemovedDeleted`, die Aussage der Tests bleibt.
+- [ ] `FactsheetsOnCategory` ist in Server, Client und Fixtures (`factsheet-fixture.mjs`, `layout-states.mjs`) weg. Der Client liest es heute nicht.
 - [ ] Gespeicherte Ereignisse und Ergebnisse mit YNAB-Herkunft bleiben lesbar (ADR 0119), vorhandene Decoder-Tests grün.
 - [ ] Die fünf Sätze sagen, was Roman heute tun kann.
 - [ ] Kein Verhalten ändert sich sonst. Playwright-Fixtures bei geänderten Records im selben Schritt.
@@ -37,6 +46,6 @@ Nach ADR 0119 stehen noch Reste, die nichts mehr tun, und vier Sätze, die Roman
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-Aus der Backlog-Triage vom 2026-12-23. Am Code gelesen, nicht im Browser nachgestellt.
-- Entscheidung Roman offen: Die Tabellen `sync_transactions` und `import_duplicate_comparisons` liest und schreibt nichts mehr. Am 2026-12-11 sollten sie stehen bleiben. Ohne neues Wort bleiben sie.
+Verfeinert am 2026-12-23, Fundstellen am Code geprüft. Aus der Backlog-Triage vom selben Tag. Nach infrastructure-wk8wp, weil beide `Budget/Moves.fs` und `Ledger/State.fs` ändern, und nach infrastructure-h9xj7, damit Prüfung 9 die READMEs mit abdeckt.
+- Die Tabellen `sync_transactions` und `import_duplicate_comparisons` liest und schreibt nichts mehr. Sie bleiben stehen (Roman, 2026-12-11), diese Task fasst sie nicht an.
 - `getAccountBalancesAtMonthEnds` rufen auch nur Tests. Es bleibt, bis entschieden ist, ob der Property-Test zur Geld-Erhaltung kommt (Kann-Sammlung ledger).
