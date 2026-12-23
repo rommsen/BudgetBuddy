@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 11:54 -- Modeling / Promoted: ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-23 11:53 -- Modeling / Refined: ledger-qg85z - Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt
 
 **Type:** Modeling / Refine
