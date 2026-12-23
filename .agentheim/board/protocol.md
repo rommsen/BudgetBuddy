@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 09:00 -- Modeling / Refined: ledger-fkbqw - Nachrichten bei neuen Fragen über Web-Push statt ntfy
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
+**Summary:** Nur Android (Roman, 2026-12-23): iPhone-Zustand aus Skizze und Task gestrichen, erlaubte Push-Dienste auf Chrome und Firefox begrenzt. Freigabe der Skizze steht aus.
+
+---
+
 ## 2026-12-23 08:54 -- Modeling / Captured: ledger-fkbqw - "Nachrichten bei neuen Fragen über Web-Push statt ntfy"
 
 **Type:** Modeling / Capture

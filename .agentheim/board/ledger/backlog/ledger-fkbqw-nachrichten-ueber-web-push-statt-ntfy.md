@@ -28,9 +28,9 @@ Der Transport wechselt von ntfy auf Web-Push. Umbau, kein Zurückdrehen von e2ca
 - **Abo je Gerät:** Tabelle `push_subscriptions` mit `endpoint` als Schlüssel, Nutzer, `p256dh`, `auth`, `enabled_since`. Erneutes Speichern desselben Endpoints aktualisiert die Zeile. Wechselt der Nutzer des Geräts, gehört das Abo danach ihm, mit neuem `enabled_since`.
 - **Wem gesendet wird:** an alle Geräte des Gefragten, je Gerät nur Fragen seit dessen `enabled_since`. Eine Frage gilt als gemeldet, sobald ein Gerät angenommen hat. Störungen und Pausen gelten je Gerät.
 - **404 und 410** löschen das Abo. Andere 4xx außer 429: kein neuer Versuch, bis das Gerät neu einschaltet oder eine Testnachricht durchgeht.
-- **Paket:** `Lib.Net.Http.WebPush` mit eingespeistem `HttpClient`. Nicht `WebPush` 1.0.13 wie in Souls: Die DLL enthält nur `aesgcm`, nicht `aes128gcm` (RFC 8291), am 2026-12-23 an den Zeichenketten der DLL geprüft. Eignung für .NET 10 zuerst prüfen. Keine eigene Kryptografie.
+- **Paket:** `Lib.Net.Http.WebPush` mit eingespeistem `HttpClient`. Nicht `WebPush` 1.0.13 wie in Souls: Die DLL enthält nur `aesgcm`, nicht `aes128gcm` (RFC 8291), am 2026-12-23 an den Zeichenketten der DLL geprüft. Eignung für .NET 10 zuerst prüfen. Passt es nicht, ist `WebPush` 1.0.13 der zweite Weg, dann mit `aesgcm` und angepasstem Kriterium: Souls nutzt es für Android. Keine eigene Kryptografie.
 - **VAPID-Schlüssel** erzeugt BB beim ersten Bedarf und speichert den privaten verschlüsselt (`Persistence.Encryption`). Scheitert die Entschlüsselung, entstehen keine neuen, das würde alle Abos entwerten; Fehler ins Log. Subject ist `BB_PUBLIC_URL`, keine Mailadresse. Nur der öffentliche Schlüssel geht an den Client.
-- **Endpoint prüfen:** nur HTTPS und nur bekannte Push-Dienste (`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`), keine Umleitungen. Der Server schickt sonst Anfragen an beliebige Adressen.
+- **Endpoint prüfen:** nur HTTPS und nur bekannte Push-Dienste (`fcm.googleapis.com` für Chrome auf Android und PC, `updates.push.services.mozilla.com` für Firefox), keine Umleitungen. Der Server schickt sonst Anfragen an beliebige Adressen.
 - Endpoint, `p256dh` und `auth` stehen nie in Log oder Fehlertext.
 
 ### Service Worker
@@ -42,7 +42,7 @@ Der Transport wechselt von ntfy auf Web-Push. Umbau, kein Zurückdrehen von e2ca
 ### Client
 Karte „Nachrichten an <Name>“ nach der Skizze. Der Zustand kommt aus dem Browser (Unterstützung, Erlaubnis, Abo) und der Bestätigung des Servers für genau diesen Endpoint; „an“ nur, wenn beide zustimmen (Vorbild `parsePushStatus` und `reconcilePushStatus` in Souls, ADR 0009 dort). Einschalten bestellt ein altes Abo zuerst ab, dann neu. Die Erlaubnis fragt BB nur nach dem Tipp auf den Schalter. Ausschalten löscht das Abo auf beiden Seiten.
 
-Zustände: aus, an, vom Browser blockiert, iPhone ohne Installation, Abo verloren, dazu wie heute „auf diesem Server nicht eingerichtet“ und Rückmeldung am Ort. Ein anderer Browser ohne Push: Schalter gesperrt mit einem Satz.
+Zustände: aus, an, vom Browser blockiert, Abo verloren, dazu wie heute „auf diesem Server nicht eingerichtet“ und Rückmeldung am Ort. Ein Browser ohne Push: Schalter gesperrt mit einem Satz.
 
 ## Acceptance criteria
 - [ ] Die Fälle zu Fälligkeit, Zahl, Neustart und Pausen aus `NotificationTests.fs` bestehen weiter, mit dem neuen Transport.
@@ -68,4 +68,4 @@ Freigabe des Umbaus: Roman, 2026-12-23. Skizze: `design/skizzen/ledger-fkbqw/` (
 
 **Beim Integrieren (Conductor):** Ausnahme für das ntfy-Thema und der Satz zur Rückfrage in `CLAUDE.md`; `vision.md` (Zeilen 5, 180, 218), `context-map.md` und factsheets-README („Erinnerung per ntfy“) auf den neuen Kanal; `banking-import-r9tfx` auf diese Task umhängen; Punkte `w23-g47hp-*` in der Prüfliste ersetzen.
 
-**Grenzen:** Empfang ohne Tailscale ist in Souls recherchiert (`web-push-tailscale-reachability-2026-06-01`), für BB auf dem Gerät noch nicht belegt. Zum Öffnen braucht das Handy Tailscale. iPhone nur ab iOS 16.4 und vom Home-Bildschirm. Der Push-Dienst sieht Zeitpunkt und Größe, nicht den Text. Mit `npm run dev` gibt es keinen Service Worker, geprüft wird am Build.
+**Grenzen:** Empfang ohne Tailscale ist in Souls recherchiert (`web-push-tailscale-reachability-2026-06-01`), für BB auf dem Gerät noch nicht belegt. Zum Öffnen braucht das Handy Tailscale. Roman und Lena haben nur Android (Roman, 2026-12-23), für das iPhone baut BB nichts. Der Push-Dienst sieht Zeitpunkt und Größe, nicht den Text. Mit `npm run dev` gibt es keinen Service Worker, geprüft wird am Build.
