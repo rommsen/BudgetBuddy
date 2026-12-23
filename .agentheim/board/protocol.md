@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 06:48 -- Review-Lauf: ledger-g47hp und ledger-g6jy5
+
+**Type:** Review / Review-Lauf
+**Bereich:** 2934c40e..b5ad5c09, ledger-g47hp (Nachricht über ntfy) und ledger-g6jy5 („Fragen an dich“)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 30, verworfen 1, Rückfrage 4 (Prüfliste), Ticket 0, Kann-Sammlung 6
+**Commits:** ca784dda, 5e0b26b7, c3f5f500, 49f2d62e
+**Verworfen:** Wächter für `liveMemory` durch einen Verhaltenstest ersetzen (der Wächter mit Gegenbeweis reicht)
+**Rückfragen:** Nachfrage bei „Neues Thema erzeugen“; „In ntfy abonnieren“ am PC; Farbe einer dauerhaften Ablehnung; drei gefüllte Knöpfe bei offenen Details
+**Verifikation:** VERIFY: PASS (dotnet 7216, node 558) auf c3f5f500, Sweeps 63 grün auf 49f2d62e (danach nur eine Datei geändert, die allein in den Sweeps läuft). Rot unterwegs: ein Vorab-Gate durch einen Text in ca784dda, den der Netz-Wächter für einen Aufruf hielt (in 5e0b26b7 behoben), und zwei Sweeps, weil der Tasten-Sweep einen umgebauten Zustand benutzte (49f2d62e).
+
+---
+
 ## 2026-12-23 05:39 -- Task verified and completed: ledger-g6jy5 - "„Fragen an dich“ in der Übersicht, eine nach der anderen"
 
 **Type:** Work / Task completion
