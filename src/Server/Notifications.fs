@@ -65,15 +65,6 @@ let questionsTarget = "#/fragen"
 // Abo eines Geräts und Schlüssel des Servers
 // ============================================
 
-/// Das Abo eines Geräts, wie es der Browser liefert. Ausgegeben (`string`, `%A`) steht nur „(Abo)“, damit es in kein Log
-/// gerät.
-[<StructuredFormatDisplay("(Abo)")>]
-type Subscription =
-    { Endpoint: string
-      P256dh: string
-      Auth: string }
-    override _.ToString () = "(Abo)"
-
 /// Das Schlüsselpaar, mit dem sich BB beim Push-Dienst ausweist (VAPID). Der öffentliche Teil geht an den Browser.
 [<StructuredFormatDisplay("(Schlüssel)")>]
 type VapidKeys =
@@ -93,7 +84,7 @@ let newVapidKeys () : VapidKeys =
 // ============================================
 
 type PushNotice = {
-    Subscription: Subscription
+    Subscription: DeviceSubscription
     Sentence: string
     /// Die Adresse von BB. Sie geht als Absender (VAPID `sub`) an den Push-Dienst.
     Sender: string
@@ -264,35 +255,50 @@ let private timeOf (text: string) =
 [<CLIMutable>]
 type private KeysRow = { public_key: string; private_key: string }
 
+let settingsUnreadableText = "Der Stand der Nachrichten lässt sich nicht lesen. Der Grund steht im Server-Log."
 let keysUnreadableText = "Der Schlüssel für die Nachrichten lässt sich nicht lesen. Der Grund steht im Server-Log."
+let keysNotSavedText = "Der Schlüssel für die Nachrichten lässt sich nicht speichern. Der Grund steht im Server-Log."
 
 /// BBs Schlüsselpaar, beim ersten Bedarf erzeugt. Lässt sich das gespeicherte nicht entschlüsseln, entsteht kein neues: Das
-/// entwertete jedes Abo. `log` bekommt dann eine Zeile ohne Schlüssel.
+/// entwertete jedes Abo. Ohne eigenen Verschlüsselungsschlüssel entsteht auch keines, der Ersatz aus dem Rechnernamen
+/// gälte nach einem Deploy nicht mehr (ADR 0071 Punkt 4). `log` bekommt dann eine Zeile ohne Schlüssel.
+let loadKeysFrom (readEnvironment: string -> string) (connect: unit -> SqliteConnection) (log: string -> unit) : Async<Result<VapidKeys, string>> =
+    let stored (conn: SqliteConnection) (tx: SqliteTransaction) : Result<VapidKeys, string> option =
+        conn.Query<KeysRow> ("SELECT public_key, private_key FROM push_keys", null, tx)
+        |> Seq.tryHead
+        |> Option.map (fun row ->
+            match Persistence.Encryption.decrypt row.private_key with
+            // Mit falschem Schlüssel entsteht gelegentlich lesbarer Unsinn statt eines Fehlers, deshalb die Länge.
+            | Ok text when Server.Validation.base64UrlLength text = Some 32 -> Ok { PublicKey = row.public_key; PrivateKey = text }
+            | _ ->
+                log "Schlüssel der Nachrichten nicht entschlüsselbar (BUDGETBUDDY_ENCRYPTION_KEY geändert?). BB erzeugt keine neuen und sendet nichts."
+                Error keysUnreadableText)
+    let create (conn: SqliteConnection) (tx: SqliteTransaction) : Result<VapidKeys, string> =
+        let keys = newVapidKeys ()
+        let encrypted =
+            if Persistence.Encryption.hasConfiguredKey readEnvironment then Persistence.Encryption.encrypt keys.PrivateKey
+            else Error "BUDGETBUDDY_ENCRYPTION_KEY fehlt"
+        match encrypted with
+        | Error _ ->
+            log "Schlüssel der Nachrichten nicht gespeichert: BUDGETBUDDY_ENCRYPTION_KEY fehlt oder die Verschlüsselung ist gescheitert."
+            Error keysNotSavedText
+        | Ok cipher ->
+            conn.Execute (
+                "INSERT INTO push_keys (id, public_key, private_key) VALUES (1, @publicKey, @privateKey)",
+                {| publicKey = keys.PublicKey; privateKey = cipher |},
+                tx
+            )
+            |> ignore
+            Ok keys
+    Server.UserStore.onDatabase connect "Schlüssel der Nachrichten lesen" settingsUnreadableText (fun conn ->
+        match stored conn null with
+        | Some keys -> keys
+        // Die Schreibsperre nur beim ersten Mal. Darin noch einmal lesen: zwei Anfragen zugleich bekommen dasselbe Paar.
+        | None -> Server.UserStore.inTransaction conn (fun tx -> stored conn tx |> Option.defaultWith (fun () -> create conn tx)))
+
+/// `loadKeysFrom` mit der Umgebung des Servers.
 let loadKeysWith (connect: unit -> SqliteConnection) (log: string -> unit) : Async<Result<VapidKeys, string>> =
-    Server.UserStore.onDatabase connect "Schlüssel der Nachrichten lesen" keysUnreadableText (fun conn ->
-        Server.UserStore.inTransaction conn (fun tx ->
-            match conn.Query<KeysRow> ("SELECT public_key, private_key FROM push_keys", null, tx) |> Seq.tryHead with
-            | Some row ->
-                match Persistence.Encryption.decrypt row.private_key with
-                // Mit falschem Schlüssel entsteht gelegentlich lesbarer Unsinn statt eines Fehlers, deshalb die Länge.
-                | Ok text when Server.Validation.base64UrlLength text = Some 32 -> Ok { PublicKey = row.public_key; PrivateKey = text }
-                | _ ->
-                    log "Schlüssel der Nachrichten nicht entschlüsselbar (BUDGETBUDDY_ENCRYPTION_KEY geändert?). BB erzeugt keine neuen und sendet nichts."
-                    Error keysUnreadableText
-            | None ->
-                let keys = newVapidKeys ()
-                match Persistence.Encryption.encrypt keys.PrivateKey with
-                | Error _ ->
-                    log "Schlüssel der Nachrichten nicht gespeichert: Verschlüsselung gescheitert."
-                    Error keysUnreadableText
-                | Ok cipher ->
-                    conn.Execute (
-                        "INSERT INTO push_keys (id, public_key, private_key) VALUES (1, @publicKey, @privateKey)",
-                        {| publicKey = keys.PublicKey; privateKey = cipher |},
-                        tx
-                    )
-                    |> ignore
-                    Ok keys))
+    loadKeysFrom Environment.GetEnvironmentVariable connect log
 
 /// `sendWith` mit BBs gespeicherten Schlüsseln an den echten Push-Dienst.
 let liveSend (notice: PushNotice) : Async<SendResult> =
@@ -306,7 +312,7 @@ let liveSend (notice: PushNotice) : Async<SendResult> =
 type private SubscriptionRow = { endpoint: string; user_id: string; p256dh: string; auth: string; enabled_since: string }
 
 /// Ein Gerät mit eingeschalteten Nachrichten.
-type Recipient = { UserId: UserId; Subscription: Subscription; EnabledSince: DateTime }
+type Recipient = { UserId: UserId; Subscription: DeviceSubscription; EnabledSince: DateTime }
 
 let private recipientOf (row: SubscriptionRow) : Recipient =
     { UserId = UserId (Guid.Parse row.user_id)
@@ -371,7 +377,7 @@ let private deleteDeviceOn (conn: SqliteConnection) (endpoint: string) : unit =
     conn.Execute ("DELETE FROM push_subscriptions WHERE endpoint = @endpoint", {| endpoint = endpoint |}) |> ignore
 
 /// Löscht ein Abo, das der Push-Dienst nicht mehr kennt.
-let removeDeviceWith (connect: unit -> SqliteConnection) (subscription: Subscription) : Async<unit> =
+let removeDeviceWith (connect: unit -> SqliteConnection) (subscription: DeviceSubscription) : Async<unit> =
     async {
         use conn = connect ()
         deleteDeviceOn conn subscription.Endpoint
@@ -382,10 +388,9 @@ let removeDeviceWith (connect: unit -> SqliteConnection) (subscription: Subscrip
 // ============================================
 
 let notConfiguredText = "Nachrichten sind auf diesem Server nicht eingerichtet."
-let settingsUnreadableText = "Der Stand der Nachrichten lässt sich nicht lesen. Der Grund steht im Server-Log."
 let settingsNotSavedText = "Nicht gespeichert. Der Grund steht im Server-Log."
 let refusedText (status: int) =
-    $"Der Push-Dienst des Browsers hat die letzte Nachricht abgelehnt (Status {status}). BB sendet wieder nach einer Testnachricht oder wenn du aus- und wieder einschaltest."
+    $"Der Push-Dienst des Browsers hat die letzte Nachricht abgelehnt (Status {status}). BudgetBuddy sendet wieder nach einer Testnachricht oder wenn du aus- und wieder einschaltest."
 
 let private notConfigured : NotificationSettings = { PublicKey = None; Subscribed = false; Problem = None }
 

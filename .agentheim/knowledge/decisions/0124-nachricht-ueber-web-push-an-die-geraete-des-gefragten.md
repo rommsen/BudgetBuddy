@@ -88,3 +88,11 @@ Client nennt.
 - **Neues Abo im Handler `pushsubscriptionchange`:** kennt dort weder Nutzer noch Remoting und ist nicht in jedem Browser mit dem alten
   Schlüssel versorgt. Der Start der App deckt denselben Fall ab.
 - **Fälligkeit je Gerät:** Das erste fällige Gerät hätte die Fragen als gemeldet eingetragen, das zweite bekäme nichts.
+
+## Nachtrag 2026-12-23 (Review-Lauf)
+
+- Punkt 9: Ohne `BUDGETBUDDY_ENCRYPTION_KEY` erzeugt BB kein Schlüsselpaar. Der Ersatzschlüssel aus dem Rechnernamen gälte nach einem
+  Deploy nicht mehr (ADR 0071 Punkt 4).
+- Punkt 12: Steht „Fragen an dich“ beim Tipp schon da, kommen die neuen Fragen hinten an die Schlange.
+- Punkt 13: Nachziehen, Lesen und Einschalten laufen nacheinander. Gemerkt wird ein Gerät nur, wenn das Abo nach der Antwort des Servers
+  noch im Browser steht, sonst schaltete der nächste Start ein eben ausgeschaltetes Gerät wieder ein.

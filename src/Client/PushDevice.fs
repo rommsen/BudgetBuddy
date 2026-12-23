@@ -83,21 +83,42 @@ let private deviceOf (browser: Browser) (remembered: bool) (server: Notification
 // Wege über Browser und Server
 // ============================================
 
+/// Lässt Wege nacheinander laufen. Das Nachziehen beim Start und die Karte in den Einstellungen legten sonst beide ein Abo an,
+/// und das zweite machte das erste ungültig.
+type Turns () =
+    let waiting = System.Collections.Generic.Queue<unit -> unit> ()
+    let mutable busy = false
+    member _.Next (work: Async<'T>) : Async<'T> =
+        async {
+            if busy then
+                do! Async.FromContinuations (fun (go, _, _) -> waiting.Enqueue go)
+            else
+                busy <- true
+            try
+                return! work
+            finally
+                if waiting.Count > 0 then waiting.Dequeue () () else busy <- false
+        }
+
 /// Der Browser als Funktionswerte. Keine wirft.
 type BrowserPorts = {
     Read: unit -> Async<Browser>
     AskPermission: unit -> Async<Permission>
-    /// Legt ein Abo für diesen öffentlichen Schlüssel an, ein altes bestellt es vorher ab. `None`: ging nicht.
+    /// Legt ein Abo für diesen öffentlichen Schlüssel an; ein vorhandenes kommt unverändert zurück. `None`: ging nicht.
     Subscribe: string -> Async<DeviceSubscription option>
-    /// `false`: Das Abo besteht noch.
+    /// `false`: Das Abo besteht noch. Ohne Abo `true`.
     Unsubscribe: unit -> Async<bool>
     Remembered: unit -> Remembered option
     Remember: Remembered option -> unit
+    /// Reihenfolge der Wege, die ein Abo anlegen oder melden. Das Ausschalten wartet nicht darauf.
+    Turns: Turns
 }
 
 /// Warum ein Aufruf nicht (sicher) gelang.
 type Failure =
     | NotDone of reason: string
+    /// Die Frage des Browsers ist unbeantwortet geschlossen.
+    | PermissionOpen
     | AnswerMissing
     /// Das Abo gibt es nicht mehr.
     | SubscriptionLost
@@ -108,12 +129,20 @@ let permissionNeededText = "Ohne die Erlaubnis des Browsers kommen keine Nachric
 let subscribeFailedText = "Der Browser konnte das Abo nicht anlegen. Bitte die Seite neu laden und noch einmal einschalten."
 let unsubscribeFailedText = "Der Browser hat das Abo nicht gelöscht. Bitte noch einmal ausschalten."
 
-/// Zieht nach, was `handOverOf` verlangt. Lehnt der Server ab, bleibt das Gemerkte und der nächste Start versucht es wieder.
-let handOverWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId) : Async<unit> =
+/// Merkt sich das Gerät, wenn das Abo noch im Browser steht. Hat der Nutzer ausgeschaltet, während die Antwort des Servers
+/// unterwegs war, schaltete der nächste Start es sonst wieder ein.
+let private rememberCurrent (browser: BrowserPorts) (endpoint: string) (user: UserId) : Async<unit> =
+    async {
+        match! browser.Read () with
+        | Push (Granted, Some device) when device.Endpoint = endpoint -> browser.Remember (Some { Endpoint = endpoint; User = user })
+        | _ -> ()
+    }
+
+let private handOver (browser: BrowserPorts) (api: NotificationsApi) (user: UserId) : Async<unit> =
     let register (device: DeviceSubscription) =
         async {
             match! api.subscribeDevice device with
-            | Ok _ -> browser.Remember (Some { Endpoint = device.Endpoint; User = user })
+            | Ok _ -> do! rememberCurrent browser device.Endpoint user
             | Error _ -> ()
         }
     async {
@@ -134,45 +163,60 @@ let handOverWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId) 
                 | _ -> ()
     }
 
-/// Der Stand aus Browser und Server, nach dem Nachziehen. Wirft, wenn der Server nicht antwortet.
-let loadWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId option) : Async<Result<Device, string>> =
+/// Zieht nach, was `handOverOf` verlangt. Lehnt der Server ab, bleibt das Gemerkte und der nächste Start versucht es wieder.
+let handOverWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId) : Async<unit> =
+    browser.Turns.Next (handOver browser api user)
+
+let private load (browser: BrowserPorts) (api: NotificationsApi) (user: UserId option) : Async<Result<Device, string>> =
     async {
         match user with
-        | Some user -> do! handOverWith browser api user
+        | Some user -> do! handOver browser api user
         | None -> ()
         let! current = browser.Read ()
         let endpoint = match current with Push (_, Some device) -> Some device.Endpoint | _ -> None
-        let! answer = api.getNotificationSettings endpoint
-        return
-            answer
-            |> Result.map (fun server ->
-                let device = deviceOf current (browser.Remembered ()).IsSome server
-                // Nach einer verlorenen Antwort auf das Einschalten ist das Gerät an, ohne dass es sich das gemerkt hat.
-                match device, user with
-                | { State = On; Endpoint = Some endpoint }, Some user -> browser.Remember (Some { Endpoint = endpoint; User = user })
-                | _ -> ()
-                device)
+        match! api.getNotificationSettings endpoint with
+        | Error reason -> return Error reason
+        | Ok server ->
+            let device = deviceOf current (browser.Remembered ()).IsSome server
+            // Nach einer verlorenen Antwort auf das Einschalten ist das Gerät an, ohne dass es sich das gemerkt hat.
+            match device, user with
+            | { State = On; Endpoint = Some endpoint }, Some user -> do! rememberCurrent browser endpoint user
+            | _ -> ()
+            return Ok device
     }
 
-/// Schaltet dieses Gerät ein: Erlaubnis, neues Abo im Browser, dann der Server. Wirft, wenn der Server nicht antwortet.
+/// Der Stand aus Browser und Server, nach dem Nachziehen. Wirft, wenn der Server nicht antwortet.
+let loadWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId option) : Async<Result<Device, string>> =
+    browser.Turns.Next (load browser api user)
+
+/// Ein neues Abo im Browser, dann der Server. Ein altes bestellt es zuerst ab: Es kann beim Push-Dienst schon tot sein, und der
+/// Browser gäbe es sonst wieder heraus.
+let private subscribeAnew (browser: BrowserPorts) (api: NotificationsApi) (user: UserId option) (publicKey: string) : Async<Result<Device, Failure>> =
+    async {
+        let! gone = browser.Unsubscribe ()
+        let! subscribed = if gone then browser.Subscribe publicKey else async.Return None
+        match subscribed with
+        | None -> return Error (NotDone subscribeFailedText)
+        | Some device ->
+            match! api.subscribeDevice device with
+            | Error reason ->
+                let! _ = browser.Unsubscribe ()
+                return Error (NotDone reason)
+            | Ok server ->
+                user |> Option.iter (fun user -> browser.Remember (Some { Endpoint = device.Endpoint; User = user }))
+                return Ok (deviceOf (Push (Granted, Some device)) true server)
+    }
+
+/// Schaltet dieses Gerät ein. Die Erlaubnis fragt es sofort, der Browser verlangt dafür den Tipp des Nutzers. Wirft, wenn der
+/// Server nicht antwortet.
 let enableWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId option) (publicKey: string) : Async<Result<Device, Failure>> =
     async {
         match! browser.AskPermission () with
-        | NotDecided -> return Error (NotDone permissionNeededText)
+        | NotDecided -> return Error PermissionOpen
         | Denied ->
             let! device = loadWith browser api user
             return Result.mapError NotDone device
-        | Granted ->
-            match! browser.Subscribe publicKey with
-            | None -> return Error (NotDone subscribeFailedText)
-            | Some device ->
-                match! api.subscribeDevice device with
-                | Error reason ->
-                    let! _ = browser.Unsubscribe ()
-                    return Error (NotDone reason)
-                | Ok server ->
-                    user |> Option.iter (fun user -> browser.Remember (Some { Endpoint = device.Endpoint; User = user }))
-                    return Ok (deviceOf (Push (Granted, Some device)) true server)
+        | Granted -> return! browser.Turns.Next (subscribeAnew browser api user publicKey)
     }
 
 /// Schaltet dieses Gerät aus, zuerst im Browser: Danach kommt hier nichts mehr an, auch wenn der Server nicht antwortet.
@@ -184,20 +228,16 @@ let disableWith (browser: BrowserPorts) (api: NotificationsApi) : Async<Result<D
             return Error (NotDone unsubscribeFailedText)
         else
             browser.Remember None
-            match current with
-            | Push (permission, Some device) ->
-                let! answer =
-                    async {
-                        try return! api.unsubscribeDevice device.Endpoint
-                        with _ -> return Error ""
-                    }
-                return
-                    answer
-                    |> Result.map (deviceOf (Push (permission, None)) false)
-                    |> Result.mapError (fun _ -> OffWithoutServer)
-            | _ ->
-                let! answer = api.getNotificationSettings None
-                return answer |> Result.map (deviceOf current false) |> Result.mapError NotDone
+            let without, request =
+                match current with
+                | Push (permission, Some device) -> Push (permission, None), api.unsubscribeDevice device.Endpoint
+                | _ -> current, api.getNotificationSettings None
+            let! answer =
+                async {
+                    try return! request
+                    with _ -> return Error ""
+                }
+            return answer |> Result.map (deviceOf without false) |> Result.mapError (fun _ -> OffWithoutServer)
     }
 
 // ============================================
@@ -292,8 +332,6 @@ let liveBrowser : BrowserPorts = {
                 let! worker = readyRegistration workerWaitMs |> Async.AwaitPromise
                 if isNull worker then return None
                 else
-                    let! old = currentSubscription worker
-                    let! _ = unsubscribe old
                     let options = createObj [ "userVisibleOnly" ==> true; "applicationServerKey" ==> publicKey ]
                     let pending: JS.Promise<obj> = worker?pushManager?subscribe (options)
                     let! subscribed = Async.AwaitPromise pending
@@ -320,6 +358,7 @@ let liveBrowser : BrowserPorts = {
                 | Some known -> Browser.Dom.window.localStorage.setItem (storageKey, encodeRemembered known)
                 | None -> Browser.Dom.window.localStorage.removeItem storageKey
             with _ -> ()
+    Turns = Turns ()
 }
 
 /// Das Nachziehen beim Start der App. Scheitert es, bleibt alles wie es ist.

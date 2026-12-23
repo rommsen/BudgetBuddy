@@ -1246,6 +1246,8 @@ let lastLineTests =
                 let sending, msgs, _ = run (ReviewQuestion command) skipped
                 Expect.contains msgs (RunQuestion (id, command)) "Befehl"
                 Expect.equal (cardId sending) (Some id) "Karte bleibt"
+                let again, more, _ = run (ReviewQuestion command) sending
+                Expect.equal (again, more) (sending, []) "ein zweiter Tipp schickt nichts"
                 let answered, _, external = run (QuestionAnswered (id, command, Ok (questionOutcome id (Some open') None))) sending
                 Expect.equal external NoOp "kein Toast"
                 Expect.equal (lineOf answered) (Some (FeedbackOk, text, "Payee v6s7c 6", Some "Rückgängig")) "Zeile"

@@ -2161,6 +2161,34 @@ let private reviewCardEditing (model: Model) : bool =
 let private editingHoldsQuestionCard (model: Model) (entry: LedgerEntryView) : bool =
     isQuestionWalk model && entry.Removal.IsNone && entry.PossibleDuplicate.IsNone && reviewCardEditing model
 
+/// Hängt neue Fragen hinten an die Schlange, ohne die gezeigte Karte und ihre Eingaben anzufassen. Eine schon durchgegangene
+/// Buchung kommt nur mit einer neuen Frage noch einmal dran. `None`: nichts Neues; `atEnd`: es stand die Endansicht da. Rein.
+let private addNewQuestions (entries: LedgerEntryView list) (model: Model) : (Model * bool) option =
+    match model.Review, reviewQueueOf model with
+    | Some review, Some ids ->
+        let passed = List.truncate review.Index ids
+        let questionOf (entry: LedgerEntryView option) =
+            entry |> Option.bind (fun e -> e.OpenQuestion) |> Option.map (fun q -> q.QuestionId)
+        let isNew (entry: LedgerEntryView) =
+            not (List.contains entry.Id ids)
+            || (List.contains entry.Id passed
+                && not (rowBusy QuestionLock model entry.Id)
+                && questionOf (findEntry model entry.Id |> Option.orElse (review.Snapshots |> Map.tryFind entry.Id)) <> questionOf (Some entry))
+        match entries |> List.filter isNew with
+        | [] -> None
+        | added ->
+            let addedIds = added |> List.map (fun e -> e.Id)
+            let rest = ids |> List.filter (fun id -> not (List.contains id addedIds))
+            let again = passed |> List.filter (fun id -> List.contains id addedIds) |> List.length
+            let session =
+                { review with
+                    Queue = Success (rest @ addedIds)
+                    Index = review.Index - again
+                    Snapshots = added |> List.fold (fun known e -> Map.add e.Id e known) review.Snapshots }
+            let model' = added |> List.fold (fun m e -> setQuestion e.Id e.OpenQuestion m) { model with Review = Some session }
+            Some (model', review.Index >= List.length ids)
+    | _ -> None
+
 /// Holt die Karte einer Buchung zurück, die schon hinter der gezeigten liegt („Rückgängig“ nach „fragen“
 /// oder Verwerfen). Liegt sie nicht in der Schlange, bleibt alles.
 let private returnToReviewCard (entryId: Guid) (model: Model) : Model * Cmd<Msg> =
@@ -5504,6 +5532,35 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         editReview (fun r -> { r with Queue = Failure message }) model, Cmd.none, NoOp
 
     | ReviewQueueLoaded _ -> model, Cmd.none, NoOp
+
+    | NewQuestionsNeeded ->
+        match model.Review with
+        | Some { Kind = QuestionWalk; Queue = Success _ } ->
+            let generation = model.ReviewGeneration
+            model,
+            Cmd.OfAsync.either
+                (Retry.reading Api.ledger.getOpenQuestionEntries)
+                ()
+                (fun entries -> NewQuestionsLoaded (generation, Ok entries))
+                (fun ex -> NewQuestionsLoaded (generation, Error ex.Message)),
+            NoOp
+        | Some { Kind = QuestionWalk; Queue = Loading } -> model, Cmd.none, NoOp
+        | _ -> model, Cmd.ofMsg QuestionsOpened, NoOp
+
+    | NewQuestionsLoaded (generation, Ok entries) when isQuestionWalk model && generation = model.ReviewGeneration ->
+        match addNewQuestions (entries |> List.filter (entryAsksMe model.Users)) model with
+        | Some (added, atEnd) ->
+            let shown, cmd =
+                match added.Review with
+                | Some review when atEnd -> showReviewCardAt review.Index added
+                | _ -> added, Cmd.none
+            shown, Cmd.batch [ cmd; recountAfterReread model added ], NoOp
+        | None -> model, Cmd.none, NoOp
+
+    | NewQuestionsLoaded (generation, Error _) when isQuestionWalk model && generation = model.ReviewGeneration ->
+        model, Cmd.none, ShowToast ("Neue Fragen ließen sich nicht laden. Bitte die Seite neu öffnen.", ToastError)
+
+    | NewQuestionsLoaded _ -> model, Cmd.none, NoOp
 
     // Steht an der Karte noch der Fehler eines Befehls zur Frage (auch das Neulesen danach scheiterte), liest derselbe Weg wie
     // nach dem Befehl: er nimmt den Fehler weg, sonst zählte das Ende die Frage weiter als offen. Ein Lesen von vor dem

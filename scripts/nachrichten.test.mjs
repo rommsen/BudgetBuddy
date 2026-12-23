@@ -18,7 +18,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { stateNamed } from "./layout-states.mjs";
-import { mockUsers, notifications, PUSH_ENDPOINT, rememberUser, ROMAN_ID } from "./user-fixture.mjs";
+import { LENA_ID, mockPush, mockUsers, notifications, PUSH_ENDPOINT, rememberUser, ROMAN_ID } from "./user-fixture.mjs";
 
 const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
 
@@ -85,6 +85,28 @@ test("[flow:nachrichten] Am Handy die Nachrichten einschalten, eine Testnachrich
   }
 });
 
+// Nur im Fable-Kompilat kommen Browser, Gerätespeicher und Remoting zusammen (Review zu ledger-fkbqw).
+test("[fable] Gehört das Gerät jetzt Roman, meldet schon der Start der App Lenas Abo auf ihn um", async () => {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    await rememberUser(page);
+    await stateNamed("einstellungen").mock(page);
+    await mockUsers(page);
+    await mockPush(page, { permission: "granted", subscribed: true, user: LENA_ID });
+    const registered = page.waitForRequest("**/api/NotificationsApi/subscribeDevice");
+    await page.route("**/api/NotificationsApi/subscribeDevice", (r) => json(r, { Ok: notifications() }));
+    await page.goto(`http://127.0.0.1:${port}/#/styleguide`, { waitUntil: "load" });
+    const request = await registered;
+    assert.equal(request.headers()["x-bb-user"], ROMAN_ID);
+    assert.equal(request.postDataJSON()[0].Endpoint, PUSH_ENDPOINT);
+    await page.waitForFunction((known) => window.localStorage.getItem("bb-push") === known, `${ROMAN_ID} ${PUSH_ENDPOINT}`);
+  } finally {
+    await context.close();
+  }
+});
+
 // Der gebaute Worker, ausgeliefert von einem eigenen Server: `static-serve.mjs` hält ihn zurück, weil Playwright seine Anfragen
 // nicht abfängt. Die App bekommt auf jeden API-Aufruf einen Fehler, sie zeigt trotzdem die Seite.
 test("[worker] Der Tipp auf eine Nachricht führt die offene App zu „Fragen an dich“, ohne Bestätigung ihr Fenster, ohne App ein neues", async (t) => {
@@ -115,7 +137,7 @@ test("[worker] Der Tipp auf eine Nachricht führt die offene App zu „Fragen an
     const push = (content) =>
       worker.evaluate(async (content) => {
         const waits = [];
-        const event = new PushEvent("push", { data: JSON.stringify(content) });
+        const event = new PushEvent("push", content === null ? {} : { data: typeof content === "string" ? content : JSON.stringify(content) });
         event.waitUntil = (work) => waits.push(work);
         self.dispatchEvent(event);
         await Promise.all(waits);
@@ -146,6 +168,15 @@ test("[worker] Der Tipp auf eine Nachricht führt die offene App zu „Fragen an
       assert.deepEqual(await push(second), [{ title: second.sentence, body: "", icon, target: "#/fragen" }]);
     });
 
+    // Ohne sichtbare Nachricht entzieht der Browser irgendwann die Erlaubnis.
+    await t.test("[worker] ohne oder mit unlesbarem Inhalt steht trotzdem ein Satz da", async () => {
+      for (const content of [null, "kein json"]) {
+        const [shown] = await push(content);
+        assert.equal(shown.title, "Neue Nachricht von BudgetBuddy", String(content));
+      }
+      await push(second);
+    });
+
     await t.test("[worker] die offene App geht ohne Neuladen zu „Fragen an dich“", async () => {
       await page.evaluate(() => (window.stillTheSame = true));
       assert.deepEqual(await tap(), { opened: [], left: 0 });
@@ -165,7 +196,7 @@ test("[worker] Der Tipp auf eine Nachricht führt die offene App zu „Fragen an
       // Eine Seite außerhalb von BB hält den Kontext offen.
       const other = await context.newPage();
       await page.close();
-      for (const target of ["#/fragen", "https://boese.example/"]) {
+      for (const target of ["#/fragen", "https://boese.example/", undefined]) {
         await push({ ...first, target });
         assert.deepEqual(await tap(), { opened: [`${origin}/#/fragen`], left: 0 }, target);
       }

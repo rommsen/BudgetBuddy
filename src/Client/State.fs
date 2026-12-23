@@ -913,13 +913,13 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         | Settings -> model, Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
         | _ -> model, Cmd.none
 
-    // Die normale Navigation: eine angefangene Eingabe bleibt wie bei jedem Seitenwechsel. Steht die Seite schon da, liest
-    // BB sie neu, die Frage aus der Nachricht fehlt dort sonst; nicht mitten in einer Eingabe.
+    // Die normale Navigation: eine angefangene Eingabe bleibt wie bei jedem Seitenwechsel. Steht „Fragen an dich“ schon da,
+    // kommen die neuen Fragen hinten dazu, Karte und Eingabe bleiben.
     | NotificationTapped route ->
         let page = route.TrimStart('#', '/').Split '/' |> List.ofArray |> Routing.parseUrl
         if page <> model.CurrentPage then model, Cmd.ofMsg (NavigateTo page)
-        elif isInputActive model then model, Cmd.none
-        else model, pageLoadCmd page
+        elif page = Questions then model, Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.NewQuestionsNeeded)
+        else model, Cmd.none
 
     // Installierte PWA übernimmt einen neuen Deploy (ADR 0057). Geprüft wird höchstens
     // alle fünf Minuten; wartet schon ein Worker, wird zusätzlich `decide` ausgewertet,

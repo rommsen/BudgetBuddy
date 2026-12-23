@@ -30,6 +30,13 @@ type private World() =
     /// Die Antwort geht verloren, der Server hat es ausgeführt.
     member val AnswersLost = false with get, set
     member val Refuses = false with get, set
+    /// Lehnt auch das Lesen ab.
+    member val RefusesReading = false with get, set
+    member val PublicKey = Some serverKey with get, set
+    /// Was einmal geschieht, während die Antwort des Servers unterwegs ist.
+    member val Meanwhile : unit -> unit = ignore with get, set
+    member val Turns = Turns () with get
+    member val Created = 0 with get, set
     member val Calls = ResizeArray<string> ()
     member this.Browser : BrowserPorts =
         { Read = fun () -> async.Return (Push (this.Permission, this.InBrowser))
@@ -38,23 +45,31 @@ type private World() =
             fun key -> async {
                 this.Calls.Add $"abonnieren mit {key}"
                 if this.SubscribeFails then return None
+                // Wie der Push-Manager: ein vorhandenes Abo kommt unverändert zurück.
+                elif this.InBrowser.IsSome then return this.InBrowser
                 else
-                    this.InBrowser <- Some (device $"abo-{this.Calls.Count}")
+                    this.Created <- this.Created + 1
+                    this.InBrowser <- Some (device $"abo-{this.Created}")
                     return this.InBrowser }
           Unsubscribe =
             fun () -> async {
-                this.Calls.Add "abbestellen"
+                if this.InBrowser.IsSome then this.Calls.Add "abbestellen"
                 if this.UnsubscribeFails then return false
                 else
                     this.InBrowser <- None
                     return true }
           Remembered = fun () -> this.Remembered
-          Remember = fun remembered -> this.Remembered <- remembered }
+          Remember = fun remembered -> this.Remembered <- remembered
+          Turns = this.Turns }
     member private this.Answer (endpoint: string option) =
         if this.AnswersLost then failwith "Antwort verloren"
-        Ok (answer (endpoint |> Option.exists (fun e -> this.Rows.TryFind e = Some this.Header)))
+        let settings = { answer (endpoint |> Option.exists (fun e -> this.Rows.TryFind e = Some this.Header)) with PublicKey = this.PublicKey }
+        let meanwhile = this.Meanwhile
+        this.Meanwhile <- ignore
+        meanwhile ()
+        Ok settings
     member this.Api : NotificationsApi =
-        { getNotificationSettings = fun endpoint -> async { return this.Answer endpoint }
+        { getNotificationSettings = fun endpoint -> async { return if this.RefusesReading then Error "Grund" else this.Answer endpoint }
           subscribeDevice =
             fun device -> async {
                 this.Calls.Add "Server: speichern"
@@ -117,7 +132,7 @@ let tests =
 
         testCase "ohne Erlaubnis entsteht kein Abo: weggeklickt mit einem Satz, abgelehnt als blockiert" <| fun () ->
             let dismissed = World (Permission = NotDecided, Reply = NotDecided)
-            Expect.equal (dismissed.Enable ()) (Error (NotDone permissionNeededText)) "weggeklickt"
+            Expect.equal (dismissed.Enable ()) (Error PermissionOpen) "weggeklickt"
             let denied = World (Permission = NotDecided, Reply = Denied)
             Expect.equal (Expect.wantOk (denied.Enable ()) "Stand").State Blocked "abgelehnt"
             Expect.isEmpty (Seq.append dismissed.Calls denied.Calls) "kein Abo"
@@ -153,6 +168,28 @@ let tests =
                 Expect.equal (world.Disable ()) (Error OffWithoutServer) "Ausgang"
                 Expect.equal (world.InBrowser, world.Remembered) (None, None) "im Browser weg"
 
+        // Bug (Review zu ledger-fkbqw): hatte der Browser das Abo schon verworfen und der Server lehnte ab, blieb „an“ stehen.
+        testCase "ausschalten geht auch, wenn der Browser das Abo schon verworfen hat" <| fun () ->
+            for refuses, expected in [ false, Ok Off; true, Error OffWithoutServer ] do
+                let world = switchedOn ()
+                world.InBrowser <- None
+                world.RefusesReading <- refuses
+                Expect.equal (world.Disable () |> Result.map (fun d -> d.State)) expected $"Server lehnt ab: {refuses}"
+                Expect.isNone world.Remembered "nicht mehr gemerkt"
+
+        testCase "scheitert das Neuanlegen eines verworfenen Abos, bleibt das Gerät gemerkt und der nächste Start versucht es wieder" <| fun () ->
+            for name, prepare, repair, expected in
+                [ "Browser", (fun (w: World) -> w.SubscribeFails <- true), (fun (w: World) -> w.SubscribeFails <- false), Lost
+                  "Server lehnt ab", (fun w -> w.Refuses <- true), (fun w -> w.Refuses <- false), Lost
+                  "Server ohne Adresse", (fun w -> w.PublicKey <- None), (fun w -> w.PublicKey <- Some serverKey), NotConfigured ] do
+                let world = switchedOn ()
+                world.InBrowser <- None
+                prepare world
+                Expect.equal world.State expected name
+                Expect.isSome world.Remembered $"{name}: gemerkt"
+                repair world
+                Expect.equal world.State On $"{name}: nachgezogen"
+
         testCase "behält der Browser das Abo, bleibt das Gerät an und der Server unberührt" <| fun () ->
             let world = switchedOn ()
             world.UnsubscribeFails <- true
@@ -164,7 +201,42 @@ let tests =
             world.Rows <- Map.empty
             Expect.equal (world.State, world.State) (Lost, Lost) "der Start meldet das tote Abo nicht neu an"
             Expect.isEmpty world.Calls "nichts nachgezogen"
-            Expect.equal (Expect.wantOk (world.Enable ()) "wieder an").State On "neu eingeschaltet"
+            let on = Expect.wantOk (world.Enable ()) "wieder an"
+            Expect.equal (on.State, on.Endpoint = Some "abo-1") (On, false) "mit einem neuen Abo, das alte ist beim Push-Dienst tot"
+            Expect.equal (List.ofSeq world.Calls) [ "abbestellen"; $"abonnieren mit {serverKey}"; "Server: speichern" ] "zuerst das alte weg"
+
+        // Bug (Review zu ledger-fkbqw): die Antwort auf ein älteres Lesen oder Nachziehen merkte sich das Gerät wieder, und der
+        // nächste Start schaltete es gegen den Willen des Nutzers ein.
+        testCase "wer ausschaltet, während eine Antwort unterwegs ist, bleibt ausgeschaltet" <| fun () ->
+            let turned (world: World) = world.InBrowser <- Some (device "gedreht")
+            for name, prepare in [ "Lesen", ignore; "Nachziehen", turned ] do
+                let world = switchedOn ()
+                prepare world
+                world.Meanwhile <- fun () -> world.Disable () |> ignore
+                handOverWith world.Browser world.Api lena |> run
+                world.Load () |> ignore
+                Expect.equal (world.InBrowser, world.Remembered) (None, None) $"{name}: nichts gemerkt"
+                Expect.equal world.State Off $"{name}: bleibt aus"
+
+        // Bug (Review zu ledger-fkbqw): Start und Einstellungen legten nebeneinander je ein Abo an, das zweite machte das erste
+        // ungültig.
+        testCase "ziehen Start und Einstellungen zugleich nach, entsteht ein Abo, und die Karte zeigt „an“" <| fun () ->
+            let world = switchedOn ()
+            world.InBrowser <- None
+            let card = Threading.Tasks.TaskCompletionSource<Result<Device, string>> ()
+            world.Meanwhile <- fun () ->
+                Async.StartImmediate (async {
+                    let! loaded = loadWith world.Browser world.Api (Some lena)
+                    card.SetResult loaded })
+            handOverWith world.Browser world.Api lena |> run
+            Expect.isTrue (card.Task.Wait (TimeSpan.FromSeconds 10.0)) "die Karte kommt dran"
+            Expect.equal (card.Task.Result |> Result.map (fun d -> d.State)) (Ok On) "Karte"
+            Expect.equal (List.ofSeq world.Calls) [ $"abonnieren mit {serverKey}"; "Server: speichern" ] "ein Abo"
+
+        testCase "scheitert ein Weg mit einer Ausnahme, kommt der nächste trotzdem dran" <| fun () ->
+            let turns = Turns ()
+            Expect.throws (fun () -> turns.Next (async { return failwith "kaputt" }) |> run) "erster"
+            Expect.equal (turns.Next (async.Return 1) |> run) 1 "zweiter"
 
         testCase "hat der Browser das Abo ersetzt oder verworfen, zieht das nächste Lesen es nach" <| fun () ->
             let replaced = switchedOn ()

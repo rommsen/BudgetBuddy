@@ -172,7 +172,7 @@ let private readAnswers : Set<string> =
           "SecurityClassified"; "MonthFlowLoaded"; "SyncHistoryLoaded"; "EntriesPageLoaded"; "EntriesRefreshed"
           "PayeeChoicesLoaded"; "HistoryLoaded"; "CategoriesLoaded"; "CategorySuggestionsLoaded"; "CaptureDefaultsLoaded"
           "CapturePayeeCategoryLoaded"; "TransferTargetsLoaded"; "EntryRefreshed"; "QuestionReread"; "RouteEntryLoaded"
-          "RuleOfferChecked"; "TotalsRefreshed"; "ReviewQueueLoaded"; "ReviewEntryRefreshed"
+          "RuleOfferChecked"; "TotalsRefreshed"; "ReviewQueueLoaded"; "NewQuestionsLoaded"; "ReviewEntryRefreshed"
           "ReviewSuggestionsLoaded"; "ReviewMatchLoaded" ]
 
 let private isReread (id: Guid) (msg: Msg) = (msg = RunRefreshEntry id || msg = RunReviewRefresh id)

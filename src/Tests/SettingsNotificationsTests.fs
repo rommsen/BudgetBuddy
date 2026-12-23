@@ -63,9 +63,15 @@ let tests =
                 let answered = stepped { shown off with Running = Some action } (Answered (action, Error (NotDone "Grund")))
                 Expect.equal (answered.Device, answered.Running, answered.Note) (Success off, None, note place Refused "Grund") $"{action}"
 
-        testCase "bestätigt der Server das Ausschalten nicht, ist das Gerät trotzdem aus, mit gelbem Satz" <| fun () ->
-            let answered = stepped (stepped (shown on) (SetEnabled false)) (Answered (Switching false, Error OffWithoutServer))
-            Expect.equal (answered.Device, answered.Note) (Success { on with State = Off }, note AtSwitch Uncertain offWithoutServerText) "aus"
+        testCase "bestätigt der Server das Ausschalten nicht, ist das Gerät trotzdem aus, mit gelbem Satz, auch nach einem älteren Lesen" <| fun () ->
+            let reading = stepped (shown on) Load
+            let answered = stepped (stepped reading (SetEnabled false)) (Answered (Switching false, Error OffWithoutServer))
+            for model in [ answered; stepped answered (Loaded (reading.ReadVersion, Ok on)) ] do
+                Expect.equal (model.Device, model.Note) (Success { on with State = Off }, note AtSwitch Uncertain offWithoutServerText) "aus"
+
+        testCase "die weggeklickte Frage des Browsers steht gelb da, es ist nichts kaputt" <| fun () ->
+            let answered = stepped (stepped (shown off) (SetEnabled true)) (Answered (Switching true, Error PermissionOpen))
+            Expect.equal (answered.Device, answered.Note) (Success off, note AtSwitch Uncertain permissionNeededText) "aus"
 
         testCase "kennt der Server oder der Push-Dienst das Gerät bei der Testnachricht nicht mehr, steht „Abo verloren“ da" <| fun () ->
             let ports = { portsWith (ResizeArray ()) with SendTest = fun _ -> async.Return (Error DeviceLost) }

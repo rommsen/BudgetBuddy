@@ -24,7 +24,7 @@ type NotePlace =
 type NoteTone =
     | Done
     | Refused
-    /// Die Antwort fehlt, der Ausgang ist offen.
+    /// Die Antwort fehlt, der Ausgang ist offen, oder der Nutzer muss noch etwas tun (gelb).
     | Uncertain
     /// Wie `Uncertain`, das Neulesen läuft noch.
     | Rereading
@@ -208,6 +208,7 @@ let updateWith (ports: NotificationsPorts) (msg: Msg) (model: Model) : Model * C
         match result, action with
         | Ok device, _ -> { answered with ReadVersion = model.ReadVersion + 1; Device = Success device; Note = doneNote action device }, Cmd.none
         | Error (NotDone reason), _ -> { answered with Note = note Refused reason }, Cmd.none
+        | Error PermissionOpen, _ -> { answered with Note = note Uncertain permissionNeededText }, Cmd.none
         | Error SubscriptionLost, _ -> { changed Lost with Note = None }, Cmd.none
         | Error OffWithoutServer, _ -> { changed Off with Note = note Uncertain offWithoutServerText }, Cmd.none
         | Error AnswerMissing, Testing -> { answered with Note = note Uncertain testAnswerMissingText }, Cmd.none

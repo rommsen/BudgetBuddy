@@ -94,6 +94,46 @@ let walkTests =
             let ended = next |> step ReviewConfirm |> step (resolved b)
             Expect.equal (cardId ended, questionsStillOpen ended) (None, Some 0) "Ende"
 
+        // Tipp auf eine Nachricht bei offener Seite (ledger-fkbqw).
+        testCase "neue Fragen kommen hinten dazu, Karte und offene Eingabe bleiben; am Ende steht die neue Karte da" <| fun () ->
+            let loaded entries (model: Model) = run (NewQuestionsLoaded (model.ReviewGeneration, Ok entries)) model
+            let editing = walking [ a; b ] |> step ReviewSkip |> step (StartMemoEdit b.Id) |> step (MemoEditChanged "Geschenk")
+            let more, _, _ = loaded [ a; b; c ] editing
+            Expect.equal (reviewQueueOf more) (Some [ a.Id; b.Id; c.Id ]) "hinten"
+            Expect.equal (cardId more, more.MemoEdit) (Some b.Id, editing.MemoEdit) "Karte und Entwurf"
+            let same, msgs, _ = loaded [ a; b ] editing
+            Expect.equal (same, msgs) (editing, []) "nichts Neues, auch „Später“ kommt nicht noch einmal"
+            let ended = walking [ a ] |> step ReviewConfirm |> step (resolved a)
+            Expect.isNone (cardId ended) "Ende"
+            Expect.equal (loaded [ c ] ended |> fun (m, _, _) -> cardId m) (Some c.Id) "nach dem Ende"
+            let toOther = { c with OpenQuestion = Some (toLena c.Id) }
+            Expect.equal (loaded [ toOther ] ended |> fun (m, _, _) -> cardId m) None "Fragen an andere nicht"
+            let late = step (NewQuestionsLoaded (ended.ReviewGeneration - 1, Ok [ c ])) ended
+            Expect.equal late ended "eine Antwort von vor dem Öffnen gilt nicht"
+
+        testCase "eine schon erledigte Buchung kommt mit einer neuen Frage noch einmal dran, während eines Befehls nicht" <| fun () ->
+            let again = { a with OpenQuestion = a.OpenQuestion |> Option.map (fun q -> { q with QuestionId = Guid.NewGuid () }) }
+            let model = walking [ a; b ] |> step ReviewConfirm |> step (resolved a)
+            let answer (m: Model) = step (NewQuestionsLoaded (m.ReviewGeneration, Ok [ again; b ])) m
+            let more = answer model
+            Expect.equal (reviewQueueOf more, cardId more) (Some [ b.Id; a.Id ], Some b.Id) "hinten, die Karte bleibt"
+            Expect.equal (more |> step ReviewSkip |> reviewCardOf |> Option.bind (fun e -> e.OpenQuestion)) again.OpenQuestion "mit der neuen Frage"
+            let busy = { model with QuestionRows = Map.ofList [ a.Id, QuestionSending ] }
+            Expect.equal (reviewQueueOf (answer busy)) (Some [ a.Id; b.Id ]) "der Befehl entscheidet"
+
+        testCase "lassen sich neue Fragen nicht laden, steht es da und die Karte bleibt" <| fun () ->
+            let model = walking [ a ]
+            let next, _, external = run (NewQuestionsLoaded (model.ReviewGeneration, Error "Netz")) model
+            Expect.equal next model "unverändert"
+            Expect.isTrue (match external with ShowToast (_, ToastError) -> true | _ -> false) "Hinweis"
+
+        testCase "ohne geladene Schlange öffnet der Tipp die Seite neu, während sie lädt nichts" <| fun () ->
+            let model = walking [ a ]
+            let failed = { model with Review = model.Review |> Option.map (fun r -> { r with Queue = Failure "Netz" }) }
+            let sent m = run NewQuestionsNeeded m |> fun (_, msgs, _) -> msgs
+            Expect.equal (sent failed) [ QuestionsOpened ] "nach einem Fehler"
+            Expect.isEmpty (sent (openedWith withLena NotAsked)) "lädt schon"
+
         testCase "Erledigt und der Wisch nach rechts brauchen keine Kategorie" <| fun () ->
             let bare = { a with CategoryId = None; CategoryName = None; CategoryGroupName = None }
             let model = walking [ bare ]

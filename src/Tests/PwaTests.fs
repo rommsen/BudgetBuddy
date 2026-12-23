@@ -393,7 +393,6 @@ let tapTests =
             List.ofSeq messages
         let modelOn page = { baseModel () with CurrentPage = page }
         let tapped model = State.update (State.NotificationTapped "#/fragen") model
-        let opened = State.LedgerMsg Components.Ledger.Types.QuestionsOpened
 
         testCase "führt über die normale Navigation zu „Fragen an dich“" <| fun () ->
             let model = modelOn Types.Page.Ledger
@@ -401,10 +400,13 @@ let tapTests =
             Expect.equal (messagesOf cmd) [ State.NavigateTo Types.Page.Questions ] "wie ein Tipp in BB"
             Expect.equal next.CurrentPage Types.Page.Ledger "die Seite wechselt erst mit der Adresse"
 
-        testCase "steht die Seite schon da, liest BB die Fragen neu, mitten in einer Eingabe nicht" <| fun () ->
+        // Bug (Review zu ledger-fkbqw): mit einer Karte galt immer „Eingabe läuft“, und der Tipp tat nichts.
+        testCase "steht die Seite schon da, holt BB die neuen Fragen dazu, auch mitten in einer Eingabe" <| fun () ->
             let model = modelOn Types.Page.Questions
-            Expect.contains (tapped model |> snd |> messagesOf) opened "neu gelesen"
             let editing = { model with Settings = { model.Settings with EditingSection = Some Components.Settings.Types.ComdirectSection } }
             Expect.isTrue (State.isInputActive editing) "eine Eingabe läuft"
-            Expect.isEmpty (tapped editing |> snd |> messagesOf) "nichts"
+            for model in [ model; editing ] do
+                let next, cmd = tapped model
+                Expect.equal (messagesOf cmd) [ State.LedgerMsg Components.Ledger.Types.NewQuestionsNeeded ] "nur nachladen"
+                Expect.equal next.CurrentPage Types.Page.Questions "Seite bleibt"
     ]

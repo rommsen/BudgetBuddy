@@ -50,7 +50,6 @@ type private Browser(endpoint: string) =
     let key = ECDiffieHellman.Create ECCurve.NamedCurves.nistP256
     let auth = RandomNumberGenerator.GetBytes 16
     member _.Device : DeviceSubscription = { Endpoint = endpoint; P256dh = base64Url (pointOf key); Auth = base64Url auth }
-    member this.Subscription : Subscription = { Endpoint = endpoint; P256dh = this.Device.P256dh; Auth = this.Device.Auth }
     member _.Decrypt (body: byte[]) : string =
         let salt, sender, cipher = body[0..15], body[21..85], body[86..]
         let other = ECParameters (Curve = ECCurve.NamedCurves.nistP256, Q = ECPoint (X = sender[1..32], Y = sender[33..64]))
@@ -71,11 +70,11 @@ type private Browser(endpoint: string) =
 let private lenasPhone = Browser "https://fcm.googleapis.com/fcm/send/lenas-handy-erfunden"
 let private lenasPc = Browser "https://updates.push.services.mozilla.com/wpush/v2/lenas-pc-erfunden"
 let private romansPhone = Browser "https://fcm.googleapis.com/fcm/send/romans-handy-erfunden"
-let private phone = lenasPhone.Subscription
+let private phone = lenasPhone.Device
 /// Nichts davon darf in Log, Fehlertext oder Antwort stehen.
 let private secretsOf (browser: Browser) = [ browser.Device.Endpoint; browser.Device.P256dh; browser.Device.Auth ]
 let private deviceOf (user: UserId) (since: DateTime) (browser: Browser) : Recipient =
-    { UserId = user; Subscription = browser.Subscription; EnabledSince = since }
+    { UserId = user; Subscription = browser.Device; EnabledSince = since }
 
 let private askedBy (by: UserId) (asked: UserId) (time: DateTime) : EntryQuestion =
     { QuestionId = Guid.NewGuid (); AskedUserId = asked; AskedByUserId = by; AskedAt = time }
@@ -135,7 +134,7 @@ type private Story() =
     member val MarkFails = false with get, set
     member val Attempts = ResizeArray<string * string> ()
     /// Uhrzeit und Gerät je Versuch.
-    member val Targets = ResizeArray<string * Subscription> ()
+    member val Targets = ResizeArray<string * DeviceSubscription> ()
     member val LogLines = ResizeArray<string> ()
     member this.Ports : ReportPorts = {
         UtcNow = fun () -> this.Now
@@ -253,7 +252,7 @@ let tickTests =
         testCase "zwei Geräte bekommen beide die Nachricht, je einmal" <| fun () ->
             let story = Story (Devices = [ deviceOf lenaUserId (at 9 0) lenasPhone; deviceOf lenaUserId (at 9 0) lenasPc ])
             story.Until (at 12 0, [ toLenaAt (at 10 0) ])
-            Expect.equal (List.ofSeq story.Targets) [ "10:05", phone; "10:05", lenasPc.Subscription ] "beide im selben Takt"
+            Expect.equal (List.ofSeq story.Targets) [ "10:05", phone; "10:05", lenasPc.Device ] "beide im selben Takt"
 
         testCase "nimmt ein Gerät an und das andere nicht, gilt die Frage als gemeldet, in jeder Reihenfolge" <| fun () ->
             for answers in [ [ Delivered; NotAccepted 500 ]; [ NotAccepted 500; Delivered ] ] do
@@ -274,7 +273,7 @@ let tickTests =
             let story = Story (Devices = [ deviceOf lenaUserId (at 9 0) lenasPhone; deviceOf lenaUserId (at 10 30) lenasPc ])
             story.Answers <- [ Rejected 403 ]
             story.Until (at 12 0, [ toLenaAt (at 10 0); toLenaAt (at 11 0); toLenaAt (at 11 3) ])
-            Expect.equal (List.ofSeq story.Targets) [ "10:05", phone; "11:08", lenasPc.Subscription ] "der PC 5 Minuten nach der letzten"
+            Expect.equal (List.ofSeq story.Targets) [ "10:05", phone; "11:08", lenasPc.Device ] "der PC 5 Minuten nach der letzten"
 
         testCase "ein verschwundenes Abo wird gelöscht, die Frage bleibt offen für das nächste Gerät" <| fun () ->
             let story = Story ()
@@ -521,8 +520,13 @@ let sendTests =
 // Abos je Gerät
 // ============================================
 
-/// Eine eigene Datenbank mit Nutzern, leerem Kassenbuch und Nachrichten.
-let private ownDb () : SqliteConnection * (unit -> SqliteConnection) =
+/// Der Gate-Lauf hat keinen `BUDGETBUDDY_ENCRYPTION_KEY`, ohne ihn erzeugt BB kein Schlüsselpaar.
+let private withKey (_: string) = "gesetzt"
+/// Legt das Schlüsselpaar an, danach lesen es alle Wege.
+let private createKeys (connect: unit -> SqliteConnection) : VapidKeys = Expect.wantOk (loadKeysFrom withKey connect ignore |> run) "Schlüssel"
+
+/// Eine eigene Datenbank mit Nutzern, leerem Kassenbuch und Nachrichten, noch ohne Schlüsselpaar.
+let private bareDb () : SqliteConnection * (unit -> SqliteConnection) =
     let text = $"Data Source=notifications-{Guid.NewGuid():N};Mode=Memory;Cache=Shared"
     let anchor = new SqliteConnection (text)
     anchor.Open ()
@@ -531,6 +535,11 @@ let private ownDb () : SqliteConnection * (unit -> SqliteConnection) =
     Ledger.Persistence.initializeLedgerSchemaOn anchor
     createSchemaOn anchor
     anchor, (fun () -> new SqliteConnection (text))
+
+let private ownDb () : SqliteConnection * (unit -> SqliteConnection) =
+    let anchor, connect = bareDb ()
+    createKeys connect |> ignore
+    anchor, connect
 
 /// Der Endpoint eines Nutzers auf `connect`; `send` ersetzt den Push-Dienst.
 let private apiLogging log connect memory send publicUrl now (user: UserId option) : NotificationsApi =
@@ -627,9 +636,9 @@ let settingsTests =
             Expect.equal (nobody.sendTestMessage phone.Endpoint |> run) (Error (TestNotSent Server.Api.noUserText)) "Testnachricht"
 
         testCase "der private Schlüssel liegt verschlüsselt, bleibt derselbe und geht an keinen Client" <| fun () ->
-            let anchor, connect = ownDb ()
+            let anchor, connect = bareDb ()
             use _ = anchor
-            let keys = loadKeysWith connect ignore |> run |> okOf
+            let keys = createKeys connect
             Expect.equal (loadKeysWith connect ignore |> run) (Ok keys) "einmal erzeugt"
             use conn = connect ()
             let stored = conn.Query<string> "SELECT private_key FROM push_keys" |> Seq.exactlyOne
@@ -645,6 +654,44 @@ let settingsTests =
                 Expect.stringContains text keys.PublicKey "der öffentliche geht mit"
                 for secret in keys.PrivateKey :: secretsOf lenasPhone do
                     Expect.isFalse (text.Contains secret) "kein privater Schlüssel, kein Abo"
+
+        testCase "brauchen zwei Anfragen zugleich das erste Schlüsselpaar, bekommen beide dasselbe" <| fun () ->
+            let file = IO.Path.Combine (IO.Path.GetTempPath (), $"bb-schluessel-{Guid.NewGuid():N}.db")
+            let connect () = new SqliteConnection ($"Data Source={file};Pooling=False")
+            try
+                (use conn = connect () in conn.Open (); createSchemaOn conn)
+                let loaded = [ for _ in 1 .. 8 -> loadKeysFrom withKey connect ignore ] |> Async.Parallel |> run |> Array.map okOf
+                Expect.equal (loaded |> Array.distinct |> Array.length) 1 "ein Paar"
+            finally
+                IO.File.Delete file
+
+        // Der Ersatz aus dem Rechnernamen gälte nach einem Deploy nicht mehr, alle Geräte verlören ihre Nachrichten.
+        testCase "ohne BUDGETBUDDY_ENCRYPTION_KEY entsteht kein Schlüsselpaar, das Log nennt die Variable" <| fun () ->
+            let anchor, connect = bareDb ()
+            use _ = anchor
+            let log = ResizeArray<string> ()
+            Expect.equal (loadKeysFrom (fun _ -> null) connect log.Add |> run) (Error keysNotSavedText) "Satz"
+            Expect.stringContains (Seq.exactlyOne log) "BUDGETBUDDY_ENCRYPTION_KEY fehlt" "Log"
+            use conn = connect ()
+            Expect.equal (conn.ExecuteScalar<int> "SELECT COUNT(*) FROM push_keys") 0 "nichts gespeichert"
+
+        testCase "scheitert die Datenbank, sagt es jeder Aufruf, und eine Ablehnung bleibt gemerkt" <| fun () ->
+            let anchor, connect = ownDb ()
+            use _ = anchor
+            let memory = DeliveryMemory ()
+            let mutable onSend = ignore
+            let send _ = async { onSend (); return Gone }
+            let api = apiWith connect memory send (Some url) (at 9 0) (Some lenaUserId)
+            let drop () = (use conn = connect () in conn.Execute "DROP TABLE push_subscriptions" |> ignore)
+            api.subscribeDevice lenasPhone.Device |> run |> okOf |> ignore
+            memory.Refused (phone.Endpoint, 403)
+            onSend <- drop
+            Expect.equal (api.sendTestMessage phone.Endpoint |> run) (Error (TestNotSent settingsNotSavedText)) "Abo weg, Löschen scheitert"
+            Expect.equal (api.sendTestMessage phone.Endpoint |> run) (Error (TestNotSent settingsUnreadableText)) "Testnachricht"
+            Expect.equal (api.getNotificationSettings phoneEndpoint |> run) (Error settingsUnreadableText) "lesen"
+            Expect.equal (api.subscribeDevice lenasPhone.Device |> run) (Error settingsNotSavedText) "einschalten"
+            Expect.equal (api.unsubscribeDevice phone.Endpoint |> run) (Error settingsNotSavedText) "ausschalten"
+            Expect.equal (memory.RefusedStatus phone.Endpoint) (Some 403) "Ablehnung"
 
         testCase "lässt sich der private Schlüssel nicht entschlüsseln, entstehen keine neuen und das Log nennt es" <| fun () ->
             let anchor, connect = ownDb ()
@@ -662,6 +709,14 @@ let settingsTests =
                 Expect.equal log.Count 1 "eine Zeile"
                 Expect.stringContains log[0] "nicht entschlüsselbar" "Grund"
                 Expect.isFalse (log[0].Contains broken) "ohne den Wert"
+
+        testCase "ausschalten gilt für das Gerät, auch wenn das Abo noch einem anderen Nutzer gehört" <| fun () ->
+            let anchor, connect = ownDb ()
+            use _ = anchor
+            let api user = apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some user)
+            (api romanUserId).subscribeDevice lenasPhone.Device |> run |> okOf |> ignore
+            (api lenaUserId).unsubscribeDevice phone.Endpoint |> run |> okOf |> ignore
+            Expect.isEmpty (loadPendingWith connect () |> run).Recipients "kein Empfänger"
 
         testCase "ohne Adresse von BB ist alles aus, auch ein gespeichertes Abo" <| fun () ->
             let anchor, connect = ownDb ()
@@ -743,6 +798,7 @@ let private withListener (since: DateTime) (body: User -> Browser -> unit) : uni
     use conn = connect ()
     conn.Execute ("INSERT INTO users (user_id, name, position) VALUES (@id, @name, 99)", {| id = userIdText user.Id; name = user.Name |}) |> ignore
     try
+        createKeys global.Persistence.getConnection |> ignore
         (apiWith connect (DeliveryMemory ()) neverSend (Some url) since (Some user.Id)).subscribeDevice browser.Device |> run |> okOf |> ignore
         body user browser
     finally
@@ -844,6 +900,7 @@ let bookingTests =
                 JsonConvert.DeserializeObject<Result<NotificationSettings, string>> (answer, FableJsonConverter ())
             Environment.SetEnvironmentVariable (variable, url)
             try
+                createKeys global.Persistence.getConnection |> ignore
                 RemotingPipelineTests.withTestHost (fun client ->
                     let roman, lena = Some (userIdText romanUserId), Some (userIdText lenaUserId)
                     let read user = call client user "getNotificationSettings" (box phoneEndpoint) |> settingsOf
