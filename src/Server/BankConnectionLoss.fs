@@ -79,7 +79,7 @@ type LossLog(connect: unit -> SqliteConnection, utcNow: unit -> DateTime, log: s
             try
                 use conn = connect ()
                 write conn now
-            with ex -> log $"{failed}: {ex.GetType().Name}")
+            with ex -> log $"{failed}: {Persistence.errorName ex}")
 
     /// Der Grund trägt Status und `error`-Code, nie Tokens.
     member _.Lost (reason: string) : unit =

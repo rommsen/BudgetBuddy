@@ -73,7 +73,7 @@ let bankLossTarget = "#/"
 let bankLossTag = "bb-bank"
 
 /// Von 22 bis 8 Uhr in `zone` schickt BB keine Bankmeldung.
-let isNight (zone: TimeZoneInfo) (now: DateTime) : bool =
+let private isNight (zone: TimeZoneInfo) (now: DateTime) : bool =
     let hour = (TimeZoneInfo.ConvertTimeFromUtc (now, zone)).Hour
     hour >= 22 || hour < 8
 

@@ -133,8 +133,6 @@ type private Story() =
     member val Memory = DeliveryMemory () with get, set
     member val Answers : SendResult list = [] with get, set
     member val MarkFails = false with get, set
-    /// Der offene Verlust der Bankverbindung, solange er nicht gemeldet ist.
-    member val Loss : Server.BankConnectionLoss.OpenLoss option = None with get, set
     member val Attempts = ResizeArray<string * string> ()
     /// Uhrzeit und Gerät je Versuch.
     member val Targets = ResizeArray<string * DeviceSubscription> ()
@@ -157,15 +155,9 @@ type private Story() =
                 this.Answers <- rest
                 return next
             | [] -> return Delivered }
-        LoadPendingLoss = fun () -> async {
-            return
-                this.Loss
-                |> Option.map (fun loss -> { Loss = loss; Recipients = this.Devices |> List.filter (fun device -> device.Notices.BankLoss) }) }
-        LossStillCurrent = fun loss _ -> async { return this.Loss = Some loss }
-        MarkLossNotified = fun _ id -> async {
-            if this.MarkFails then failwith "Datenbank gesperrt"
-            Expect.equal (this.Loss |> Option.map (fun loss -> loss.Id)) (Some id) "der gemeldete Verlust"
-            this.Loss <- None }
+        LoadPendingLoss = fun () -> async.Return None
+        LossStillCurrent = fun _ _ -> failwith "kein Verlust"
+        MarkLossNotified = fun _ _ -> failwith "kein Verlust"
         RemoveDevice = fun gone -> async { this.Devices <- this.Devices |> List.filter (fun device -> device.Subscription <> gone) }
         Log = this.LogLines.Add }
     /// Läuft minutenweise bis einschließlich `until`. `asked` stellt Fragen, sobald ihre Zeit erreicht ist.
@@ -390,8 +382,8 @@ let tickTests =
             Expect.isFalse (story.Reported.Contains toRoman.QuestionId) "Romans Frage bleibt offen"
 
         testCase "ein Fehler der Datenbank steht mit seinem Code im Log, nie mit seinem Text" <| fun () ->
-            Expect.equal (errorName (Microsoft.Data.Sqlite.SqliteException ("geheim", 5))) "SqliteException, Code 5" "gesperrt"
-            Expect.equal (errorName (InvalidOperationException "geheim")) "InvalidOperationException" "sonst nur der Typ"
+            Expect.equal (global.Persistence.errorName (Microsoft.Data.Sqlite.SqliteException ("geheim", 5))) "SqliteException, Code 5" "gesperrt"
+            Expect.equal (global.Persistence.errorName (InvalidOperationException "geheim")) "InvalidOperationException" "sonst nur der Typ"
 
         testCase "ohne Adresse von BB liest und sendet der Takt nichts" <| fun () ->
             let story = Story ()

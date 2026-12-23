@@ -142,6 +142,8 @@ type private World() =
         anchor.Query<string> "SELECT (notified_at IS NOT NULL) || '-' || (resolved_at IS NOT NULL) FROM bank_connection_losses ORDER BY lost_at"
         |> Seq.map (fun row -> row.StartsWith "1", row.EndsWith "1")
         |> List.ofSeq
+    member _.Devices = anchor.ExecuteScalar<int> "SELECT COUNT(*) FROM push_subscriptions"
+    member _.BankSwitches = anchor.ExecuteScalar<int> "SELECT COUNT(*) FROM push_subscriptions WHERE bank_loss <> 0"
     member _.Execute (sql: string) = anchor.Execute sql |> ignore
     interface IDisposable with
         member _.Dispose () = anchor.Dispose ()
@@ -159,12 +161,6 @@ let private toRoman (asked: DateTime) : EntryQuestion =
 [<Tests>]
 let dueTests =
     testList "Verlust der Bankverbindung: Fälligkeit" [
-        testCase "nachts ist genau von 22 bis 8 Uhr Berliner Zeit" <| fun () ->
-            for time, expected in
-                [ (berlinAt 22 0).AddTicks -1L, false; berlinAt 22 0, true; berlinAt 23 59, true; berlinAt 0 0, true
-                  (berlinAt 8 0).AddTicks -1L, true; berlinAt 8 0, false ] do
-                Expect.equal (isNight berlin time) expected $"{time:o}"
-
         testCase "fällig ist der Verlust nach genau 5 Minuten, nachts erst um 8 Uhr, auch über die Zeitumstellung" <| fun () ->
             let utc (text: string) = DateTime.Parse (text, null, Globalization.DateTimeStyles.AdjustToUniversal)
             for lost, expected in
@@ -187,6 +183,7 @@ let dueTests =
 [<Tests>]
 let lossTests =
     testList "Verlust der Bankverbindung: von der Verbindung bis zur Nachricht" [
+        // Dass jede Art einen Verlust meldet, prüft `BankConnectionTests.fs`. Hier zählt der ganze Weg bis zu beiden Geräten.
         testCase "jede Art von Verlust gibt je Gerät eine Nachricht, auch über einen Neustart hinweg" <| fun () ->
             let stored = StoredReadable { RequestInfo = session.RequestInfo; SessionId = "s"; SessionIdentifier = "k"; Tokens = tokens "alt" }
             for name, state, prepare, lose in
@@ -233,6 +230,14 @@ let lossTests =
                 world.Until (start.AddMinutes 30.0)
             Expect.equal (world.Times, world.Rows) ([ "10:05" ], [ true, false ]) "einmal"
 
+        testCase "ein weiterer Verlust vor der Fälligkeit schiebt die Nachricht nicht hinaus" <| fun () ->
+            use world = withPhone ()
+            world.Lose ()
+            world.Now <- berlinAt 10 3
+            world.Lose ()
+            world.Until (berlinAt 11 0)
+            Expect.equal (world.Times, world.Rows) ([ "10:05" ], [ true, false ]) "5 Minuten nach dem ersten"
+
         testCase "verbindet Roman neu oder trennt er die Bank vor der Fälligkeit, entfällt die Nachricht" <| fun () ->
             for name, state, finish in
                 [ "TAN bestätigt", pendingTan, (fun (world: World) -> confirmChallengeWith world.Ports |> run |> ignore)
@@ -246,17 +251,6 @@ let lossTests =
                 world.Written ()
                 world.Until (berlinAt 12 0)
                 Expect.equal (world.Times, world.Rows) ([], [ false, true ]) name
-
-        testCase "Trennen und eine gescheiterte TAN sind kein Verlust" <| fun () ->
-            use world = withPhone ()
-            world.Start connected
-            disconnectWith world.Ports |> run
-            world.Start pendingTan
-            world.Confirm <- Error (ComdirectError.AuthenticationFailed "abgelehnt")
-            confirmChallengeWith world.Ports |> run |> ignore
-            world.Written ()
-            world.Until (berlinAt 12 0)
-            Expect.equal (world.Times, world.Rows) ([], []) "nichts"
 
         testCase "eine gescheiterte TAN erledigt einen offenen Verlust nicht, eine neue Verbindung erlaubt den nächsten" <| fun () ->
             use world = withPhone ()
@@ -288,9 +282,9 @@ let lossTests =
             evening.Until ((berlinAt 9 0).AddDays 1.0)
             Expect.equal evening.Times [ "21:59"; "08:00" ] "der zweite Versuch läge in der Nacht"
 
-        testCase "scheitert das Vormerken, steht nur der Typ im Log, und der Abruf geht" <| fun () ->
+        testCase "scheitert das Vormerken, stehen Typ und Code der Datenbank im Log, nie ihr Text, und der Abruf geht" <| fun () ->
             use world = withPhone ()
-            world.Connect <- fun () -> failwith "geheim"
+            world.Connect <- fun () -> raise (SqliteException ("geheim", 5))
             world.Lose ()
             world.Start connected
             world.Refresh <- Ok (tokens "neu")
@@ -299,8 +293,8 @@ let lossTests =
             Expect.equal
                 (List.ofSeq world.LogLines)
                 [ "Bankverbindung verloren: HTTP 401: invalid_token"
-                  "Verlust der Bankverbindung nicht vorgemerkt: Exception"
-                  "Verlust der Bankverbindung nicht als erledigt eingetragen: Exception" ]
+                  "Verlust der Bankverbindung nicht vorgemerkt: SqliteException, Code 5"
+                  "Verlust der Bankverbindung nicht als erledigt eingetragen: SqliteException, Code 5" ]
                 "Log"
 
         testCase "hängt das Vormerken, halten Verlust und Abruf das Gate nicht, und die Reihenfolge bleibt" <| fun () ->
@@ -323,6 +317,7 @@ let lossTests =
         testCase "hängt der Versand, laufen Verbindung und Abruf weiter" <| fun () ->
             use world = withPhone ()
             world.Lose ()
+            let cell = world.Ports.Cell
             world.Now <- berlinAt 10 5
             use stopping = new CancellationTokenSource ()
             use reached = new ManualResetEventSlim false
@@ -335,7 +330,8 @@ let lossTests =
             let hanging = { world.ReportPorts with Send = hang }
             Async.Start (reportLossWith (Some url) berlin world.Memory hanging, stopping.Token)
             Expect.isTrue (reached.Wait limit) "der Versand hängt"
-            world.Start connected
+            Expect.equal cell.Gate.CurrentCount 1 "Gate frei"
+            cell.State.Value <- connected
             world.Refresh <- Ok (tokens "neu")
             Expect.equal (world.FetchNow ()) (Ok []) "Abruf"
             world.Written ()
@@ -349,11 +345,28 @@ let lossTests =
             world.Answer <- fun _ -> world.Losses.Resolved (); world.Written (); Delivered
             world.Until (berlinAt 10 10)
             Expect.equal world.Targets [ "10:05", phone ] "nur das erste"
+
+        testCase "schaltet ein Gerät die Bankmeldung aus oder geht es an Lena, während ein anderes seine bekommt, bekommt es keine mehr" <| fun () ->
+            for user, notices in [ romanUserId, questionsOnly; lenaUserId, both ] do
+                use world = withPhone ()
+                world.Subscribe romanUserId pc both |> ignore
+                world.Lose ()
+                world.Answer <- fun _ -> world.Subscribe user pc notices |> ignore; Delivered
+                world.Until (berlinAt 10 10)
+                Expect.equal world.Targets [ "10:05", phone ] $"{notices}: nur das erste"
     ]
 
 [<Tests>]
 let deviceTests =
     testList "Verlust der Bankverbindung: Geräte und Schalter" [
+        testCase "wer die Bankmeldung einschaltet, während die Bank schon getrennt ist, bekommt sie im nächsten Takt" <| fun () ->
+            use world = new World ()
+            world.Lose ()
+            world.Now <- berlinAt 11 0
+            world.Subscribe romanUserId phone bankOnly |> ignore
+            world.Until (berlinAt 12 0)
+            Expect.equal world.Times [ "11:00" ] "der Verlust besteht noch"
+
         testCase "Pausen und Ablehnungen gelten wie bei Fragen, das Log nennt weder Adresse noch Schlüssel" <| fun () ->
             use world = withPhone ()
             world.Lose ()
@@ -432,6 +445,7 @@ let deviceTests =
                 world.Subscribe romanUserId phone both |> ignore
                 let settings = world.Subscribe romanUserId phone notices
                 Expect.equal (settings.Notices, settings.BankLossOffered) (notices, true) $"{notices}: Einstellungen"
+                Expect.equal world.Devices (if DeviceNotices.any notices then 1 else 0) $"{notices}: ohne Nachricht kein gespeichertes Abo"
                 world.Lose ()
                 let question = toRoman (berlinAt 10 0)
                 let ports =
@@ -449,7 +463,9 @@ let deviceTests =
             world.Start Disconnected
             let answered = world.Subscribe lenaUserId lenasPhone both
             Expect.equal (answered.Notices, answered.BankLossOffered) (questionsOnly, false) "der Server schaltet sie nicht ein"
+            Expect.equal world.BankSwitches 0 "auch nicht in der Datenbank"
             Expect.equal (world.Subscribe lenaUserId lenasPhone bankOnly).Notices DeviceNotices.none "auch allein nicht"
+            Expect.equal world.Devices 0 "dann bleibt kein Abo gespeichert"
             world.Subscribe lenaUserId lenasPhone questionsOnly |> ignore
             world.Execute "UPDATE push_subscriptions SET bank_loss = 1"
             world.Lose ()
@@ -534,11 +550,13 @@ let liveTests =
         use conn = global.Persistence.getConnection ()
         let unreported () = loadUnreportedOn conn
         let before = DateTime.UtcNow
-        live.Lost "HTTP 401: Testfall"
-        Expect.isTrue (live.Written().Wait limit) "geschrieben"
-        let loss = Expect.wantSome (unreported ()) "vorgemerkt"
-        Expect.isTrue (loss.LostAt >= before && loss.LostAt <= DateTime.UtcNow) "mit der Uhr des Servers"
-        live.Resolved ()
-        Expect.isTrue (live.Written().Wait limit) "geschrieben"
-        Expect.isNone (unreported ()) "erledigt"
-        conn.Execute "DELETE FROM bank_connection_losses" |> ignore)
+        try
+            live.Lost "HTTP 401: Testfall"
+            Expect.isTrue (live.Written().Wait limit) "geschrieben"
+            let loss = Expect.wantSome (unreported ()) "vorgemerkt"
+            Expect.isTrue (loss.LostAt >= before && loss.LostAt <= DateTime.UtcNow) "mit der Uhr des Servers"
+            live.Resolved ()
+            Expect.isTrue (live.Written().Wait limit) "geschrieben"
+            Expect.isNone (unreported ()) "erledigt"
+        finally
+            conn.Execute "DELETE FROM bank_connection_losses" |> ignore)

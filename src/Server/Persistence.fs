@@ -125,6 +125,12 @@ let internal searchFold (s: string) : string =
 let internal escapeLike (s: string) : string =
     s.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")
 
+/// Der Fehler fürs Log ohne seinen Text: der Typname, bei der Datenbank dazu ihr Code (gesperrt, Platte voll, Tabelle fehlt).
+let errorName (ex: exn) : string =
+    match ex with
+    | :? SqliteException as failure -> $"SqliteException, Code {failure.SqliteErrorCode}"
+    | _ -> ex.GetType().Name
+
 // Registriert `bb_lower` als anwendungsdefinierte SQL-Skalarfunktion auf einer
 // noch nicht geöffneten Connection (ADR 0037 Decision 1). `isDeterministic = true`
 // ist das dritte Argument von `CreateFunction`. `null` läuft unverändert durch
