@@ -4898,7 +4898,14 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
 /// erreichbar bleibt: sie ist nie dauerhaft verdeckt.
 let private selectionBarSpacers (model: Model) : ReactElement =
     React.Fragment [
-        if model.SelectionMode then Html.div [ prop.className "md:hidden h-52"; prop.ariaHidden true ]
+        // Am Handy wächst die Leiste mit der offenen Auswahl „Fragen“ und mit Gründen: so hoch, wie `MeasuredBar` sie misst,
+        // vor der ersten Messung 13 rem (ledger-p2hd0).
+        if model.SelectionMode then
+            Html.div [
+                prop.className "md:hidden"
+                prop.style [ style.custom ("height", "var(--ledger-mobile-bar-height, 13rem)") ]
+                prop.ariaHidden true
+            ]
         // Die Leiste bricht neben Seitenleiste und Panel mehrzeilig um: der Abstandshalter ist so hoch, wie
         // `MeasuredBottomBar` sie misst (`--ledger-bottom-bar-height`), vor der ersten Messung 7 rem (ledger-cnaz3).
         if hasSelection model || keyboardHintVisible model then
