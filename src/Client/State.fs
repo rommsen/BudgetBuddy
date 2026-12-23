@@ -328,6 +328,7 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
     | Review ->
         // Die Schlange wird bei jedem Betreten neu gelesen (ledger-v6s7c).
         Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened); ensureUsers ]
+    | Questions -> Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.QuestionsOpened); ensureUsers ]
 
 // ============================================
 // Route einer Buchung (budgeting-m1bce)
@@ -425,7 +426,7 @@ let private urlChangedPageCmd (ledger: Components.Ledger.Types.Model) (current: 
     | BudgetTargetCheck, target when target <> Budget ->
         Cmd.batch [ Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.TargetCheckAbandoned); pageLoadCmd page ]
     // Das Durchgehen schließt Karte und Detail, sonst stünde das Detail im Kassenbuch offen (ledger-v6s7c).
-    | Review, target when target <> Review ->
+    | (Review | Questions), target when target <> current ->
         Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewLeft); pageLoadCmd page ]
     | _ -> pageLoadCmd page
 
@@ -468,6 +469,7 @@ let isPageReady (model: Model) : bool =
         && notLoading model.Overview.Accounts
         && notLoading model.Overview.Balances
         && notLoading model.Overview.Recent
+        && notLoading model.Overview.Questions
         && notLoading model.Overview.Pins
     | LedgerRules -> notLoading model.Rules.Rules
     | Settings ->
@@ -483,16 +485,19 @@ let isPageReady (model: Model) : bool =
     | Reports -> notLoading model.Reports.Report
     | ReportsWealth -> notLoading model.Wealth.Wealth
     | Factsheets -> notLoading model.Factsheets.Overview
-    | Review ->
+    | Review
+    | Questions ->
         match model.Ledger.Review with
         | Some review -> notLoading review.Queue && notLoading model.Ledger.Accounts
         | None -> false
 
 /// Die Auswahl-Leiste des Kassenbuchs ersetzt am Handy die Tab-Bar (ledger-r1d2f).
 /// Das Durchgehen steht am Handy ohne Tab-Bar, wie im Prototyp (ledger-v6s7c): die Knöpfe unter der Karte
-/// sind die Bedienung der Seite.
+/// sind die Bedienung der Seite. „Fragen an dich“ ebenso (ledger-g6jy5).
 let hideBottomNav (model: Model) : bool =
-    (isLedgerPage model.CurrentPage && model.Ledger.SelectionMode) || model.CurrentPage = Review
+    (isLedgerPage model.CurrentPage && model.Ledger.SelectionMode)
+    || model.CurrentPage = Review
+    || model.CurrentPage = Questions
 
 /// Läuft gerade eine Eingabe, die ein Neuladen verlieren würde (infrastructure-bnbdc,
 /// ADR 0057)? Reiner Schnappschuss des Modells. Nicht erfasst ist ein Textfeld mit Fokus,
@@ -577,7 +582,7 @@ let init () : Model * Cmd<Msg> =
         Rules = rulesModel
         Ledger = { ledgerModel with Users = users }
         Budget = Components.Budget.State.init ()
-        Overview = { Components.Overview.Types.init with Users = users }
+        Overview = { Components.Overview.Types.init with Me = users.Me }
         Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
         Wealth = Components.Reports.WealthTypes.initAt (Client.BerlinDate.today ())
         Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
@@ -1037,7 +1042,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             { model with
                 Settings = settingsModel'
                 Ledger = { ledgerAfterSettings with Users = users }
-                Overview = { model.Overview with Users = users } }
+                Overview = { model.Overview with Me = users.Me } }
         model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
 
     // ============================================
@@ -1400,6 +1405,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             let model', cmd = updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction action)) model
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
         match target with
+        | Components.Overview.Types.TodoMyQuestions -> model, Cmd.ofMsg (NavigateTo Questions)
         | Components.Overview.Types.TodoReview -> model, Cmd.ofMsg (NavigateTo Review)
         | Components.Overview.Types.TodoQuestions asked -> toLedger (Components.Ledger.Types.PresetQuestionFor asked)
         | Components.Overview.Types.TodoBalance _ -> toBudget Components.Budget.Types.BalanceFromOverview

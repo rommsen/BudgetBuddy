@@ -181,9 +181,9 @@ let private colorSection =
         row [
             Html.div [
                 prop.className "flex items-center gap-3"
-                prop.children [ Icons.flagSolid Icons.Mark Icons.Question ]
+                prop.children [ Icons.flag Icons.XS Icons.Question ]
             ]
-            caption "Icons.flagSolid Mark Question: gefülltes Flag, 15 px, Marke offener Fragen in „Zu tun“"
+            caption "Icons.flag XS Question: Marke offener Fragen in „Zu tun“ und über der Karte „Fragen an dich“"
         ]
     ]
 
@@ -2136,7 +2136,7 @@ let private FeedbackDemo () =
                                   msg Feedback.Tone.Ok "Passt" (Some "REWE Markt GmbH Filiale Leipzig-Gohlis Georg-Schumann-Straße") (Some undo)
                                   msg Feedback.Tone.Error "Nicht geprüft" (Some "Buchung nicht gefunden") (Some retry)
                                   msg Feedback.Tone.Ok "Als neu übernommen" (Some "Bäckerei Schmidt") None ] ->
-                                ReviewCard.foot (ReviewCard.FootLast m)
+                                ReviewCard.foot "review" (ReviewCard.FootLast m)
                         ]
                     ]
                 ]
@@ -4233,7 +4233,7 @@ let private reviewCardSection =
     section "29. Durchgehen (Karte für Karte)" [
         note "ReviewCard: Fortschritt 4 px (Spur border, Füllung Akzent), die Karte des Durchgehens (Radius 14 px, Hinweis und Trefferzeile 12 px) mit Payee und Betrag in 20 px, die Duplikat-Karte mit gelbem Rand („braucht dich“) und die Tastenleiste am PC mit kbd-Kästchen. Höchstens drei Schriftgrößen je Ansicht (§7.14): 20 px, 16/14 px, 12 px."
         subTitle "ReviewCard.progress"
-        Html.div [ prop.className "max-w-md"; prop.children [ ReviewCard.progress 30.0 (Some "4 von 10") ] ]
+        Html.div [ prop.className "max-w-md"; prop.children [ ReviewCard.progress "review" 30.0 (Some "4 von 10") ] ]
         subTitle "ReviewCard.skeleton"
         note "Solange Schlange oder Karte laden: Fortschritt ohne Füllung, die Karte mit grauen Balken in der Höhe ihrer Zeilen und die drei Knopfflächen darunter (§6, Skeleton statt Spinner)."
         Html.div [ prop.className "max-w-md"; prop.children [ ReviewCard.skeleton () ] ]
@@ -4242,25 +4242,31 @@ let private reviewCardSection =
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
                 ReviewCard.card false [] [
-                    ReviewCard.meta "Heute · Girokonto · Comdirect-Import"
-                    ReviewCard.payee "Amazon" false "Payee ändern" (Some ignore)
-                    ReviewCard.amount -21.50m "EUR"
+                    ReviewCard.meta "review" "Heute · Girokonto · Comdirect-Import"
+                    ReviewCard.payee "review" "Amazon" false "Payee ändern" (Some ignore)
+                    ReviewCard.amount "review" -21.50m "EUR"
                     ReviewCard.field "demo-review-category" "Kategorie" (Some "Kinderkram") "Kategorie wählen" false (Some ignore)
                     ReviewCard.caption "demo-review-order" "aus Bestellnummer"
                     ReviewCard.linkRow "Bestellung bei Amazon" (Some "302-1234567-2222222") "https://www.amazon.de/gp/your-account/order-history"
                     ReviewCard.memoBlock "demo-review-memo" "Abschlag November"
                     ReviewCard.note "demo-review-note" [ Html.span [ ReviewCard.noteName "Lena"; Html.text " ist gefragt. Die Buchung bleibt offen, bis Lena oder du sie prüft." ] ]
-                    ReviewCard.linksWithDetails "demo-review-rule" "Regel anlegen" ignore ignore
+                    ReviewCard.linksWithDetails "review" "demo-review-rule" "Regel anlegen" ignore ignore
                 ]
                 ReviewCard.card false [] [
-                    ReviewCard.meta "Gestern · Kreditkarte · Comdirect"
-                    ReviewCard.payee "Markt" false "" None
-                    ReviewCard.amount -42.80m "EUR"
+                    ReviewCard.meta "review" "Gestern · Kreditkarte · Comdirect"
+                    ReviewCard.payee "review" "Markt" false "" None
+                    ReviewCard.amount "review" -42.80m "EUR"
                     ReviewCard.field "demo-review-missing" "Kategorie" None "Kategorie wählen" false (Some ignore)
                 ]
-                ReviewCard.foot (ReviewCard.FootHint "Wischen: rechts „Passt“, links „Später“")
-                ReviewCard.foot (ReviewCard.FootNeed "Erst Kategorie wählen")
-                ReviewCard.foot ReviewCard.FootEmpty
+                // „Fragen an dich“ (ledger-g6jy5).
+                ReviewCard.card false [] [
+                    ReviewCard.askedBy "demo-questions-from" "Roman fragt dich" "heute 20:14"
+                    ReviewCard.payee "review" "Buchladen am Markt" false "" None
+                    ReviewCard.optionalField "demo-questions-memo" "Memo" None "Notiz hinzufügen" false (Some ignore)
+                ]
+                ReviewCard.foot "review" (ReviewCard.FootHint "Wischen: rechts „Passt“, links „Später“")
+                ReviewCard.foot "review" (ReviewCard.FootNeed "Erst Kategorie wählen")
+                ReviewCard.foot "review" ReviewCard.FootEmpty
             ]
         ]
         subTitle "ReviewCard.fieldLink (Aufteilen unter dem Feld)"
@@ -4269,17 +4275,17 @@ let private reviewCardSection =
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
                 ReviewCard.card false [] [
-                    ReviewCard.amount -86.40m "EUR"
+                    ReviewCard.amount "review" -86.40m "EUR"
                     ReviewCard.field "demo-review-split-field" "Kategorie" None "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldLink "demo-review-split" "Aufteilen" (ReviewCard.LinkFree ignore)
                 ]
                 ReviewCard.card false [] [
-                    ReviewCard.amount -150.00m "EUR"
+                    ReviewCard.amount "review" -150.00m "EUR"
                     ReviewCard.field "demo-review-split-locked-field" "Kategorie" (Some "Sparen") "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldLink "demo-review-split-locked" "Aufteilen" (ReviewCard.LinkLocked "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen")
                 ]
                 ReviewCard.card false [] [
-                    ReviewCard.amount -86.40m "EUR"
+                    ReviewCard.amount "review" -86.40m "EUR"
                     ReviewCard.field "demo-review-split-done" "Kategorie" (Some "Aufgeteilt") "" false (Some ignore)
                     ReviewCard.fieldLink "demo-review-split-again" "Aufteilen" (ReviewCard.LinkFree ignore)
                 ]
@@ -4291,7 +4297,7 @@ let private reviewCardSection =
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
                 ReviewCard.card false [] [
-                    ReviewCard.payee "Amazon Payments" false "" None
+                    ReviewCard.payee "review" "Amazon Payments" false "" None
                     ReviewCard.fieldIn ReviewCard.FieldFlash "demo-review-flash" "Kategorie" (Some "Bahn") "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldNote "Bahn" (Some "84,20 €") { Label = "Rückgängig"; OnClick = ignore }
                     ReviewCard.caption "demo-review-suggested" "Vorgeschlagen"
@@ -4318,7 +4324,7 @@ let private reviewCardSection =
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
                 ReviewCard.card false [] [
-                    ReviewCard.payee "Stadtwerke" false "" None
+                    ReviewCard.payee "review" "Stadtwerke" false "" None
                     ReviewCard.memoBlock "demo-review-memo-short" "Abschlag November"
                 ]
                 Html.div [
@@ -4326,13 +4332,13 @@ let private reviewCardSection =
                     prop.className "flex h-72 flex-col"
                     prop.children [
                         ReviewCard.cardFill false [] [
-                            ReviewCard.meta "Heute · Girokonto · Comdirect-Import"
-                            ReviewCard.payee "Amazon" false "" None
-                            ReviewCard.amount -21.50m "EUR"
+                            ReviewCard.meta "review" "Heute · Girokonto · Comdirect-Import"
+                            ReviewCard.payee "review" "Amazon" false "" None
+                            ReviewCard.amount "review" -21.50m "EUR"
                             ReviewCard.memoBlock
                                 "demo-review-memo-long"
                                 "Wocheneinkauf fürs Grillfest am Samstag, dazu Getränke, Kohle, Servietten und die Torte für den Geburtstag von Oma am Sonntagnachmittag, außerdem Pappteller, Grillanzünder und zwei Kisten Wasser für die Nachbarn"
-                            ReviewCard.detailsLink ignore
+                            ReviewCard.detailsLink "review" ignore
                         ]
                     ]
                 ]
@@ -4344,9 +4350,9 @@ let private reviewCardSection =
         note "Am Handy: die Karte folgt dem Finger 1:1, darunter die Fläche über die ganze Karte. Rechts Haken über „Passt“ (grün getönt), links Uhr über „Später“ (neutral). Eingerastet ab der Grenze von reviewSwipeOf (90 px): Fläche kräftiger, Kreis gefüllt, Spalte etwas größer, kurzer Vibrationsimpuls. Ohne Kategorie nach rechts nur ein gelbes „!“, die Karte geht ab 72 px zäh mit und rastet nie ein. Unter der Grenze federt sie zurück, darüber fliegt sie hinaus; die nächste Karte blendet sich ein. Ruhige Beispiele der Zustände:"
         let demoCard =
             ReviewCard.cardFill false [] [
-                ReviewCard.meta "Heute · Girokonto · Comdirect-Import"
-                ReviewCard.payee "Amazon" false "" None
-                ReviewCard.amount -21.50m "EUR"
+                ReviewCard.meta "review" "Heute · Girokonto · Comdirect-Import"
+                ReviewCard.payee "review" "Amazon" false "" None
+                ReviewCard.amount "review" -21.50m "EUR"
             ]
         Html.div [
             prop.className "max-w-md flex flex-col gap-3"
@@ -4369,8 +4375,8 @@ let private reviewCardSection =
             prop.children [
                 ReviewCard.card true [] [
                     ReviewCard.metaAttention "Vielleicht doppelt"
-                    ReviewCard.payee "Markt" false "" None
-                    ReviewCard.amount -42.80m "EUR"
+                    ReviewCard.payee "review" "Markt" false "" None
+                    ReviewCard.amount "review" -42.80m "EUR"
                     ReviewCard.metaSecondary "Heute · Girokonto · Comdirect-Import"
                     ReviewCard.sectionHead "Schon im Kassenbuch"
                     ReviewCard.matchRow "Markt" "Heute · Girokonto · Lebensmittel" -42.80m "EUR"
@@ -4384,8 +4390,8 @@ let private reviewCardSection =
             prop.children [
                 ReviewCard.card true [] [
                     ReviewCard.metaAttention "Vielleicht doppelt"
-                    ReviewCard.payee "Versandhandel" false "" None
-                    ReviewCard.amount 24.99m "EUR"
+                    ReviewCard.payee "review" "Versandhandel" false "" None
+                    ReviewCard.amount "review" 24.99m "EUR"
                     ReviewCard.metaSecondary "Heute · Girokonto · Comdirect-Import"
                     ReviewCard.sectionHead "Schon im Kassenbuch"
                     ReviewCard.matchRow "Versandhandel" "Heute · Girokonto · Kleidung" 24.99m "EUR"

@@ -6580,6 +6580,19 @@ let reviewMatchRow
             else duplicate.MatchCategoryName |> Option.defaultValue "ohne Kategorie"
         payee, $"{formatEntryDate today duplicate.MatchDate} · {accountName held.AccountId} · {category}", duplicate.MatchAmount
 
+/// Die Tastenleiste am PC zu „Fragen an dich“ (ledger-g6jy5): Enter erledigt, L fragt den zurück, der gefragt hat. Rein.
+let questionKeysFor (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : (string * string) list =
+    [ "Enter", "erledigt"
+      "S", "später"
+      if not (entryOutsideBudget isOnBudget entry) then
+          "K", "Kategorie"
+          "A", "aufteilen"
+      match entry.OpenQuestion with
+      | Some question -> "L", askBackLabel question
+      | None -> ()
+      "Z", "rückgängig"
+      "Esc", "zurück" ]
+
 /// Die Tastenleiste am PC zur Karte (Prototyp `renderDesk`). Auf einem Konto außerhalb des Budgets ohne K und A: beide
 /// tun dort nichts (ledger-hhgab). Rein.
 let reviewKeysFor (users: QuestionUsers) (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : (string * string) list =
@@ -6598,6 +6611,8 @@ let reviewShowsOrderIdOrigin (isOnBudget: Guid -> bool) (entry: LedgerEntryView)
     entry.CategoryFromOrderId && not (entryOutsideBudget isOnBudget entry)
 
 let reviewSwipeHintText = "Wischen: rechts „Passt“, links „Später“"
+/// Der Wisch-Hinweis bei „Fragen an dich“ (Skizze ledger-g6jy5).
+let questionSwipeHintText = "Wischen: rechts „Erledigt“, links „Später“"
 /// Während eines Wischs nach rechts ohne Kategorie in der Zeile unter dem Knopf (ledger-s2cg3, statt eines Toasts).
 let reviewNeedsTargetFootText = "Erst Kategorie wählen"
 
@@ -6641,6 +6656,9 @@ let private reviewFoot (dispatch: Msg -> unit) (review: ReviewSession) (needsTar
 /// Der Weg, auf dem Knöpfe und Tasten die Karte am Handy hinausfliegen lassen (Skizze ledger-vf5h6 `leave`).
 type ReviewLeaveSlot = IRefValue<(ReviewCard.SwipeLeave -> (unit -> unit) -> unit) option>
 
+/// Ist das Durchgehen „Fragen an dich“ (ledger-g6jy5)?
+let private isQuestionWalk (model: Model) : bool = model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk)
+
 /// Wie eine Taste die Karte verlässt: S nach links mit eingerasteter Fläche, L nach links ohne Fläche, nur wenn gefragt
 /// wird (nicht beim Zurücknehmen, nicht gesperrt, nicht beim Öffnen der Auswahl). S bleibt, solange die Karte festgehalten ist
 /// (`reviewCardHeld`, ledger-cyd1t). Enter fliegt über `Confirming`, alles andere bleibt. Rein.
@@ -6648,6 +6666,10 @@ let reviewLeaveOf (model: Model) (action: ReviewKeyAction) : ReviewCard.SwipeLea
     match action, reviewCardOf model with
     | KeySkip, Some card when reviewCardHeld model card.Id -> None
     | KeySkip, Some _ -> Some ReviewCard.LeaveSkip
+    // Bei „Fragen an dich“ geht „<Fragender> fragen“ immer weiter, außer der Schritt ist gesperrt.
+    | KeyAsk, Some card when isQuestionWalk model ->
+        if reviewCardHeld model card.Id || questionBusy model card.Id || not (entryAsksMe model.Users card) then None
+        else Some ReviewCard.LeaveQuiet
     | KeyAsk, Some card when reviewCardKindOf card = NormalCard ->
         let ask = questionActionFor model.Users card
         match ask.Target, ask.DisabledReason with
@@ -6685,7 +6707,7 @@ let reviewKeyFor (model: Model) (tagName: string) (isContentEditable: bool) (mod
         let card =
             match reviewCardOf model with
             | Some entry when not (model.Review |> Option.exists (fun r -> r.DetailShown)) ->
-                Some (reviewCardKindOf entry, reviewHasTarget (accountOnBudget model.Accounts) entry)
+                Some (reviewCardKindOf entry, reviewCanFinish model entry)
             | _ -> None
         match model.Review with
         | Some r when r.DetailShown -> if key = "Escape" then Some KeyLeave else None
@@ -6751,11 +6773,23 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     let needsTarget, setNeedsTarget = React.useState false
     let pickerOpen = model.CategoryPickerFor = Some entry.Id && not review.DetailShown
     let pickerProps = detailPickerProps dispatch model entry
-    let hasTarget = reviewHasTarget (accountOnBudget model.Accounts) entry
+    let questions = review.Kind = QuestionWalk
+    let ids = if questions then "questions" else "review"
+    let hasTarget = reviewCanFinish model entry
     let ask = questionActionFor model.Users entry
+    // Bei „Fragen an dich“ geht die Frage an den Fragenden zurück, ohne Auswahl; der Name steht an der Frage selbst. Ohne
+    // Frage an dich steht die Karte da, solange „Rückgängig“ läuft (dann ist beides gesperrt) oder nachdem „Details“ sie
+    // erledigt hat: dann geht der Hauptknopf nur weiter.
+    let askText, askReason, noQuestion =
+        match entry.OpenQuestion with
+        | Some question when questions && asksMe model.Users question -> askBackLabel question, None, false
+        | _ when questions -> ask.Label, None, true
+        | _ -> ask.Label, ask.DisabledReason, false
     let askLeave = reviewLeaveOf model KeyAsk
     // Der offene Split-Editor (am PC im Panel daneben) oder eine laufende Kategorie hält die Karte fest (ledger-cyd1t).
     let held = reviewCardHeld model entry.Id
+    // „Passt, weiter“ bzw. „Erledigt, weiter“ läuft.
+    let finishing = review.Confirming = Some entry.Id
     // Am PC steht der Editor im Panel neben der Karte: die gedämpften Knöpfe nennen den Grund per `title`.
     let heldTitle = if model.SplitEditor.IsSome then Some reviewSplitOpenTitle else None
     // Die Bestätigung am Feld nach Kategorie oder Übertrag auf der Karte (ledger-mf2bg).
@@ -6766,34 +6800,43 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     let openSplit () = dispatch ReviewOpenSplit
     let field =
         match reviewCategoryValue model entry with
-        | ReviewOutsideBudget -> Input.staticField "review-category" "Kategorie" outsideBudgetText
+        | ReviewOutsideBudget -> Input.staticField $"{ids}-category" "Kategorie" outsideBudgetText
         | ReviewSplit ->
-            ReviewCard.field "review-category" "Kategorie" (Some "Aufgeteilt") "" false (if splitLink = SplitLinkFree then Some openSplit else None)
+            ReviewCard.field $"{ids}-category" "Kategorie" (Some "Aufgeteilt") "" false (if splitLink = SplitLinkFree then Some openSplit else None)
         | value ->
             let shown = match value with ReviewCategoryNamed n -> Some n | _ -> None
             let state =
                 if needsTarget && not hasTarget then ReviewCard.FieldNeed
                 elif flashing then ReviewCard.FieldFlash
                 else ReviewCard.FieldRest
-            ReviewCard.fieldIn state "review-category" "Kategorie" shown "Kategorie wählen" pickerOpen (Some (fun () -> dispatch ReviewOpenCategory))
+            ReviewCard.fieldIn state $"{ids}-category" "Kategorie" shown "Kategorie wählen" pickerOpen (Some (fun () -> dispatch ReviewOpenCategory))
+    // Am PC öffnet die Auswahl unter dem Feld. Die Karte „Fragen an dich“ füllt auch dort den Platz und scrollt selbst, das
+    // Popover rückt sich darin ins Bild.
+    let deskPicker = if questions then CategoryPicker.popoverRevealed else CategoryPicker.popoverWithWidth
     let content = [
-            ReviewCard.meta (reviewMetaText today (reviewAccountName model entry.AccountId) entry)
+            if questions then
+                match entry.OpenQuestion with
+                | Some question when asksMe model.Users question ->
+                    ReviewCard.askedBy "questions-from" (questionText model.Users question) (dayTimeText today question.AskedAt)
+                | _ -> ()
+            ReviewCard.meta ids (reviewMetaText today (reviewAccountName model entry.AccountId) entry)
             ReviewCard.payee
+                ids
                 (payeeLabel entry)
                 (payeeMissing entry)
                 payeeEditLabel
                 (payeeEditMsg model entry |> Option.map (fun msg -> fun () -> dispatch msg))
-            ReviewCard.amount entry.Amount.Amount entry.Amount.Currency
+            ReviewCard.amount ids entry.Amount.Amount entry.Amount.Currency
             Html.div [
                 prop.className "relative"
                 prop.children [
                     field
-                    if desk then CategoryPicker.popoverWithWidth "w-full" pickerOpen pickerProps
+                    if desk then deskPicker "w-full" pickerOpen pickerProps
                 ]
             ]
             match splitLink with
-            | SplitLinkFree -> ReviewCard.fieldLink "review-split" "Aufteilen" (ReviewCard.LinkFree openSplit)
-            | SplitLinkLocked reason -> ReviewCard.fieldLink "review-split" "Aufteilen" (ReviewCard.LinkLocked reason)
+            | SplitLinkFree -> ReviewCard.fieldLink $"{ids}-split" "Aufteilen" (ReviewCard.LinkFree openSplit)
+            | SplitLinkLocked reason -> ReviewCard.fieldLink $"{ids}-split" "Aufteilen" (ReviewCard.LinkLocked reason)
             | SplitLinkHidden -> ()
             match fieldNote with
             | Some note ->
@@ -6814,7 +6857,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             | [] -> ()
             | chips ->
                 Html.div [
-                    prop.custom ("data-testid", "review-suggestions")
+                    prop.custom ("data-testid", $"{ids}-suggestions")
                     prop.className "flex flex-col gap-1.5"
                     prop.children [
                         ReviewCard.caption "review-suggested-label" "Vorgeschlagen"
@@ -6831,11 +6874,23 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                     ]
                 ]
             for (title, detail, url) in reviewLinks entry do ReviewCard.linkRow title detail url
-            // Das Memo nur lesen (ledger-wg42w, C3): bearbeitet wird es in „Details“; ohne Memo kein Block.
             match memoTextOf entry with
+            // Bei „Fragen an dich“ ist das Memo ein Feld der Karte (Skizze ledger-g6jy5); gesperrt ohne Pfeil.
+            | memo when questions ->
+                ReviewCard.optionalField
+                    "questions-memo"
+                    "Memo"
+                    memo
+                    "Notiz hinzufügen"
+                    (memoEditFor model entry).IsSome
+                    (if (memoActionFor entry).DisabledReason.IsSome then None
+                     else Some (fun () -> memoActionMsg model entry |> Option.iter dispatch))
+            // Beim Prüfen nur lesen (ledger-wg42w, C3): bearbeitet wird es in „Details“; ohne Memo kein Block.
             | Some memo -> ReviewCard.memoBlock "review-memo" memo
             | None -> ()
             match entry.OpenQuestion with
+            // Wer gefragt hat, steht bei „Fragen an dich“ oben, „Erledigt“ ist der Hauptknopf.
+            | _ when questions -> ()
             // An dich: „Lena fragt dich“ mit „Erledigt“; die Karte bleibt, der Prüfvermerk auch (ledger-p2hd0).
             | Some question when asksMe model.Users question ->
                 ReviewCard.stateNote
@@ -6853,19 +6908,24 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             // am Handy im Bild bleibt.
             if (Components.Ledger.State.ruleSeedIn model entry).IsSome then
                 ReviewCard.linksWithDetails
-                    "review-rule"
+                    ids
+                    $"{ids}-rule"
                     ruleFromEntryLabel
                     (fun () -> dispatch (RuleFromEntryRequested entry.Id))
                     (fun () -> dispatch ReviewShowDetails)
             else
-                ReviewCard.detailsLink (fun () -> dispatch ReviewShowDetails)
+                ReviewCard.detailsLink ids (fun () -> dispatch ReviewShowDetails)
         ]
-    let cardProps = [ prop.custom ("data-testid", "review-card") ]
+    let cardProps = [ prop.custom ("data-testid", $"{ids}-card") ]
     React.Fragment [
-        if desk then ReviewCard.card false cardProps content
+        // Die Karte „Fragen an dich“ füllt auch am PC den Platz (Skizze ledger-g6jy5), gewischt wird nur am Handy.
+        if desk && questions then
+            Html.div [ prop.className "relative flex min-h-0 flex-1 flex-col"; prop.children [ ReviewCard.cardFill false cardProps content ] ]
+        elif desk then ReviewCard.card false cardProps content
         else
             ReviewCard.SwipeStage
                 { Enabled = true
+                  ConfirmWord = (if questions then resolveQuestionLabel else "Passt")
                   CardKey = string entry.Id
                   Holding = review.Confirming = Some entry.Id
                   OffsetOf = reviewSwipeOffset hasTarget
@@ -6883,18 +6943,19 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                 Button.view
                     { Button.defaultProps with
                         // Text und Flagge wie im Detail (`detailActionRow`), aus `questionActionFor` (ledger-gy77x).
-                        Text = ask.Label
+                        Text = askText
                         Variant = Button.Secondary
                         Size = Button.Choice
                         // „zurücknehmen“ ist bei 320 px breiter als die halbe Karte: es trennt statt über den Rand zu
                         // laufen.
-                        ClassName = Some "min-h-[52px] hyphens-auto"
+                        ClassName = Some (if questions then "min-h-[52px]" else "min-h-[52px] hyphens-auto")
+                        TestId = (if questions then Some "questions-ask-back" else None)
                         FullWidth = true
                         Icon = Some (Icons.flag Icons.SM Icons.Question)
-                        MenuOpen = askMenuOpenAt model AskMenuOnCard ask.Target
-                        IsDisabled = ask.DisabledReason.IsSome
-                        Title = ask.DisabledReason
-                        IsBusy = questionBusy model entry.Id
+                        MenuOpen = (if questions then None else askMenuOpenAt model AskMenuOnCard ask.Target)
+                        IsDisabled = askReason.IsSome || noQuestion || (questions && (held || finishing))
+                        Title = askReason |> Option.orElse (if questions then heldTitle else None)
+                        IsBusy = questionBusy model entry.Id && not finishing
                         // „<Name> fragen“ fliegt nach links ohne Fläche, „Fragen“ (Auswahl) und „Frage zurücknehmen“ lassen die
                         // Karte stehen.
                         OnClick = fun () -> leaveThen leave askLeave (fun () -> dispatch ReviewAsk) }
@@ -6905,29 +6966,31 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                         Size = Button.Choice
                         ClassName = Some "min-h-[52px]"
                         FullWidth = true
+                        TestId = (if questions then Some "questions-later" else None)
                         IsDisabled = held
                         Title = heldTitle
                         OnClick = fun () -> leaveThen leave (reviewLeaveOf model KeySkip) (fun () -> dispatch ReviewSkip) }
             ]
         ]
-        // Die Auswahl „Fragen“ ab drei Nutzern, unter den Knöpfen wie im Detail (ledger-p2hd0).
+        // Die Auswahl „Fragen“ ab drei Nutzern, unter den Knöpfen wie im Detail (ledger-p2hd0). „Fragen an dich“ öffnet sie nie.
         askMenuView dispatch model true AskMenuOnCard (AskUser >> ReviewQuestion) |> Option.defaultValue Html.none
         // Der Grund der Sperre steht als Text da, nicht nur im `title` (ledger-dn4vy, wie im Detail).
-        match ask.DisabledReason with
-        | Some reason -> ReviewCard.meta reason
+        match askReason with
+        | Some reason -> ReviewCard.meta ids reason
         | None -> ()
         let primary =
             Button.view
                 { Button.defaultProps with
-                    Text = (if hasTarget then "Passt, weiter" else "Erst Kategorie wählen")
+                    Text = (if questions then "Erledigt, weiter" elif hasTarget then "Passt, weiter" else "Erst Kategorie wählen")
+                    TestId = (if questions then Some "questions-done" else None)
                     Variant = Button.Primary
                     Size = Button.Choice
                     FullWidth = true
                     Glow = false
                     ClassName = Some "min-h-[54px]"
-                    IsDisabled = not hasTarget || held
+                    IsDisabled = not hasTarget || held || (noQuestion && questionBusy model entry.Id)
                     Title = heldTitle
-                    IsBusy = review.Confirming = Some entry.Id
+                    IsBusy = finishing
                     OnClick = fun () -> dispatch ReviewConfirm }
         // Knopf und Zeile ohne Abstand dazwischen: die Zeile trägt ihn selbst (Skizze `.ph-foot`). Am PC steht die Zeile der
         // letzten Aktion ebenso unter „Passt, weiter“ (ledger-pz5wv), ohne Aktion leer mit derselben Höhe.
@@ -6935,8 +6998,13 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             prop.className "flex shrink-0 flex-col"
             prop.children [
                 primary
-                ReviewCard.foot (
-                    reviewFoot dispatch review (needsTarget && not hasTarget) (if desk then ReviewCard.FootEmpty else ReviewCard.FootHint reviewSwipeHintText)
+                ReviewCard.foot ids (
+                    reviewFoot
+                        dispatch
+                        review
+                        (needsTarget && not hasTarget)
+                        (if desk then ReviewCard.FootEmpty
+                         else ReviewCard.FootHint (if questions then questionSwipeHintText else reviewSwipeHintText))
                 )
             ]
         ]
@@ -6956,8 +7024,8 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
     React.Fragment [
         (if desk then ReviewCard.card else ReviewCard.cardFill) true [ prop.custom ("data-testid", "review-duplicate-card") ] [
             ReviewCard.metaAttention reviewDuplicateMetaText
-            ReviewCard.payee (payeeLabel entry) (payeeMissing entry) "" None
-            ReviewCard.amount entry.Amount.Amount entry.Amount.Currency
+            ReviewCard.payee "review" (payeeLabel entry) (payeeMissing entry) "" None
+            ReviewCard.amount "review" entry.Amount.Amount entry.Amount.Currency
             ReviewCard.metaSecondary (reviewMetaText today (reviewAccountName model entry.AccountId) entry)
             ReviewCard.sectionHead "Schon im Kassenbuch"
             ReviewCard.matchRow matchPayee matchMeta matchAmount.Amount matchAmount.Currency
@@ -6990,10 +7058,11 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
             ]
         ]
         // Die Zeile der letzten Aktion steht auch unter der Duplikat-Karte (ledger-pz5wv), ohne Aktion leer.
-        ReviewCard.foot (reviewFoot dispatch review false ReviewCard.FootEmpty)
+        ReviewCard.foot "review" (reviewFoot dispatch review false ReviewCard.FootEmpty)
     ]
 
-/// Payee der Karte: am Handy ein Sheet, am PC ein Dialog.
+/// Payee der Karte, bei „Fragen an dich“ auch das Memo (ledger-g6jy5): am Handy ein Sheet, am PC ein Dialog. Das Memo ist
+/// derselbe Editor wie in „Details“.
 let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) (desk: bool) =
     let payeeEdit = payeeEditOf model entry
     React.Fragment [
@@ -7009,6 +7078,48 @@ let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                 [ match payeeEdit with
                   | Some edit -> PayeePicker.view (payeePickerProps dispatch model entry edit (Viewport.isFinePointer ()))
                   | None -> () ]
+        if model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk) then
+            let memoEdit = memoEditFor model entry
+            let editor =
+                [ match memoEdit with
+                  | Some edit -> memoEditorFor dispatch (model.MemoRows |> Map.tryFind entry.Id) entry edit
+                  | None -> () ]
+            if desk then
+                Modal.view
+                    { Modal.defaultProps with
+                        IsOpen = memoEdit.IsSome
+                        OnClose = fun () -> dispatch CancelMemoEdit
+                        Title = Some "Memo"
+                        Subtitle = Some (payeeLabel entry) }
+                    [ Modal.body editor ]
+            else
+                BottomSheet.view
+                    { IsOpen = memoEdit.IsSome
+                      OnClose = fun () -> dispatch CancelMemoEdit
+                      Title = "Memo"
+                      Subtitle = Some (payeeLabel entry)
+                      Footer = None }
+                    editor
+    ]
+
+/// Das Ende von „Fragen an dich“ (ledger-g6jy5), gebaut wie `reviewEnd`. Solange die letzte Antwort fehlt, sagt es noch
+/// nichts über offene Fragen.
+let private questionEnd (model: Model) (review: ReviewSession) (count: int) (onBack: unit -> unit) =
+    Html.div [
+        prop.custom ("data-testid", "questions-end")
+        prop.className "flex flex-col items-center gap-3"
+        prop.children [
+            match questionsStillOpen model with
+            | None -> Card.sheetMessageBusy "questions-end-message" "Einen Moment" "Die letzte Frage wird gespeichert."
+            | Some stillOpen ->
+                let title, text, allAnswered = questionEndText count stillOpen
+                Card.sheetMessage "questions-end-message" allAnswered title text
+            Button.view { Button.defaultProps with Text = "Zur Übersicht"; Variant = Button.Primary; OnClick = onBack }
+            match reviewEndLine review with
+            | Some line ->
+                Html.div [ prop.className "w-full max-w-[420px] px-4"; prop.children [ Feedback.line (reviewLineMessage line) ] ]
+            | None -> ()
+        ]
     ]
 
 /// Die Endansicht: „Alles geprüft“ in Grün, die Zahl der durchgegangenen Buchungen, „Zur Übersicht“. Ein Rückgängig
@@ -7030,7 +7141,8 @@ let private reviewEnd (review: ReviewSession) (count: int) (onBack: unit -> unit
     ]
 
 /// Die Seite „Durchgehen“ unter der Übersicht (Styleguide §7.4): Kopf mit „Zurück“ und „i von n“, Fortschritt,
-/// Karte und Knöpfe; am PC als Spalte von höchstens 620 px mit Tastenleiste.
+/// Karte und Knöpfe; am PC als Spalte von höchstens 620 px mit Tastenleiste. „Fragen an dich“ (ledger-g6jy5) ist dieselbe
+/// Seite mit eigener Schlange (`ReviewSession.Kind`), dort füllt die Karte auch am PC den Platz.
 [<ReactComponent>]
 let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ruleForm: EntryRuleFormSlot) =
     let desk = Viewport.isInspectorPanelViewport ()
@@ -7046,22 +7158,24 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
     | Some review ->
         let count = reviewQueueOf model |> Option.map List.length |> Option.defaultValue 0
         let card = reviewCardOf model
+        let questions = review.Kind = QuestionWalk
+        let ids = if questions then "questions" else "review"
         let header =
-            PageHeader.top
+            PageHeader.topNamed
+                $"{ids}-title"
                 (Some (PageHeader.backButtonFor (Some "Zurück zur Übersicht") onBack))
-                "Durchgehen"
-                None
+                (if questions then "Fragen an dich" else "Durchgehen")
                 [ match reviewProgressText review.Index count with
                   | Some text when card.IsSome ->
-                      Html.span [ prop.custom ("data-testid", "review-position"); prop.className $"{Tokens.Fonts.mono} {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text text ]
+                      Html.span [ prop.custom ("data-testid", $"{ids}-position"); prop.className $"{Tokens.Fonts.mono} {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text text ]
                   | _ -> () ]
         let body =
             match review.Queue with
             | NotAsked | Loading -> [ ReviewCard.skeleton () ]
             | Failure message ->
-                [ ErrorDisplay.cardWithTitle "Buchungen konnten nicht geladen werden" message (Some (fun () -> dispatch ReviewOpened)) ]
+                [ ErrorDisplay.cardWithTitle (if questions then "Fragen konnten nicht geladen werden" else "Buchungen konnten nicht geladen werden") message (Some (fun () -> dispatch (if questions then QuestionsOpened else ReviewOpened))) ]
             | Success _ ->
-                [ ReviewCard.progress (reviewProgressPercent review.Index count) (reviewProgressText review.Index count)
+                [ ReviewCard.progress ids (reviewProgressPercent review.Index count) (reviewProgressText review.Index count)
                   match card with
                   | Some entry ->
                       match entry.PossibleDuplicate with
@@ -7072,7 +7186,7 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                       if reviewEditorPlace review = ReviewEditorPlace.OverCard then reviewEditors dispatch model entry desk
                   // Ohne Karte steht die Endansicht: `update` zeigt nach jedem Schritt eine Karte oder überspringt
                   // eine Buchung ohne Stand bis hinter die letzte (`showReviewCardAt`).
-                  | None -> reviewEnd review count onBack ]
+                  | None -> if questions then questionEnd model review count onBack else reviewEnd review count onBack ]
         let detail =
             match card with
             | Some entry when desk && review.DetailShown -> detailPanelOrRuleForm today dispatch model ruleForm false entry
@@ -7089,12 +7203,13 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
             if desk then Html.none
             else ruleFormSheet (if card.IsSome && not review.DetailShown then openRuleForm else None)
         Html.div [
-            prop.custom ("data-testid", "review-page")
+            prop.custom ("data-testid", $"{ids}-page")
             // Am Handy genau so hoch wie der sichtbare Bereich (`review-page-fit`): die Seite scrollt nicht, die Karte nimmt
             // den Rest (ledger-s2cg3).
             prop.className (
-                if desk then "relative flex min-h-full flex-col" + (if review.DetailShown then $" {Tokens.PanelWidths.columnInsetPlain}" else "")
-                else "review-page-fit relative flex flex-col"
+                let inset = if desk && review.DetailShown then $" {Tokens.PanelWidths.columnInsetPlain}" else ""
+                if desk && not questions then "relative flex min-h-full flex-col" + inset
+                else "review-page-fit relative flex flex-col" + inset
             )
             prop.children [
                 Html.div [
@@ -7104,8 +7219,13 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                 match card with
                 | Some entry when desk ->
                     Html.div [
-                        prop.className "mx-auto mt-4 w-full max-w-[620px]"
-                        prop.children [ ReviewCard.keyBar (reviewKeysFor model.Users (accountOnBudget model.Accounts) entry) ]
+                        prop.className (if questions then "mx-auto w-full max-w-[620px] pb-4" else "mx-auto mt-4 w-full max-w-[620px]")
+                        prop.children [
+                            ReviewCard.keyBar (
+                                if questions then questionKeysFor (accountOnBudget model.Accounts) entry
+                                else reviewKeysFor model.Users (accountOnBudget model.Accounts) entry
+                            )
+                        ]
                     ]
                 | _ -> ()
                 detail

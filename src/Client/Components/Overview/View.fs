@@ -704,8 +704,8 @@ let pinSheet (model: Model) (dispatch: Msg -> unit) =
 // Zu tun (ledger-s1weh, Prototyp Version 17 `todoList`)
 // ============================================
 
-/// Die Marke vor einem Eintrag, 9 px: „braucht dich“ Gelb, Fehler Rot. Offene Fragen tragen das gefüllte
-/// Flag-Symbol (15 px, Prototyp `I.flag`) in `question`. Jede Marke ist `aria-hidden`: der Text des Eintrags trägt die
+/// Die Marke vor einem Eintrag, 9 px: „braucht dich“ Gelb, Fehler Rot. Offene Fragen tragen die
+/// Flagge (16 px, Skizze ledger-g6jy5) in `question`. Jede Marke ist `aria-hidden`: der Text des Eintrags trägt die
 /// Bedeutung („Fragen an Lena offen“, „zu prüfen“, „im Minus“), ein Name an der Marke ginge sonst doppelt in den Namen des Knopfs ein.
 let private todoMarkView (mark: TodoMark) =
     Html.span [
@@ -713,7 +713,7 @@ let private todoMarkView (mark: TodoMark) =
         prop.className "w-4 shrink-0 grid place-items-center"
         prop.children [
             match mark with
-            | MarkQuestion -> Html.span [ prop.className "inline-flex"; prop.children [ Icons.flagSolid Icons.Mark Icons.Question ] ]
+            | MarkQuestion -> Icons.flag Icons.XS Icons.Question
             | MarkAttention -> Html.span [ prop.className "w-[9px] h-[9px] rounded-full bg-attention" ]
             | MarkError -> Html.span [ prop.className "w-[9px] h-[9px] rounded-full bg-error" ]
         ]
@@ -741,7 +741,7 @@ let private todoDetail (todo: Todo) =
 /// Der erste Eintrag steht groß: Text 16 px halbfett, Zeile 2, darunter die eine Hauptaktion der Ansicht (§7.14).
 let private firstTodo (actions: Actions) (todo: Todo) (more: bool) =
     Html.div [
-        prop.custom ("data-testid", "overview-todo-first")
+        prop.custom ("data-testid", (if todo.Target = TodoMyQuestions then "overview-questions-first" else "overview-todo-first"))
         prop.className (
             "flex flex-col gap-2.5 px-3.5 pt-3.5 pb-3"
             + if more then $" border-b {Borders.subtle}" else ""
@@ -767,6 +767,7 @@ let private firstTodo (actions: Actions) (todo: Todo) (more: bool) =
                     FullWidth = true
                     // Prototyp `.btn.primary.block`: gefüllt im Akzent, ohne Glow.
                     Glow = false
+                    TestId = (if todo.Target = TodoMyQuestions then Some "overview-questions-open" else None)
                     OnClick = fun () -> actions.OpenTodo todo.Target
             }
         ]
@@ -776,7 +777,7 @@ let private firstTodo (actions: Actions) (todo: Todo) (more: bool) =
 let private todoRow (actions: Actions) (todo: Todo) =
     Html.button [
         prop.type' "button"
-        prop.custom ("data-testid", "overview-todo")
+        prop.custom ("data-testid", (match todo.Target with TodoQuestions _ -> "overview-questions-asked" | _ -> "overview-todo"))
         prop.className $"w-full flex items-center gap-2.5 px-3 py-2.5 min-h-12 text-left border-b {Borders.subtle} last:border-b-0 {rowHover}"
         prop.onClick (fun _ -> actions.OpenTodo todo.Target)
         prop.children [

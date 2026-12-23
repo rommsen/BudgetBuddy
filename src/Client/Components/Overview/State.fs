@@ -37,7 +37,15 @@ let private loadAccountsCmd (answers: AccountsAnswers) : Cmd<Msg> =
             (fun ex -> answers.Balances (Error ex.Message))
     ]
 
-/// Die neuesten Buchungen samt den Zählern „zu prüfen“ und Rückfragen über alle Konten, als Anfrage `request`.
+/// Die Buchungen mit offener Frage (ledger-g6jy5), als Anfrage `request`.
+let private questionsCmd (request: int) : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun () -> async { return! Retry.reading Api.ledger.getOpenQuestionEntries () })
+        ()
+        (fun entries -> QuestionsLoaded (request, Ok entries))
+        (fun ex -> QuestionsLoaded (request, Error ex.Message))
+
+/// Die neuesten Buchungen samt dem Zähler „zu prüfen“ über alle Konten, als Anfrage `request`.
 let private recentCmd (request: int) : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun query -> async { return! Retry.reading Api.ledger.getLedgerEntriesPage query })
@@ -81,7 +89,7 @@ let private reloading (rd: RemoteData<'a>) : RemoteData<'a> =
 let beginPins (model: Model) : Model =
     { model with Pins = reloading model.Pins; PinsRead = model.PinsRead + 1 }
 
-/// Der reine Teil von `Entered`: welche Stränge laden. Monat, neueste Buchungen, Quellen von „Zu tun“, Konten,
+/// Der reine Teil von `Entered`: welche Stränge laden. Monat, neueste Buchungen, offene Fragen, Quellen von „Zu tun“, Konten,
 /// Stände und Pins bekommen eine neue Anfrage-Nummer.
 let beginEnter (today: System.DateTime) (model: Model) : Model =
     { model with
@@ -90,6 +98,8 @@ let beginEnter (today: System.DateTime) (model: Model) : Model =
         MonthRequest = model.MonthRequest + 1
         Recent = reloading model.Recent
         RecentRequest = model.RecentRequest + 1
+        Questions = reloading model.Questions
+        QuestionsRequest = model.QuestionsRequest + 1
         TodoSourcesRequest = model.TodoSourcesRequest + 1
         Accounts = reloading model.Accounts
         AccountsRequest = model.AccountsRequest + 1
@@ -128,6 +138,7 @@ let startAccounts (model: Model) : Model * AccountsAnswers =
 let applyAnswer (msg: Msg) (model: Model) : Model =
     match msg with
     | RecentLoaded (request, _) when request <> model.RecentRequest -> model
+    | QuestionsLoaded (request, _) when request <> model.QuestionsRequest -> model
     | SyncHistoryLoaded (request, _, _) when request <> model.TodoSourcesRequest -> model
     | IngSettingsLoaded (request, _) when request <> model.TodoSourcesRequest -> model
     | PinsLoaded (read, _) when read <> model.PinsRead || model.PinsSaving.IsSome -> model
@@ -139,9 +150,10 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | RecentLoaded (_, Ok page) ->
         { model with
             Recent = Success page.Entries
-            NeedsReviewCount = page.NeedsReviewCount
-            QuestionCounts = page.QuestionCounts }
+            NeedsReviewCount = page.NeedsReviewCount }
     | RecentLoaded (_, Error message) -> { model with Recent = RemoteData.lateFailure message model.Recent }
+    | QuestionsLoaded (_, Ok entries) -> { model with Questions = Success entries }
+    | QuestionsLoaded (_, Error message) -> { model with Questions = RemoteData.lateFailure message model.Questions }
     | AccountsLoaded (_, Ok accounts) -> { model with Accounts = Success accounts }
     | AccountsLoaded (_, Error message) -> { model with Accounts = RemoteData.lateFailure message model.Accounts }
     | BalancesLoaded (_, Ok balances) -> { model with Balances = Success balances }
@@ -331,6 +343,7 @@ let private enterCmd (entered: Model) : Cmd<Msg> =
             (fun result -> MonthLoaded (entered.MonthRequest, result))
             (fun ex -> MonthLoaded (entered.MonthRequest, Error ex.Message))
         recentCmd entered.RecentRequest
+        questionsCmd entered.QuestionsRequest
         todoSourcesCmd entered.TodoSourcesRequest
         loadAccountsCmd (accountsAnswers entered)
         pinsCmd entered.PinsRead

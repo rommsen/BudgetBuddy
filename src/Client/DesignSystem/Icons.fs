@@ -15,7 +15,7 @@ type IconSize =
     | XL    // 48px - hero icons
     | Tab   // 22px - Leiste unten, Rail und Symbolknöpfe im Kopf (Prototyp `.nav`, `.icon`)
     | Side  // 19px - Zeilen der Seitenleiste (Prototyp `.nv`)
-    | Mark  // 15px - Marke vor einem Eintrag in „Zu tun“ (Prototyp `todoList`)
+    | Mark  // 15px - Haken in einem Kästchen von `Button`
     | Row   // 20px am Handy, 16px ab md - Symbol in `Button.rowIconAction` (Skizze budgeting-z3we7)
 
 let private sizeToClass = function
@@ -334,7 +334,7 @@ let pinSolid (size: IconSize) (color: IconColor) =
     ]
 
 /// Gefülltes Flag (Prototyp Version 17 `I.flag`, ledger-s1weh): Stange als Strich, Fahne gefüllt in der Farbe des
-/// Symbols. Die Marke einer offenen Rückfrage in „Zu tun“, mit `Question`.
+/// Symbols. Im Hinweis auf eine offene Rückfrage auf der Karte des Durchgehens, mit `Question`.
 let flagSolid (size: IconSize) (color: IconColor) =
     Svg.svg [
         svg.className $"{sizeToClass size} {colorToClass color} inline-block flex-shrink-0"

@@ -94,6 +94,7 @@ export const TAGS = {
 export const FLOWS = {
   "papier-einordnen": "Im Kassenbuch beim Direkt-Depot den Tab Positionen öffnen, die Position mit Marke „neu“ wählen und im Dialog „Neues Papier im Depot“ „Neues Budget-Konto“ wählen; der Dialog schließt und das neue Konto steht in der Seitenleiste unter „Budget“.",
   "durchgehen": "Am Handy über Jetzt durchgehen ein Duplikat verwerfen, ohne Kategorie nach rechts wischen (die Karte bleibt, „Erst Kategorie wählen“ unter dem Knopf), eine Kategorie wählen, per Wisch bestätigen und bei Alles geprüft ankommen.",
+  "fragen-an-dich": "Am Handy auf Lenas Gerät in Zu tun „Fragen an dich“ öffnen, zur ersten Frage ein Memo schreiben und sie erledigen, die zweite per Wisch erledigen, die dritte an Roman zurückgeben und beim Ende ankommen.",
   "report": "Die Reports über die Navigation öffnen, den Zeitraum mit ‹ verschieben und im Menü „Letzte 12 Monate“ wählen, eine Kategorie abwählen und eine Gruppe auf- und zuklappen.",
   "report-gruppen": "Mit dem Schalter im Kopf alle Gruppen des Reports aufklappen und wieder zuklappen; der Knopf ist per Tastatur erreichbar und sagt seinen Stand über den Namen.",
   "report-buchungen": "Am PC einen Monatsbetrag im Report anklicken, die Buchungen im Panel sehen, eine andere Zelle wählen, mit „Im Kassenbuch zeigen“ das gefilterte Kassenbuch öffnen und mit Zurück auf die Reports kommen.",

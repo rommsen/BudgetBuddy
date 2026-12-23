@@ -1712,6 +1712,14 @@ body:has(.jump-back) .list-panel {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* „Fragen an dich“ füllt auch am PC die Höhe (ledger-g6jy5). `Navigation.pageContentFlush` lässt dort unten 2 rem, damit
+   scrollte die Seite. */
+@media (min-width: 1024px) {
+  .review-page-fit {
+    margin-bottom: -2rem;
+  }
+}
+
 /* --- Wischen mit Fläche im Durchgehen (ledger-s2cg3, Skizze ledger-vf5h6 `.ph-under`, Option A1) ---
    `ReviewCard.SwipeStage`: unter der Karte eine Fläche über die ganze Karte, Radius wie die Karte, in Ruhe
    unsichtbar. Rechts Haken über „Passt“ (grün getönt), links Uhr über „Später“ (neutral, Überspringen ist kein

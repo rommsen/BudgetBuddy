@@ -97,6 +97,7 @@ async function mockAll(page, calls) {
     "LedgerApi/getLedgerEntriesPage": entriesPage,
     "LedgerApi/getLedgerPayeeSuggestions": [],
     "LedgerApi/getEntryHistory": [],
+    "LedgerApi/getOpenQuestionEntries": [],
     "LedgerApi/getLedgerEntry": null,
     "LedgerApi/getPayeeCategorySuggestions": [],
     // Die Karte „Konten“ in den Einstellungen liest weiter `getBudgetAccounts`; das Kassenbuch nicht mehr (ledger-fb961).

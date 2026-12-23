@@ -943,6 +943,8 @@ let ledgerApi (user: RequestUser) : LedgerApi = {
 
     getReviewQueue = Ledger.QueryHandlers.getReviewQueue
 
+    getOpenQuestionEntries = Ledger.QueryHandlers.getOpenQuestionEntries
+
     getCategoryMonthEntries = fun query -> async {
         match Validation.validateCategoryMonthQuery query with
         | Error errors -> return Error (String.concat " " errors)

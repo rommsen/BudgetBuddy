@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 05:39 -- Task verified and completed: ledger-g6jy5 - "„Fragen an dich“ in der Übersicht, eine nach der anderen"
+
+**Type:** Work / Task completion
+**Task:** ledger-g6jy5 - "„Fragen an dich“ in der Übersicht, eine nach der anderen"
+**Summary:** „n Fragen an dich“ steht zuerst in „Zu tun“ der Übersicht und öffnet eine eigene Schlange auf der Durchgehen-Karte: älteste Frage zuerst, Kategorie und Memo ändern, „Erledigt, weiter“, zurückfragen oder „Später“
+**Duration:** 1h 20m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 37
+**Tests added:** 28
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 05:10 -- Task verified and completed: ledger-g47hp - "Nachricht über ntfy bei neuen Fragen"
 
 **Type:** Work / Task completion

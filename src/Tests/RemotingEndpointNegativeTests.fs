@@ -417,6 +417,8 @@ let private rows : Row list = [
       Run = fun () -> Expect.isNone (ledgerApi.getLedgerEntry (Guid.NewGuid()) |> run) "keine Buchung" }
     { Endpoint = "LedgerApi.getReviewQueue"; Case = "ohne Einrichtung: liefert eine Liste ohne Fehler"
       Run = fun () -> ledgerApi.getReviewQueue () |> run |> ignore }
+    { Endpoint = "LedgerApi.getOpenQuestionEntries"; Case = "ohne Einrichtung: liefert eine Liste ohne Fehler"
+      Run = fun () -> ledgerApi.getOpenQuestionEntries () |> run |> ignore }
     { Endpoint = "LedgerApi.getCategoryMonthEntries"; Case = "ungültiger Monat: Fehler"
       Run = fun () ->
         ledgerApi.getCategoryMonthEntries { CategoryId = Guid.NewGuid(); Month = "kein-monat" }

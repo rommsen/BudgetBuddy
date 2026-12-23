@@ -203,6 +203,8 @@ type Page =
     | BudgetCategories
     /// Durchgehen Karte für Karte unter der Übersicht (ledger-v6s7c, Styleguide §7.4).
     | Review
+    /// „Fragen an dich“: dieselbe Karte mit eigener Schlange, unter der Übersicht (ledger-g6jy5).
+    | Questions
     /// Die Reports mit dem Tab „Einnahmen und Ausgaben“ (budgeting-jjy6p).
     | Reports
     /// Die Reports mit dem Tab „Vermögen“ (ledger-xk67j, ADR 0115 Nachtrag 2026-12-22).
@@ -243,7 +245,8 @@ type Place =
 let placeOf (page: Page) : Place option =
     match page with
     | Overview
-    | Review -> Some OverviewPlace
+    | Review
+    | Questions -> Some OverviewPlace
     | Ledger
     | LedgerEntry _
     | LedgerRules -> Some LedgerPlace
@@ -282,6 +285,7 @@ let backLabel (page: Page) : string =
     match page with
     | Overview -> "Zurück zur Übersicht"
     | Review -> "Zurück zum Durchgehen"
+    | Questions -> "Zurück zu den Fragen"
     | Ledger
     | LedgerEntry _ -> "Zurück zum Kassenbuch"
     | LedgerRules -> "Zurück zu den Regeln"
@@ -302,7 +306,7 @@ let backTarget (page: Page) (settingsReturnPage: Page) : BackTarget option =
     match page with
     | Styleguide -> toPage Settings
     | Settings -> toPage settingsReturnPage
-    | Overview | Review | Ledger | LedgerRules | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> None
+    | Overview | Review | Questions | Ledger | LedgerRules | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> None
 
 /// URL routing helpers for hash-based navigation
 module Routing =
@@ -333,6 +337,7 @@ module Routing =
         | ["budget"; "target-check"] -> BudgetTargetCheck
         | ["budget"; "categories"] -> BudgetCategories
         | ["review"] -> Review
+        | ["fragen"] -> Questions
         | ["reports"] -> Reports
         | ["reports"; "vermoegen"] -> ReportsWealth
         | ["steckbriefe"] -> Factsheets
@@ -353,6 +358,7 @@ module Routing =
         | BudgetTargetCheck -> ["budget"; "target-check"]
         | BudgetCategories -> ["budget"; "categories"]
         | Review -> ["review"]
+        | Questions -> ["fragen"]
         | Reports -> ["reports"]
         | ReportsWealth -> ["reports"; "vermoegen"]
         | Factsheets -> ["steckbriefe"]

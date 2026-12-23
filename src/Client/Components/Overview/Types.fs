@@ -28,11 +28,12 @@ type Model = {
     Recent: RemoteData<LedgerEntryView list>
     /// Die zu prüfenden Buchungen über alle Konten, aus derselben Antwort wie `Recent` (ledger-s1weh).
     NeedsReviewCount: int
-    /// Die offenen Fragen je gefragtem Nutzer über alle Konten, aus derselben Antwort wie `Recent` (ledger-p2hd0).
-    QuestionCounts: Map<Guid, int>
-    /// Der Nutzer dieses Geräts und die anderen, für die Namen in „Zu tun“. Der Haupt-State hält sie auf dem Stand der
-    /// Einstellungen.
-    Users: QuestionUsers
+    /// Die Buchungen mit offener Frage über alle Konten und Nutzer, die älteste Frage zuerst (ledger-g6jy5).
+    Questions: RemoteData<LedgerEntryView list>
+    /// Die Nummer der jüngsten Anfrage der offenen Fragen, wie `RecentRequest`.
+    QuestionsRequest: int
+    /// Der Nutzer dieses Geräts. Der Haupt-State hält ihn auf dem Stand der Einstellungen.
+    Me: UserId option
     /// Die Nummer der jüngsten Anfrage der neuesten Buchungen samt Zählern. Jede Auslösestelle zählt hoch, eine
     /// Antwort mit älterer Nummer wird verworfen: sonst setzte eine langsame alte Antwort den Stand zurück.
     RecentRequest: int
@@ -97,8 +98,9 @@ let init : Model =
     { Month = NotAsked
       Recent = NotAsked
       NeedsReviewCount = 0
-      QuestionCounts = Map.empty
-      Users = noQuestionUsers
+      Questions = NotAsked
+      QuestionsRequest = 0
+      Me = None
       RecentRequest = 0
       TodoSourcesRequest = 0
       MonthRequest = 0
@@ -137,8 +139,10 @@ type Msg =
     | CountsNeeded
     /// Der gelesene Monat, mit der Nummer der Anfrage.
     | MonthLoaded of request: int * Result<BudgetMonth, string>
-    /// Die neuesten Buchungen samt den Zählern „zu prüfen“ und Rückfragen über alle Konten, mit der Nummer der Anfrage.
+    /// Die neuesten Buchungen samt dem Zähler „zu prüfen“ über alle Konten, mit der Nummer der Anfrage.
     | RecentLoaded of request: int * Result<LedgerEntryPage, string>
+    /// Die Buchungen mit offener Frage, mit der Nummer der Anfrage (`QuestionsRequest`).
+    | QuestionsLoaded of request: int * Result<LedgerEntryView list, string>
     /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (`TodoSourcesRequest`, gleicher Ladezug) und
     /// dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
     | SyncHistoryLoaded of request: int * now: DateTime * Result<SyncSession list, string>
@@ -278,6 +282,8 @@ let recentQuery : LedgerEntryPageQuery =
 
 /// Wohin ein Eintrag in „Zu tun“ führt. Die Reihenfolge der Fälle ist die Reihenfolge der Liste.
 type TodoTarget =
+    /// Zuerst: „Fragen an dich“, eine nach der anderen (ledger-g6jy5).
+    | TodoMyQuestions
     /// 0: Zu verteilen ist im Minus (budgeting-q8m4z): die Budget-Seite im laufenden Monat mit dem Sheet „Minus
     /// ausgleichen“. Trägt das Minus für die Zeile 2.
     | TodoBalance of toBeBudgeted: Money
@@ -290,10 +296,10 @@ type TodoTarget =
     | TodoCover of categoryId: Guid
     /// 3: der Dialog Targets anwenden im Budget.
     | TodoApplyTargets
-    /// 4: das Kassenbuch in „Alle im Budget“ mit dem Filter „An dich“ bzw. „An <Name>“ (ledger-p2hd0).
-    | TodoQuestions of asked: UserId
     /// 6: das Budget. (5, „Buchung nicht in YNAB“, ist mit ynab-sync-km6rx entfallen; die Nummern folgen der README.)
     | TodoDistribute
+    /// 4, am Ende: das Kassenbuch in „Alle im Budget“ mit dem Filter „An <Name>“ (ledger-p2hd0, ledger-g6jy5).
+    | TodoQuestions of asked: UserId
 
 /// Die Marke vor einem Eintrag: „braucht dich“ (Gelb), Fehler (Rot) oder das Flag-Symbol einer Rückfrage.
 type TodoMark =
@@ -307,14 +313,17 @@ type Todo = {
     Detail: string
 }
 
-/// Woraus „Zu tun“ rechnet. Rein, ohne Uhr: der Stand des Imports kommt fertig als Text.
+/// Woraus „Zu tun“ rechnet. Rein, ohne Uhr: der Stand des Imports kommt fertig als Text, der Tag als Wert.
 type TodoInputs = {
     /// Der laufende Budgetmonat; `None`, solange er fehlt (dann entfallen die Einträge 2, 3 und 6).
     Month: BudgetMonth option
     NeedsReview: int
-    /// Die offenen Fragen je gefragtem Nutzer.
-    Questions: Map<Guid, int>
-    Users: QuestionUsers
+    /// Die offenen Fragen aller Nutzer, die älteste zuerst.
+    Questions: OpenQuestionView list
+    /// Der Nutzer dieses Geräts.
+    Me: UserId option
+    /// Der heutige Tag, für „zuletzt heute 20:14“.
+    Today: DateTime
     /// „vor 2 Std.“; `None` ohne bekannten Import.
     ImportStand: string option
     /// Die Sperre der ING aus `AppSettingsView.Ing.LoginBlock`.
@@ -340,6 +349,21 @@ let ingBlockDetail (kind: IngLoginRejectionKind) : string =
     match kind with
     | IngWrongPassword -> "Passwort abgelehnt · in den Einstellungen neu eingeben"
     | IngLoginRefused -> "Log-in in der ING-App fehlt · danach Verbindung testen"
+
+let private questionCountText (count: int) : string = if count = 1 then "1 Frage" else $"{count} Fragen"
+
+/// Zeile 2 von „Fragen an dich“ (Skizze ledger-g6jy5): „Von Roman · zuletzt heute 20:14“, bei einer Frage „Von Roman ·
+/// heute 20:14“. Mehrere Fragende stehen in der Folge ihrer ältesten Frage.
+let askedByText (today: DateTime) (questions: OpenQuestionView list) : string =
+    let names =
+        match questions |> List.map (fun question -> question.AskedByUserName) |> List.distinct |> List.rev with
+        | [] -> ""
+        | [ name ] -> name
+        | last :: before -> String.concat ", " (List.rev before) + $" und {last}"
+    match questions |> List.map (fun question -> question.AskedAt) |> List.sortDescending with
+    | [] -> $"Von {names}"
+    | [ at ] -> $"Von {names} · {Components.Ledger.View.dayTimeText today at}"
+    | latest :: _ -> $"Von {names} · zuletzt {Components.Ledger.View.dayTimeText today latest}"
 
 /// „Zu tun“ in der festen Reihenfolge, jeder Eintrag nur, wenn seine Bedingung gilt (Task ledger-s1weh).
 let todos (inputs: TodoInputs) : Todo list =
@@ -382,26 +406,20 @@ let todos (inputs: TodoInputs) : Todo list =
             let sum = { first with Amount = gaps |> List.sumBy (fun m -> m.Amount) }
             let count = if gaps.Length = 1 then "1 Kategorie" else $"{gaps.Length} Kategorien"
             [ { Target = TodoApplyTargets; Title = "Targets anwenden"; Detail = $"{moneyText sum} für {count}" } ]
-    // Je Gefragtem ein Eintrag, der Nutzer dieses Geräts zuerst. „Fragen an dich“ oben und eine nach der anderen kommt mit
-    // ledger-g6jy5; bis dahin führt auch dieser Eintrag zum Filter.
-    // Fehlt der Name (die Nutzer ließen sich nicht laden, oder ein neuer steht noch nicht in der Liste), steht der Eintrag
-    // ohne ihn da: eine offene Frage fällt nie weg, sonst zeigte die Übersicht „Alles erledigt“.
-    let questions =
-        let known = Option.toList inputs.Users.Me @ (inputs.Users.Others |> List.map (fun user -> user.Id))
-        let unknown = inputs.Questions |> Map.toList |> List.map (fst >> UserId) |> List.except known
-        known @ unknown
-        |> List.choose (fun (UserId id as asked) ->
-            match Map.tryFind id inputs.Questions with
-            | Some count when count > 0 ->
-                let noun = if count = 1 then "1 Frage" else $"{count} Fragen"
-                let title, detail =
-                    match askedName inputs.Users asked with
-                    | Some name when inputs.Users.Me = Some asked ->
-                        $"{noun} an {name} offen", $"Im Kassenbuch mit dem Filter „An {name}“"
-                    | Some name -> $"{noun} an {name} offen", $"{name} sieht sie im Kassenbuch unter „An dich“"
-                    | None -> $"{noun} offen", "Im Kassenbuch mit dem Filter „Fragen“"
-                Some { Target = TodoQuestions asked; Title = title; Detail = detail }
-            | _ -> None)
+    let isMine (question: OpenQuestionView) = inputs.Me = Some question.AskedUserId
+    let mine =
+        match inputs.Questions |> List.filter isMine with
+        | [] -> []
+        | asked -> [ { Target = TodoMyQuestions; Title = $"{questionCountText asked.Length} an dich"; Detail = askedByText inputs.Today asked } ]
+    // Je Gefragtem ein Eintrag. Der Name steht an der Frage, die Liste der Nutzer braucht es dafür nicht. Kennt BB den
+    // Nutzer des Geräts nicht, zählt jede Frage: sonst stünde „Alles erledigt“ da, obwohl eine offen ist.
+    let waiting =
+        inputs.Questions
+        |> List.filter (fun question -> inputs.Me.IsNone || inputs.Me = Some question.AskedByUserId)
+        |> List.groupBy (fun question -> question.AskedUserId)
+        |> List.map (fun (asked, questions) ->
+            let name = (List.head questions).AskedUserName
+            { Target = TodoQuestions asked; Title = $"{questionCountText questions.Length} an {name} offen"; Detail = $"Wartet auf {name}" })
     let distribute =
         match inputs.Month with
         | Some month when month.ToBeBudgeted.Amount > 0m && List.isEmpty targets ->
@@ -409,12 +427,13 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    balance @ review @ ingBlocked @ overdrawn @ targets @ questions @ distribute
+    mine @ balance @ review @ ingBlocked @ overdrawn @ targets @ distribute @ waiting
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
     match target with
     | TodoBalance _ -> "balance"
+    | TodoMyQuestions -> "questions-mine"
     | TodoReview -> "review"
     | TodoIngBlocked _ -> "ing-blocked"
     | TodoCover id -> "cover-" + string id
@@ -427,6 +446,7 @@ let todoMark (target: TodoTarget) : TodoMark =
     match target with
     | TodoBalance _
     | TodoCover _ -> MarkError
+    | TodoMyQuestions
     | TodoQuestions _ -> MarkQuestion
     | TodoReview
     | TodoIngBlocked _
@@ -444,6 +464,7 @@ let todoDetailWraps (target: TodoTarget) : bool =
 let todoActionLabel (target: TodoTarget) : string =
     match target with
     | TodoBalance _ -> "Ausgleichen"
+    | TodoMyQuestions -> "Ansehen"
     | TodoReview -> "Jetzt durchgehen"
     | TodoCover _ -> "Geld holen"
     | TodoApplyTargets -> "Anwenden"
@@ -464,26 +485,25 @@ let private answered (rd: RemoteData<'a>) =
     | NotAsked | Loading -> false
     | Success _ | Failure _ -> true
 
-/// Steht eine Frage offen, deren Namen erst die noch ladende Liste der Nutzer bringt?
-let private awaitsNames (model: Model) : bool =
-    model.Users.Load = UsersPending
-    && model.QuestionCounts |> Map.exists (fun id count -> count > 0 && (askedName model.Users (UserId id)).IsNone)
-
-/// „Zu tun“ aus dem Modell. Es steht erst, wenn Monat und neueste Buchungen geantwortet haben (bei offenen Fragen auch die
-/// Nutzer), damit die Liste nicht Eintrag für Eintrag wächst. Ohne Zähler gibt es kein „Alles erledigt“.
+/// „Zu tun“ aus dem Modell. Es steht erst, wenn Monat, neueste Buchungen und offene Fragen geantwortet haben, damit die
+/// Liste nicht Eintrag für Eintrag wächst. Ohne Zähler oder ohne Fragen steht der Fehler: kein „Alles erledigt“, und keine
+/// Liste, in der die Fragen still fehlen.
 let todoState (model: Model) : TodoState =
-    if not (answered model.Month && answered model.Recent) || awaitsNames model then
+    if not (answered model.Month && answered model.Recent && answered model.Questions) then
         TodosLoading
     else
-        match model.Recent with
-        | Failure message -> TodosFailed message
-        | _ ->
+        match model.Recent, model.Questions with
+        | Failure message, _
+        | _, Failure message -> TodosFailed message
+        | _, questions ->
             let list =
                 todos
                     { Month = (match model.Month with Success m -> Some m | _ -> None)
                       NeedsReview = model.NeedsReviewCount
-                      Questions = model.QuestionCounts
-                      Users = model.Users
+                      Questions =
+                        questions |> RemoteData.toOption |> Option.defaultValue [] |> List.choose (fun entry -> entry.OpenQuestion)
+                      Me = model.Me
+                      Today = model.Today
                       ImportStand = model.ImportStand
                       IngLoginBlock = model.IngLoginBlock }
             match list, model.Month with

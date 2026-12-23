@@ -22,6 +22,7 @@ let private routes : (Page * string list) list =
       Budget, [ "budget" ]
       // ledger-v6s7c: das Durchgehen unter der Übersicht.
       Review, [ "review" ]
+      Questions, [ "fragen" ]
       BudgetHistory, [ "budget"; "history" ]
       BudgetTargetCheck, [ "budget"; "target-check" ]
       BudgetCategories, [ "budget"; "categories" ]
@@ -74,6 +75,8 @@ let placeTests =
         testCase "Jede Seite hängt unter ihrem Ort, Einstellungen und Styleguide unter keinem" <| fun () ->
             let expected =
                 [ Overview, Some OverviewPlace
+                  Review, Some OverviewPlace
+                  Questions, Some OverviewPlace
                   Ledger, Some LedgerPlace
                   LedgerEntry entryId, Some LedgerPlace
                   LedgerRules, Some LedgerPlace

@@ -29,7 +29,15 @@ let private monthOf (toBeBudgeted: decimal) (categories: BudgetCategory list) : 
 let private quietMonth = monthOf 0m [ category clothesId "Kleidung" 143m None ]
 
 let private inputs : TodoInputs =
-    { Month = Some quietMonth; NeedsReview = 0; Questions = Map.empty; Users = withLena; ImportStand = Some "vor 2 Std."; IngLoginBlock = None }
+    { Month = Some quietMonth; NeedsReview = 0; Questions = []; Me = withLena.Me; Today = DateTime(2026, 12, 20); ImportStand = Some "vor 2 Std."; IngLoginBlock = None }
+
+/// `count` offene Fragen von `by` an `asked`.
+let private asking (by: User) (asked: User) (count: int) : OpenQuestionView list =
+    [ for _ in 1 .. count -> questionBetween by asked (Guid.NewGuid()) ]
+
+/// Dasselbe als Buchungen, wie der Server sie nennt.
+let private entriesOf (questions: OpenQuestionView list) : LedgerEntryView list =
+    questions |> List.mapi (fun i question -> { questionEntry (i + 1) with OpenQuestion = Some question })
 
 let private targetsOf (list: Todo list) = list |> List.map (fun t -> t.Target)
 
@@ -80,24 +88,56 @@ let todoTests =
             Expect.isEmpty (todos { inputs with Month = Some (monthOf 0m [ paused; deactivated ]) }) "nichts"
 
         testCase "4: offene Fragen an Lena, eine in der Einzahl" <| fun () ->
-            match todos { inputs with Questions = countsOf [ lenaUser.Id, 2 ] } with
+            match todos { inputs with Questions = asking romanUser lenaUser 2 } with
             | [ todo ] ->
                 Expect.equal todo.Target (TodoQuestions lenaUser.Id) "Ziel"
                 Expect.equal todo.Title "2 Fragen an Lena offen" "Text"
-                Expect.equal todo.Detail "Lena sieht sie im Kassenbuch unter „An dich“" "Zeile 2"
+                Expect.equal todo.Detail "Wartet auf Lena" "Zeile 2"
             | other -> failtestf "ein Eintrag erwartet: %A" other
-            Expect.equal (todos { inputs with Questions = countsOf [ lenaUser.Id, 1 ] }).Head.Title "1 Frage an Lena offen" "Einzahl"
+            Expect.equal (todos { inputs with Questions = asking romanUser lenaUser 1 }).Head.Title "1 Frage an Lena offen" "Einzahl"
 
-        // Bis „Fragen an dich“ (ledger-g6jy5) die eigene Schlange bekommt, zeigt die Übersicht auch die Fragen an den Nutzer
-        // dieses Geräts, sonst fände Lena ihre Fragen dort nicht mehr.
-        testCase "4: je Gefragtem ein Eintrag, der Nutzer dieses Geräts zuerst" <| fun () ->
-            let counts = countsOf [ maxUser.Id, 1; withLena.Me.Value, 3; lenaUser.Id, 2 ]
-            let list = todos { inputs with Questions = counts; Users = withLenaAndMax }
+        // ledger-g6jy5
+        testCase "Fragen an dich stehen zuerst, eigene Fragen an andere am Ende, jeder Nutzer sieht seine eigene Zahl" <| fun () ->
+            let questions = asking lenaUser romanUser 2 @ asking romanUser lenaUser 1 @ asking romanUser maxUser 1 @ asking maxUser lenaUser 1
+            let month = monthOf 120m [ category foodId "Lebensmittel" -1m None ]
+            let seenBy (user: User) =
+                todos { inputs with Month = Some month; NeedsReview = 1; Questions = questions; Me = Some user.Id }
+                |> List.map (fun todo -> todo.Target, todo.Title)
+            let between = [ TodoReview, "1 neue Buchung durchgehen"; TodoCover foodId, "Lebensmittel ist im Minus"; TodoDistribute, "120,00 € verteilen" ]
             Expect.equal
-                (list |> List.map (fun todo -> todo.Target, todo.Title))
-                [ TodoQuestions withLena.Me.Value, "3 Fragen an dich offen"
-                  TodoQuestions lenaUser.Id, "2 Fragen an Lena offen"
-                  TodoQuestions maxUser.Id, "1 Frage an Max offen" ]
+                (seenBy romanUser)
+                ([ TodoMyQuestions, "2 Fragen an dich" ]
+                 @ between
+                 @ [ TodoQuestions lenaUser.Id, "1 Frage an Lena offen"; TodoQuestions maxUser.Id, "1 Frage an Max offen" ])
+                "Roman"
+            Expect.equal
+                (seenBy lenaUser)
+                ([ TodoMyQuestions, "2 Fragen an dich" ] @ between @ [ TodoQuestions romanUser.Id, "2 Fragen an Roman offen" ])
+                "Lena"
+            Expect.equal
+                (seenBy maxUser)
+                ([ TodoMyQuestions, "1 Frage an dich" ] @ between @ [ TodoQuestions lenaUser.Id, "1 Frage an Lena offen" ])
+                "Max"
+
+        testCase "Zeile 2 von Fragen an dich nennt, wer fragt und wann zuletzt" <| fun () ->
+            let at (day: int) (hour: int) (question: OpenQuestionView) =
+                { question with AskedAt = DateTime(2026, 12, day, hour, 14, 0, DateTimeKind.Local).ToUniversalTime() }
+            let fromRoman, fromMax = questionBetween romanUser lenaUser (Guid.NewGuid()), questionBetween maxUser lenaUser (Guid.NewGuid())
+            for questions, expected in
+                [ [ at 20 20 fromRoman ], "Von Roman · heute 20:14"
+                  [ at 19 8 fromRoman; at 20 20 fromRoman ], "Von Roman · zuletzt heute 20:14"
+                  [ at 18 8 fromMax; at 19 20 fromRoman ], "Von Max und Roman · zuletzt gestern 20:14" ] do
+                Expect.equal (askedByText (DateTime(2026, 12, 20)) questions) expected expected
+
+        testCase "Bei drei Fragenden trennt Komma die ersten, und den letzten" <| fun () ->
+            let by name = { questionBetween { romanUser with Name = name } lenaUser (Guid.NewGuid()) with AskedAt = DateTime(2026, 12, 1, 11, 0, 0, DateTimeKind.Utc) }
+            Expect.stringStarts (askedByText (DateTime(2026, 12, 20)) [ by "Eva"; by "Max"; by "Roman" ]) "Von Eva, Max und Roman · zuletzt 01.12." "Aufzählung"
+
+        testCase "Kennt BB den Nutzer des Geräts nicht, zählt jede offene Frage bei ihrem Gefragten" <| fun () ->
+            let questions = asking lenaUser romanUser 1 @ asking romanUser lenaUser 2
+            Expect.equal
+                (todos { inputs with Questions = questions; Me = None } |> List.map (fun todo -> todo.Title))
+                [ "1 Frage an Roman offen"; "2 Fragen an Lena offen" ]
                 "Einträge"
 
         testCase "6: Zu verteilen über null ohne Eintrag 3" <| fun () ->
@@ -115,20 +155,20 @@ let todoTests =
             Expect.equal (targetsOf (todos { inputs with Month = Some month })) [ TodoApplyTargets ] "nur 3"
 
         // ynab-sync-km6rx: Eintrag 5 (Buchung nicht in YNAB) entfällt, die Übersicht fragt `getEntriesNotInYnab` nicht mehr.
-        testCase "Die Reihenfolge ist 1, 2, 3, 4, 6" <| fun () ->
+        testCase "Die Reihenfolge ist 1, 2, 3, 6, eigene Fragen an andere am Ende" <| fun () ->
             let month =
                 monthOf 120m [ category foodId "Lebensmittel" -24.10m (Some 60m); category clothesId "Kleidung" 143m None ]
-            let all = todos { inputs with Month = Some month; NeedsReview = 3; Questions = countsOf [ lenaUser.Id, 1 ] }
-            Expect.equal (targetsOf all) [ TodoReview; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id ] "1 bis 4"
+            let all = todos { inputs with Month = Some month; NeedsReview = 3; Questions = asking romanUser lenaUser 1 }
+            Expect.equal (targetsOf all) [ TodoReview; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id ] "1 bis 3, dann 4"
             let withDistribute =
-                todos { inputs with Month = Some (monthOf 120m [ category foodId "Lebensmittel" -1m None ]); NeedsReview = 1; Questions = countsOf [ lenaUser.Id, 1 ] }
-            Expect.equal (targetsOf withDistribute) [ TodoReview; TodoCover foodId; TodoQuestions lenaUser.Id; TodoDistribute ] "6 am Ende"
+                todos { inputs with Month = Some (monthOf 120m [ category foodId "Lebensmittel" -1m None ]); NeedsReview = 1; Questions = asking romanUser lenaUser 1 }
+            Expect.equal (targetsOf withDistribute) [ TodoReview; TodoCover foodId; TodoDistribute; TodoQuestions lenaUser.Id ] "4 am Ende"
 
         // budgeting-q8m4z: Zu verteilen im Minus steht vor allem anderen, auch vor dem Durchgehen und den Kategorien im
         // Minus; Eintrag 6 entfällt dann wie bisher.
         testCase "0: Zu verteilen unter null steht als Ausgleichen an erster Stelle, vor 1 und 2" <| fun () ->
             let month = monthOf -182.90m [ category foodId "Lebensmittel" -24.10m None; category clothesId "Kleidung" 143m None ]
-            let all = todos { inputs with Month = Some month; NeedsReview = 3; Questions = countsOf [ lenaUser.Id, 1 ] }
+            let all = todos { inputs with Month = Some month; NeedsReview = 3; Questions = asking romanUser lenaUser 1 }
             Expect.equal (targetsOf all) [ TodoBalance (eur -182.90m); TodoReview; TodoCover foodId; TodoQuestions lenaUser.Id ] "0 zuerst, kein 6"
             let first = all.Head
             Expect.equal first.Title "Zu verteilen ist im Minus" "Text"
@@ -176,7 +216,7 @@ let todoTests =
             let settings : AppSettingsView =
                 { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
-            let ready = { init with Month = Success quietMonth; Recent = Success [] }
+            let ready = { init with Month = Success quietMonth; Recent = Success []; Questions = Success [] }
             let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (ready.TodoSourcesRequest, Ok settings)) ready
             Expect.equal (todoState blocked) (TodosShown [ { Target = TodoIngBlocked IngLoginRefused; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail IngLoginRefused } ]) "Eintrag"
             let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (blocked.TodoSourcesRequest, Error "weg")) blocked
@@ -188,7 +228,7 @@ let todoTests =
             Expect.equal (todoState lifted) (TodosShown []) "Sperre aufgehoben"
 
         testCase "Ohne Monat entfallen 2, 3 und 6, der Rest steht" <| fun () ->
-            Expect.equal (targetsOf (todos { inputs with Month = None; NeedsReview = 1; Questions = countsOf [ lenaUser.Id, 1 ] })) [ TodoReview; TodoQuestions lenaUser.Id ] "1 und 4"
+            Expect.equal (targetsOf (todos { inputs with Month = None; NeedsReview = 1; Questions = asking romanUser lenaUser 1 })) [ TodoReview; TodoQuestions lenaUser.Id ] "1 und 4"
 
         testCase "Marken und Knöpfe: Gelb für 1, 3 und 6, Rot für 2, das Flag für 4" <| fun () ->
             for target, mark, label in
@@ -197,6 +237,7 @@ let todoTests =
                   TodoApplyTargets, MarkAttention, "Anwenden"
                   // banking-import-kqj13: der Knopf nennt das Ziel statt nur „Öffnen“.
                   TodoIngBlocked IngWrongPassword, MarkAttention, "Karte ING öffnen"
+                  TodoMyQuestions, MarkQuestion, "Ansehen"
                   TodoQuestions lenaUser.Id, MarkQuestion, "Öffnen"
                   TodoDistribute, MarkAttention, "Öffnen" ] do
                 Expect.equal (todoMark target) mark $"Marke {target}"
@@ -206,15 +247,20 @@ let todoTests =
 let private loaded : Model =
     { init with
         Month = Success quietMonth
-        Recent = Success [] }
+        Recent = Success []
+        Questions = Success []
+        Me = withLena.Me
+        Today = DateTime(2026, 12, 20) }
 
 [<Tests>]
 let todoStateTests =
     testList "Was der Block Zu tun zeigt" [
-        testCase "Er wartet auf Monat und neueste Buchungen" <| fun () ->
+        testCase "Er wartet auf Monat, neueste Buchungen und offene Fragen" <| fun () ->
             for name, model in
                 [ "Monat", { loaded with Month = Loading }
-                  "Neueste", { loaded with Recent = NotAsked } ] do
+                  "Neueste", { loaded with Recent = NotAsked }
+                  "Fragen", { loaded with Questions = Loading }
+                  "Fragen nie angefragt", { loaded with Questions = NotAsked } ] do
                 Expect.equal (todoState model) TodosLoading name
 
         testCase "Ohne Eintrag steht Alles erledigt, „+ Buchung“ ist dann gefüllt" <| fun () ->
@@ -236,26 +282,28 @@ let todoStateTests =
                 "Monat fehlt, der Rest steht"
 
         // Bug aus dem Review zu ledger-p2hd0: ohne die Liste der Nutzer fielen Fragen an andere weg, die Übersicht zeigte
-        // „Alles erledigt“.
-        testCase "Offene Fragen ohne Namen: beim Laden der Nutzer wartet der Block, nach einem Fehler steht der Eintrag ohne Namen" <| fun () ->
-            let me = { withLena with Others = [] }
-            let asking load counts = { loaded with Users = { me with Load = load }; QuestionCounts = countsOf counts }
-            Expect.equal (todoState (asking UsersPending [ lenaUser.Id, 2 ])) TodosLoading "Nutzer laden"
-            let titles model = match todoState model with TodosShown list -> list |> List.map (fun t -> t.Target, t.Title) | other -> failtestf "Einträge erwartet: %A" other
-            Expect.equal
-                (titles (asking UsersFailed [ lenaUser.Id, 2; withLena.Me.Value, 1; maxUser.Id, 1 ]))
-                [ TodoQuestions withLena.Me.Value, "1 Frage an dich offen"
-                  TodoQuestions lenaUser.Id, "2 Fragen offen"
-                  TodoQuestions maxUser.Id, "1 Frage offen" ]
-                "Ladefehler"
-            Expect.equal (titles (asking UsersPending [ withLena.Me.Value, 1 ])) [ TodoQuestions withLena.Me.Value, "1 Frage an dich offen" ] "der eigene Name fehlt nie"
-            Expect.equal (todoState (asking UsersPending [])) (TodosShown []) "ohne offene Frage wartet nichts auf die Nutzer"
+        // „Alles erledigt“. Seit ledger-g6jy5 kommen die Fragen mit Namen aus einer eigenen Antwort; scheitert sie, steht der
+        // Fehler, auch wenn anderes zu tun ist: sonst fehlten die Fragen still.
+        testCase "Scheitern die offenen Fragen, steht der Fehler statt Alles erledigt oder einer Liste ohne sie" <| fun () ->
+            let failed = { loaded with Questions = Failure "weg" }
+            Expect.equal (todoState failed) (TodosFailed "weg") "sonst nichts"
+            Expect.equal (todoState { failed with NeedsReviewCount = 2 }) (TodosFailed "weg") "neben anderem"
 
-        testCase "Die Antwort der neuesten Buchungen bringt die Zähler mit, die Zahl an der Übersicht folgt" <| fun () ->
+        testCase "Scheitert ein späteres Laden der Fragen, bleibt der letzte Stand; eine überholte Antwort zählt nicht" <| fun () ->
+            let apply msg model = Components.Overview.State.applyAnswer msg model
+            let two = entriesOf (asking lenaUser romanUser 2)
+            let entered = Components.Overview.State.beginEnter (DateTime(2026, 12, 20)) loaded
+            let known = apply (QuestionsLoaded (entered.QuestionsRequest, Ok two)) entered
+            let again = Components.Overview.State.beginReload known
+            Expect.equal (apply (QuestionsLoaded (again.QuestionsRequest, Error "weg")) again).Questions (Success two) "der letzte Stand"
+            Expect.equal (apply (QuestionsLoaded (entered.QuestionsRequest, Ok [])) again).Questions (Success two) "überholt"
+            Expect.equal (apply (QuestionsLoaded (again.QuestionsRequest, Ok [])) again).Questions (Success []) "die jüngste gilt"
+
+        testCase "Die Antwort der neuesten Buchungen bringt den Zähler mit, die Zahl an der Übersicht folgt" <| fun () ->
             let page : LedgerEntryPage =
                 { Entries = []; TotalCount = 0; TotalAmount = eur 0m; DeletedCount = 0; NeedsReviewCount = 4; QuestionCounts = countsOf [ lenaUser.Id, 2 ]; WithoutCategoryCount = 0 }
             let answered = Components.Overview.State.applyAnswer (RecentLoaded (init.RecentRequest, Ok page)) init
-            Expect.equal (answered.NeedsReviewCount, answered.QuestionCounts) (4, countsOf [ lenaUser.Id, 2 ]) "Zähler"
+            Expect.equal answered.NeedsReviewCount 4 "Zähler"
             Expect.equal (reviewCount answered) 4 "Zahl"
             Expect.equal (reviewCount init) 0 "unbekannt: keine Zahl"
             Expect.equal (Client.DesignSystem.Navigation.reviewCountLabel 4) "4 zu prüfen" "Wort zum Gelb"
@@ -478,6 +526,10 @@ let todoTargetTests =
             Expect.isFalse model.Ledger.OnlyNeedsReview "nicht Zu prüfen"
             Expect.equal model.Ledger.Filters.Search None "Suche leer"
             Expect.contains (dispatched cmd) (State.NavigateTo Ledger) "ins Kassenbuch"
+
+        testCase "Fragen an dich öffnet die Seite mit der eigenen Schlange" <| fun () ->
+            let _, cmd = State.update (State.OpenOverviewTodo TodoMyQuestions) (rootModel Overview)
+            Expect.equal (dispatched cmd) [ State.NavigateTo Questions ] "Seite"
 
         testCase "6 öffnet das Budget" <| fun () ->
             let _, cmd = State.update (State.OpenOverviewTodo TodoDistribute) (rootModel Overview)

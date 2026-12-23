@@ -747,6 +747,13 @@ let popoverWithWidth (widthClassName: string) (isOpen: bool) (props: CategoryPic
         { IsOpen = isOpen; OnClose = props.OnClose; WidthClassName = widthClassName }
         (popoverChildren props)
 
+/// Wie `popoverWithWidth`, rückt beim Öffnen ins Bild: für ein Feld in einer Karte, die selbst scrollt („Fragen an dich“
+/// am PC, ledger-g6jy5).
+let popoverRevealed (widthClassName: string) (isOpen: bool) (props: CategoryPickerProps) : ReactElement =
+    FilterPopover.viewRevealed
+        { IsOpen = isOpen; OnClose = props.OnClose; WidthClassName = widthClassName }
+        (popoverChildren props)
+
 /// Das Popover für die Auswahl-Leiste (ledger-w29y6): öffnet über dem Auslöser und
 /// rechtsbündig mit ihm (die Leiste sitzt fest am unteren Bildschirmrand) und markiert keine
 /// Zeile mit Haken, denn mehrere Buchungen haben keine gemeinsame aktuelle Kategorie. Der
