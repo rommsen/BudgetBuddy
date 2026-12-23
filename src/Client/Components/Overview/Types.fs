@@ -135,7 +135,7 @@ type Msg =
     | ReloadRequested
     /// Die App kam mit altem Stand in den Vordergrund (ledger-etfe2): wie `ReloadRequested`, mit dem heutigen Tag.
     | ForegroundReload of today: DateTime
-    /// Die Seitenleiste braucht Konten und Stände: beim Start der App, nach einem Import, „Erneut laden“.
+    /// Die Seitenleiste braucht Konten und Stände: beim Start der App und „Erneut laden“.
     | SidebarNeedsAccounts
     /// Die Zahl an der Übersicht in Rail und Seitenleiste braucht die zu prüfenden Buchungen: beim Start der App auf
     /// einer anderen Seite (ledger-s1weh) und nach jeder Änderung am Prüfstand (`changesReviewStand`, ledger-q8a02).
