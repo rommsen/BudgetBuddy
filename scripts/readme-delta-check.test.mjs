@@ -34,6 +34,9 @@ import {
   splitSentences,
   findUnwiredSentences,
   taskIdRegex,
+  findDeadNames,
+  findOwnTaskPromises,
+  ownTaskIds,
 } from "./readme-delta-check.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -59,18 +62,24 @@ Das ist Fließtext am Ende des Abschnitts.
 - **Baz:** macht baz.
 `;
 
-/** Baut ein frisches, synthetisches Repo-Verzeichnis mit .agentheim/knowledge/contexts/<bc>/README.md. */
+/**
+ * Baut ein frisches, synthetisches Repo-Verzeichnis mit .agentheim/knowledge/contexts/<bc>/README.md.
+ * `src/Code.fs` enthält alle Wörter der README, damit Prüfung 9 in den Tests der anderen Prüfungen schweigt.
+ */
 function makeFixtureRepo(bc = "demo", readmeContent = DEMO_README) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "readme-delta-check-fixture-"));
   const contextDir = path.join(dir, ".agentheim", "knowledge", "contexts", bc);
   mkdirSync(contextDir, { recursive: true });
   writeFileSync(path.join(contextDir, "README.md"), readmeContent, "utf8");
+  mkdirSync(path.join(dir, "src"));
+  writeFileSync(path.join(dir, "src", "Code.fs"), readmeContent, "utf8");
   return dir;
 }
 
 function runGate({ cwd, bc = "demo", delta, homedir, extraArgs = [] }) {
   const deltaPath = path.join(cwd, "delta.json");
   writeFileSync(deltaPath, JSON.stringify(delta), "utf8");
+  writeFileSync(path.join(cwd, "src", "Delta.fs"), JSON.stringify(delta), "utf8");
   const env = { ...process.env };
   if (homedir) env.HOME = homedir;
   const result = spawnSync(process.execPath, [SCRIPT, "--bc", bc, "--delta", deltaPath, ...extraArgs], {
@@ -753,20 +762,18 @@ test("P8 Gegenfall: ohne gemeinsamen seltenen Begriff bleibt die Liste leer", ()
     assert.doesNotMatch(res.stdout, /NotizErneutSenden/);
   }));
 
+// Auf einer Kopie: Der Bestand unter .agentheim/ folgt dem Code erst beim Integrieren, Prüfung 9 darf
+// diesen Test in einem Worktree nicht rot machen.
 test("P9: echte ledger-README mit leerem Delta ergibt Exit 0 ohne Einträge in der Liste", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "readme-delta-check-empty-"));
-  try {
-    const deltaPath = path.join(dir, "delta.json");
-    writeFileSync(deltaPath, "[]", "utf8");
-    const res = spawnSync(process.execPath, [SCRIPT, "--bc", "ledger", "--delta", deltaPath], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
+  const readme = readFileSync(
+    path.join(REPO_ROOT, ".agentheim", "knowledge", "contexts", "ledger", "README.md"),
+    "utf8"
+  );
+  withLedgerRepo((dir) => {
+    const res = runGate({ cwd: dir, bc: "ledger", delta: [] });
     assert.equal(res.status, 0, res.stderr);
     assert.match(res.stdout, /Ganz nachlesen: keine Einträge/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  }, readme);
 });
 
 test("collapsedWithLines führt einen Treffer über einen Zeilenumbruch auf seine Startzeile zurück", () => {
@@ -831,6 +838,7 @@ function runLedgerGate(dir, { delta = JSON.parse(unwiredFixture("delta.json")), 
   if (hand !== undefined) {
     const handPath = path.join(dir, "hand.md");
     writeFileSync(handPath, hand, "utf8");
+    writeFileSync(path.join(dir, "src", "Hand.fs"), hand, "utf8");
     args.push("--hand", handPath);
   }
   return runGate({ cwd: dir, bc: "ledger", delta, extraArgs: args });
@@ -1063,4 +1071,234 @@ test("taskIdRegex erkennt Ids nur zu bekannten BC-Namen und nicht als Teil eines
     "ledger-s2f8v",
     "banking-import-pf5n2",
   ]);
+});
+
+// ---------------------------------------------------------------------------
+// Prüfung 9 (Namen ohne Code, eigene Task-Id nach „erst mit“), infrastructure-h9xj7.
+// Gegenprobe ledger-fb961: Die Task löschte einen Bezeichner, den die README
+// eines anderen BC noch als heutiges Verhalten beschrieb.
+// ---------------------------------------------------------------------------
+const NAMES_CODE = "let bookEntryWith port = port\nlet openEntries = []\n";
+
+/** Repo mit den READMEs `readmes` (je BC der Text unter ## Sprache) und `files` (Pfad -> Inhalt). */
+function withNamesRepo(readmes, fn, files = { "src/Server/Book.fs": NAMES_CODE }) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "readme-delta-check-names-"));
+  const write = (rel, text) => {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), text, "utf8");
+  };
+  try {
+    for (const [bc, text] of Object.entries(readmes)) {
+      write(`.agentheim/knowledge/contexts/${bc}/README.md`, `# ${bc}\n\n## Sprache\n${text}\n`);
+    }
+    for (const [rel, text] of Object.entries(files)) write(rel, text);
+    return fn(dir, write);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Lauf für budgeting, ohne Delta, wenn keins genannt ist. */
+function runNames(dir, extraArgs = [], delta = []) {
+  const deltaPath = path.join(dir, "delta.json");
+  writeFileSync(deltaPath, JSON.stringify(delta), "utf8");
+  return spawnSync(process.execPath, [SCRIPT, "--bc", "budgeting", "--delta", deltaPath, ...extraArgs], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+}
+
+const LIVE = "- **Liste:** zeigt `openEntries`.";
+const DEAD = "- **Liste:** zeigt `openEntries`.\n- **Befehl:** Gebucht wird über\n  `Handlers.bookEntry cmd`. Danach lädt die Seite.";
+
+test("Prüfung 9: ein gelöschter Bezeichner in einer fremden README ergibt Exit 1 mit Datei, Zeile und Satz (ledger-fb961)", () =>
+  withNamesRepo({ budgeting: LIVE, ledger: DEAD }, (dir) => {
+    const res = runNames(dir);
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /Prüfung 9 \(Namen ohne Code\) verletzt/);
+    // `bookEntry` gilt als gelöscht, obwohl es `bookEntryWith` gibt.
+    assert.match(
+      res.stderr,
+      /`bookEntry` in \.agentheim\/knowledge\/contexts\/ledger\/README\.md Zeile 6: „- \*\*Befehl:\*\* Gebucht wird über `Handlers\.bookEntry cmd`\.“/
+    );
+    assert.doesNotMatch(res.stderr, /openEntries/);
+  }));
+
+test("Prüfung 9: ein Bezeichner, der noch im Code steht, wird nicht gemeldet", () =>
+  withNamesRepo({ budgeting: LIVE, ledger: LIVE }, (dir) => {
+    const res = runNames(dir);
+    assert.equal(res.status, 0, res.stderr);
+  }));
+
+test("Prüfung 9: ein Satz mit Vermerk ergibt Exit 0, der Vermerk gilt nur für seinen Satz", () => {
+  const notes = [
+    "`bookEntry` ist entfallen.",
+    "`bookEntry` gibt es nicht mehr.",
+    "`bookEntry` wurde gelöscht.",
+    "Bis ledger-ab12c lief das über `bookEntry`.",
+    "Bis banking-import-ab12c lief das über `bookEntry`.",
+    "Das lief bis zum 14.12.2026 über `bookEntry`.",
+    "Das lief bis 2026-12-14 über `bookEntry`.",
+    "Das lief bis Dezember 2026 über `bookEntry`.",
+  ];
+  for (const n of notes) {
+    withNamesRepo({ budgeting: LIVE, ledger: `- ${n}`, "banking-import": LIVE }, (dir) => {
+      const res = runNames(dir);
+      assert.equal(res.status, 0, `${n}: ${res.stderr}`);
+    });
+  }
+  withNamesRepo({ budgeting: LIVE, ledger: "- Der Push ist entfallen. Gebucht wird über `bookEntry`." }, (dir) =>
+    assert.equal(runNames(dir).status, 1)
+  );
+  withNamesRepo({ budgeting: LIVE, ledger: "- Der Push ist entfallen\n- Gebucht wird über `bookEntry`" }, (dir) =>
+    assert.equal(runNames(dir).status, 1)
+  );
+  // „bis“ ohne Datum oder Task ist kein Vermerk.
+  withNamesRepo({ budgeting: LIVE, ledger: "- `bookEntry` nimmt bis zu drei Zeilen." }, (dir) =>
+    assert.equal(runNames(dir).status, 1)
+  );
+});
+
+test("Prüfung 9: --keep nimmt den Namen aus, ein --keep ohne Treffer bleibt Exit 2", () =>
+  withNamesRepo({ budgeting: LIVE, ledger: DEAD }, (dir) => {
+    const res = runNames(dir, ["--keep", "`bookEntry`"]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /--keep genutzt: "bookEntry"/);
+    const dead = runNames(dir, ["--keep", "bookEntry", "--keep", "openEntries"]);
+    assert.equal(dead.status, 2);
+    assert.match(dead.stderr, /--keep ohne Treffer in Prüfung 7.*"openEntries"/);
+  }));
+
+test("Prüfung 9 urteilt über den Stand nach Delta und Handänderungen", () =>
+  withNamesRepo({ budgeting: DEAD, ledger: LIVE }, (dir, write) => {
+    assert.equal(runNames(dir).status, 1);
+    write("hand.md", "- ALT: `Handlers.bookEntry cmd`\n  NEU: `bookEntryWith`\n");
+    const hand = runNames(dir, ["--hand", path.join(dir, "hand.md")]);
+    assert.equal(hand.status, 0, hand.stderr);
+    const delta = [
+      {
+        document: "README.md",
+        section: "Sprache",
+        ops: [{ op: "append", body: "- **Neu:** ruft `closeEntry`." }],
+      },
+    ];
+    const res = runNames(dir, ["--hand", path.join(dir, "hand.md")], delta);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /`closeEntry` in .*budgeting\/README\.md/);
+  }));
+
+test("Prüfung 9: --also rechnet das Delta oder die Handänderungen eines weiteren BC mit", () =>
+  withNamesRepo({ budgeting: LIVE, ledger: DEAD }, (dir, write) => {
+    write("hand-ledger.md", "- ALT: `Handlers.bookEntry cmd`\n  NEU: `bookEntryWith`\n");
+    const hand = runNames(dir, ["--also", `ledger=${path.join(dir, "hand-ledger.md")}`]);
+    assert.equal(hand.status, 0, hand.stderr);
+
+    const op = {
+      op: "replace",
+      anchor: "Befehl:",
+      expected: "- **Befehl:** Gebucht wird über `Handlers.bookEntry cmd`. Danach lädt die Seite.",
+      body: "- **Befehl:** Gebucht wird über `bookEntryWith`.",
+    };
+    write("ledger.json", JSON.stringify([{ document: "README.md", section: "Sprache", ops: [op] }]));
+    const delta = runNames(dir, ["--also", `ledger=${path.join(dir, "ledger.json")}`]);
+    assert.equal(delta.status, 0, delta.stderr);
+
+    write("ledger.json", JSON.stringify([{ document: "README.md", section: "Sprache", ops: [{ ...op, anchor: "Fehlt" }] }]));
+    const stale = runNames(dir, ["--also", `ledger=${path.join(dir, "ledger.json")}`]);
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /--also ledger/);
+
+    for (const bad of ["ledger", `fremd=${path.join(dir, "ledger.json")}`, "ledger=/gibt/es/nicht.json"]) {
+      assert.equal(runNames(dir, ["--also", bad]).status, 2, bad);
+    }
+  }));
+
+test("Prüfung 9 liest Code in src, scripts, fints-sidecar und vite.config.js, nicht Doku, Abhängigkeiten oder die eigenen Tests", () => {
+  const readmes = { budgeting: "- ruft `bookEntry`." };
+  for (const rel of ["src/A.fs", "scripts/a.mjs", "fints-sidecar/a.py", "vite.config.js", "src/bookEntry.svg"]) {
+    withNamesRepo(readmes, (dir) => assert.equal(runNames(dir).status, 0, rel), { "src/B.fs": "", [rel]: "bookEntry" });
+  }
+  for (const rel of [
+    "src/README.md",
+    "src/bin/A.fs",
+    "scripts/node_modules/a.js",
+    "scripts/readme-delta-check.test.mjs",
+    "scripts/fixtures/readme-delta-unwired/delta.json",
+    "design/a.js",
+  ]) {
+    withNamesRepo(readmes, (dir) => assert.equal(runNames(dir).status, 1, rel), { "src/B.fs": "", [rel]: "bookEntry" });
+  }
+});
+
+test("Prüfung 9 ohne Code-Verzeichnis kann nicht urteilen und ergibt Exit 2", () =>
+  withNamesRepo(
+    { budgeting: LIVE },
+    (dir) => {
+      const res = runNames(dir);
+      assert.equal(res.status, 2);
+      assert.match(res.stderr, /kein Code/);
+    },
+    {}
+  ));
+
+test("Prüfung 9: die eigene Task-Id nach „erst mit“ oder „erst ab“ ergibt Exit 1, eine fremde Exit 0", () => {
+  for (const word of ["erst mit", "erst ab"]) {
+    withNamesRepo({ budgeting: LIVE, ledger: `- **Liste:** gelesen ${word} budgeting-ab12c.` }, (dir) => {
+      const own = runNames(dir, ["--task", "budgeting-ab12c"]);
+      assert.equal(own.status, 1);
+      assert.match(own.stderr, /Prüfung 9 \(eigene Task-Id\) verletzt/);
+      assert.match(own.stderr, /ledger\/README\.md Zeile 4: „- \*\*Liste:\*\* gelesen erst/);
+      const other = runNames(dir, ["--task", "budgeting-zz999"]);
+      assert.equal(other.status, 0, other.stderr);
+      assert.equal(runNames(dir, ["--task", "ab12c"]).status, 2);
+    });
+  }
+});
+
+test("Prüfung 9: ohne --task kommt die eigene Task-Id aus Dateiname, Worktree oder TASK_ID, sonst sagt das Gate, dass sie fehlt", () => {
+  const bcNames = ["ledger", "budgeting"];
+  const none = { task: null, cwd: "/repo", files: ["/tmp/delta.json"], handText: null, bcNames };
+  assert.deepEqual(ownTaskIds(none), []);
+  assert.deepEqual(ownTaskIds({ ...none, task: "ledger-ab12c" }), ["ledger-ab12c"]);
+  assert.deepEqual(ownTaskIds({ ...none, cwd: "/repo/.worktrees/ledger-ab12c" }), ["ledger-ab12c"]);
+  assert.deepEqual(ownTaskIds({ ...none, files: ["/r/ledger-ab12c.delta-budgeting.iter-1.json"] }), ["ledger-ab12c"]);
+  assert.deepEqual(ownTaskIds({ ...none, handText: "RESULT: SUCCESS\nTASK_ID: ledger-ab12c\nSUMMARY: ledger-zz999" }), [
+    "ledger-ab12c",
+  ]);
+  withNamesRepo({ budgeting: LIVE }, (dir) => {
+    assert.match(runNames(dir).stdout, /eigene Task-Id unbekannt, --task <id> angeben/);
+  });
+});
+
+test("findOwnTaskPromises findet die Id auch in Backticks, in einer Aufzählung und über einen Umbruch", () => {
+  const find = (text) => findOwnTaskPromises(text, ["ledger-ab12c"]).map((h) => h.line);
+  assert.deepEqual(find("- a\n- geschrieben erst\n  mit `ledger-ab12c`"), [2]);
+  assert.deepEqual(find("- Erst mit budgeting-zz999 und ledger-ab12c."), [1]);
+  assert.deepEqual(find("- seit ledger-ab12c, erst mit ledger-ab12cd"), []);
+});
+
+test("findDeadNames zeigt von einem langen Satz den Ausschnitt um den Namen", () => {
+  const [hit] = findDeadNames(`- ${"davor ".repeat(80)}\`goneName\` ${"danach ".repeat(80)}`, new Set(), ["ledger"]);
+  assert.match(hit.sentence, /^….*`goneName`.*…$/);
+  assert.ok(hit.sentence.length < 250);
+});
+
+test("findDeadNames nennt je Fundstelle die Zeile des Namens und übergeht einfache Wörter, Schlüssel und Codeblöcke", () => {
+  const codeWords = new Set(["liveName"]);
+  const text = [
+    "- Das nutzt `liveName` und",
+    "  `goneName` sowie `GoneType`.",
+    "",
+    "`push`, `Push`, `snake_case`, `kebab-Case`, goneName ohne Backticks",
+    "```",
+    "goneName `goneName`",
+    "```",
+  ].join("\n");
+  assert.deepEqual(
+    findDeadNames(text, codeWords, ["ledger"]).map((h) => [h.name, h.line]),
+    [
+      ["goneName", 2],
+      ["GoneType", 2],
+    ]
+  );
 });

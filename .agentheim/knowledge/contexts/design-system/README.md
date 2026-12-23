@@ -59,7 +59,7 @@ First-class BC für Frontend-Infrastruktur (analog `infrastructure` für Backend
 - **Ziel-Picker (Split-Zeile)**: der `CategoryPicker` mit `Accounts`, das eine Ziel-Feld einer Split-Zeile im Kassenbuch (design-system-bym4m, ADR 0006). Unter den Kategorien steht der Abschnitt Übertrag auf Konto mit Zeilen "→ Name"; die Suche läuft über Kategorien und Konten, das Präfix "Konto:" zeigt nur Konten. Die Wahl meldet `PickerChoice` (`ChoseCategory` oder `ChoseAccount`). Die Konten kommen seit ledger-pjqs6 als `PickerAccount` (Id und Name), `ChoseAccount` meldet die Id; seit ledger-fb961 ist sie bei jedem Aufrufer (Kassenbuch-Detail, „Neue Buchung“, Split-Editor) die Kassenbuch-Konto-Id (`LedgerAccountId`, ebenso `CurrentAccount`). Konten stehen nie unter Vorgeschlagen oder Zuletzt verwendet. Ohne `Accounts` bleibt es der reine Kategorie-Picker; `OfferWithout = false` blendet Ohne Kategorie aus (Steckbriefe, Regeln, Verschiebungen im Budget).
 - **Kennzeichen der Rückfrage (ADR 0087 Punkt 8, ADR 0122)** (ledger-p2hd0): `Badge.questionMark text`: Flag-Symbol (`Icons.flag` mit `Icons.Question`) und neutraler Text („an Lena“, „an dich“), ohne farbiges Badge. Die Farbe ist das feste Token `--color-question`, keine Einstellung. Sie steht nur im Symbol und im Block der offenen Frage (`Detail.question`: Rand und Tönung), nie als Schrift; `guard:tokens` meldet sie anderswo (Muster `frage-farbe`). Vor einem Eintrag zu Fragen in „Zu tun“ und oben auf der Karte „Fragen an dich“ (`ReviewCard.askedBy`) steht dasselbe Symbol in 16 px (ledger-g6jy5). Beim Durchgehen steht es gefüllt im Kasten `ReviewCard.questionNote` („Lena ist gefragt …“, „Lena fragt dich“), bei einer Frage an den Nutzer des Geräts mit dem Link „Erledigt“ (`Feedback.stateAct`, ledger-xh9mz). `Detail.question` trägt den Knopf „Erledigt“ nur, wenn der Aufrufer ihn übergibt. Dazu im Detail `Detail.questionAsked` (eine Zeile „Du hast Lena gefragt“) und `Detail.AskMenu`, die Auswahl „Fragen“ ab drei Nutzern, geöffnet von `Detail.rowActionWith` oder einem Knopf mit `Button.MenuOpen` (Durchgehen beim Prüfen, Auswahl-Leiste, Zusammenfassung; Pfeil, `aria-haspopup`, `aria-expanded`): sie rückt beim Öffnen ganz ins Bild, der erste Eintrag nimmt den Fokus, ↑ und ↓ wandern, Esc schließt und gibt den Fokus zurück.
 - **Kontrast-Wächter** — `scripts/contrast-guard.test.mjs` (Teil von `npm run test:scripts`) liest die Farbwerte aus `src/Client/styles.css` und prüft nach WCAG 2: Text- und Rollenfarben mindestens 4,5:1 gegen `bg-card`, `bg-elevated`, `bg-hover`; `border-strong` und die Farbe der Rückfrage mindestens 3:1; `on-accent` auf dem Akzent und auf `success` mindestens 4,5:1; die Pillen-Flächen tragen je nur eine Schriftfarbe, `success-soft` auf `pill-success-fill` und `error` auf `pill-error-fill`, je mindestens 4,5:1 (`text-muted` fiele auf der grünen Fläche darunter, deshalb kein Präfix `surface-`).
-- **Entfallene Farben im Token-Wächter** — das Muster `entfallene-farbe` in `scripts/token-guard.mjs` meldet `neon-pink/orange/purple`, `neonPink/Orange/Purple`, `calm-violet`/`calmViolet` und `Stats.Pink` überall unter `src/Client/`, auch im DesignSystem und ohne Eintrag in der Ausnahmeliste. Es ersetzt `budget-ohne-pink` und die Farbregel `measurePink` des Layout-Sweeps (Regression zu Fix 5850313).
+- **Entfallene Farben im Token-Wächter** — das Muster `entfallene-farbe` in `scripts/token-guard.mjs` meldet `neon-pink/orange/purple`, `neonPink/Orange/Purple`, `calm-violet` (auch zusammengeschrieben) und `Stats.Pink` überall unter `src/Client/`, auch im DesignSystem und ohne Eintrag in der Ausnahmeliste. Es ersetzt `budget-ohne-pink` und die Farbregel des Layout-Sweeps (Regression zu Fix 5850313).
 - **Ort und Navigation (design-system-k6kfw)** — BB hat drei Orte: Übersicht (`/`), Kassenbuch und Budget; Quick Add steht als vierter Eintrag, bis `ledger-ea70s` es ablöst. `Types.placeOf` ordnet jede Seite ihrem Ort zu (Buchungsdetail und Regeln unter Kassenbuch; Budget-Historie, Targets prüfen und Kategorien unter Budget); Einstellungen und Styleguide hängen an keinem Ort, sie liegen hinter dem Zahnrad. `Navigation.fs` zeigt die Orte am Handy als Leiste unten, von 768 bis 1023 px als Rail ohne Konten und ab 1024 px als Seitenleiste mit Marke, Konten und Einstellungen; oben steht keine Leiste mehr (`--nav-height` ist 0). Jede Unterseite hat im Kopf „Zurück“ (`PageHeader.backButton`, Prototyp `.back`), aus den Einstellungen zur zuvor offenen Seite (`Types.settingsReturn`). „Abrufen“ in der Übersicht öffnet das Sheet „Abrufen“ (banking-import-d0fey), eine Seite `/sync` gibt es nicht mehr.
 - **Gehaltenes Sheet** (Review-Lauf 2026-11-12): `BottomSheet.viewHeld` ist wie `view` immer gerendert, fährt über `IsOpen` ein und aus und hält beim Ausfahren seinen letzten Inhalt samt Fuß, zu nicht bedienbar (`inert`, `aria-hidden`); genutzt vom Sheet „Angepinnt“ und vom Sheet „Abrufen“, der Inspektor läuft über denselben Mechanismus. `Card.sheetMessage` trägt `role status`, `Card.sheetMessageBusy` zeigt dazu einen Spinner. Suchfelder in Auswahl-Listen tragen das Combobox-Muster über `Input.TextInputProps.Combobox` (`ComboboxAria`).
 - **Panel neben der Liste** (design-system-gcpws, §7.6) — ab 1024 px steht rechts neben jeder Liste mit Detail dieselbe Hülle `Detail.panelWith`: sie beginnt unter dem Seitenkopf und haftet dort (`.list-panel`, `--list-panel-top`), mit Rand links und dem Seitenrand rechts, ohne Karte, wie im Kassenbuch seit ledger-cnaz3 (Abweichung (c) vom Prototyp, der das Panel von oben bis an den Fensterrand zieht; Roman, G12). `data-list-panel` markiert sie für Tests. Die Breite ist 30 % des Fensters, 380 bis 520 px (`clamp` wie Prototyp Version 17), aus einer reinen Funktion `Tokens.PanelWidths.panelWidthFor`: `Viewport.start` schreibt sie als CSS-Variable `--panel-w`, die Klassen in `Tokens.PanelWidths` (`panel`, `fixedRight`, `columnInset`, `columnInsetWide`, `columnInsetPlain`, `headInset`, `panelContent`) lesen sie, die Spaltenwahl im Kassenbuch (`panelColumnPadding`) rechnet mit derselben Funktion. Feste Breiten gibt es nicht mehr; der Wächter `scripts/panel-width-guard.test.mjs` meldet jede Klasse `w-[NNNpx]`, `pr-[NNNpx]` oder `md:`/`lg:pr-[NNNpx]` mit 300 bis 600 px in `src/Client/`, Ausnahmen stehen mit Grund in `EXCEPTIONS`. Wann es steht: Kassenbuch (Buchungen, Regeln) und Budget immer, Targets prüfen nach „Anpassen …“, Kategorien mit offenem Formular; das Detail im Durchgehen nur in derselben Breite. Rückfälle bei wenig Breite: Kompaktliste (Kassenbuch), Karte (Regeln, Container unter 560 px), Zeilen wie am Handy (Budget, unter 40rem Liste, bei 16 px Grundschrift also die Tabelle erst ab rund 1340 px Fenster; Abweichung (a) vom Prototyp, Roman, G11), gestapelte Zeilen (Targets prüfen, unter 720 px).
@@ -110,7 +110,7 @@ Komponenten-Drift.**
 - *Sauber:* Standard-Tailwind-Palette-Farben (0), inline `style.color/fontSize` (0) — der
   Token-Layer hält an den Farb-/Spacing-Call-Sites.
 - *Konsolidiert (Token-Drift, risikoarm):* rohe Hex `text-[#0a0a0f]` (dunkle Schrift auf
-  Neon) → neues `Colors.onNeon`/`onNeonMuted`; arbitrary `text-[10px]/[11px]` → neues
+  Neon) → neue Tokens (heute `Colors.onAccent`); arbitrary `text-[10px]/[11px]` → neues
   `FontSizes.micro`/`microPlus` (**ADR 0009**) — sowohl in den fachlichen Views als auch
   DS-komponenten-intern (`Badge.fs`, `Navigation.fs`, `Stats.fs`). Re-Audit: **0**
   token-gedeckte Residuen. Gerenderter CSS-String byte-identisch, kein visueller Change.
@@ -184,7 +184,7 @@ Komponenten, **nur in diese Richtung** (Repo → Claude Design, nie zurück).
   zweifacher Lauf auf byte-identisches Bundle (Idempotenz) und
   Screenshot-Vergleich Live-Route gegen exportierte Preview-Dateien, beide nicht
   Teil dieser Aufgabe.
-- Hochladen nach Claude Design ist **kein Worker-Task** (kein `DesignSync`-Zugriff, jeder
+- Hochladen nach Claude Design ist **kein Worker-Task** (kein Zugriff auf DesignSync, jeder
   Schreibplan wird von Roman freigegeben): das macht `design-system-h58y4`.
 
 ## Claude-Design-Projekt und Re-Sync (design-system-h58y4, 2026-09-11)
@@ -195,12 +195,12 @@ mit BudgetBuddy nichts zu tun und wird nie beschrieben.
 
 **Re-Sync nach einer DS-Änderung** (Hauptsession mit Roman, kein Worker):
 1. `npm run export:design-system` erzeugt `dist/design-system/` neu.
-2. `DesignSync get_project` mit der Projekt-Id oben prüft Typ und Schreibrecht.
-3. `DesignSync list_files` gegen `find dist/design-system -type f` vergleichen: neue und
+2. DesignSync `get_project` mit der Projekt-Id oben prüft Typ und Schreibrecht.
+3. DesignSync `list_files` gegen `find dist/design-system -type f` vergleichen: neue und
    geänderte Pfade werden geschrieben, Pfade, die es lokal nicht mehr gibt, gelöscht.
-4. `DesignSync finalize_plan` mit `localDir` = `dist/design-system`, genau diesen
+4. DesignSync `finalize_plan` mit `dist/design-system` als lokalem Verzeichnis, genau diesen
    Schreib- und Löschpfaden; Roman gibt den Plan frei.
-5. `DesignSync write_files` mit `localPath` je Datei (Inhalte gehen nicht durch den
+5. DesignSync `write_files` mit dem lokalen Pfad je Datei (Inhalte gehen nicht durch den
    Kontext), danach `delete_files` für entfallene Pfade.
 6. `list_files` erneut gegen das lokale Bundle prüfen; Roman sieht sich die Karten in
    claude.ai/design an.
@@ -211,7 +211,7 @@ Styleguide-Gate.
 
 ## Styleguide-Sektionen im Export (design-system-y6gkd, 2026-09-11)
 Fund aus Romans Sichtprüfung beim Erst-Sync (`design-system-h58y4`): die
-Kategorienauswahl (`BottomSheet.categoryPicker`/`categoryPickerLayered`) fehlte im
+Kategorienauswahl fehlte im
 Bundle, dazu Romans Entscheidung, alle Sektionen der Route zu exportieren statt nur
 sechs. Beides erledigt.
 
@@ -296,7 +296,7 @@ Rückfluss von Gestaltung in das Design-System, sondern die Übergabe eines Entw
 Umsetzung. Was am Design-System selbst geändert wird, entsteht weiterhin im Code und geht
 durch das Styleguide-Gate.
 
-**Warum Claude nicht selbst in das Mockup-Projekt schaut:** `DesignSync` liest und schreibt
+**Warum Claude nicht selbst in das Mockup-Projekt schaut:** DesignSync liest und schreibt
 zwar in beide Richtungen, sieht aber ausschließlich Projekte vom Typ
 `PROJECT_TYPE_DESIGN_SYSTEM`. Mockup-Projekte tauchen in `list_projects` nicht auf. Deshalb
 der Umweg über das Bild im Repo, der ohnehin robuster ist: er überlebt Chats, Sessions und
