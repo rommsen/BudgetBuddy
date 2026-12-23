@@ -330,10 +330,9 @@ let createYnabMonthSnapshotSchemaOn (conn: SqliteConnection) : unit =
     with :? SqliteException as ex when ex.Message.Contains("duplicate column name") ->
         ()
 
-/// Fenster und Platzierung als YNAB-Stand (budgeting-yx51n, ADR 0101 Punkt 3): je eine Kopfzeile mit dem Zeitpunkt
-/// des Lesens (`ynab_month_window`, `ynab_category_catalog`, immer `id = 1`) und die Zeilen dazu (die Monate aus
-/// `GET /months`, Gruppe und Kategorie aus `GET /categories` in YNABs Folge). Zustand, kein Ereignis (ADR 0083):
-/// eine Kopie von YNAB, die das Nachlesen des Rahmens überschreibt. Wiederholbar.
+/// Das Monatsfenster als YNAB-Stand (budgeting-yx51n, ADR 0101 Punkt 3): eine Kopfzeile mit dem Zeitpunkt des Lesens
+/// (`ynab_month_window`, immer `id = 1`) und die Monate dazu. Zustand, kein Ereignis (ADR 0083): der letzte Stand aus
+/// der Zeit mit YNAB, BB liest ihn nur noch. Wiederholbar.
 let createYnabFrameSchemaOn (conn: SqliteConnection) : unit =
     conn.Execute(
         """CREATE TABLE IF NOT EXISTS ynab_month_window (
@@ -342,15 +341,6 @@ let createYnabFrameSchemaOn (conn: SqliteConnection) : unit =
            );
            CREATE TABLE IF NOT EXISTS ynab_month_window_months (
                month TEXT NOT NULL PRIMARY KEY
-           );
-           CREATE TABLE IF NOT EXISTS ynab_category_catalog (
-               id         INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-               fetched_at TEXT    NOT NULL
-           );
-           CREATE TABLE IF NOT EXISTS ynab_category_catalog_placements (
-               position    INTEGER NOT NULL PRIMARY KEY,
-               group_id    TEXT    NOT NULL,
-               category_id TEXT    NOT NULL
            )"""
     )
     |> ignore
@@ -669,7 +659,7 @@ let loadMonthWindowOn (conn: SqliteConnection) : YnabMonthWindow option =
         let months = conn.Query<string>("SELECT month FROM ynab_month_window_months ORDER BY month") |> List.ofSeq
         Some { Months = months; FetchedAt = timestampOf fetchedAt }
 
-/// Die Meldung, wenn Fenster oder Platzierung als YNAB-Stand nicht lesbar oder nicht zu halten sind.
+/// Die Meldung, wenn das Fenster als YNAB-Stand nicht lesbar ist.
 [<Literal>]
 let YnabFrameUnreadableText = "YNAB-Stand des Rahmens nicht lesbar"
 

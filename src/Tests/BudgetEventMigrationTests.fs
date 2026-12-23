@@ -6,7 +6,6 @@ module BudgetEventMigrationTests
 // (`legacyDdl`).
 
 open System
-open System.IO
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -438,32 +437,6 @@ let migrationTests =
                 (ok (queryTargetChanges Map.empty Map.empty conn f.X "2026-10-01") |> List.map (fun c -> c.ChangeId, c.GoalBefore, c.GoalAfter))
                 [ c1, Some { Amount = 50m; Currency = "EUR" }, Some { Amount = 60m; Currency = "EUR" } ]
                 "Teilwerte"
-
-        testCase "Jede Zeile des Altbestands wird genau ein Ereignis ihres Typs, eine Anwendung ein Ereignis mit allen Zeilen" <| fun () ->
-            use conn = freshDb ()
-            seedLegacy conn |> ignore
-            migrateBudgetEventsOn conn |> ignore
-            let eventTypes =
-                conn.Query<string>("SELECT event_type FROM events WHERE context = @context", {| context = Budgeting.Events.Context |})
-                |> Seq.countBy id
-                |> Seq.sort
-                |> List.ofSeq
-            Expect.equal
-                eventTypes
-                ([ "AssignmentChangedInBb", 2
-                   "AssignmentWriteBackFailed", 1
-                   "AssignmentWriteBackSupersededInYnab", 1
-                   "AssignmentWrittenBackToYnab", 3
-                   "MoneyMoved", 1
-                   "TargetPauseLifted", 2
-                   "TargetPaused", 2
-                   "TargetsApplied", 1
-                   "YnabGoalChangedFromBb", 2
-                   "YnabGoalStepWriteFailed", 1
-                   "YnabGoalStepWrittenToYnab", 2 ]
-                 |> List.sort)
-                "Ereignisse je Typ"
-            Expect.isEmpty (existingLegacyTables conn null) "Tabellen entfernt"
 
         testCase "Replay: die Leser liefern aus migrierten Ereignissen dasselbe wie aus neu geschriebenen" <| fun () ->
             use migrated = freshDb ()

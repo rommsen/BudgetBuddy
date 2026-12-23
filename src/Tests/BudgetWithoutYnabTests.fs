@@ -821,19 +821,19 @@ let private commandTests =
 
         // budgeting-wjcqg, Test-Doktrin Punkt 4: Wiederholt der Client einen Befehl mit derselben Id, antwortet BB aus dem
         // Ereignis: eine Entscheidung, beide Male derselbe Bericht.
-        testCase "Zuweisen mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+        testCase "Zuweisen mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und antwortet beide Male mit demselben Bericht" <| fun () ->
             let conn, connect, _, _, target, november = commandSetup ()
             use _ = conn
             let request = { CategoryId = rent; Assigned = eur 40000L; CommandId = Some (Guid.NewGuid()) }
             twiceOnce conn "AssignmentChangedInBb" (fun () -> CommandHandlers.assignMoneyIn connect target (romanAt t0) november request |> run |> reportOf)
 
-        testCase "Verschieben mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+        testCase "Verschieben mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und antwortet beide Male mit demselben Bericht" <| fun () ->
             let conn, connect, _, _, target, november = commandSetup ()
             use _ = conn
             let request = { Source = CategorySide food; Target = CategorySide rent; Amount = eur 8000L; CommandId = Some (Guid.NewGuid()) }
             twiceOnce conn "MoneyMoved" (fun () -> CommandHandlers.moveMoneyIn connect target (romanAt t0) november request |> run |> reportOf)
 
-        testCase "Ausgleichen nach Zu verteilen mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+        testCase "Ausgleichen nach Zu verteilen mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und antwortet beide Male mit demselben Bericht" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
             let request = { Direction = ToToBeBudgeted; Lines = [ { CategoryId = food; Amount = eur 5000L } ]; CommandId = Some (Guid.NewGuid()) }
@@ -841,7 +841,7 @@ let private commandTests =
             let month = readWithout source ledger connect november
             Expect.equal ((categoryIn month food).Available, month.ToBeBudgeted) (eur 15000L, eur 105000L) "Essen 20 − 5, Zu verteilen 100 + 5"
 
-        testCase "Targets anwenden mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+        testCase "Targets anwenden mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und antwortet beide Male mit demselben Bericht" <| fun () ->
             let conn, connect, _, ledger, target, november = commandSetup ()
             use _ = conn
             monthlyTarget connect rent november

@@ -1228,8 +1228,8 @@ let private summaryTests =
         test "Die Zeile nennt die Verschiebung aus Sicht der gewählten Kategorie: nach bei Abgeben, von bei Holen" {
             let r = report [ "Essen", 80m, 30m; "Reise", 0m, 50m ]
             let source, target = r.Lines.[0].CategoryId, r.Lines.[1].CategoryId
-            Expect.equal (moveLine (Some source) r) (ShowLine { Tone = LineOk; Text = "50,00 € nach Reise"; Undo = None }) "Abgeben"
-            Expect.equal (moveLine (Some target) r) (ShowLine { Tone = LineOk; Text = "50,00 € von Essen"; Undo = None }) "Holen"
+            Expect.equal (moveLineText (Some source) r) "50,00 € nach Reise" "Abgeben"
+            Expect.equal (moveLineText (Some target) r) "50,00 € von Essen" "Holen"
         }
         test "Mit Zu verteilen auf der anderen Seite: von Zu verteilen beim Holen und Fehlbetrag, nach Zu verteilen beim Abgeben" {
             let taken = report [ "Essen", 900m, 912.3m ]

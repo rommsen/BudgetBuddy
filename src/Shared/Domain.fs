@@ -1022,8 +1022,8 @@ type PossibleDuplicateView = {
 let possibleDuplicateLockedText = "Die Buchung ist vielleicht doppelt. Erst entscheiden: Ist neu oder verwerfen."
 
 /// Warum eine Buchung nicht mehr zählt, wie BB es nennt (ledger-k2p9w). Der Server übersetzt den Grund aus dem Zustand
-/// (`Ledger.Domain.removalShown`): eine vom Spiegel gesehene Löschung heißt `RemovedDeleted`. Eine Gegenbuchung, die BB mit weggenommen hat, heißt wie ihr Partner
-/// (gelöscht oder verworfen) oder `RemovedTransferCleared`.
+/// (`Ledger.Domain.removalShown`): eine vom Spiegel gesehene Löschung heißt `RemovedDeleted`. Eine
+/// Gegenbuchung, die BB mit weggenommen hat, heißt wie ihr Partner (gelöscht oder verworfen) oder `RemovedTransferCleared`.
 type EntryRemovalView =
     /// In BB gelöscht, auch eine früher in YNAB gesehene Löschung.
     | RemovedDeleted

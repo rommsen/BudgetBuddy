@@ -358,8 +358,7 @@ let writeBackEvent (reference: WriteBackRef) (outcome: WriteBackOutcome) : Budge
     | Withdrawn -> BudgetEvent.AssignmentWriteBackWithdrawn reference
 
 /// Was die Historie zeigt. Ersetzt heißt "in YNAB geändert", Zurückgezogen "in BB zurückgezogen"
-/// (budgeting-my8p8): YNAB hat eine zurückgezogene Zeile nie berührt. Beide schließen die Zeile für "erneut
-/// senden" (budgeting-hyn77).
+/// (budgeting-my8p8): YNAB hat eine zurückgezogene Zeile nie berührt.
 let lineOutcomeOf (outcome: WriteBackOutcome) : LineOutcome =
     match outcome with
     | WrittenBack -> Written

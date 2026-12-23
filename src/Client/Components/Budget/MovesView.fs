@@ -147,8 +147,7 @@ let private RevealedLine (line: SheetLine, content: ReactElement) =
     Html.div [ prop.ref lineRef; prop.children [ content ] ]
 
 /// Die Zeile im Sheet über dem Hauptknopf (Regel R3, ADR 0098, budgeting-gtrgk): Ergebnis, Warnung oder Fehler der
-/// letzten Aktion, rot bei einer Absage oder fehlgeschlagenen Zeile, grün mit "Rückgängig" nach einer Verschiebung, deren
-/// Zeilen alle geschrieben sind (budgeting-y1kkr). Am PC im Panel genauso.
+/// letzten Aktion, rot bei einer Absage, grün mit "Rückgängig" nach einer Verschiebung (budgeting-y1kkr). Am PC im Panel genauso.
 let sheetLineView (model: Model) (dispatch: Msg -> unit) =
     match model.SheetLine with
     | Some line ->

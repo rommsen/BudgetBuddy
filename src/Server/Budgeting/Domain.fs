@@ -1475,8 +1475,8 @@ let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
 // Historie ohne Ergebnis-Ereignis (budgeting-h4r7n)
 // ============================================
 
-/// Die Historie (ADR 0112 Punkt 3 und 4): ein fehlendes Ergebnis heißt „geschrieben“. Ein Budget-Befehl schreibt nur seine Entscheidung in BB, ein Ergebnis-Ereignis
-/// entsteht nie, und nichts wartet auf YNAB. Betroffen sind nur Bewegungen aus einer Entscheidung in BB ohne Ergebnis und
+/// Die Historie (ADR 0112 Punkt 3 und 4): ein fehlendes Ergebnis heißt „geschrieben“. Ein Budget-Befehl schreibt nur
+/// seine Entscheidung in BB, ein Ergebnis-Ereignis entsteht nie, und nichts wartet auf YNAB. Betroffen sind nur Bewegungen aus einer Entscheidung in BB ohne Ergebnis und
 /// ohne ersetzende Entscheidung sowie Target-Änderungen des Altbestands, die nach YNAB gingen. Vorhandene Ergebnisse
 /// (auch „fehlgeschlagen“ aus der Zeit mit YNAB), Bewegungen aus YNAB, Pausen und Änderungen nur in BB bleiben, wie sie
 /// sind.
