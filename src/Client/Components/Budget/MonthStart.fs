@@ -188,6 +188,13 @@ let monthStartBar (model: Model) : MonthStartFieldView list option =
             None
     | _ -> None
 
+/// Ist die Zeile zu erwarten, solange der Monat noch lädt (budgeting-wnkgj)? Ob ein Feld offen ist, weiß die Seite erst mit
+/// dem Monat; hier gilt es als offen. Vor dem Rahmen gilt der laufende Monat, mit dem die Seite öffnet.
+let monthStartExpected (model: Model) : bool =
+    match shownMonthKind model, shownMonth model with
+    | Some kind, Some month -> monthStartStands kind (monthStartHiddenFor model month) true model.MonthStartToggle
+    | _ -> monthStartStands CurrentMonth false true model.MonthStartToggle
+
 /// Gibt es den Kopfknopf Monatserster? Im laufenden und in kommenden Monaten, im vergangenen nicht.
 let monthStartButtonVisible (model: Model) : bool =
     displayedMonthKind model |> Option.exists targetsAllowed

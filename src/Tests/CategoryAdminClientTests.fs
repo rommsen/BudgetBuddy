@@ -145,6 +145,21 @@ let tests =
             Expect.equal groupFailed.Form.Value.Error (Some (SaveRefused "Eine Gruppe Alltag gibt es schon.")) "auch im Gruppen-Formular"
             Expect.equal groupFailed.Groups loaded.Groups "Liste unverändert"
 
+        // budgeting-wnkgj: danach richten sich roter Rand und `aria-invalid` des Felds.
+        testCase "Das Feld Name ist nur nach einer Ablehnung von Name oder Gruppe ungültig, bis zur nächsten Eingabe" <| fun () ->
+            let nameError (msgs: Msg list) = (run loaded msgs).Form |> Option.bind nameErrorOf
+            let refused = Error (SaveRefused "Den Namen gibt es schon.")
+            let lost = Error (SaveLost "keine Verbindung zum Server")
+            let newCategory = [ NewCategory; NameChanged "Drogerie"; Save ]
+            let editGroup = [ EditGroup kinder; NameChanged "Alltag"; Save ]
+            Expect.isNone (nameError newCategory) "vor der Antwort"
+            for name, msgs, answer in [ "Kategorie", newCategory, CategorySaved; "Gruppe", editGroup, (fun r -> GroupSaved ("Alltag", r)) ] do
+                Expect.equal (nameError (msgs @ [ answer refused ])) (Some "Den Namen gibt es schon.") $"{name}: abgelehnt"
+                Expect.isNone (nameError (msgs @ [ answer refused; NameChanged "Bad" ])) $"{name}: nach der nächsten Eingabe"
+                Expect.isNone (nameError (msgs @ [ answer lost ])) $"{name}: fehlt nur die Antwort, ist der Name nicht falsch"
+            Expect.isNone (nameError [ EditCategory drogerie; ActiveToggled false; Save; ActiveSaved refused ]) "Aktiv der Kategorie abgelehnt: der Satz steht am Schalter"
+            Expect.isNone (nameError [ EditGroup kinder; ActiveToggled false; Save; GroupActiveSaved refused ]) "Aktiv der Gruppe abgelehnt: der Satz steht am Schalter"
+
         testCase "Neue Gruppe im Auswahlfeld öffnet das Gruppen-Formular und kehrt mit der neuen Gruppe zurück" <| fun () ->
             let inGroupForm = run loaded [ NewCategory; NameChanged "Haustier"; GroupChosen NewGroupChoice ]
             match inGroupForm.Form with

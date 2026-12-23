@@ -500,14 +500,14 @@ let private sparkBar (large: bool) (bar: SparkBar) =
 /// Mini-Balken für eine Listenzeile (Seite Targets prüfen): je Monat ein Balken ohne Beschriftung, mindestens
 /// 2 px hoch, dazu die gestrichelte Target-Linie. Die Reihe füllt die Höhe ihres Elternelements, der Aufrufer
 /// setzt sie. Für den Screenreader ein Bild mit `label`, die Balken sind verborgen. Kein Tab-Stopp.
-/// Ecken 2 px wie die Skizze. Abstand 4 px (Handy.dc.html), ab einem Container von 720 px 3 px (Main.dc.html):
+/// Ecken 2 px wie die Skizze. Abstand 4 px (Handy.dc.html), ab einem Container von 840 px 3 px (Main.dc.html):
 /// dieselbe Container-Grenze, an der die Zeile von zwei Reihen auf vier Spalten wechselt.
 let sparkBars (label: string) (linePercent: int option) (bars: SparkBar list) =
     Html.div [
         prop.custom ("data-testid", "spark-bars")
         prop.role "img"
         prop.ariaLabel label
-        prop.className "relative flex h-full items-end gap-1 @min-[720px]:gap-[3px]"
+        prop.className "relative flex h-full items-end gap-1 @min-[840px]:gap-[3px]"
         prop.children [
             yield! bars |> List.map (sparkBar false)
             sparkLine linePercent

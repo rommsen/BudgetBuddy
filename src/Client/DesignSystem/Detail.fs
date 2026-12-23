@@ -705,10 +705,13 @@ let titleHead (title: string) (muted: bool) (subtitle: string) (onClose: (unit -
 
 /// Der Kopf eines Panels, das unter 1024 px ein Sheet ist (Sheet „Minus ausgleichen“, budgeting-q8m4z): Titel und
 /// Unterzeile wie im Kopf von `BottomSheet` (Titel in der Display-Schrift 17 px halbfett, Unterzeile 13 px in
-/// `text-secondary`, bricht um), rechts derselbe Schließen-Knopf 44 px wie `titleHead` mit `closeLabel` als Namen.
-let sheetHead (title: string) (subtitle: string) (closeLabel: string) (testId: string) (onClose: unit -> unit) : ReactElement =
+/// `text-secondary`, bricht um), rechts derselbe Schließen-Knopf 44 px wie `titleHead` mit `closeLabel` als Namen. Ohne
+/// `subtitle` steht der Titel mittig neben dem Knopf (Panels unter Kategorien und Targets prüfen, budgeting-wnkgj).
+/// `closing = true` (das Formular speichert) setzt `aria-disabled`, ein Klick wirkt nicht.
+let sheetHead (title: string) (subtitle: string option) (closeLabel: string) (testId: string) (closing: bool) (onClose: unit -> unit) : ReactElement =
+    let align = if subtitle.IsSome then "items-start" else "items-center"
     Html.div [
-        prop.className "flex items-start justify-between gap-3 px-4 pt-3.5 pb-2"
+        prop.className $"flex {align} justify-between gap-3 px-4 pt-3.5 pb-2"
         prop.children [
             Html.div [
                 prop.className "min-w-0"
@@ -717,10 +720,12 @@ let sheetHead (title: string) (subtitle: string) (closeLabel: string) (testId: s
                         prop.className $"break-words {Fonts.display} {FontSizes.sheetTitle} font-semibold {Colors.textPrimary}"
                         prop.text title
                     ]
-                    Html.p [ prop.className $"mt-0.5 {FontSizes.compact} {Colors.textSecondary}"; prop.text subtitle ]
+                    match subtitle with
+                    | Some text -> Html.p [ prop.className $"mt-0.5 {FontSizes.compact} {Colors.textSecondary}"; prop.text text ]
+                    | None -> ()
                 ]
             ]
-            closeButton closeLabel testId false onClose
+            closeButton closeLabel testId closing onClose
         ]
     ]
 

@@ -53,14 +53,7 @@ let failureNote (text: SaveFailure -> string) (failure: SaveFailure) : ReactElem
     | SaveLost _ -> ErrorDisplay.inlineAttention (text failure)
 
 let private header (dispatch: Msg -> unit) =
-    Html.div [
-        prop.custom ("data-testid", "categories-head")
-        prop.className "flex items-baseline gap-3"
-        prop.children [
-            PageHeader.backButtonFor (Some "Zurück zum Budget") (fun () -> dispatch Leave)
-            Html.h1 [ prop.className $"text-xl {FontWeights.semibold} {Colors.textPrimary}"; prop.text "Kategorien" ]
-        ]
-    ]
+    PageHeader.top (Some (PageHeader.backButtonFor (Some "Zurück zum Budget") (fun () -> dispatch Leave))) "Kategorien" None []
 
 let private groupSection (model: Model) (group: ManagedCategoryGroup) (dispatch: Msg -> unit) =
     let headLit = model.Mark = Some (GroupLit group.Id) && model.MarkLit
@@ -295,16 +288,8 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
         prop.children [
             // Ein Fehler des Servers steht am Feld (Regel R3, `.claude/rules/task-ui-vorgaben.md`): Name und Gruppe am
             // Feld Name, das Deaktivieren am Schalter Aktiv.
-            let nameFailure =
-                match form.FailedCall with
-                | Some SavingActive
-                | Some SavingGroupActive -> None
-                | _ -> form.Error
-            let nameError =
-                match nameFailure with
-                | Some (SaveRefused message) -> Some message
-                | Some (SaveLost _)
-                | None -> None
+            let nameFailure = nameFailureOf form
+            let nameError = nameErrorOf form
             Input.groupWithError
                 "Name"
                 nameError
@@ -314,6 +299,8 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
                         OnChange = fun (value: string) -> dispatch (NameChanged value)
                         Placeholder = placeholder
                         AriaLabel = Some "Name"
+                        State = (match nameError with Some message -> Input.Error message | None -> Input.Normal)
+                        AriaInvalid = nameError.IsSome
                         // Nur lesbar statt gesperrt: Fokus und Tastatur bleiben bis zur Antwort im Feld, nach einer
                         // Ablehnung tippt man weiter (Styleguide §5, budgeting-kyxjj). Ein zweites Enter sendet nicht
                         // (`canSave`).
@@ -378,7 +365,7 @@ let private formButtons (form: Form) (dispatch: Msg -> unit) =
     [ Button.view
           { Button.defaultProps with
               Text = "Abbrechen"
-              Variant = Button.Secondary
+              Variant = Button.Outline
               FullWidth = true
               IsDisabled = form.IsSaving
               OnClick = fun () -> dispatch CloseForm }
@@ -395,24 +382,10 @@ let private sidePanel (model: Model) (groups: ManagedCategoryGroup list) (form: 
     // Die Hülle wie in Kassenbuch und Budget (design-system-gcpws, §7.6): unter dem Seitenkopf, ohne Karte. Esc schließt über
     // die Tasten der Seite (`CategoryKeys`), auch ohne Fokus im Panel.
     Detail.panelWith "categories-panel" (formTitle form.Editor) [
+      Detail.sheetHead (formTitle form.Editor) None "Schließen" "categories-close" form.IsSaving (fun () -> dispatch CloseForm)
       Html.div [
-        prop.className "flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4"
+        prop.className "flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-1 pb-4"
         prop.children [
-            Html.div [
-                prop.className "flex items-center justify-between gap-3"
-                prop.children [
-                    Html.h2 [ prop.className $"text-lg {FontWeights.semibold} {Colors.textPrimary}"; prop.text (formTitle form.Editor) ]
-                    Button.view
-                        { Button.defaultProps with
-                            Variant = Button.Ghost
-                            Size = Button.Small
-                            Icon = Some (Icons.x Icons.SM Icons.Default)
-                            AriaLabel = Some "Schließen"
-                            Title = Some "Schließen"
-                            IsDisabled = form.IsSaving
-                            OnClick = fun () -> dispatch CloseForm }
-                ]
-            ]
             formBody model groups form dispatch
             Html.div [ prop.className "grid grid-cols-2 gap-3"; prop.children (formButtons form dispatch) ]
             groupChoiceDialog groups form dispatch
@@ -504,7 +477,9 @@ let view (model: Model) (dispatch: Msg -> unit) =
     Primitives.Container.full [
         Html.div [
             prop.custom ("data-testid", "categories-page")
-            prop.className "budget-page flex flex-col gap-3 py-2"
+            // Ohne Panel höchstens 860 px, neben dem Panel nimmt die Liste den Rest (§7.15). Den Abstand unter dem Kopf setzt
+            // `PageHeader.top`.
+            prop.className ("budget-page flex flex-col py-2 " + (if isPanel && model.Form.IsSome then "" else PageWidths.subPage))
             prop.children [
                 header dispatch
                 // ADR 0043: zur Renderzeit genau eine Hülle. Ohne offenes Formular ist das Panel zu.
@@ -530,7 +505,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
                                 ]
                             ]
                         ]
-                    | None -> Html.div [ prop.className "max-w-[860px]"; prop.children [ content ] ]
+                    | None -> content
                 else
                     content
                     sheet model groups model.Form dispatch

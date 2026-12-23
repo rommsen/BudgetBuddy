@@ -271,7 +271,7 @@ test("[scroll] Blättern am PC: Liste, Inspektor und Tabs bleiben stehen, die Li
     await monthName(page).getByText("September 2026").waitFor();
     const area = page.locator('[data-testid="budget-list-area"]');
     assert.equal(await area.getAttribute("aria-busy"), "true", "der Wechsel läuft");
-    assert.equal(await page.getByText("Lade Budget").count(), 0, "kein Spinner");
+    assert.equal(await page.getByTestId("budget-list-placeholder").count(), 0, "kein Platzhalter");
     assert.equal(await tabsOf(panel).count(), 4, "die Tabs bleiben");
     assert.ok(await panel.getByRole("heading", { name: "Kategorie 30", exact: true }).isVisible(), "der Inspektor bleibt");
     assert.ok(await page.locator('[data-testid="budget-to-be-budgeted"]').isVisible(), "Zu verteilen bleibt");
@@ -412,6 +412,9 @@ test("[tastatur] Barrierefreiheit: Handy-Zeile mit aria-current, Monat und Suche
     assert.equal(await categoriesButton.getAttribute("aria-label"), "Kategorien verwalten");
     assert.equal(await categoriesButton.getAttribute("aria-expanded"), null, "kein aria-expanded");
     await searchInput(page).fill("Ess");
+    // budgeting-wnkgj: mit `type=search` leerte der Browser das Feld bei Esc selbst.
+    await searchInput(page).press("Escape");
+    assert.equal(await searchInput(page).inputValue(), "Ess", "Esc leert die Suche nicht");
     const clearSearch = page.getByRole("button", { name: "Suche leeren" });
     assert.equal(await clearSearch.getAttribute("title"), "Suche leeren");
     assert.equal(await clearSearch.getAttribute("aria-label"), "Suche leeren");

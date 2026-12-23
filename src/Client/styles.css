@@ -962,6 +962,10 @@ button.filter-chip:focus-visible {
 .input-field.input-search {
   padding-left: 40px;
 }
+/* Platz für „Suche leeren“ am Ende (`Input.searchFieldClearable`, budgeting-wnkgj). */
+.input-field.input-search-clear {
+  padding-right: 48px;
+}
 /* Auswahlfeld mit Bezeichnung und Wert (`Input.selectField`, Prototyp `.field`): 48 px hoch, 12 px seitlich, ohne
    Layer wie `.input-field`, sonst schlüge dessen `padding` die Tailwind-Klassen. */
 .input-field.input-select {

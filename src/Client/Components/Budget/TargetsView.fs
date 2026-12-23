@@ -108,22 +108,26 @@ let private pauseLineSlot (model: Model) (shown: PreviewShown) (dispatch: Msg ->
             ({ Tone = l.Tone; Action = l.Action; Detail = l.Detail; Act = act } : Feedback.Message))
     Feedback.sheetLineSlot "targets-pause-line" (line |> Option.exists (fun l -> l.ActLocked)) message
 
-/// "Summe" und "Zu verteilen danach" unter den Zeilen (Skizze Zeile 188 und 189). Beide folgen der Auswahl.
-let private summary (preview: TargetPreview) =
+/// "Summe" und "Zu verteilen danach" mit ihren Werten.
+let private summaryRows (testId: string) (total: ReactElement) (after: ReactElement) =
     Html.div [
-        prop.custom ("data-testid", "targets-summary")
+        prop.custom ("data-testid", testId)
         prop.className "flex flex-col shrink-0"
         prop.children [
             Html.div [
                 prop.className $"flex items-center justify-between gap-3 min-h-7 {FontSizes.compact} font-semibold text-text-primary"
-                prop.children [ Html.span [ prop.text "Summe" ]; dialogAmount (Some "targets-total") preview.Total ]
+                prop.children [ Html.span [ prop.text "Summe" ]; total ]
             ]
             Html.div [
                 prop.className $"flex items-center justify-between gap-3 min-h-7 {FontSizes.compact} text-text-secondary"
-                prop.children [ Html.span [ prop.text "Zu verteilen danach" ]; afterAmount preview.ToBeBudgetedAfter ]
+                prop.children [ Html.span [ prop.text "Zu verteilen danach" ]; after ]
             ]
         ]
     ]
+
+/// "Summe" und "Zu verteilen danach" unter den Zeilen (Skizze Zeile 188 und 189). Beide folgen der Auswahl.
+let private summary (preview: TargetPreview) =
+    summaryRows "targets-summary" (dialogAmount (Some "targets-total") preview.Total) (afterAmount preview.ToBeBudgetedAfter)
 
 /// Zwei gleich breite Knöpfe nebeneinander (Skizze Zeile 190), neutral nach ADR 0075.
 let private buttonPair (left: ReactElement) (right: ReactElement) =
@@ -140,6 +144,34 @@ let private wideButton (text: string) (disabled: bool) (onClick: unit -> unit) =
             IsDisabled = disabled
             OnClick = onClick
             ClassName = Some "w-full" }
+
+/// Die Vorschau, solange sie lädt: so viele Zeilen, wie sie haben wird (`expectedPreviewLines`), Summen und der Platz der
+/// Zeile über den Knöpfen wie in `previewBody`, damit Zeilen und Knöpfe stehen bleiben (budgeting-wnkgj).
+let private previewPlaceholder (model: Model) : ReactElement list =
+    [ Html.div [
+          prop.custom ("data-testid", "targets-placeholder")
+          prop.role "status"
+          prop.ariaLabel "Vorschau wird geladen"
+          prop.className "flex flex-col min-h-0 overflow-y-auto -mr-3 pr-3 md:-mr-1.5 md:pr-1.5"
+          prop.children [
+              match expectedPreviewLines model with
+              | 0 -> Html.div [ prop.className "flex items-center h-5"; prop.children [ Loading.barOnElevated "h-3.5 w-56" ] ]
+              | count ->
+                  for line in 1..count do
+                      Html.div [
+                          prop.key line
+                          prop.className "flex items-center gap-2.5 shrink-0 min-h-[49px] md:min-h-[41px] border-b border-border-default"
+                          prop.children [
+                              Loading.barOnElevated "size-4 shrink-0"
+                              Html.div [ prop.className "flex-1"; prop.children [ Loading.barOnElevated "h-4 w-36" ] ]
+                              Loading.barOnElevated "h-4 w-16"
+                              Loading.barOnElevated "size-5 shrink-0"
+                          ]
+                      ]
+          ]
+      ]
+      summaryRows "targets-summary-placeholder" (Loading.barOnElevated "h-3.5 w-20") (Loading.barOnElevated "h-3.5 w-20")
+      Feedback.sheetLineSlot "targets-pause-line" false None ]
 
 let private previewBody (order: System.Guid list) (model: Model) (shown: PreviewShown) (dispatch: Msg -> unit) =
     let selected = selectedPreview shown
@@ -273,7 +305,7 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
     | TargetsClosed -> Html.none
     | PreviewLoading ->
         card [
-            Loading.centered "Lade Vorschau ..."
+            yield! previewPlaceholder model
             // Derselbe Ausweg wie in der stehenden Vorschau; Anwenden wartet auf sie, die Knöpfe springen dann nicht.
             buttonPair (wideButton "Abbrechen" false close) (wideButton "Anwenden" true ignore)
         ]

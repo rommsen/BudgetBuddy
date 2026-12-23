@@ -259,6 +259,18 @@ let private standsTests =
             let fromServer = { page with Frame = Success { frameAt current with MonthStartHidden = [ current ] } }
             Expect.isNone (monthStartBar fromServer) "ausgeblendet laut Server"
         }
+        // budgeting-wnkgj: danach hält der Platzhalter beim Laden den Platz der Zeile frei.
+        test "Solange der Monat lädt, ist sie im laufenden Monat zu erwarten, außer sie ist ausgeblendet oder geschlossen" {
+            let loading = { page with Month = Loading }
+            Expect.isTrue (monthStartExpected loading) "laufender Monat"
+            Expect.isTrue (monthStartExpected { loading with Frame = Loading; ChosenMonth = None }) "vor dem Rahmen gilt der laufende Monat"
+            Expect.isFalse (monthStartExpected { loading with MonthStartHidden = Set.ofList [ current ] }) "ausgeblendet"
+            Expect.isFalse (monthStartExpected { loading with Frame = Success { frameAt current with MonthStartHidden = [ current ] } }) "ausgeblendet laut Server"
+            Expect.isFalse (monthStartExpected { loading with MonthStartToggle = MonthStartClosed }) "geschlossen"
+            Expect.isFalse (monthStartExpected { loading with ChosenMonth = Some past }) "vergangener Monat"
+            Expect.isFalse (monthStartExpected { loading with ChosenMonth = Some next }) "kommender Monat"
+            Expect.isTrue (monthStartExpected { loading with ChosenMonth = Some next; MonthStartToggle = MonthStartOpened }) "kommender Monat, geöffnet"
+        }
         test "Alle drei Felder erledigt bei Zu verteilen über 0: sie steht nicht" {
             let settled = pageWith (frameAt current) (settledMonth current) (checkData false)
             Expect.isNone (monthStartBar settled) "Zu verteilen 90 hält sie nicht"

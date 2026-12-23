@@ -202,7 +202,8 @@ module ListRoles =
     /// (2 px). Zwei getrennte Schatten-Klassen überschreiben sich, dann verschwände die gelbe Kante (ledger-cnaz3).
     let statusEdgeWithAnchor = "shadow-[inset_3px_0_0_0_var(--color-attention),inset_5px_0_0_0_var(--color-accent)]"
     /// Die Zeile, deren Detail im Panel oder Sheet offen ist: Grund und Kante wie die gewählte Buchung
-    /// (`selectableRowClassName` mit Anker im Kassenbuch). Erster Nutzer: Tab „Regeln“ (categorization-n3sxw).
+    /// (`selectableRowClassName` mit Anker im Kassenbuch). Tab „Regeln“ (categorization-n3sxw), Budget-Liste und Targets
+    /// prüfen (budgeting-wnkgj). Ohne Hover-Fläche: die gewählte Zeile sieht beim Darüberfahren gleich aus.
     let selectedRow = $"{selectedFill} {selectedEdge}"
     /// Gruppenkopf der Budget-Liste (budgeting-c9z7h, Skizze „Auge führen“): eigene Fläche `bg-hover`, Linie 1 px
     /// `border` oben und unten. Am PC 40 px als Tabellenzeile, am Handy 48 px.
@@ -403,6 +404,12 @@ module NavWidths =
     let contentOffset = "md:ml-[72px] lg:ml-[232px]"
     /// Linke Kante einer festen Leiste am unteren Rand.
     let fixedLeft = "md:left-[72px] lg:left-[232px]"
+
+/// Breite einer Seite ohne Panel daneben (Styleguide §7.15).
+module PageWidths =
+    /// 860 px, linksbündig: die Unterseiten des Budgets (Historie, Targets prüfen, Kategorien), solange kein Panel offen
+    /// ist. Neben einem Panel gilt stattdessen der Innenabstand aus `PanelWidths`.
+    let subPage = "max-w-[860px]"
 
 /// Breite des Seitenpanels rechts neben einer Liste (§7.6, ab 1024 px) und was Spalte und feste Leisten daneben frei
 /// halten (design-system-gcpws, Prototyp Version 17 `--panel-w`). Das Panel nimmt 30 % der Fensterbreite, mindestens

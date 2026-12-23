@@ -133,7 +133,7 @@ type Msg =
     // Übergänge aus Übersicht und Seitenleiste (design-system-k6kfw)
     /// Konto aus Seitenleiste oder Übersicht: das Kassenbuch öffnet mit diesem Konto.
     | OpenLedgerAccount of Components.Ledger.Types.AccountFilter
-    /// „Im Minus“ im Monat der Übersicht: das Budget öffnet mit dem Filter Überzogen.
+    /// „Überzogen“ im Monat der Übersicht: das Budget öffnet mit dem Filter Überzogen.
     | OpenBudgetOverdrawn
     /// „Abrufen“ im Kopf der Übersicht: das Sheet „Abrufen“ öffnet und startet, wenn keine Sitzung läuft.
     | FetchFromBank

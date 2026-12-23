@@ -80,6 +80,21 @@ type Form =
       Opened: Editor }
     member form.IsSaving = form.Saving.IsSome
 
+/// Der Fehlschlag am Feld Name: Name und Gruppe stehen dort, ein gescheitertes Umschalten von „Aktiv“ am Schalter.
+let nameFailureOf (form: Form) : SaveFailure option =
+    match form.FailedCall with
+    | Some SavingActive
+    | Some SavingGroupActive -> None
+    | _ -> form.Error
+
+/// Der Satz einer Ablehnung am Feld Name, mit dem das Feld rot und `aria-invalid` ist (budgeting-wnkgj). Fehlt nur die
+/// Antwort, ist der Name nicht falsch: `None`.
+let nameErrorOf (form: Form) : string option =
+    match nameFailureOf form with
+    | Some (SaveRefused message) -> Some message
+    | Some (SaveLost _)
+    | None -> None
+
 /// Der Aufruf für die Reihenfolge einer Gruppe, der gerade läuft. `Next`: die zuletzt gewünschte Reihenfolge, die
 /// nach der Antwort hinausgeht. Je Gruppe läuft höchstens ein Aufruf, sonst könnten sich die Antworten überholen.
 type OrderCall = { Next: Guid list option }

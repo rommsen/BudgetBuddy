@@ -32,6 +32,13 @@ let applyPreviewLoaded (month: string) (generation: int) (result: Result<TargetP
         | Ok preview -> { model with Targets = PreviewReady (previewShownOf preview) }
         | Error message -> { model with Targets = PreviewFailed message }
 
+/// Wie viele Zeilen die Vorschau haben wird, aus dem geladenen Monat (dieselbe Auswahl wie der Server,
+/// `targetApplicationLines`). So hoch ist der Platzhalter, solange sie lädt (budgeting-wnkgj).
+let expectedPreviewLines (model: Model) : int =
+    match model.Month with
+    | Success month -> targetApplicationLines month |> fst |> List.length
+    | _ -> 0
+
 /// Die Zeilen, die der Dialog zeigt: alle des Servers ohne die im Dialog pausierten (budgeting-z3we7).
 let visiblePreviewLines (shown: PreviewShown) : TargetLine list =
     shown.Shown.Lines |> List.filter (fun l -> not (shown.Paused.Contains l.CategoryId))

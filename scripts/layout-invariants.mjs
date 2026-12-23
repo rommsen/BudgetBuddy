@@ -20,7 +20,8 @@
 //     angeheftete Zeilen stehen, wenn ihr Körper scrollt
 //   7 der Primärknopf eines Sheets ist ohne Scrollen erreichbar, auch bei offener Tastatur (kleinerer Viewport)
 //   8 Spaltenköpfe einer Tabelle überlappen nicht und tragen ihren Text ganz
-//   9 kein Layout-Sprung beim Nachladen
+//   9 kein Layout-Sprung beim Nachladen: Bedienelemente und Überschriften, dazu die Behälter aus `deferred.holds`
+//     (budgeting-wnkgj), wenn eine Liste ihren Platzhalter ersetzt
 //  10 sichtbarer Text hat mindestens 4,5:1 gegen seinen tatsächlichen Hintergrund (ledger-dn4vy)
 //  11 höchstens eine Ebene: sichtbar ist höchstens ein offenes Sheet oder ein Dialog, kein zweites darüber
 //     (ledger-hme9k); ein Popover in einer Ebene und (ab 1024 px) der Toast zählen nicht
@@ -1183,10 +1184,12 @@ export async function measureStays(page, state, { width, height, mobile, where }
 }
 
 /// Invariante 9: die Lage der sichtbaren Bedienelemente und Überschriften vor einer verzögerten Antwort.
-export async function snapshotPositions(page) {
+/// `holds`: weitere Elemente, die stehen bleiben müssen (der Behälter einer Liste, deren Platzhalter verschwindet).
+export async function snapshotPositions(page, holds = null) {
+  if (holds && (await mark(holds, "data-sweep-hold")) === 0) throw new Error("deferred.holds nicht gefunden");
   await page.evaluate(() => {
     let n = 0;
-    for (const el of document.querySelectorAll("button, a[href], input, select, textarea, h1, h2, h3, [role=tab]")) {
+    for (const el of document.querySelectorAll("button, a[href], input, select, textarea, h1, h2, h3, [role=tab], [data-sweep-hold]")) {
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
@@ -1265,14 +1268,14 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
     // regeln-panel und targets-pruefen-nicht-neu-gelesen, infrastructure-q8f3n). Ohne Animation steht nach jedem Scrollen
     // gleich das Ende da; ob und wohin die App scrollt, bleibt ihre Sache. Bewegung prüft der Sweep ohnehin nicht.
     await page.addStyleTag({ content: "html { scroll-behavior: auto !important; }" });
-    await state.open(page, { width, mobile });
+    await state.open(page, { width, mobile, deferred: release !== null });
     if (inject) await page.addStyleTag({ content: inject });
     if (prepare) await prepare(page);
     const where = `${state.name} @ ${width} px`;
     await settle(page, { where });
 
     if (release) {
-      await snapshotPositions(page);
+      await snapshotPositions(page, state.deferred.holds?.(page));
       release();
       await state.deferred.loaded(page).waitFor();
       await settle(page, { where });
