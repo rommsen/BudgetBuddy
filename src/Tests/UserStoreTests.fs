@@ -39,6 +39,23 @@ let userStoreTests =
             Expect.equal (addUserWith connect (fun () -> id) "  Kim " |> run) (Ok (UserId id)) "angelegt"
             Expect.equal (namesIn connect) [ "Roman"; "Lena"; "Kim" ] "am Ende"
 
+        testCase "ein Name mit genau 30 Zeichen ist erlaubt" <| fun () ->
+            let anchor, connect = usersDb ()
+            use _ = anchor
+            Expect.isOk (addUserWith connect Guid.NewGuid (String('x', 30)) |> run) "an der Grenze"
+
+        // Prüfen und Schreiben liefen ohne Transaktion: ein zweites Anlegen dazwischen ergab zwei Nutzer mit einem Namen.
+        testCase "legt ein zweites Gerät denselben Namen zwischen Prüfen und Schreiben an, gibt es ihn nur einmal" <| fun () ->
+            let anchor, connect = usersDb ()
+            use _ = anchor
+            // Das zweite Gerät wartet höchstens eine Sekunde auf die Sperre des ersten.
+            let impatient () = new SqliteConnection((connect ()).ConnectionString + ";Default Timeout=1")
+            let between () =
+                addUserWith impatient Guid.NewGuid "Kim" |> run |> ignore
+                Guid.NewGuid ()
+            Expect.isOk (addUserWith connect between "Kim" |> run) "das erste Gerät legt an"
+            Expect.equal (namesIn connect) [ "Roman"; "Lena"; "Kim" ] "einmal Kim"
+
         testCase "leer, zu lang und doppelt werden abgelehnt, auch beim Umbenennen, nichts ist gespeichert" <| fun () ->
             let anchor, connect = usersDb ()
             use _ = anchor

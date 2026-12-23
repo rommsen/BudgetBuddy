@@ -33,6 +33,10 @@ type Model = {
     Rename: Rename option
     /// Die Antwort auf ein Schreiben fehlt, der Hinweis steht bis zur nächsten Aktion.
     AnswerMissing: bool
+    /// Das letzte Neulesen scheiterte, die gezeigte Liste kann veraltet sein. Steht bis zum nächsten gelungenen Lesen.
+    RereadFailed: bool
+    /// Der Browser hat die Wahl nicht gespeichert (gesperrter Gerätespeicher). Steht bis zur nächsten Aktion.
+    DeviceNotRemembered: bool
 }
 
 type Msg =
@@ -41,6 +45,8 @@ type Msg =
     | Loaded of version: int * Result<User list, string>
     /// Dieses Gerät ist ab jetzt dieser Nutzer: merken und neu laden.
     | ChooseDeviceUser of UserId
+    /// Der Browser hat die Wahl nicht gespeichert, dieses Gerät hat weiter keinen (oder den alten) Nutzer.
+    | DeviceNotRemembered
     | NewNameTyped of string
     | Add
     | Added of Result<UserId, string list>
@@ -64,6 +70,7 @@ let isUserAction (msg: Msg) : bool =
     | CancelRename -> true
     | Load
     | Loaded _
+    | DeviceNotRemembered
     | Added _
     | Renamed _
     | WriteAnswerLost _ -> false
@@ -77,6 +84,8 @@ let initFor (device: UserId option) : Model = {
     Adding = None
     Rename = None
     AnswerMissing = false
+    RereadFailed = false
+    DeviceNotRemembered = false
 }
 
 /// Der Nutzer dieses Geräts, sofern die Liste geladen ist und ihn kennt.
@@ -91,6 +100,21 @@ let usersToChoose (model: Model) : User list option =
     match model.Users with
     | Success (_ :: _ as users) when (deviceUser model).IsNone -> Some users
     | _ -> None
+
+let deviceNotRememberedText = "Dieser Browser speichert hier nichts. BudgetBuddy kann sich nicht merken, wer du bist."
+let rereadFailedText = "Die Liste ließ sich nicht neu lesen und kann veraltet sein. Bitte die Seite neu laden."
+let answerAndRereadMissingText = "Keine Antwort vom Server, und die Liste ließ sich nicht neu lesen. Bitte die Seite neu laden und prüfen."
+
+/// Der gelbe Hinweis der Karte: der Ausgang ist offen oder die Liste kann veraltet sein.
+let hintText (model: Model) : string option =
+    match model.AnswerMissing, model.RereadFailed with
+    | true, true -> Some answerAndRereadMissingText
+    | true, false -> Some Persons.answerMissingText
+    | false, true -> Some rereadFailedText
+    | false, false -> None
+
+/// Der Platz des Hinweises in der Karte.
+let hintSlotId = "settings-users-hint"
 
 let renameLabel (name: string) : string = $"{name} umbenennen"
 
@@ -145,7 +169,7 @@ let private focusCmd (ports: UsersPorts) (rename: Rename option) : Cmd<Msg> =
 let private renameSaving (model: Model) = model.Rename |> Option.exists (fun r -> r.Saving)
 
 let updateWith (ports: UsersPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
-    let model = if isUserAction msg then { model with AnswerMissing = false } else model
+    let model = if isUserAction msg then { model with AnswerMissing = false; DeviceNotRemembered = false } else model
     match msg with
     // Der Start der App und das Öffnen der Einstellungen fragen beide: ein laufendes Lesen reicht.
     | Load when model.Users = Loading -> model, Cmd.none
@@ -157,11 +181,16 @@ let updateWith (ports: UsersPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         reload ports { model with Users = users }
 
     | Loaded (version, _) when version <> model.ReadVersion -> model, Cmd.none
-    | Loaded (_, Ok users) -> { model with Users = Success users }, Cmd.none
-    | Loaded (_, Error reason) -> { model with Users = Failure reason }, Cmd.none
+    | Loaded (_, Ok users) -> { model with Users = Success users; RereadFailed = false }, Cmd.none
+    | Loaded (_, Error reason) ->
+        match model.Users with
+        | Success _ -> { model with RereadFailed = true }, Cmd.none
+        | _ -> { model with Users = Failure reason }, Cmd.none
 
     | ChooseDeviceUser userId when model.Device = Some userId -> model, Cmd.none
-    | ChooseDeviceUser userId -> model, Cmd.ofEffect (fun _ -> ports.RememberDevice userId)
+    | ChooseDeviceUser userId -> model, Cmd.OfFunc.attempt ports.RememberDevice userId (fun _ -> DeviceNotRemembered)
+
+    | DeviceNotRemembered -> { model with DeviceNotRemembered = true }, Cmd.none
 
     | NewNameTyped name -> { model with NewName = name; AddErrors = [] }, Cmd.none
 

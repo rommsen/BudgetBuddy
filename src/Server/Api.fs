@@ -865,8 +865,8 @@ let private withChangedEntries
 let private decideNow (user: RequestUser) (command: Decision -> Async<Result<'T, string>>) =
     asUser user (fun () -> DateTime.UtcNow) command
 
-/// Das Kassenbuch für eine Anfrage von `user`. Jeder schreibende Endpoint läuft über `decideNow`, auch „Papier einordnen“,
-/// das nur Zustand schreibt.
+/// Das Kassenbuch für eine Anfrage von `user`. Jeder schreibende Endpoint läuft über `decideNow`, nur „Papier einordnen“
+/// über `asUserOr`, weil sein Fehler eine Liste ist.
 let ledgerApi (user: RequestUser) : LedgerApi = {
     // Die Sichten der Kassenbuch-Seite (ledger-q5w9c). Sie lesen die Zustandstabellen;
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
