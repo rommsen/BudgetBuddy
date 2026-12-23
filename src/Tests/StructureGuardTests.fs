@@ -425,7 +425,7 @@ let sqlAllowList : (string * string * string) list =
       "Ledger/Persistence.fs", "whereSql", "WHERE-Klausel aus buildFilterClause, Werte als @-Parameter"
       // Konstante Klauseln auf Modulebene (`let private ... = "..."`).
       "Ledger/Persistence.fs", "needsReviewSqlClause", "konstante Klausel für \"zu prüfen\""
-      "Ledger/Persistence.fs", "askLenaSqlClause", "konstante Klausel für \"Rückfrage Lena\""
+      "Ledger/Persistence.fs", "openQuestionSqlClause", "konstante Klausel für eine sichtbare offene Rückfrage"
       "Ledger/Persistence.fs", "onBudgetSqlClause", "konstante Klausel für ein Konto im Budget"
       // In `buildFilterClause` lokal aus Literalen gebaute Teilklauseln.
       "Ledger/Persistence.fs", "categoryClause", "Literal mit @categoryIds/@splitCategoryIds"
@@ -682,7 +682,6 @@ let private apiWirings =
       @"\bsaveComdirectCredentials\s*=\s*saveComdirectCredentialsWith\s+Persistence\.Settings\.getSetting\s+Persistence\.Settings\.setSetting\s+ComdirectAuthSession\.disconnect\b"
       // Speicherfehler der Einstellungen (ledger-nt03p): die `*With`-Wege sind mit werfendem Port getestet
       // (`SettingsSaveFailureTests`), hier bleibt der Anschluss an die echten Einstellungen.
-      @"\bsaveLenaFlagColor\s*=\s*saveLenaFlagColorWith\s+Ledger\.CommandHandlers\.saveLenaFlagColor\s*(?:\n\s*\n|\z)"
       @"\bsetDefaultAccount\s*=\s*setDefaultAccountWith\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
       @"\bsetQuickAddAccount\s*=\s*setQuickAddAccountWith\s+Persistence\.Settings\.setSetting\s*\n\s*\}"
       @"\btestComdirectConnection\s*=\s*fun\s*\(\)\s*->\s*testComdirectConnectionWith\s+Persistence\.Settings\.getSetting\s+ComdirectAuthSession\.livePorts\b"
@@ -916,7 +915,6 @@ let hostedServiceGuardTests =
                   "disconnectBank = fun () -> BankImport.disconnectBankWith liveImportPorts ComdirectAuthSession.disconnect\n"
                   "let private liveBerlinDay () : DateTime =\n    Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow\n\n"
                   "Today = liveBerlinDay\n"
-                  "saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor\n"
                   "setDefaultAccount = setDefaultAccountWith Persistence.Settings.setSetting\n"
                   "    setQuickAddAccount = setQuickAddAccountWith Persistence.Settings.setSetting\n}\n"
                   "DuplicateCandidates = Ledger.Persistence.loadDuplicateCandidates\n"
@@ -943,7 +941,6 @@ let hostedServiceGuardTests =
             Expect.isEmpty (findMissingApiWirings real) "richtig"
             for original, replacement, label in
                 [ "readSettingsForClient Persistence.Settings.getSetting", "readSettingsForClient (fun _ -> async.Return None)", "Einstellungen aus leerem Speicher"
-                  "saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor", "saveLenaFlagColorWith (fun _ -> async.Return (Ok ()))", "Lena-Farbe speichert nichts"
                   "setDefaultAccountWith Persistence.Settings.setSetting", "setDefaultAccountWith (fun _ _ _ -> async.Return ())", "Import-Konto wird nicht gespeichert"
                   "setQuickAddAccountWith Persistence.Settings.setSetting", "setQuickAddAccountWith (fun _ _ _ -> async.Return ())", "Quick-Add-Konto wird nicht gespeichert"
                   "saveSyncSettingsWith Persistence.Settings.setSetting", "saveSyncSettingsWith (fun _ _ _ -> async.Return ())", "Sync-Einstellungen schreiben nichts"
@@ -1465,27 +1462,30 @@ let ynabSecretsRemovalWiringTests =
             Expect.isFalse (isYnabSecretsRemovalWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
     ]
 
-/// `Program.fs` löscht nach `Persistence.initializeDatabase` und vor `app.Run` einmal `without_ynab_since` aus
-/// `settings` (ynab-sync-h9s8f). Das Verhalten prüft `SettingsSecretsTests.fs`, hier nur der Anschluss.
-let isWithoutYnabSinceRemovalWired (program: string) : bool =
+/// `Program.fs` löscht nach `Persistence.initializeDatabase` und vor `app.Run` einmal einen Schlüssel aus `settings`, den
+/// keine Stelle mehr liest. Das Verhalten prüft `SettingsSecretsTests.fs`, hier nur der Anschluss.
+let isSettingRemovalWired (removal: string) (program: string) : bool =
     Regex.IsMatch(
         fst (lex program),
-        @"Persistence\.initializeDatabase\s*\(\s*\)[\s\S]*?Persistence\.Settings\.removeStoredWithoutYnabSince\s*\(\s*\)[\s\S]*?app\.Run\s*\(")
+        @"Persistence\.initializeDatabase\s*\(\s*\)[\s\S]*?Persistence\.Settings\." + removal + @"\s*\(\s*\)[\s\S]*?app\.Run\s*\(")
 
 [<Tests>]
-let withoutYnabSinceRemovalWiringTests =
-    testList "Struktur-Wächter: der Serverstart löscht „ohne YNAB seit“ (ynab-sync-h9s8f)" [
-        testCase "Program.fs löscht without_ynab_since nach dem Anlegen der Datenbank" <| fun () ->
-            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
-            Expect.isTrue (isWithoutYnabSinceRemovalWired program) "sonst bleibt without_ynab_since in der Datenbank liegen"
+let settingRemovalWiringTests =
+    testList "Struktur-Wächter: der Serverstart löscht abgelöste Einstellungen" [
+        // „ohne YNAB seit“ (ynab-sync-h9s8f), Flag-Farbe für „Lena fragen“ (ledger-p2hd0).
+        for removal in [ "removeStoredWithoutYnabSince"; "removeStoredLenaFlagColor" ] do
+            testCase $"Program.fs ruft {removal} nach dem Anlegen der Datenbank" <| fun () ->
+                let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+                Expect.isTrue (isSettingRemovalWired removal program) "sonst bleibt der Wert in der Datenbank liegen"
 
-        testCase "Gegenbeweis: fehlender, zu früher, zu später oder auskommentierter Aufruf wird erkannt" <| fun () ->
-            let init = "Persistence.initializeDatabase()"
-            let call = "Persistence.Settings.removeStoredWithoutYnabSince ()"
-            let run = "app.Run()"
-            Expect.isTrue (isWithoutYnabSinceRemovalWired $"{init}\n{call}\n{run}") "richtig"
-            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{init}\n{run}") "fehlt"
-            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{call}\n{init}\n{run}") "vor dem Anlegen der Datenbank"
-            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{init}\n{run}\n{call}") "nach app.Run"
-            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
+            testCase $"Gegenbeweis {removal}: fehlender, zu früher, zu später oder auskommentierter Aufruf wird erkannt" <| fun () ->
+                let init = "Persistence.initializeDatabase()"
+                let call = $"Persistence.Settings.{removal} ()"
+                let run = "app.Run()"
+                let isWired = isSettingRemovalWired removal
+                Expect.isTrue (isWired $"{init}\n{call}\n{run}") "richtig"
+                Expect.isFalse (isWired $"{init}\n{run}") "fehlt"
+                Expect.isFalse (isWired $"{call}\n{init}\n{run}") "vor dem Anlegen der Datenbank"
+                Expect.isFalse (isWired $"{init}\n{run}\n{call}") "nach app.Run"
+                Expect.isFalse (isWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
     ]

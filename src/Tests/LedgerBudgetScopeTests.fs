@@ -61,7 +61,7 @@ let private seedThree () : Seeded =
 
 let private pageQuery (payee: string) (scope: LedgerAccountScope) : LedgerEntryPageQuery =
     { AccountId = None; Scope = scope; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
-      OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None
+      OnlyNeedsReview = false; QuestionFor = None; WithoutCategory = false; CategoryIds = []; DateFrom = None
       DateTo = None; Search = Some payee; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
       Sort = LedgerSort.defaultSort }
 
@@ -102,13 +102,16 @@ let serverTests =
             Expect.equal (getLedgerEntriesPage (pageQuery s.Payee OnlyBudgetAccounts) |> run).DeletedCount 1 "nur im Budget"
             Expect.equal (getLedgerEntriesPage (pageQuery s.Payee EveryAccount) |> run).DeletedCount 2 "alle Konten"
 
-        testCase "Die Zahl an „Lena“ folgt dem Umfang, „Zu prüfen“ zählt weiter alle Konten" <| fun () ->
+        testCase "Die Zahl an „An Lena“ folgt dem Umfang, „Zu prüfen“ zählt weiter alle Konten" <| fun () ->
             let s = seedThree ()
             let counts scope = getLedgerEntriesPage (pageQuery s.Payee scope) |> run
             let budgetBefore, everyBefore = counts OnlyBudgetAccounts, counts EveryAccount
             seedWith true true (LedgerAccountId s.OutsideAccount) s.Payee (DateTime(2026, 5, 5)) -1m |> ignore
-            Expect.equal (counts OnlyBudgetAccounts).AskLenaCount budgetBefore.AskLenaCount "Lena außerhalb zählt im Budget nicht"
-            Expect.equal (counts EveryAccount).AskLenaCount (everyBefore.AskLenaCount + 1) "über alle Konten schon"
+            let toLena (page: LedgerEntryPage) =
+                let (UserId lena) = lenaUser.Id
+                page.QuestionCounts |> Map.tryFind lena |> Option.defaultValue 0
+            Expect.equal (toLena (counts OnlyBudgetAccounts)) (toLena budgetBefore) "Lena außerhalb zählt im Budget nicht"
+            Expect.equal (toLena (counts EveryAccount)) (toLena everyBefore + 1) "über alle Konten schon"
             seedWith false false (LedgerAccountId s.OutsideAccount) s.Payee (DateTime(2026, 5, 6)) -1m |> ignore
             for scope, before in [ OnlyBudgetAccounts, budgetBefore; EveryAccount, everyBefore ] do
                 Expect.equal (counts scope).NeedsReviewCount (before.NeedsReviewCount + 1) $"{scope}: die ungeprüfte außerhalb zählt"
@@ -117,7 +120,7 @@ let serverTests =
             let s = seedThree ()
             let counted (scope: LedgerAccountScope) =
                 getLedgerPayeeSuggestions
-                    { AccountId = None; Scope = scope; IncludeDeleted = false; OnlyNeedsReview = false; OnlyAskLena = false
+                    { AccountId = None; Scope = scope; IncludeDeleted = false; OnlyNeedsReview = false; QuestionFor = None
                       WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = Some s.Payee
                       AmountMin = None; AmountMax = None; AmountDirection = AllDirections }
                 |> run
@@ -201,6 +204,7 @@ let private entryOn (accountId: Guid) : LedgerEntryView =
       Memo = None; CategoryName = None; CategoryId = None; CategoryGroupName = None; Reconciled = false
       SplitCategoryGroupNames = Map.empty; Splits = []; Origin = ValuedFromDepot; Removal = None; NeedsReview = false
       Flag = NoFlag; IsTransfer = false; TransferAccountId = None; AmountLockReason = None; SplitLockReason = None
+      OpenQuestion = None
       ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private shown (filter: AccountFilter) : Model =
@@ -294,36 +298,32 @@ let clientTests =
             Expect.equal (payeeChoicesScope reviewing) EveryAccount "alle Konten"
         }
 
-        // Bug (Review zu ledger-k4d2r): `applyFlagResult` zählte jede Buchung mit, auch eine, die nicht in die Sicht gehört.
-        test "Im Durchgehen ändert ein Lena-Flag die Zahl in „Alle im Budget“ nur bei einer Buchung im Budget" {
-            let asked = { Color = Some "purple"; Name = Some "Lena" }
-            let none : FlagState = { Color = None; Name = None }
+        // Bug (Review zu ledger-k4d2r): die Vorgängerin von `setQuestion` zählte jede Buchung mit, auch eine, die nicht in die Sicht gehört.
+        test "Im Durchgehen ändert eine Frage an Lena die Zahl in „Alle im Budget“ nur bei einer Buchung im Budget" {
             for account, change in [ depot, 0; giro, 1 ] do
                 let card = { entryOn account with NeedsReview = true }
-                let opened, _ = send ReviewOpened { shown AllAccounts with AskLenaCount = 2; LenaFlagColor = Success (Some "purple") }
+                let opened, _ = send ReviewOpened { shown AllAccounts with QuestionCounts = countsOf [ lenaUser.Id, 2 ]; Users = withLena }
                 let walking, _ = send (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ card ])) opened
-                let flagged, _ = send (LenaFlagSet (card.Id, AssignLena, Ok { Previous = none; Change = FlagChanged })) walking
-                Expect.equal flagged.AskLenaCount (2 + change) $"gefragt, {card.AccountId}"
-                let restored, _ = send (FlagRestored (card.Id, none, Ok { Previous = asked; Change = FlagChanged })) flagged
-                Expect.equal restored.AskLenaCount 2 $"zurückgenommen, {card.AccountId}"
+                let flagged, _ = send (QuestionAnswered (card.Id, AskUser lenaUser, Ok (lenaAsked card.Id))) walking
+                Expect.equal flagged.QuestionCounts (countsOf [ lenaUser.Id, 2 + change ]) $"gefragt, {card.AccountId}"
+                let withdrawn = questionOutcome card.Id (Some (toLena card.Id)) None
+                let restored, _ = send (QuestionUndone (undoLenaAsked card.Id, Ok withdrawn)) flagged
+                Expect.equal restored.QuestionCounts (countsOf [ lenaUser.Id, 2 ]) $"zurückgenommen, {card.AccountId}"
         }
 
-        // Bug (Review zu ledger-k4d2r): `applyFlagBatch` zog jede Buchung der Antwort ab, auch die eines anderen Kontos.
+        // Bug (Review zu ledger-k4d2r): die Vorgängerin von `applyQuestionBatch` zog jede Buchung der Antwort ab, auch die eines anderen Kontos.
         // Die Antwort kennt nur Ids: nicht geladene zählt der Server neu.
         test "Rückgängig einer Sammel-Rückfrage vom Depot lässt die Zahl in „Alle im Budget“ stehen und fragt sie neu ab" {
-            let asked = { Color = Some "purple"; Name = Some "Lena" }
-            let none : FlagState = { Color = None; Name = None }
             let undo (ids: Guid list) (model: Model) =
-                let items = ids |> List.map (fun id -> ({ EntryId = id; Previous = none }: FlagBatchChange))
-                let changed = ids |> List.map (fun id -> ({ EntryId = id; Previous = asked }: FlagBatchChange))
-                send (FlagBatchRestored (items, Ok { Changed = changed; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 })) model
-            let row = { entryOn giro with Flag = AskLena }
-            let all = { shown AllAccounts with Entries = Success [ row ]; AskLenaCount = 3 }
+                let changed = ids |> List.map (fun id -> batchChange (questionOutcome id (Some (toLena id)) None))
+                send (QuestionBatchUndone (Ok { Changed = changed; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 })) model
+            let row = let entry = entryOn giro in { entry with OpenQuestion = Some (toLena entry.Id) }
+            let all = { shown AllAccounts with Entries = Success [ row ]; QuestionCounts = countsOf [ lenaUser.Id, 3 ] }
             let elsewhere, sent = undo [ Guid.NewGuid(); Guid.NewGuid() ] all
-            Expect.equal elsewhere.AskLenaCount 3 "nicht geladen: bleibt bis zur Antwort"
+            Expect.equal elsewhere.QuestionCounts (countsOf [ lenaUser.Id, 3 ]) "nicht geladen: bleibt bis zur Antwort"
             Expect.contains sent RunRefreshTotals "neu abgefragt"
             let loaded, sent = undo [ row.Id ] all
-            Expect.equal loaded.AskLenaCount 2 "geladen: zählt sofort"
+            Expect.equal loaded.QuestionCounts (countsOf [ lenaUser.Id, 2 ]) "geladen: zählt sofort"
             Expect.isFalse (List.contains RunRefreshTotals sent) "ohne Abfrage"
         }
 

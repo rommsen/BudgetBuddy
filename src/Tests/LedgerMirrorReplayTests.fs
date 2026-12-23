@@ -114,9 +114,11 @@ let mirrorReplayTests =
                 if version = 1 then
                     Expect.isTrue e.Approved "Version 1 gilt als genehmigt"
                     Expect.isNone e.FlagColor "Version 1 ohne Flag"
+                    Expect.isNone e.OpenQuestion "Version 1 ohne Frage"
                 else
                     Expect.isFalse e.Approved "approved aus dem Ereignis"
-                    Expect.equal (e.FlagColor, e.FlagName) (Some "purple", Some "Lena") "Flag aus dem Ereignis"
+                    Expect.equal (e.FlagColor, e.FlagName) (None, None) "das Lena-Flag ist kein Flag mehr (ledger-p2hd0)"
+                    Expect.equal (e.OpenQuestion |> Option.map (fun q -> q.AskedUserId)) (Some lenaUser.Id) "sondern eine Frage an Lena"
 
         testCase "jedes Folge-Ereignis des Spiegels wirkt wie vor dem Ausbau" <| fun () ->
             let e = replayed (observedV 3 entry "ynab-1" :: followUps)
@@ -129,6 +131,7 @@ let mirrorReplayTests =
             Expect.equal e.Cleared Cleared "Cleared"
             Expect.isTrue e.Approved "genehmigt"
             Expect.equal (e.FlagColor, e.FlagName) (Some "blue", None) "Flag"
+            Expect.isNone e.OpenQuestion "das andere Flag beendet die Frage aus dem Lena-Flag"
             Expect.equal e.TransferEntryId (Some counterpart) "Gegenbuchung"
             Expect.equal e.SplitTransferCounterparts (Map [ "sub-1", splitCounterpart ]) "Gegenbuchung der Split-Zeile"
             Expect.equal e.Removal (Some DeletionObservedInYnab) "in YNAB gelöscht"

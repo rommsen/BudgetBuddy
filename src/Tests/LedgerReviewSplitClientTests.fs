@@ -36,6 +36,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Removal = None
       NeedsReview = true
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -86,7 +87,7 @@ let private reviewing (rows: LedgerEntryView list) : Model =
             TotalCount = List.length rows
             Categories = Success categories
             CategoriesLoadedAt = Some DateTime.Now
-            LenaFlagColor = Success (Some "purple")
+            Users = withLena
             DetailForm = DetailSheet }
     let opened = step ReviewOpened model
     step (ReviewQueueLoaded (opened.ReviewGeneration, Ok rows)) opened

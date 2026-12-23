@@ -90,7 +90,7 @@ let private pageIdsOf (account: LedgerAccountId) (includeDeleted: bool) : Guid l
           LocallyRemoved = 0
           IncludeDeleted = includeDeleted
           OnlyNeedsReview = false
-          OnlyAskLena = false
+          QuestionFor = None
           WithoutCategory = false
           CategoryIds = []
           DateFrom = None

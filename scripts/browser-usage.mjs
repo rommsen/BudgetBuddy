@@ -118,7 +118,7 @@ export const FLOWS = {
   "barabhebung-aufteilen": "Einen Teil einer Buchung als Barabhebung aufs Bar-Konto übertragen.",
   "buchung-pruefen": "Eine Buchung als geprüft markieren, am PC an der Zeile, am Handy per Wisch.",
   "pruefliste-abarbeiten": "Die letzte Buchung unter Zu prüfen prüfen, danach steht Alles geprüft.",
-  "lena-fragen": "Für eine Buchung Lena fragen.",
+  "rueckfrage": "Am PC zu einer Buchung Lena fragen und zurücknehmen, dann mit drei Nutzern Max über die Auswahl fragen.",
   "mehrfachauswahl": "Am Handy Buchungen auswählen, alle wählen und die Auswahl aufheben.",
   "abrufen": "Über Abrufen mit Push-TAN abrufen und das Ergebnis lesen.",
   "regel-aus-buchung": "Am Handy aus einer Buchung im Kassenbuch eine Regel anlegen, vorbelegt mit Payee und Kategorie, danach steht wieder die Buchung da.",

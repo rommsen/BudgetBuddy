@@ -26,7 +26,7 @@ let private categories : YnabCategory list =
     [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false }
       { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m); Hidden = false } ]
 
-/// Eine Buchung mit Kategorie, Payee "Rewe", Memo "Brot", Flag "Lena", noch zu prüfen.
+/// Eine Buchung mit Kategorie, Payee "Rewe", Memo "Brot", einer offenen Frage an Lena, noch zu prüfen.
 let private entryOf (n: int) (amount: decimal) : LedgerEntryView =
     { UserName = None; Id = Guid.Parse $"0195f8a0-0000-7000-8000-{n:D12}"
       AccountId = account
@@ -43,7 +43,8 @@ let private entryOf (n: int) (amount: decimal) : LedgerEntryView =
       Origin = MirroredFromYnab
       Removal = None
       NeedsReview = true
-      Flag = AskLena
+      Flag = NoFlag
+      OpenQuestion = Some (toLena (Guid.Parse $"0195f8a0-0000-7000-8000-{n:D12}"))
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -78,10 +79,10 @@ let private ledger (detail: LedgerEntryView) : Model =
         TotalAmount = eur -500m
         HasMoreEntries = true
         NeedsReviewCount = 5
-        AskLenaCount = 5
+        QuestionCounts = countsOf [ lenaUser.Id, 5 ]
         Categories = Success categories
         CategoriesLoadedAt = Some DateTime.Now
-        LenaFlagColor = Success (Some "purple")
+        Users = withLena
         DetailFor = Some detail
         DetailForm = DetailSheet }
 
@@ -92,8 +93,7 @@ let private entriesOf (model: Model) : LedgerEntryView list = model.Entries |> R
 let private changedCategory : CategoryChangeOutcome =
     { Previous = Some food; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
-let private flagOutcome : FlagOutcome =
-    { Previous = { Color = Some "purple"; Name = Some lenaFlagName }; Change = FlagChanged }
+let private withdrawnOutcome (entryId: Guid) : QuestionOutcome = questionOutcome entryId (Some (toLena entryId)) None
 
 let private memoOutcome : MemoOutcome =
     { PreviousMemo = Some "Brot"; CurrentMemo = Some "Milch"; MemoChange = MemoChanged }
@@ -178,10 +178,10 @@ let private searchFor (text: string) =
             || splitNames |> List.exists (Some >> contains text) }
 
 let private onlyLena =
-    { Name = "Chip Rückfrage Lena"
-      Filters = { noFilters with OnlyAskLena = true }
+    { Name = "Chip An Lena"
+      Filters = { noFilters with QuestionFor = Some lenaUser.Id }
       OnlyNeedsReview = false
-      Fits = fun e -> e.Flag = AskLena }
+      Fits = fun e -> e.OpenQuestion |> Option.exists (fun q -> q.AskedUserId = lenaUser.Id) }
 
 let private reviewChip = { noFilter with Name = "Chip Zu prüfen"; OnlyNeedsReview = true }
 
@@ -190,7 +190,7 @@ let private reviewChip = { noFilter with Name = "Chip Zu prüfen"; OnlyNeedsRevi
 /// Ein Einzelweg: die Antwort des Servers für die Buchung und der erwartete Stand danach. `Miss`: ein Filter, zu dem
 /// die Buchung vorher passt und danach nicht (`None`: der Weg ändert nichts, was ein Filter prüft). `Hit`: ein Filter,
 /// zu dem sie vorher nicht passt (ausgegraut) und danach wieder (`None`: kein Filter trifft den neuen Stand gezielt,
-/// es gibt keinen für Übertrag, ohne Flag oder geprüft).
+/// es gibt keinen für Übertrag, ohne Frage oder geprüft).
 type private Way =
     { Name: string
       Answer: LedgerEntryView -> Msg
@@ -199,7 +199,7 @@ type private Way =
       Hit: Scenario option }
 
 let private ways : Way list =
-    let notLena (e: LedgerEntryView) = { e with Flag = NoFlag }
+    let notLena (e: LedgerEntryView) = { e with OpenQuestion = None }
     [ { Name = "Kategorie"
         Answer = fun e -> EntryCategorySet (e.Id, Some home.CategoryId, Ok changedCategory)
         After = withHome
@@ -235,13 +235,13 @@ let private ways : Way list =
         After = fun e -> { asSplit e with Amount = eur -60m }
         Miss = Some amountUpTo50
         Hit = Some amountFrom50 }
-      { Name = "Flag"
-        Answer = fun e -> LenaFlagSet (e.Id, WithdrawLena, Ok flagOutcome)
+      { Name = "Rückfrage"
+        Answer = fun e -> QuestionAnswered (e.Id, WithdrawQuestion (toLena e.Id).QuestionId, Ok (withdrawnOutcome e.Id))
         After = notLena
         Miss = Some onlyLena
         Hit = None }
-      { Name = "Flag Rückgängig"
-        Answer = fun e -> FlagRestored (e.Id, { Color = None; Name = None }, Ok flagOutcome)
+      { Name = "Rückfrage Rückgängig"
+        Answer = fun e -> QuestionUndone (undoLenaAsked e.Id, Ok (withdrawnOutcome e.Id))
         After = notLena
         Miss = Some onlyLena
         Hit = None }
@@ -391,7 +391,7 @@ type private LateEvent =
     | SecondTotals
 
 let private page (count: int) (amount: decimal) : LedgerEntryPage =
-    { Entries = []; TotalCount = count; TotalAmount = eur amount; DeletedCount = 0; NeedsReviewCount = 5; AskLenaCount = 5; WithoutCategoryCount = 0 }
+    { Entries = []; TotalCount = count; TotalAmount = eur amount; DeletedCount = 0; NeedsReviewCount = 5; QuestionCounts = countsOf [ lenaUser.Id, 5 ]; WithoutCategoryCount = 0 }
 
 // ledger-mmh7k
 [<Tests>]

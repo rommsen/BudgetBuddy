@@ -50,9 +50,6 @@ let init () : Model * Cmd<Msg> =
         Feedback = None
         Flash = None
         BankFlashPending = false
-        LenaFlagColorInput = ""
-        LenaFlag = { SavedColor = None; SuggestedColor = None }
-        LenaFlagLoadError = None
         ComdirectConnectionValid = NotAsked
         ComdirectAuthPending = false
         ComdirectTanConfirm = NotAsked
@@ -73,7 +70,7 @@ let init () : Model * Cmd<Msg> =
         Users = Users.initFor (DeviceUser.read ())
     }
     // Die Nutzer lädt schon der Start der App: „Wer bist du?“ steht vor jeder Seite.
-    model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg LoadLenaFlagSettings; Cmd.ofMsg (UsersMsg Users.Load) ]
+    model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg (UsersMsg Users.Load) ]
 
 /// "Bank trennen" schreibt und wird nie wiederholt. `call` ist der Remoting-Aufruf, unter .NET ein
 /// Ersatz. Geht die Antwort verloren, ist das `BankDisconnectAnswerLost`: ein eigener Fall, kein Text
@@ -608,52 +605,6 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         reread,
         NoOp
 
-    | LoadLenaFlagSettings ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Retry.reading Api.settings.getLenaFlagSettings)
-                ()
-                (Ok >> LenaFlagSettingsLoaded)
-                (fun ex -> Error ex.Message |> LenaFlagSettingsLoaded)
-        { model with LenaFlagLoadError = None }, cmd, NoOp
-
-    | LenaFlagSettingsLoaded (Ok settings) ->
-        { model with
-            LenaFlagLoadError = None
-            LenaFlag = settings
-            LenaFlagColorInput = lenaFlagColorPreselection settings |> Option.defaultValue "" },
-        Cmd.none,
-        NoOp
-
-    | LenaFlagSettingsLoaded (Error err) ->
-        // Ein Zustand der Karte (Kann-Sammlung ledger Punkt 152): rot in der Karte mit „Erneut versuchen“.
-        { model with LenaFlagLoadError = Some $"Lena-Farbe nicht geladen: {err}" }, Cmd.none, NoOp
-
-    | UpdateLenaFlagColorInput value ->
-        { model with LenaFlagColorInput = value }, Cmd.none, NoOp
-
-    | SaveLenaFlagColor ->
-        let color = if String.IsNullOrWhiteSpace model.LenaFlagColorInput then None else Some model.LenaFlagColorInput
-        let cmd =
-            Cmd.OfAsync.either
-                Api.settings.saveLenaFlagColor
-                color
-                (fun result -> LenaFlagColorSaved (color, result))
-                (fun ex -> LenaFlagColorSaved (color, Error (SettingsError.DatabaseError ("save", ex.Message))))
-        model, cmd, NoOp
-
-    | LenaFlagColorSaved (color, Ok _) ->
-        let saved, cmd =
-            savedForm
-                LenaSection
-                { model with
-                    LenaFlag = { model.LenaFlag with SavedColor = color }
-                    EditingSection = None }
-        saved, cmd, NoOp
-
-    | LenaFlagColorSaved (_, Error err) ->
-        formFault LenaSection err model, Cmd.none, NoOp
-
     | SetDefaultAccount accountId ->
         let cmd =
             Cmd.OfAsync.either
@@ -849,8 +800,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         NoOp
 
     | CancelEditing ->
-        // Ein verworfener Entwurf der Lena-Farbe fällt auf den geladenen Stand zurück. Verworfene
-        // Zugangsdaten verschwinden ganz: blieben sie stehen, gingen sie beim nächsten Speichern mit.
+        // Verworfene Zugangsdaten verschwinden ganz: blieben sie stehen, gingen sie beim nächsten Speichern mit.
         { model with
             EditingSection = None
             ComdirectClientIdInput = ""
@@ -860,8 +810,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             IngUserIdInput = ""
             IngPinInput = ""
             IngPick = None
-            IngDepotPick = []
-            LenaFlagColorInput = lenaFlagColorPreselection model.LenaFlag |> Option.defaultValue "" },
+            IngDepotPick = [] },
         Cmd.none,
         NoOp
 

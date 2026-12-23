@@ -1,7 +1,7 @@
 module SettingsSaveFailureTests
 
-// Bestandsreview ledger 2026-12-05, Gruppe G3 (ledger-nt03p): `setDefaultAccount`, `setQuickAddAccount` und
-// `saveLenaFlagColor` gaben bei einer Ausnahme beim Speichern `ex.Message` an den Client. Die Seite zeigte etwa „Nicht
+// Bestandsreview ledger 2026-12-05, Gruppe G3 (ledger-nt03p): `setDefaultAccount` und
+// `setQuickAddAccount` gaben bei einer Ausnahme beim Speichern `ex.Message` an den Client. Die Seite zeigte etwa „Nicht
 // gespeichert: Netzwerkfehler: Failed to save …“, englisch, roh und als Netzwerkfehler eingeordnet. Jetzt geht ein
 // fester Satz hinaus, die Ausnahme ins Server-Log. Standard-Budget und YNAB-Token gibt es seit ynab-sync-km6rx nicht mehr.
 
@@ -67,20 +67,6 @@ let tests =
                 Expect.equal (save set |> run) (Ok ()) "gespeichert"
                 Expect.equal (List.ofSeq writes) [ key, value, false ] "Schlüssel, Wert, unverschlüsselt"
 
-        testCase "Lena-Farbe: eine Ausnahme beim Speichern ergibt den festen Satz, die Ausnahme steht im Server-Log" <| fun () ->
-            let secret = secretText ()
-            let result, log =
-                serverLogOf (fun () ->
-                    saveLenaFlagColorWith (fun _ -> async { return raise (InvalidOperationException secret) }) (Some "red")
-                    |> run)
-            Expect.equal
-                result
-                (Error (SettingsError.DatabaseError ("save_lena_flag_color", "Der Grund steht im Server-Log.")))
-                "fester Satz"
-            Expect.isFalse ((sprintf "%A" result).Contains secret) "kein Text der Ausnahme in der Antwort"
-            Expect.stringContains log secret "die Ausnahme steht im Server-Log"
-            Expect.stringContains log "InvalidOperationException" "samt Typ und Stack"
-
         testCase "Sync-Einstellungen: eine Ausnahme beim Speichern ergibt den festen Satz, die Ausnahme steht im Server-Log" <| fun () ->
             let secret = secretText ()
             let result, log =
@@ -96,14 +82,4 @@ let tests =
             Expect.isFalse ((sprintf "%A" result).Contains secret) "kein Text der Ausnahme in der Antwort"
             Expect.stringContains log secret "die Ausnahme steht im Server-Log"
             Expect.stringContains log "InvalidOperationException" "samt Typ und Stack"
-
-        testCase "Lena-Farbe: eine Ablehnung der Prüfung bleibt der Satz der Prüfung" <| fun () ->
-            let result = saveLenaFlagColorWith (fun _ -> async.Return (Error "Unbekannte Farbe")) (Some "lila") |> run
-            Expect.equal result (Error (SettingsError.DatabaseError ("validation", "Unbekannte Farbe"))) "Satz der Prüfung"
-
-        testCase "Lena-Farbe: die Farbe geht an den Befehl" <| fun () ->
-            let seen = ResizeArray<string option>()
-            let result = saveLenaFlagColorWith (fun color -> async { seen.Add color; return Ok () }) (Some "red") |> run
-            Expect.equal result (Ok ()) "gespeichert"
-            Expect.equal (List.ofSeq seen) [ Some "red" ] "Farbe"
     ]

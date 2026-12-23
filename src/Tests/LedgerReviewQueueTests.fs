@@ -49,6 +49,7 @@ let private view (id: string) (date: DateTime) (held: bool) : LedgerEntryView =
       Reconciled = false
       NeedsReview = true
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -186,6 +187,7 @@ let categorySettingTests =
         testCase "genau die Ereignisse der Liste ändern Kategorie oder Splits, jedes Ereignis wird geprüft" <| fun () ->
             let entryId = newEntryId ()
             let eventOf (body: LedgerEventBody) = ev entryId romanInBb body
+            let questionId = Guid.NewGuid()
             let bodies =
                 Reflection.FSharpType.GetUnionCases typeof<LedgerEventBody>
                 |> Array.map (fun c ->
@@ -194,6 +196,9 @@ let categorySettingTests =
                 // ledger-xbgv2: das Rückgängig des Ersetzens gilt nur auf einer der drei Buchungen, die es nennt.
                 |> List.map (function
                     | CounterpartTakeoverRevokedInBb p -> CounterpartTakeoverRevokedInBb { p with ImportEntryId = entryId }
+                    // ledger-p2hd0: Erledigen und Zurücknehmen gelten nur für die offene Frage (`asked`).
+                    | EntryQuestionResolved _ -> EntryQuestionResolved questionId
+                    | EntryQuestionWithdrawn _ -> EntryQuestionWithdrawn questionId
                     | other -> other)
             let created = Ledger.Domain.apply None (eventOf (comdirect (LedgerAccountId (Guid.NewGuid())) at))
             let categorized = { created with Category = Some food; LinkedToYnab = true }
@@ -205,6 +210,7 @@ let categorySettingTests =
                 { categorized with
                     PendingReplacement =
                         Some { Kind = Ledger.Domain.Replace; OldYnabTransactionId = "x"; NewImportId = "x" } }
+            let asked = Ledger.Domain.apply (Some categorized) (eventOf (EntryQuestionAsked { QuestionId = questionId; AskedUserId = lenaUser.Id }))
             let categorizationOf (e: Ledger.Domain.Entry) = e.Category, e.Splits
             let isCreation (body: LedgerEventBody) =
                 try Ledger.Domain.apply None (eventOf body) |> ignore; true
@@ -215,7 +221,7 @@ let categorySettingTests =
                 if isCreation body then true
                 else
                     let outcomes =
-                        [ categorized; waiting; discarded; replacing ]
+                        [ categorized; waiting; discarded; replacing; asked ]
                         |> List.choose (fun before ->
                             try Some (categorizationOf (Ledger.Domain.apply (Some before) (eventOf body)) <> categorizationOf before)
                             with :? InvalidOperationException -> None)

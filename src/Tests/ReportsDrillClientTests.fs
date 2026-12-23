@@ -174,7 +174,7 @@ let entryTests =
                   TotalAmount = eur -5m
                   DeletedCount = 0
                   NeedsReviewCount = 0
-                  AskLenaCount = 0
+                  QuestionCounts = Map.empty
                   WithoutCategoryCount = 2 }
             Expect.equal ((entriesOfPage page).Lines |> List.map (fun e -> e.Date.Day, e.Amount)) [ 20, 2m; 2, 3m ] "Liste"
             // ledger-gssdy: die Ausgabe steht positiv und bleibt neutral, eine Erstattung wäre grün. Eine verworfene
@@ -427,7 +427,7 @@ let flowTests =
                   TotalAmount = eur -1836m
                   DeletedCount = 0
                   NeedsReviewCount = 0
-                  AskLenaCount = 0
+                  QuestionCounts = Map.empty
                   WithoutCategoryCount = 612 }
             let opened = update (OpenDrill (UncategorizedSubject, None, Some (m 2026 11))) loaded
             let shown = update (DrillLoaded (opened.DrillLoad, Ok (entriesOfPage page))) opened
@@ -512,7 +512,7 @@ let ledgerTests =
                             SelectedFilter = Some (Components.Ledger.Types.OneAccount (Guid.NewGuid()))
                             OnlyNeedsReview = true
                             SearchDraft = "Rewe"
-                            Filters = { Components.Ledger.Types.noFilters with OnlyAskLena = true; AmountMin = Some 5m; Search = Some "Rewe" } } }
+                            Filters = { Components.Ledger.Types.noFilters with QuestionFor = Some lenaUser.Id; AmountMin = Some 5m; Search = Some "Rewe" } } }
             let model, cmd = State.update (State.ReportsMsg ShowDrillInLedger) busy
             Expect.equal model.Ledger.SelectedFilter (Some Components.Ledger.Types.AllAccounts) "Alle Konten"
             Expect.isFalse model.Ledger.OnlyNeedsReview "Chip „Zu prüfen“ aus"

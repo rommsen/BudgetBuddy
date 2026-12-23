@@ -178,6 +178,7 @@ module private Screen =
           Removal = None
           NeedsReview = true
           Flag = NoFlag
+          OpenQuestion = None
           IsTransfer = false
           TransferAccountId = None
           AmountLockReason = None
@@ -335,7 +336,7 @@ let viewTests =
             Expect.equal (reviewCategoryValue inside Screen.valuation) ReviewMissing "im Budget fehlt die Kategorie"
 
         testCase "die Tastenleiste im Durchgehen nennt K und A nur im Budget" <| fun () ->
-            let keys isOnBudget = reviewKeysFor isOnBudget Screen.valuation |> List.map fst
+            let keys isOnBudget = reviewKeysFor withLena isOnBudget Screen.valuation |> List.map fst
             Expect.equal (keys outsideBudget) [ "Enter"; "S"; "L"; "Z"; "Esc" ] "außerhalb"
             Expect.equal (keys inBudget) [ "Enter"; "S"; "K"; "A"; "L"; "Z"; "Esc" ] "im Budget"
 

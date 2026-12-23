@@ -416,7 +416,7 @@ let commandTests =
             |> Async.RunSynchronously
             let loaded = entryOf entryId
             Expect.equal loaded.PayeeWriteBackFailure.Value.BaselinePayee (Some bankPayee) "Baseline aus der Datenbank"
-            let view = ReadModel.toEntryView Map.empty Map.empty DecidedInBb loaded
+            let view = ReadModel.toEntryView Map.empty Map.empty Map.empty DecidedInBb loaded
             Expect.equal view.Payee (Some "Rewe") "die Sicht trägt den neuen Payee"
             let replayed = eventsOf entryId |> List.map (fun r -> r.Event) |> replay |> Option.get
             Expect.equal loaded replayed "gelesener Zustand gleich Replay des Logs"

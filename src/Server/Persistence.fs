@@ -874,6 +874,22 @@ module Settings =
         if removeWithoutYnabSinceOn conn DateTime.UtcNow then
             printfn "Einstellung „ohne YNAB seit“ gelöscht"
 
+    /// Der Schlüssel der früheren Flag-Farbe für „Lena fragen“. Seit ledger-p2hd0 liest ihn keine Stelle mehr.
+    let lenaFlagColorKey = "lena_flag_color"
+
+    /// Die Marke des einmaligen Löschens von `lenaFlagColorKey` in `settings_migrations`.
+    let lenaFlagColorRemovalName = "remove-lena-flag-color"
+
+    /// Löscht beim Start einmal `lenaFlagColorKey` hinter der Marke `lenaFlagColorRemovalName`.
+    let removeLenaFlagColorOn (conn: SqliteConnection) (appliedAt: DateTime) : bool =
+        removeSettingsOnceOn lenaFlagColorRemovalName [ lenaFlagColorKey ] conn appliedAt
+
+    /// `removeLenaFlagColorOn` auf der Datenbank der Anwendung, beim Serverstart.
+    let removeStoredLenaFlagColor () : unit =
+        use conn = getConnection ()
+        if removeLenaFlagColorOn conn DateTime.UtcNow then
+            printfn "Einstellung „Flag-Farbe für Lena“ gelöscht"
+
 // ============================================
 // Sync Sessions Persistence
 // ============================================

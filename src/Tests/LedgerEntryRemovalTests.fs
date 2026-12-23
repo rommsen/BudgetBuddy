@@ -200,7 +200,7 @@ let readModelTests =
     testList "Grund der Löschung: Lesesicht (ledger-k2p9w)" [
         testCase "toEntryView nennt den Spiegel-Fall gelöscht" <| fun () ->
             let entry = stateAfter [ EntryDeletionObservedInYnab ]
-            let view = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab entry
+            let view = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab entry
             Expect.equal view.Removal (Some RemovedDeleted) "gelöscht"
             Expect.equal
                 view.AmountLockReason
@@ -208,7 +208,7 @@ let readModelTests =
                 "Sperrgrund des Betrags"
 
         testCase "toEntryView liefert für jede Ursache das Wort, eine lebende Buchung keins" <| fun () ->
-            let view entry = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab entry
+            let view entry = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab entry
             Expect.isNone (view (stateAfter [])).Removal "lebt"
             Expect.equal (view (stateAfter [ merged () ])).Removal (Some RemovedMerged) "zusammengelegt"
             Expect.equal (view (stateAfter [ deletedInBb ])).Removal (Some RemovedDeleted) "in BB gelöscht"
@@ -298,7 +298,7 @@ let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
       LocallyRemoved = 0
       IncludeDeleted = true
       OnlyNeedsReview = false
-      OnlyAskLena = false
+      QuestionFor = None
       WithoutCategory = false
       CategoryIds = []
       DateFrom = None

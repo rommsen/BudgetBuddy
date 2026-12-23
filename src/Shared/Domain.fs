@@ -990,13 +990,10 @@ type LedgerAccountKindView =
     | LedgerCashAccount
     | LedgerSecuritiesAccount
 
-/// Das Flag einer Buchung, gedeutet (ADR 0032): roh im Log/Zustand nur Farbe und
-/// Name, hier die drei Fälle, die das Kassenbuch unterscheidet. `AskLena` erkennt
-/// den Flag-Namen "Lena" (nach Trim, ohne Beachtung der Groß-/Kleinschreibung),
-/// `Marked` jedes andere gesetzte Flag (auch nur eine Farbe ohne Namen).
+/// Das Flag einer Buchung (ADR 0032): *Markiert* ist jedes gesetzte Flag, auch nur eine Farbe ohne Namen. Rückfragen sind
+/// seit ledger-p2hd0 kein Flag mehr (`OpenQuestionView`).
 type LedgerFlag =
     | NoFlag
-    | AskLena
     | Marked
 
 /// Wie ein Flag im Kassenbuch heisst. `None` bei `NoFlag`: kein Flag zeigt kein
@@ -1004,8 +1001,19 @@ type LedgerFlag =
 let flagLabel (flag: LedgerFlag) : string option =
     match flag with
     | NoFlag -> None
-    | AskLena -> Some "Rückfrage Lena"
     | Marked -> Some "Markiert"
+
+/// Die offene Rückfrage einer Buchung, wie die Anzeige sie braucht (ledger-p2hd0). Die Namen sind die heutigen
+/// (`users`), im Ereignis stehen nur die Ids.
+type OpenQuestionView = {
+    QuestionId: Guid
+    AskedUserId: UserId
+    AskedUserName: string
+    AskedByUserId: UserId
+    AskedByUserName: string
+    /// Zeitpunkt der Frage in UTC.
+    AskedAt: DateTime
+}
 
 /// Ein Konto in der Kontoauswahl. Kein Kontostand als Feld: der Stand ist die Summe
 /// der Buchungen (ADR 0016/0017) und wird aus der geladenen Liste gerechnet.
@@ -1149,6 +1157,9 @@ type LedgerEntryView = {
     NeedsReview: bool
     /// Das gedeutete Flag der Buchung (ADR 0032).
     Flag: LedgerFlag
+    /// Die offene Rückfrage (ledger-p2hd0), höchstens eine. `None` ohne Frage und bei einer Buchung, die nicht zählt oder
+    /// als unsicheres Duplikat wartet: dort bleibt die Frage gespeichert, die Anzeige blendet sie aus.
+    OpenQuestion: OpenQuestionView option
     /// Die Buchung ist ein Übertrag (rohes `transfer_account_id` oder aufgelöste
     /// Gegenbuchung, ADR 0048). Ein Übertrag trägt ein Ziel und ist darum nicht
     /// "ohne Kategorie".
@@ -1341,70 +1352,41 @@ type ReviewMarkOutcome = {
 }
 
 // ============================================
-// Lena fragen: Flag setzen (ADR 0056, ledger-xfjcp)
+// Rückfrage an einen Nutzer (ledger-p2hd0)
 // ============================================
 
-/// Die sechs Farben, die YNAB für ein Flag kennt (Wert wie in `flag_color`).
-let ynabFlagColors : string list = [ "red"; "orange"; "yellow"; "green"; "blue"; "purple" ]
-
-/// Der Name, unter dem BB das Flag "Rückfrage Lena" führt (ADR 0056, Punkt 2).
-let lenaFlagName = "Lena"
-
-/// Der Grund, wenn die Einstellung `lena_flag_color` fehlt oder keine YNAB-Farbe ist
-/// (ADR 0056, Punkt 1). Der Server lehnt den Befehl damit ab, das Detail nennt ihn als
-/// Grund der gesperrten Aktion.
-let lenaColorMissingReason = "In den Einstellungen die Flag-Farbe für Lena wählen"
-
-/// Das rohe Flag einer Buchung, wie YNAB es führt: Farbe und Name. Die Antwort der Flag-
-/// Befehle trägt den Vorzustand in dieser Form, "Rückgängig" schickt ihn zurück (auch ein
-/// anderes Flag wie *Markiert*, ADR 0056, Punkt 2).
-type FlagState = {
-    Color: string option
-    Name: string option
-}
-
-/// Hat der Befehl das Flag geändert? `FlagUnchanged`: Ziel gleich Ist, weder Ereignis noch
-/// YNAB-Aufruf (ADR 0056, Punkt 3).
-type FlagChange =
-    | FlagChanged
-    | FlagUnchanged
-
-/// Antwort von `setLenaFlag` und `restoreFlag` (ADR 0056, Punkt 3).
-type FlagOutcome = {
-    /// Das Flag vor dem Befehl, Grundlage für "Rückgängig".
-    Previous: FlagState
-    Change: FlagChange
-}
-
-/// Ziel von `setLenaFlag`: die Rückfrage setzen oder zurücknehmen.
-type LenaFlagTarget =
-    | AssignLena
-    | WithdrawLena
-
-/// Eine Buchung, deren Flag der Stapel geändert hat: ihr Vorzustand, zugleich die Eingabe
-/// des gemeinsamen "Rückgängig" (`restoreFlagBatch`, ledger-y54gr).
-type FlagBatchChange = {
+/// „Rückgängig“ nach Fragen, „Erledigt“ und „Zurücknehmen“: welche Frage gerade offen sein muss (`None`: keine) und
+/// welche danach wieder gilt (`None`: keine). Er nennt nur Ids, Fragenden, Gefragten und Zeitpunkt liest der Server aus
+/// dem Log.
+type QuestionUndo = {
     EntryId: Guid
-    Previous: FlagState
+    ExpectedQuestionId: Guid option
+    PreviousQuestionId: Guid option
 }
 
-/// Antwort der Flag-Stapel-Befehle. `Changed`: je geänderter Buchung ein Eintrag.
-/// `UnchangedCount`: Ziel gleich Ist (kein Ereignis). `FailedCount`:
-/// gelöscht oder unbekannt (kein Ereignis).
-type FlagBatchOutcome = {
-    Changed: FlagBatchChange list
+/// Der Stand einer Buchung nach einem Befehl zur Rückfrage.
+type QuestionOutcome = {
+    /// Die jetzt offene Frage.
+    Question: OpenQuestionView option
+    /// Der Weg zurück. `None`: der Befehl hat nichts geändert, es gibt kein Ereignis.
+    Undo: QuestionUndo option
+}
+
+/// Eine Buchung, deren Rückfrage der Stapel geändert hat. `Undo` ist die Eingabe des gemeinsamen „Rückgängig“.
+type QuestionBatchChange = {
+    Question: OpenQuestionView option
+    Undo: QuestionUndo
+}
+
+/// Antwort der Stapel-Befehle zur Rückfrage. `Changed`: je geänderter Buchung ein Eintrag.
+type QuestionBatchOutcome = {
+    Changed: QuestionBatchChange list
+    /// Ohne Ereignis: schon im Zielstand, beim Zurücknehmen auch eine Frage an den Nutzer selbst („Erledigt“ schließt sie).
     UnchangedCount: int
+    /// Gelöscht, unbekannt oder beim „Rückgängig“ inzwischen von jemandem umgefragt (kein Ereignis).
     FailedCount: int
     /// Übersprungen, weil die Buchung als unsicheres Duplikat wartet (ADR 0093 Punkt 6).
     HeldCount: int
-}
-
-/// Die Einstellung für "Lena fragen" (ADR 0056, Punkt 1): die Farbe, die Roman in YNAB
-/// "Lena" genannt hat, und der Vorschlag (Farbe der jüngsten gespiegelten Buchung mit
-/// Flag-Name "Lena").
-type LenaFlagSettings = {
-    SavedColor: string option
-    SuggestedColor: string option
 }
 
 // ============================================
@@ -1764,9 +1746,9 @@ type LedgerEntryPageQuery = {
     LocallyRemoved: int
     IncludeDeleted: bool
     OnlyNeedsReview: bool
-    /// Chip "Rückfrage Lena (n)" (ADR 0056, Punkt 6): nur Buchungen, deren Flag-Name "Lena"
-    /// deutet (getrimmt, ohne Groß-/Kleinschreibung). Und-Verknüpfung mit den übrigen Filtern.
-    OnlyAskLena: bool
+    /// Chips „An dich“ und „An <Name>“ (ledger-p2hd0): nur Buchungen mit einer offenen Frage an diesen Nutzer, ohne
+    /// gelöschte und zurückgehaltene. Und-Verknüpfung mit den übrigen Filtern.
+    QuestionFor: Guid option
     /// Chip "Ohne Kategorie" (ADR 0048): nur Buchungen ohne Ziel (weder Kategorie noch
     /// Übertrag), nie eine auf einem Konto außerhalb des Budgets (ledger-k4d2r). Mit nicht leeren `CategoryIds` gilt
     /// die Vereinigung beider Mengen.
@@ -1823,10 +1805,10 @@ type LedgerEntryPage = {
     TotalAmount: Money
     DeletedCount: int
     NeedsReviewCount: int
-    /// Die Zahl der Buchungen mit Flag "Lena" im Filter (Konto oder alle), unabhängig von
-    /// `OnlyAskLena` (ADR 0056, Punkt 6): der Zähler des Chips "Rückfrage Lena (n)". Folgt `Scope`, anders als
+    /// Die Zahl der offenen Fragen je gefragtem Nutzer (`UserId` als Guid) im Konto oder in den Konten aus `Scope`,
+    /// unabhängig von `QuestionFor` und den Such-Filtern. Ein Nutzer ohne offene Frage fehlt. Folgt `Scope`, anders als
     /// `NeedsReviewCount` (ledger-k4d2r).
-    AskLenaCount: int
+    QuestionCounts: Map<Guid, int>
     /// Die Zahl der Buchungen ohne Kategorie im Konto (oder allen im Budget, ledger-k4d2r), unabhängig von den Filtern
     /// (ledger-d9z3n): die Anzahl hinter dem Schalter „Ohne Kategorie“ im Filter-Sheet.
     WithoutCategoryCount: int
@@ -1851,8 +1833,8 @@ type LedgerPayeeSuggestionQuery = {
     Scope: LedgerAccountScope
     IncludeDeleted: bool
     OnlyNeedsReview: bool
-    /// Chip "Rückfrage Lena (n)" (ADR 0056, Punkt 6), wie in `LedgerEntryPageQuery`.
-    OnlyAskLena: bool
+    /// Chips „An dich“ und „An <Name>“, wie in `LedgerEntryPageQuery`.
+    QuestionFor: Guid option
     /// Chip "Ohne Kategorie" (ADR 0048): nur Buchungen ohne Ziel (weder Kategorie noch
     /// Übertrag), nie eine auf einem Konto außerhalb des Budgets (ledger-k4d2r). Mit nicht leeren `CategoryIds` gilt
     /// die Vereinigung beider Mengen.

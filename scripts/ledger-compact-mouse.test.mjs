@@ -70,7 +70,7 @@ async function openLedger(contextOptions) {
         TotalCount: TOTAL,
         TotalAmount: { Amount: -200, Currency: "EUR" },
         DeletedCount: 0,
-        NeedsReviewCount: TOTAL, AskLenaCount: 0, WithoutCategoryCount: 0,
+        NeedsReviewCount: TOTAL, QuestionCounts: [], WithoutCategoryCount: 0,
       }),
     })
   );

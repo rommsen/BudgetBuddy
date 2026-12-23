@@ -188,8 +188,8 @@ let toastActionMsg (kind: ToastActionKind) : Msg =
         LedgerMsg (Components.Ledger.Types.StartSetEntryTransfer (entryId, account, true))
     | UndoSplit (entryId, restore) ->
         LedgerMsg (Components.Ledger.Types.StartUndoSplit (entryId, restore))
-    | UndoFlag (entryId, previous) ->
-        LedgerMsg (Components.Ledger.Types.StartUndoFlag (entryId, previous))
+    | UndoQuestion undo ->
+        LedgerMsg (Components.Ledger.Types.StartUndoQuestion undo)
     | UndoMemo (entryId, previous) ->
         LedgerMsg (Components.Ledger.Types.StartUndoMemo (entryId, previous))
     | UndoAmount (entryId, previous) ->
@@ -203,8 +203,8 @@ let toastActionMsg (kind: ToastActionKind) : Msg =
     | ReloadForUpdate -> PwaApplyUpdate
     | UndoCategoryBatch changes ->
         LedgerMsg (Components.Ledger.Types.StartUndoCategoryBatch changes)
-    | UndoFlagBatch changes ->
-        LedgerMsg (Components.Ledger.Types.StartUndoFlagBatch changes)
+    | UndoQuestionBatch items ->
+        LedgerMsg (Components.Ledger.Types.StartUndoQuestionBatch items)
     | UndoDiscardDuplicate entryId ->
         LedgerMsg (Components.Ledger.Types.StartRestoreDiscardedDuplicate entryId)
     | RetryLoadMoreEntries -> LedgerMsg Components.Ledger.Types.LoadMoreEntries
@@ -556,6 +556,9 @@ let init () : Model * Cmd<Msg> =
     // Parse initial page from current URL (enables deep linking)
     let initialPage = Routing.currentPage ()
 
+    // Wer dieses Gerät ist, steht schon vor der Liste der Nutzer fest (ledger-p2hd0).
+    let users = Components.Settings.Users.questionUsers settingsModel.Users
+
     let model = {
         CurrentPage = initialPage
         Feedback = None
@@ -563,9 +566,9 @@ let init () : Model * Cmd<Msg> =
         Settings = settingsModel
         Fetch = Components.Fetch.Types.init
         Rules = rulesModel
-        Ledger = ledgerModel
+        Ledger = { ledgerModel with Users = users }
         Budget = Components.Budget.State.init ()
-        Overview = Components.Overview.Types.init
+        Overview = { Components.Overview.Types.init with Users = users }
         Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
         Wealth = Components.Reports.WealthTypes.initAt (Client.BerlinDate.today ())
         Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
@@ -1019,7 +1022,13 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 { ledgerAfterSettings with QuickAddAccount = quickAddAccountFrom result }
             | _ -> ledgerAfterSettings
 
-        let model' = { model with Settings = settingsModel'; Ledger = ledgerAfterSettings }
+        // Wer fragt und wen er fragen kann, lesen Kassenbuch und Übersicht aus den Nutzern der Einstellungen (ledger-p2hd0).
+        let users = Components.Settings.Users.questionUsers settingsModel'.Users
+        let model' =
+            { model with
+                Settings = settingsModel'
+                Ledger = { ledgerAfterSettings with Users = users }
+                Overview = { model.Overview with Users = users } }
         model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
 
     // ============================================
@@ -1383,7 +1392,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
         match target with
         | Components.Overview.Types.TodoReview -> model, Cmd.ofMsg (NavigateTo Review)
-        | Components.Overview.Types.TodoAskLena -> toLedger Components.Ledger.Types.PresetAskLena
+        | Components.Overview.Types.TodoQuestions asked -> toLedger (Components.Ledger.Types.PresetQuestionFor asked)
         | Components.Overview.Types.TodoBalance _ -> toBudget Components.Budget.Types.BalanceFromOverview
         | Components.Overview.Types.TodoCover categoryId ->
             toBudget (Components.Budget.Types.CoverFromOverview categoryId)

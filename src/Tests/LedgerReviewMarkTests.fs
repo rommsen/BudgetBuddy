@@ -199,7 +199,7 @@ let reviewMarkReadModelTests =
 
         testCase "ein alter Fehlschlag ändert NeedsReview nicht (ADR 0050, Punkt 11)" <| fun () ->
             let entry = entryWith true Cleared
-            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab e
+            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab e
             Expect.equal (viewOf (withOpenFailure entry)).NeedsReview (viewOf entry).NeedsReview "gleiche Zählung"
 
         testCase "Historien-Sätze für die drei Ereignisse" <| fun () ->

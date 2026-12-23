@@ -28,12 +28,15 @@ type Model = {
     Recent: RemoteData<LedgerEntryView list>
     /// Die zu prüfenden Buchungen über alle Konten, aus derselben Antwort wie `Recent` (ledger-s1weh).
     NeedsReviewCount: int
-    /// Die Buchungen mit dem Lena-Flag über alle Konten, aus derselben Antwort wie `Recent` (ADR 0056).
-    AskLenaCount: int
+    /// Die offenen Fragen je gefragtem Nutzer über alle Konten, aus derselben Antwort wie `Recent` (ledger-p2hd0).
+    QuestionCounts: Map<Guid, int>
+    /// Der Nutzer dieses Geräts und die anderen, für die Namen in „Zu tun“. Der Haupt-State hält sie auf dem Stand der
+    /// Einstellungen.
+    Users: QuestionUsers
     /// Die Nummer der jüngsten Anfrage der neuesten Buchungen samt Zählern. Jede Auslösestelle zählt hoch, eine
     /// Antwort mit älterer Nummer wird verworfen: sonst setzte eine langsame alte Antwort den Stand zurück.
     RecentRequest: int
-    /// Dasselbe für die Quellen von „Zu tun“ (Sync-Historie, Lena-Farbe, Sperre der ING).
+    /// Dasselbe für die Quellen von „Zu tun“ (Sync-Historie, Sperre der ING).
     TodoSourcesRequest: int
     /// Dasselbe für den Monat: Betreten und „Erneut laden“ zählen hoch, das Lesen trägt die Nummer. Sonst überschriebe
     /// die Antwort eines älteren Lesens einen neuer gelesenen Monat.
@@ -48,8 +51,6 @@ type Model = {
     /// Die Sperre der ING nach einer Anmeldeablehnung (ADR 0102 Punkt 6), aus den Einstellungen. `None` ohne Sperre oder
     /// solange die Einstellungen nicht gelesen sind.
     IngLoginBlock: IngLoginBlock option
-    /// Die Lena-Farbe aus den Einstellungen (ADR 0056) für die Marke in „Zu tun“.
-    LenaFlagColor: string option
     /// Die Konten der Seitenleiste und des Abschnitts „Konten“. Sie laden beim Start der App, weil die
     /// Seitenleiste am PC auf jeder Seite steht.
     Accounts: RemoteData<LedgerAccountsView>
@@ -96,7 +97,8 @@ let init : Model =
     { Month = NotAsked
       Recent = NotAsked
       NeedsReviewCount = 0
-      AskLenaCount = 0
+      QuestionCounts = Map.empty
+      Users = noQuestionUsers
       RecentRequest = 0
       TodoSourcesRequest = 0
       MonthRequest = 0
@@ -104,7 +106,6 @@ let init : Model =
       ImportStand = None
       ImportStands = []
       IngLoginBlock = None
-      LenaFlagColor = None
       Accounts = NotAsked
       Balances = NotAsked
       AccountsRequest = 0
@@ -136,13 +137,11 @@ type Msg =
     | CountsNeeded
     /// Der gelesene Monat, mit der Nummer der Anfrage.
     | MonthLoaded of request: int * Result<BudgetMonth, string>
-    /// Die neuesten Buchungen samt den Zählern „zu prüfen“ und „Lena“ über alle Konten, mit der Nummer der Anfrage.
+    /// Die neuesten Buchungen samt den Zählern „zu prüfen“ und Rückfragen über alle Konten, mit der Nummer der Anfrage.
     | RecentLoaded of request: int * Result<LedgerEntryPage, string>
     /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (`TodoSourcesRequest`, gleicher Ladezug) und
     /// dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
     | SyncHistoryLoaded of request: int * now: DateTime * Result<SyncSession list, string>
-    /// Die Lena-Farbe, mit der Nummer der Anfrage wie `SyncHistoryLoaded` (ledger-dgf6p).
-    | LenaFlagLoaded of request: int * Result<LenaFlagSettings, string>
     /// Die Einstellungen, gelesen für die Sperre der ING in „Zu tun“ (banking-import-kxjj1), mit der Nummer der Anfrage
     /// wie `SyncHistoryLoaded`.
     | IngSettingsLoaded of request: int * Result<AppSettingsView, string>
@@ -262,7 +261,7 @@ let recentQuery : LedgerEntryPageQuery =
       LocallyRemoved = 0
       IncludeDeleted = false
       OnlyNeedsReview = false
-      OnlyAskLena = false
+      QuestionFor = None
       WithoutCategory = false
       CategoryIds = []
       DateFrom = None
@@ -291,16 +290,16 @@ type TodoTarget =
     | TodoCover of categoryId: Guid
     /// 3: der Dialog Targets anwenden im Budget.
     | TodoApplyTargets
-    /// 4: das Kassenbuch in „Alle im Budget“ mit Filter Lena.
-    | TodoAskLena
+    /// 4: das Kassenbuch in „Alle im Budget“ mit dem Filter „An dich“ bzw. „An <Name>“ (ledger-p2hd0).
+    | TodoQuestions of asked: UserId
     /// 6: das Budget. (5, „Buchung nicht in YNAB“, ist mit ynab-sync-km6rx entfallen; die Nummern folgen der README.)
     | TodoDistribute
 
-/// Die Marke vor einem Eintrag: „braucht dich“ (Gelb), Fehler (Rot) oder das Lena-Flag in der Flag-Farbe.
+/// Die Marke vor einem Eintrag: „braucht dich“ (Gelb), Fehler (Rot) oder das Flag-Symbol einer Rückfrage.
 type TodoMark =
     | MarkAttention
     | MarkError
-    | MarkLenaFlag
+    | MarkQuestion
 
 type Todo = {
     Target: TodoTarget
@@ -313,7 +312,9 @@ type TodoInputs = {
     /// Der laufende Budgetmonat; `None`, solange er fehlt (dann entfallen die Einträge 2, 3 und 6).
     Month: BudgetMonth option
     NeedsReview: int
-    AskLena: int
+    /// Die offenen Fragen je gefragtem Nutzer.
+    Questions: Map<Guid, int>
+    Users: QuestionUsers
     /// „vor 2 Std.“; `None` ohne bekannten Import.
     ImportStand: string option
     /// Die Sperre der ING aus `AppSettingsView.Ing.LoginBlock`.
@@ -381,12 +382,20 @@ let todos (inputs: TodoInputs) : Todo list =
             let sum = { first with Amount = gaps |> List.sumBy (fun m -> m.Amount) }
             let count = if gaps.Length = 1 then "1 Kategorie" else $"{gaps.Length} Kategorien"
             [ { Target = TodoApplyTargets; Title = "Targets anwenden"; Detail = $"{moneyText sum} für {count}" } ]
-    let lena =
-        if inputs.AskLena > 0 then
-            [ { Target = TodoAskLena
-                Title = (if inputs.AskLena = 1 then "1 Rückfrage an Lena offen" else $"{inputs.AskLena} Rückfragen an Lena offen")
-                Detail = "Lena sieht sie über den Filter" } ]
-        else []
+    // Je Gefragtem ein Eintrag, der Nutzer dieses Geräts zuerst. „Fragen an dich“ oben und eine nach der anderen kommt mit
+    // ledger-g6jy5; bis dahin führt auch dieser Eintrag zum Filter.
+    let questions =
+        Option.toList inputs.Users.Me @ (inputs.Users.Others |> List.map (fun user -> user.Id))
+        |> List.choose (fun (UserId id as asked) ->
+            match Map.tryFind id inputs.Questions, askedName inputs.Users asked with
+            | Some count, Some name when count > 0 ->
+                Some
+                    { Target = TodoQuestions asked
+                      Title = (if count = 1 then $"1 Frage an {name} offen" else $"{count} Fragen an {name} offen")
+                      Detail =
+                        (if inputs.Users.Me = Some asked then $"Im Kassenbuch mit dem Filter „An {name}“"
+                         else $"{name} sieht sie über den Filter") }
+            | _ -> None)
     let distribute =
         match inputs.Month with
         | Some month when month.ToBeBudgeted.Amount > 0m && List.isEmpty targets ->
@@ -394,7 +403,7 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    balance @ review @ ingBlocked @ overdrawn @ targets @ lena @ distribute
+    balance @ review @ ingBlocked @ overdrawn @ targets @ questions @ distribute
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
@@ -404,7 +413,7 @@ let todoKey (target: TodoTarget) : string =
     | TodoIngBlocked _ -> "ing-blocked"
     | TodoCover id -> "cover-" + string id
     | TodoApplyTargets -> "targets"
-    | TodoAskLena -> "lena"
+    | TodoQuestions (UserId id) -> "questions-" + string id
     | TodoDistribute -> "distribute"
 
 /// Die Marke je Ziel.
@@ -412,7 +421,7 @@ let todoMark (target: TodoTarget) : TodoMark =
     match target with
     | TodoBalance _
     | TodoCover _ -> MarkError
-    | TodoAskLena -> MarkLenaFlag
+    | TodoQuestions _ -> MarkQuestion
     | TodoReview
     | TodoIngBlocked _
     | TodoApplyTargets
@@ -434,7 +443,7 @@ let todoActionLabel (target: TodoTarget) : string =
     | TodoApplyTargets -> "Anwenden"
     // Das Ziel steht im Namen: der Knopf führt auf eine andere Seite (banking-import-kqj13, Styleguide §8).
     | TodoIngBlocked _ -> "Karte ING öffnen"
-    | TodoAskLena
+    | TodoQuestions _
     | TodoDistribute -> "Öffnen"
 
 /// Was der Block „Zu tun“ zeigt.
@@ -462,7 +471,8 @@ let todoState (model: Model) : TodoState =
                 todos
                     { Month = (match model.Month with Success m -> Some m | _ -> None)
                       NeedsReview = model.NeedsReviewCount
-                      AskLena = model.AskLenaCount
+                      Questions = model.QuestionCounts
+                      Users = model.Users
                       ImportStand = model.ImportStand
                       IngLoginBlock = model.IngLoginBlock }
             match list, model.Month with

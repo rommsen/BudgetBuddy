@@ -1146,7 +1146,7 @@ let startedInputTests =
 
         testCase "solange die Frage offen ist, wirken die Tasten der Liste nicht" <| fun () ->
             let asked = startedWithAmount () |> step (OpenDetail (rowOf 2))
-            for key in [ MoveFocus 1; ExtendSelection 1; ToggleFocusedSelected; OpenFocusedDetail; ReviewKeyPressed Reviewed; LenaKeyPressed ] do
+            for key in [ MoveFocus 1; ExtendSelection 1; ToggleFocusedSelected; OpenFocusedDetail; ReviewKeyPressed Reviewed; AskKeyPressed ] do
                 let after, sent, _ = run key { asked with FocusedRow = Some (rowOf 1).Id }
                 Expect.equal after.FocusedRow (Some (rowOf 1).Id) $"{key}: Markierung bleibt"
                 Expect.equal after.Selection NoSelection $"{key}: keine Auswahl"

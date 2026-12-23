@@ -14,14 +14,6 @@ type SettingsApi = {
     /// Returns: Sicht ohne Secrets, nur ob Client-Secret und PIN gesetzt sind, dazu die beiden Konten.
     getSettings: unit -> Async<AppSettingsView>
 
-    /// The "Lena" flag colour (ADR 0056, Punkt 1): the saved colour and the suggestion taken
-    /// from the most recently mirrored booking whose flag name reads "Lena".
-    getLenaFlagSettings: unit -> Async<LenaFlagSettings>
-
-    /// Saves the colour Roman named "Lena" in YNAB (None clears it). Only the six YNAB flag
-    /// colours are accepted.
-    saveLenaFlagColor: string option -> Async<SettingsResult<unit>>
-
     /// Encrypts and stores Comdirect OAuth credentials.
     /// Leere ClientSecret und Password behalten den gespeicherten Wert.
     /// Purpose: Securely persists bank API credentials for automatic syncs.
@@ -436,17 +428,23 @@ type LedgerApi = {
     setEntryCategoryBatch: ReviewMarkBatchSelection -> YnabCategoryId option -> Async<Result<CategoryBatchOutcome, string>>
 
     // ============================================
-    // Lena fragen (ledger-xfjcp, ADR 0056)
+    // Rückfrage an einen Nutzer (ledger-p2hd0)
     // ============================================
 
-    /// Assigns the flag that Roman named "Lena" (colour from the settings) to one booking, or
-    /// withdraws it, in BB without a YNAB call (ADR 0119). Returns the previous flag (for undo)
-    /// and whether anything changed. Error when the booking is unknown or deleted, or the
-    /// colour setting is missing.
-    setLenaFlag: Guid -> LenaFlagTarget -> Async<Result<FlagOutcome, string>>
+    /// Asks another user about one booking. An open question to someone else is replaced, one to the same user stays
+    /// (no event). Error when the booking is unknown, deleted or held, when the user is unknown or the asker.
+    askUser: Guid -> UserId -> Async<Result<QuestionOutcome, string>>
 
-    /// Restores a previous flag (undo): colour and name of the state before.
-    restoreFlag: Guid -> FlagState -> Async<Result<FlagOutcome, string>>
+    /// "Erledigt": closes the named question. Only the asked user may do this. Error when another question is open by now.
+    resolveQuestion: Guid -> Guid -> Async<Result<QuestionOutcome, string>>
+
+    /// "Frage zurücknehmen": withdraws the named question. Everyone but the asked user may do this. Error when another
+    /// question is open by now.
+    withdrawQuestion: Guid -> Guid -> Async<Result<QuestionOutcome, string>>
+
+    /// "Rückgängig" after asking, resolving or withdrawing: the previous question applies again with the same id, asker
+    /// and time. Error when another question than the expected one is open by now.
+    undoQuestion: QuestionUndo -> Async<Result<QuestionOutcome, string>>
 
     // ============================================
     // Memo bearbeiten (ledger-fa1fp, ADR 0062)
@@ -482,16 +480,16 @@ type LedgerApi = {
     /// setEntryAmount and setEntrySplits; same outcome type as setEntrySplits.
     setEntrySplitsWithAmount: Guid -> SplitsWithAmountRequest -> Async<Result<CategoryChangeOutcome, string>>
 
-    /// Assigns (or withdraws) the Lena flag for a whole selection (ledger-y54gr): the server
-    /// resolves the selection like setReviewMarkBatch, writes one EntryFlagChangedInBb per
-    /// changed booking, without a YNAB call. Bookings already in
-    /// the target state (already Lena, or withdraw on a booking that is not Lena) are
-    /// unchanged and skipped. Error when assigning without a valid colour setting.
-    setLenaFlagBatch: ReviewMarkBatchSelection -> LenaFlagTarget -> Async<Result<FlagBatchOutcome, string>>
+    /// Asks another user about a whole selection (ledger-p2hd0): the server resolves the selection like
+    /// setReviewMarkBatch and writes one event per changed booking.
+    askUserBatch: ReviewMarkBatchSelection -> UserId -> Async<Result<QuestionBatchOutcome, string>>
 
-    /// One undo for a whole flag batch: restores colour and name of each booking's previous
-    /// flag (one event per booking).
-    restoreFlagBatch: FlagBatchChange list -> Async<Result<FlagBatchOutcome, string>>
+    /// Withdraws the open questions of a whole selection, one event per changed booking. Questions to the user of the
+    /// request stay, only "Erledigt" closes those.
+    withdrawQuestionBatch: ReviewMarkBatchSelection -> Async<Result<QuestionBatchOutcome, string>>
+
+    /// One undo for a whole question batch, one event per booking. Bookings asked about anew by now are left alone.
+    undoQuestionBatch: QuestionUndo list -> Async<Result<QuestionBatchOutcome, string>>
 }
 
 // ============================================

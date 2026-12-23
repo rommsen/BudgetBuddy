@@ -61,7 +61,7 @@ let private pageOf (rows: LedgerEntryView list) : LedgerEntryPage =
       TotalAmount = eur (rows |> List.sumBy (fun e -> e.Amount.Amount))
       DeletedCount = 0
       NeedsReviewCount = List.length rows
-      AskLenaCount = 0
+      QuestionCounts = Map.empty
       WithoutCategoryCount = 0 }
 
 /// „Alle im Budget“ mit zwei geladenen Buchungen, das Detail der ersten offen.
@@ -71,7 +71,7 @@ let private ledger () : Model =
         SelectedFilter = Some AllAccounts
         Categories = Success categories
         CategoriesLoadedAt = Some DateTime.Now
-        LenaFlagColor = Success (Some "purple")
+        Users = withLena
         DetailForm = DetailSheet }
     |> fun m -> step (EntriesPageLoaded (m.EntriesGeneration, 0, Ok (pageOf [ row; other ]))) m
     |> fun m -> { m with DetailFor = Some row }
@@ -110,7 +110,6 @@ let private lines : TransactionSplit list =
 let private amountOutcome (after: decimal) : AmountOutcome =
     { PreviousAmount = row.Amount; CurrentAmount = eur after; AmountChange = AmountChanged; CounterpartEntryId = None }
 let private memoOutcome : MemoOutcome = { PreviousMemo = None; CurrentMemo = Some "Milch"; MemoChange = MemoChanged }
-let private flagOutcome : FlagOutcome = { Previous = { Color = None; Name = None }; Change = FlagChanged }
 let private payeeOutcome : PayeeOutcome = { PreviousPayee = Some "Rewe"; CurrentPayee = Some "Aldi"; PayeeChange = PayeeChanged }
 let private markState : ReviewMarkState = { IsApproved = false; ClearedState = ReviewUncleared }
 let private markOutcome : ReviewMarkOutcome = { Previous = markState; Change = ReviewMarkChanged }
@@ -155,10 +154,10 @@ let private changeAnswers : (string * Msg * Follow) list =
       "Kategorie für die Auswahl Rückgängig", CategoryBatchRestored [ Some home, Ok categoryBatch ], EntryOnly
       "Payee", PayeeSet (id, Ok payeeOutcome), NoMoney
       "Payee Rückgängig", PayeeRestored (id, Ok payeeOutcome), NoMoney
-      "Lena", LenaFlagSet (id, AssignLena, Ok flagOutcome), NoMoney
-      "Lena Rückgängig", FlagRestored (id, { Color = None; Name = None }, Ok flagOutcome), NoMoney
-      "Lena für die Auswahl", LenaBatchDone (AssignLena, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney
-      "Lena für die Auswahl Rückgängig", FlagBatchRestored ([], Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney
+      "Rückfrage", QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id)), NoMoney
+      "Rückfrage Rückgängig", QuestionUndone (undoLenaAsked id, Ok (questionOutcome id (Some (toLena id)) None)), NoMoney
+      "Rückfrage für die Auswahl", QuestionBatchDone (BatchAsk lenaUser, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney
+      "Rückfrage für die Auswahl Rückgängig", QuestionBatchUndone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney
       "Geprüft", ReviewMarkSet (id, Reviewed, Ok markOutcome), NoMoney
       "Geprüft per Wisch", SwipeReviewedDone (id, None, Ok markOutcome), NoMoney
       "Geprüft Rückgängig", ReviewMarkRestored (id, markState, Ok markOutcome), NoMoney
@@ -173,7 +172,7 @@ let private readAnswers : Set<string> =
           "SecurityClassified"; "MonthFlowLoaded"; "SyncHistoryLoaded"; "EntriesPageLoaded"; "EntriesRefreshed"
           "PayeeChoicesLoaded"; "HistoryLoaded"; "CategoriesLoaded"; "CategorySuggestionsLoaded"; "CaptureDefaultsLoaded"
           "CapturePayeeCategoryLoaded"; "TransferTargetsLoaded"; "EntryRefreshed"; "RouteEntryLoaded"
-          "LenaFlagSettingsLoaded"; "RuleOfferChecked"; "TotalsRefreshed"; "ReviewQueueLoaded"; "ReviewEntryRefreshed"
+          "RuleOfferChecked"; "TotalsRefreshed"; "ReviewQueueLoaded"; "ReviewEntryRefreshed"
           "ReviewSuggestionsLoaded"; "ReviewMatchLoaded" ]
 
 let private isReread (id: Guid) (msg: Msg) = (msg = RunRefreshEntry id || msg = RunReviewRefresh id)
@@ -309,10 +308,10 @@ let followUpTests =
             let reread = answerRereads { row with NeedsReview = false } [ RunRefreshEntry row.Id ] marking
             let marked = step (ReviewMarkSet (row.Id, Reviewed, Ok markOutcome)) reread
             Expect.equal marked.NeedsReviewCount 1 "zwei minus eine"
-            let flagging = ledger () |> step (StartSetLenaFlag (row.Id, AssignLena))
-            let reread = answerRereads { row with Flag = AskLena } [ RunRefreshEntry row.Id ] flagging
-            let flagged = step (LenaFlagSet (row.Id, AssignLena, Ok flagOutcome)) reread
-            Expect.equal flagged.AskLenaCount 1 "eine Rückfrage"
+            let flagging = ledger () |> step (StartQuestion (row.Id, AskUser lenaUser))
+            let reread = answerRereads { row with OpenQuestion = Some (toLena row.Id) } [ RunRefreshEntry row.Id ] flagging
+            let flagged = step (QuestionAnswered (row.Id, AskUser lenaUser, Ok (lenaAsked row.Id))) reread
+            Expect.equal flagged.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) "eine Rückfrage"
 
         // Regression: lief „Geprüft“ oder „Lena fragen“ oder kam deren Antwort dazwischen, fiel das Neulesen weg und kam nie
         // nach; der Hinweis auf die ersetzte Gegenbuchung und „aus Bestellnummer“ blieben stehen.
@@ -322,7 +321,7 @@ let followUpTests =
             let opened = { ledger () with Entries = Success [ derived; other ]; DetailFor = Some derived }
             for name, start, answer in
                 [ "Geprüft", StartSetReviewMark (row.Id, Reviewed), ReviewMarkSet (row.Id, Reviewed, Ok markOutcome)
-                  "Lena", StartSetLenaFlag (row.Id, AssignLena), LenaFlagSet (row.Id, AssignLena, Ok flagOutcome) ] do
+                  "Lena", StartQuestion (row.Id, AskUser lenaUser), QuestionAnswered (row.Id, AskUser lenaUser, Ok (lenaAsked row.Id)) ] do
                 let reread = Components.Ledger.State.entryRefreshAnswer opened row.Id (Ok (Some stored))
                 let marked = opened |> step start |> step answer
                 for order, model in
@@ -331,9 +330,9 @@ let followUpTests =
                     let shown = model.DetailFor.Value
                     Expect.equal (shown.CategoryFromOrderId, shown.ReplacedCounterpartDate) (false, None) $"{name}, {order}: Stand des Servers"
                     Expect.equal
-                        (shown.NeedsReview, shown.Flag, model.NeedsReviewCount, model.AskLenaCount)
-                        (marked.DetailFor.Value.NeedsReview, marked.DetailFor.Value.Flag, marked.NeedsReviewCount, marked.AskLenaCount)
-                        $"{name}, {order}: Prüfvermerk, Flag und Zähler"
+                        (shown.NeedsReview, shown.OpenQuestion, model.NeedsReviewCount, model.QuestionCounts)
+                        (marked.DetailFor.Value.NeedsReview, marked.DetailFor.Value.OpenQuestion, marked.NeedsReviewCount, marked.QuestionCounts)
+                        $"{name}, {order}: Prüfvermerk, Rückfrage und Zähler"
 
         testCase "Hat sich die Buchung sonst geändert, fällt das Neulesen weg" <| fun () ->
             let opened = ledger ()
@@ -578,12 +577,12 @@ let changedEntriesTests =
                 let changed, sent = run answer before
                 Expect.equal (idsOf (answerRefresh [] 0 sent changed)) [ transferRow.Id ] "nur die gelöste Buchung bleibt"
 
-        testCase "Prüfvermerk und Flag bleiben beim Eintragen, wie sie dastehen" <| fun () ->
+        testCase "Prüfvermerk und Rückfrage bleiben beim Eintragen, wie sie dastehen" <| fun () ->
             let answer =
-                EntryCategorySet (transferRow.Id, Some home.CategoryId, Ok { fromTransfer with ChangedEntries = Some [ { clearedRow with NeedsReview = false; Flag = AskLena } ] })
+                EntryCategorySet (transferRow.Id, Some home.CategoryId, Ok { fromTransfer with ChangedEntries = Some [ { clearedRow with NeedsReview = false; OpenQuestion = Some (toLena clearedRow.Id) } ] })
             let after = step answer (listOf [ transferRow ] LedgerSort.defaultSort noFilters None)
             let shown = (after.Entries |> RemoteData.withDefault []).Head
-            Expect.equal (shown.NeedsReview, shown.Flag) (true, NoFlag) "ihre eigene Antwort zählt"
+            Expect.equal (shown.NeedsReview, shown.OpenQuestion) (true, None) "ihre eigene Antwort zählt"
 
         testCase "Nach einem neuen Betrag fällt die Antwort eines laufenden Kategorien-Abrufs weg" <| fun () ->
             let fetching = { ledger () with CategoriesFetch = CategoriesFetching 3; CategoriesGeneration = 3 }
@@ -606,7 +605,7 @@ let presetMonthFlowTests =
             let onA = { ledger () with SelectedFilter = Some (OneAccount accountA); MonthFlow = Success flowA; MonthFlowGeneration = 4 }
             for name, jump in
                 [ "Konto B", PresetFilter (OneAccount accountB)
-                  "Zu tun", PresetQuickFilter PresetAskLena
+                  "Zu tun", PresetQuickFilter (PresetQuestionFor lenaUser.Id)
                   "Report", PresetFilters noFilters ] do
                 let jumped = step jump onA
                 Expect.equal jumped.MonthFlow Loading $"{name}: Ladeanzeige statt der alten Summen"

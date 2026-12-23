@@ -110,3 +110,7 @@ App-Symbol hatten nie einen Rand und bleiben, wie sie sind.
 
 ## Nachtrag 2026-12-14: gedämpftes Grün (design-system-y63wj)
 Grün heißt zusätzlich „Geld da“: Verfügbar in der Budget-Liste und Eingänge im Kassenbuch, in `success-soft` (`#78dc90`) auf getönter Fläche, damit es neben Rot und Gelb ruhig bleibt (Skizze vom 14.12.2026, Stufe „gedämpft“). Gefüllt in `success` steht nur der Knopf „Verteilen“ im Budget. Eine Farbe, eine Bedeutung gilt weiter: Grün bleibt positiv (gelungen, Geld da), nie Warnung oder Deko.
+
+## Nachtrag
+
+**Nachtrag 2026-12-23 (ledger-p2hd0, ADR 0122):** Punkt 8 gilt nicht mehr so. Eine Rückfrage geht an einen beliebigen Nutzer, das Flag-Symbol trägt das feste Token `--color-question`. Die Einstellung `lena_flag_color` gibt es nicht mehr.

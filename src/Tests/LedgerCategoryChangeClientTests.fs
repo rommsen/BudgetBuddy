@@ -46,6 +46,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Removal = None
       NeedsReview = false
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -524,7 +525,7 @@ let listTests =
 
         testCase "TotalsRefreshed ersetzt nur Treffer und Summe, und nur für die zuletzt gestartete Abfrage" <| fun () ->
             let page : LedgerEntryPage =
-                { Entries = []; TotalCount = 7; TotalAmount = eur -70m; DeletedCount = 1; NeedsReviewCount = 2; AskLenaCount = 0; WithoutCategoryCount = 0 }
+                { Entries = []; TotalCount = 7; TotalAmount = eur -70m; DeletedCount = 1; NeedsReviewCount = 2; QuestionCounts = Map.empty; WithoutCategoryCount = 0 }
             let stale = { defaultModel () with OrderStale = true }
             let started, answer = Components.Ledger.State.startTotalsRefresh stale
             let model, _, _ = update (answer (Ok page)) started

@@ -196,7 +196,7 @@ let tests =
             let settings, _ = SettingsState.init ()
             let withNote =
                 { settings with
-                    Feedback = Some (SettingsTypes.CardHead SettingsTypes.LenaSection, SettingsTypes.SettingsNote.Done "Gespeichert") }
+                    Feedback = Some (SettingsTypes.CardHead SettingsTypes.SyncSection, SettingsTypes.SettingsNote.Done "Gespeichert") }
             let next, _, _ = SettingsState.updateWith SettingsState.livePorts (SettingsTypes.UsersMsg (NewNameTyped "K")) withNote
             Expect.equal (next.Feedback, next.Users.NewName) (None, "K") "Rückmeldung weg, Eingabe da"
     ]

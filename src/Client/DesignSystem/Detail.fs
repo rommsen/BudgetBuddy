@@ -1332,10 +1332,12 @@ let splitCard (lines: (string * string) list) : ReactElement =
     ]
 
 /// Ein Knopf der Knopfzeile (Prototyp `.btnrow .btn.sm`): neutral mit Rand `border-strong`, ohne Füllung, füllt
-/// seine Spalte. `icon` steht vor dem Text (Flagge bei „Lena fragen“). `lockedHint`: gesperrt, gedämpft, ohne Wirkung,
+/// seine Spalte. `icon` steht vor dem Text (Flagge bei „Lena fragen“). `menuOpen`: der Knopf öffnet die Auswahl darunter
+/// (`askMenu`) und trägt einen Pfeil; `None` ohne Auswahl. `lockedHint`: gesperrt, gedämpft, ohne Wirkung,
 /// der Grund als Tooltip (und als Text unter der Zeile, `fieldLockHint`). `busy`: der Aufruf läuft. Der Fokus bleibt,
 /// deshalb `aria-disabled` statt `disabled`.
-let rowAction
+let rowActionWith
+    (menuOpen: bool option)
     (testId: string)
     (label: string)
     (icon: ReactElement option)
@@ -1348,6 +1350,11 @@ let rowAction
         prop.type'.button
         prop.title (lockedHint |> Option.defaultValue label)
         prop.custom ("aria-disabled", (if inactive then "true" else "false"))
+        match menuOpen with
+        | Some isOpen ->
+            prop.custom ("aria-haspopup", "menu")
+            prop.ariaExpanded isOpen
+        | None -> ()
         prop.custom ("data-testid", testId)
         prop.className (
             $"inline-flex {TouchTargets.mobileMinHeight} md:min-h-9 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg border {Borders.strong} py-1 " +
@@ -1364,25 +1371,148 @@ let rowAction
             | None -> ()
             // Ein langer Text bricht bei schmaler Breite um (320 px, „Rückfrage zurücknehmen“), statt abzuschneiden.
             Html.span [ prop.className "min-w-0 text-center leading-tight"; prop.text label ]
+            if menuOpen.IsSome then Icons.chevronDown Icons.XS Icons.Default
+        ]
+    ]
+
+/// `rowActionWith` ohne Auswahl.
+let rowAction testId label icon lockedHint busy onClick : ReactElement =
+    rowActionWith None testId label icon lockedHint busy onClick
+
+/// Ein Eintrag der Auswahl „Fragen“ (`askMenu`): „<Name> fragen“.
+type AskMenuItem = { Key: string; Label: string; OnClick: unit -> unit }
+
+/// Die Auswahl „Fragen“ ab drei Nutzern (ledger-p2hd0): ein Eintrag je Nutzer mit Flag, unter dem Knopf, der sie öffnet
+/// (im Detail, auf der Karte, in der Zusammenfassung), oder ohne Rahmen (`framed = false`) in einem Popover. Beim Öffnen nimmt
+/// der erste Eintrag den Fokus, ↑ und ↓ wandern, Esc schließt; beim Schließen geht der Fokus an den Knopf zurück, von dem
+/// er kam. Diese Tasten bleiben in der Auswahl, die Seite dahinter wertet sie nicht.
+/// Ohne `takesFocus` (Styleguide) bleibt der Fokus, wo er ist.
+[<ReactComponent>]
+let AskMenu (framed: bool) (takesFocus: bool) (items: AskMenuItem list) (onClose: unit -> unit) =
+    let menu = React.useRef<Browser.Types.HTMLElement option> None
+    let entries () : Browser.Types.HTMLElement list =
+        match menu.current with
+        | Some element ->
+            let found = element.querySelectorAll "[role='menuitem']"
+            [ for i in 0 .. found.length - 1 -> found.[i] :?> Browser.Types.HTMLElement ]
+        | None -> []
+    React.useEffectOnce (fun () ->
+        let opener = Browser.Dom.document.activeElement
+        if takesFocus then entries () |> List.tryHead |> Option.iter (fun first -> first.focus ())
+        { new System.IDisposable with
+            member _.Dispose() =
+                // Nur wenn der Fokus mit der Auswahl verschwand, nicht wenn er schon woanders steht.
+                let active = Browser.Dom.document.activeElement
+                let lost = isNull active || active = (Browser.Dom.document.body :> Browser.Types.Element)
+                if lost && not (isNull opener) && Browser.Dom.document.contains opener then
+                    (opener :?> Browser.Types.HTMLElement).focus () })
+    let move (delta: int) =
+        let all = entries ()
+        let active = Browser.Dom.document.activeElement
+        let at = all |> List.tryFindIndex (fun e -> (e :> Browser.Types.Element) = active) |> Option.defaultValue 0
+        if not all.IsEmpty then all.[(at + delta + all.Length) % all.Length].focus ()
+    Html.div [
+        prop.ref menu
+        prop.role "menu"
+        prop.custom ("data-testid", "ask-menu")
+        prop.className (
+            if framed then $"mt-2 overflow-hidden rounded-lg border {Borders.strong} {Backgrounds.surface} py-1" else "overflow-hidden"
+        )
+        prop.onKeyDown (fun e ->
+            let handled =
+                match e.key with
+                | "Escape" -> onClose (); true
+                | "ArrowDown" -> move 1; true
+                | "ArrowUp" -> move -1; true
+                // Enter und Leertaste lösen den Eintrag aus, die Liste dahinter soll sie nicht auch werten.
+                | "Enter" | " " -> e.stopPropagation (); false
+                | _ -> false
+            if handled then
+                e.preventDefault ()
+                e.stopPropagation ())
+        prop.children [
+            for item in items ->
+                Html.button [
+                    prop.key item.Key
+                    prop.type'.button
+                    prop.role "menuitem"
+                    prop.custom ("data-testid", "ask-menu-user")
+                    prop.className (
+                        $"flex w-full {TouchTargets.mobileMinHeight} md:min-h-9 items-center gap-2 px-3 text-left {FontSizes.sm} {Colors.textPrimary} " +
+                        "touch-manipulation hover:bg-surface-hover"
+                    )
+                    prop.onClick (fun e ->
+                        e.stopPropagation ()
+                        item.OnClick ())
+                    prop.children [ Icons.flag Icons.XS Icons.Question; Html.span [ prop.text item.Label ] ]
+                ]
+        ]
+    ]
+
+/// Die offene Frage an den Nutzer dieses Geräts oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit Zeitpunkt, darunter
+/// „Erledigt“ über die ganze Breite. `busy`: ein Aufruf zur Frage läuft.
+let question (text: string) (time: string) (doneLabel: string) (busy: bool) (onDone: unit -> unit) : ReactElement =
+    Html.div [
+        prop.className "px-4 detail-inset py-2"
+        prop.children [
+            Html.div [
+                prop.custom ("data-testid", "detail-question")
+                prop.className "flex flex-col gap-2 rounded-lg border border-question/40 bg-question/10 p-3"
+                prop.children [
+                    Html.p [
+                        prop.className $"flex items-center gap-1.5 {FontSizes.sm} font-medium {Colors.textPrimary}"
+                        prop.children [
+                            Icons.flag Icons.XS Icons.Question
+                            Html.span [ prop.text text ]
+                            Html.span [ prop.className $"{FontSizes.xs} font-normal {Colors.textMuted}"; prop.text time ]
+                        ]
+                    ]
+                    Button.view {
+                        Button.defaultProps with
+                            Text = doneLabel
+                            Variant = Button.Primary
+                            Glow = false
+                            IsBusy = busy
+                            ClassName = Some "w-full"
+                            TestId = Some "detail-question-done"
+                            OnClick = onDone
+                    }
+                ]
+            ]
+        ]
+    ]
+
+/// Die offene Frage an jemand anderen (ledger-p2hd0): eine Zeile „Du hast Lena gefragt“ mit Zeitpunkt.
+let questionAsked (text: string) (time: string) : ReactElement =
+    Html.p [
+        prop.custom ("data-testid", "detail-question-asked")
+        prop.className $"px-4 detail-inset py-2 flex items-center gap-1.5 {FontSizes.sm} {Colors.textSecondary}"
+        prop.children [
+            Icons.flag Icons.XS Icons.Question
+            Html.span [ prop.text text ]
+            Html.span [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text time ]
         ]
     ]
 
 /// Die Knopfzeile (Prototyp `.btnrow`): Knöpfe gleich breit nebeneinander, darunter die Gründe gesperrter Knöpfe.
-/// `extra`: Eigenschaften der Hülle, etwa `Badge.lenaFlagScope` für die Farbe der Flagge.
+/// `menu`: die Auswahl eines Knopfs, direkt unter der Zeile (`AskMenu`).
 /// `hints`: (testId, Grund) je gesperrtem Knopf, gedämpft unter der Zeile.
 /// `notes`: weitere Zeilen unter den Gründen, etwa die Bestätigung unter „Lena fragen“ (`Feedback.fieldNoteWith`,
 /// ledger-enjex), je mit demselben Abstand.
 let actionRowWith
-    (extra: IReactProperty list)
+    (menu: ReactElement option)
     (actions: ReactElement list)
     (hints: (string * string) list)
     (notes: ReactElement list)
     : ReactElement =
-    block "detail-actions" extra [
+    block "detail-actions" [] [
         yield Html.div [
             prop.className "grid auto-cols-fr grid-flow-col gap-2"
             prop.children actions
         ]
+        match menu with
+        | Some view -> yield view
+        | None -> ()
         for (testId, text) in hints do
             yield Html.p [
                 prop.key testId
@@ -1394,9 +1524,9 @@ let actionRowWith
             yield Html.div [ prop.className "mt-1.5"; prop.children [ note ] ]
     ]
 
-/// Die Knopfzeile ohne weitere Zeilen (`actionRowWith`).
-let actionRow (extra: IReactProperty list) (actions: ReactElement list) (hints: (string * string) list) : ReactElement =
-    actionRowWith extra actions hints []
+/// Die Knopfzeile ohne Auswahl und weitere Zeilen (`actionRowWith`).
+let actionRow (actions: ReactElement list) (hints: (string * string) list) : ReactElement =
+    actionRowWith None actions hints []
 
 /// Die Herkunft als kleine gedämpfte Zeile („Herkunft: Comdirect“, Prototyp Version 17).
 let originLine (text: string) : ReactElement =

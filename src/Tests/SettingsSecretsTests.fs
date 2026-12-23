@@ -692,4 +692,19 @@ let withoutYnabSinceRemovalTests =
             Expect.isTrue (Persistence.Settings.removeWithoutYnabSinceOn conn at) "eigener Lauf trotz Token-Marke"
             Expect.isNone (valueOf conn "without_ynab_since") "weg"
         }
+
+        // ledger-p2hd0: die Flag-Farbe für „Lena fragen“ hinter eigener Marke, nach demselben Muster.
+        test "Der erste Start löscht lena_flag_color einmal, die übrigen Einstellungen bleiben, die Marke hält den zweiten ab" {
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            Persistence.initializeDatabaseOn conn
+            store conn "lena_flag_color" "purple"
+            store conn "ynab_quickadd_account_id" "0195e900-0000-7000-8000-00000000c702"
+            Expect.isTrue (Persistence.Settings.removeWithoutYnabSinceOn conn at) "die ältere Marke steht schon"
+            Expect.isTrue (Persistence.Settings.removeLenaFlagColorOn conn at) "erster Start"
+            Expect.isNone (valueOf conn "lena_flag_color") "Farbe weg"
+            Expect.isSome (valueOf conn "ynab_quickadd_account_id") "Konto für Neue Buchung bleibt"
+            store conn "lena_flag_color" "danach-geschrieben"
+            Expect.isFalse (Persistence.Settings.removeLenaFlagColorOn conn (at.AddDays 1.0)) "zweiter Start ohne Lauf"
+            Expect.equal (valueOf conn "lena_flag_color") (Some "danach-geschrieben") "nichts gelöscht"
+        }
     ]

@@ -31,6 +31,7 @@ let entryOf (n: int) (amount: decimal) (needsReview: bool) (deleted: bool) : Led
     Removal = (if deleted then Some RemovedInYnab else None)
     NeedsReview = needsReview
     Flag = NoFlag
+    OpenQuestion = None
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
@@ -149,7 +150,7 @@ let reducerTests =
                 TotalAmount = eur -210m
                 DeletedCount = 0
                 NeedsReviewCount = 0
-                AskLenaCount = 0
+                QuestionCounts = Map.empty
                 WithoutCategoryCount = 0
             }
             let loaded = first |> step (EntriesPageLoaded (0, 1, Ok page))

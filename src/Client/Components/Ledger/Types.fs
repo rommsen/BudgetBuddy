@@ -27,8 +27,8 @@ type AccountFilter =
 type QuickFilterPreset =
     /// Chip „Zu prüfen“.
     | PresetNeedsReview
-    /// Chip „Rückfrage Lena“.
-    | PresetAskLena
+    /// Chip „An dich“ bzw. „An <Name>“: offene Fragen an diesen Nutzer (ledger-p2hd0).
+    | PresetQuestionFor of UserId
 
 // ============================================
 // Filterleiste und Summenzeile (ledger-j8xq4)
@@ -93,9 +93,9 @@ type Filters = {
     /// Chip "Ohne Kategorie" (ADR 0048): reiner Toggle wie `OnlyNeedsReview`. Zählt
     /// nicht zu `hasAnyFilter`; `ClearAllFilters` setzt ihn zurück (ledger-d9z3n).
     WithoutCategory: bool
-    /// Chip "Rückfrage Lena (n)" (ADR 0056, Punkt 6): reiner Toggle wie `WithoutCategory`.
-    /// Zählt nicht zu `hasAnyFilter`; `ClearAllFilters` setzt ihn zurück (ledger-d9z3n).
-    OnlyAskLena: bool
+    /// Chips „An dich“ und „An <Name>“ (ledger-p2hd0): offene Fragen an diesen Nutzer, höchstens einer. Zählt nicht zu
+    /// `hasAnyFilter`; `ClearAllFilters` setzt ihn zurück (ledger-d9z3n).
+    QuestionFor: UserId option
 }
 
 let noFilters : Filters = {
@@ -106,7 +106,7 @@ let noFilters : Filters = {
     AmountMax = None
     AmountDirection = AllDirections
     WithoutCategory = false
-    OnlyAskLena = false
+    QuestionFor = None
 }
 
 /// Die Filter für „Ohne Kategorie“ eines Monats (Ursache und Zeile in „Braucht dich“ der Budget-Seite, budgeting-hv4t8):
@@ -268,7 +268,7 @@ let filterPlainText (scope: string) (onlyNeedsReview: bool) (categoryNames: stri
 [<RequireQualifiedAccess>]
 type ActiveFilter =
     | NeedsReview
-    | AskLena
+    | Question of UserId
     | WithoutCategory
     | Category
     | Date
@@ -308,14 +308,23 @@ let categoryFilterChipText (selectedCount: int) (categoryNames: string list) : s
     | [ name ] when selectedCount = 1 -> $"Kategorie: {name}"
     | _ -> $"Kategorie: {selectedCount}"
 
-/// Der Name des Lena-Filters (ADR 0056, ledger-rb3xw): gleich im Filter-Sheet, am Chip am PC und am aktiven Chip.
-/// Auch die Marke in der Zeile zeigt „Lena“ (Vorleser „Rückfrage Lena“); Toast und Historie („Lena gefragt“) nennen den Zustand.
-let askLenaFilterLabel = "Lena"
+/// Der Name des Filters für Fragen an einen Nutzer (ledger-p2hd0): gleich im Filter-Sheet, am Chip am PC und am aktiven
+/// Chip. Solange die Nutzer laden, „Fragen“.
+let questionFilterLabel (users: QuestionUsers) (asked: UserId) : string =
+    match askedName users asked with
+    | Some name -> $"An {name}"
+    | None -> "Fragen"
 
-/// Die gesetzten Filter als Chips (ledger-d9z3n), in fester Reihenfolge: „Zu prüfen“, „Lena“,
+/// Für wen es einen Filter gibt: zuerst der Nutzer dieses Geräts, dann alle anderen. Leer, solange die Nutzer laden.
+let questionFilterUsers (users: QuestionUsers) : UserId list =
+    if List.isEmpty users.Others then []
+    else Option.toList users.Me @ (users.Others |> List.map (fun user -> user.Id))
+
+/// Die gesetzten Filter als Chips (ledger-d9z3n), in fester Reihenfolge: „Zu prüfen“, „An <Name>“,
 /// „Ohne Kategorie“, Kategorie, Zeitraum, Betrag, Richtung, Sortierung, „mit Gelöschten“. `sortLabel` ist der
 /// Text einer anderen Sortierung als der Standard, sonst `None`. Die Suche steht im Feld, nicht hier.
 let activeFilterChips
+    (users: QuestionUsers)
     (onlyNeedsReview: bool)
     (includeDeleted: bool)
     (sortLabel: string option)
@@ -323,7 +332,9 @@ let activeFilterChips
     (f: Filters)
     : (ActiveFilter * string) list =
     [ if onlyNeedsReview then ActiveFilter.NeedsReview, "Zu prüfen"
-      if f.OnlyAskLena then ActiveFilter.AskLena, askLenaFilterLabel
+      match f.QuestionFor with
+      | Some asked -> ActiveFilter.Question asked, questionFilterLabel users asked
+      | None -> ()
       if f.WithoutCategory then ActiveFilter.WithoutCategory, "Ohne Kategorie"
       if hasCategoryFilter f then ActiveFilter.Category, categoryFilterChipText (Set.count f.CategoryIds) categoryNames
       match f.DateRange with
@@ -463,7 +474,8 @@ let writeRecentCategories (ids: Guid list) : unit =
 /// nicht zu `hasAnyFilter`.
 type ChipId =
     | NeedsReviewChip
-    | AskLenaChip
+    /// „An dich“ bzw. „An <Name>“, je Nutzer einer (ledger-p2hd0).
+    | QuestionChip of UserId
     | CategoryChip
     | WithoutCategoryChip
     | DateChip
@@ -480,13 +492,18 @@ type FilterSheetView =
     | FilterSheetDate
     | FilterSheetSort
 
-let fixedChipOrder : ChipId list =
-    [ NeedsReviewChip; AskLenaChip; WithoutCategoryChip; CategoryChip; DateChip; AmountChip ]
+let chipOrder (users: QuestionUsers) : ChipId list =
+    [ NeedsReviewChip
+      yield! questionFilterUsers users |> List.map QuestionChip
+      WithoutCategoryChip
+      CategoryChip
+      DateChip
+      AmountChip ]
 
 /// Steht „Filter löschen“ in der Filterleiste am PC (ledger-cnaz3, Prototyp Version 17 `ledgerDesk`)? Sobald ein
-/// Filter, einer der drei Umschalter oder die Suche gesetzt ist.
+/// Filter, einer der Umschalter oder die Suche gesetzt ist.
 let clearFiltersChipVisible (onlyNeedsReview: bool) (f: Filters) : bool =
-    hasAnyFilter f || onlyNeedsReview || f.OnlyAskLena || f.WithoutCategory
+    hasAnyFilter f || onlyNeedsReview || f.QuestionFor.IsSome || f.WithoutCategory
 
 /// Der Text des Chips „Kategorie“ am PC (ledger-cnaz3): ohne Auswahl „Kategorie“, mit einer „Kategorie: <Name>“,
 /// mit mehreren der erste Name und die Zahl der übrigen („Kategorie: Strom +2“).
@@ -620,8 +637,10 @@ type DetailNoteField =
     | AtMemo
     /// Unter der Zeile „Payee“ (ledger-enjex).
     | AtPayee
-    /// Unter dem Knopf „Lena fragen“ in der Knopfzeile (ledger-enjex). Ohne Text leuchtet nur der Knopf.
-    | AtLena
+    /// Unter dem Knopf „<Name> fragen“ in der Knopfzeile (ledger-enjex, ledger-p2hd0). Ohne Text leuchtet nur der Knopf.
+    | AtAsk
+    /// Am Platz des Blocks „<Name> fragt dich“ oben im Detail, nach „Erledigt“ (ledger-p2hd0).
+    | AtQuestion
 
 /// Die eine Bestätigung im offenen Detail (Sheet am Handy, Panel am PC): sie steht unter dem Feld, das sich geändert
 /// hat, ohne Zeitlimit, bis die nächste Aktion im Detail sie ersetzt oder das Detail schließt. Schließt es mit
@@ -717,113 +736,194 @@ let amountChangedNote (entryId: Guid) (amountText: string) (undo: ToastActionKin
     changeNote entryId AtAmount FeedbackOk "Geändert" undo "Betrag geändert" (Some amountText)
 
 // ============================================
-// Lena fragen im Detail (ledger-xfjcp, ADR 0056)
+// Rückfrage an einen Nutzer (ledger-p2hd0)
 // ============================================
 
-/// Der Zustand der Flag-Aktion einer Buchung, solange ein Aufruf läuft oder der Befehl selbst
-/// scheiterte.
-type FlagRowState =
-    /// Der Befehl (Zuweisen, Zurücknehmen oder Rückgängig) ist unterwegs.
-    | FlagSending
-    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
-    /// zum eigenen Server). Das Flag blieb unverändert.
-    | FlagCommandFailed of message: string
+/// Ein Befehl zur Rückfrage einer Buchung.
+type QuestionCommand =
+    | AskUser of User
+    /// Genau diese Frage zurücknehmen bzw. erledigen: hat inzwischen jemand umgefragt, lehnt der Server ab.
+    | WithdrawQuestion of questionId: Guid
+    | ResolveQuestion of questionId: Guid
 
-/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `CategoryHint`).
-type FlagHint = {
+/// Warum ein Befehl nicht wie erwartet ausging: vom Server abgelehnt, oder ohne Antwort, dann ist der Ausgang offen.
+type QuestionFailure =
+    | QuestionRejected of reason: string
+    | QuestionAnswerLost
+
+/// Der Zustand der Rückfrage einer Buchung, solange ein Aufruf läuft oder nachdem er scheiterte.
+type QuestionRowState =
+    | QuestionSending
+    | QuestionFailed of QuestionFailure
+
+let questionNotChangedText = "Frage nicht geändert"
+let questionAnswerLostTitle = "Keine Antwort vom Server"
+let questionAnswerLostReason = "Ob die Frage gespeichert ist, zeigt der neu gelesene Stand."
+
+/// Der Hinweis im Detail, wenn ein Befehl zur Rückfrage scheiterte (Muster `CategoryHint`).
+type QuestionHint = {
     Title: string
     Reason: string
 }
 
-/// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
-let flagHintFor (rowState: FlagRowState option) : FlagHint option =
+/// Welchen Hinweis trägt die Buchung? Nur einen gescheiterten Befehl. Rein, wie `categoryHintFor`.
+let questionHintFor (rowState: QuestionRowState option) : QuestionHint option =
     match rowState with
-    | Some (FlagCommandFailed message) -> Some { Title = "Flag nicht geändert"; Reason = message }
-    | _ -> None
+    | Some (QuestionFailed (QuestionRejected reason)) -> Some { Title = questionNotChangedText; Reason = reason }
+    | Some (QuestionFailed QuestionAnswerLost) -> Some { Title = questionAnswerLostTitle; Reason = questionAnswerLostReason }
+    | Some QuestionSending
+    | None -> None
 
-/// Die Aktion „Lena fragen“ in der Knopfzeile des Details (ADR 0056, Punkt 2, ledger-zfj78): "Lena fragen" bei einer Buchung
-/// ohne Flag oder mit einem anderen, "Rückfrage zurücknehmen" bei *Rückfrage Lena*.
-/// `DisabledReason`: der Grund, aus dem sie nicht wirkt (gelöscht, verworfen oder zusammengelegt, Farbe fehlt).
-type LenaAction = {
+/// Wen „fragen“ meint: mit zwei Nutzern den einen anderen, ab drei öffnet der Knopf eine Auswahl.
+type AskChoice =
+    | AskOne of User
+    | AskFromMenu of User list
+    /// Die Nutzer sind (noch) nicht geladen.
+    | NobodyToAsk
+
+let askChoiceOf (users: QuestionUsers) : AskChoice =
+    match users.Others with
+    | [] -> NobodyToAsk
+    | [ user ] -> AskOne user
+    | several -> AskFromMenu several
+
+let askUserLabel (user: User) : string = $"{user.Name} fragen"
+
+let askLabel (choice: AskChoice) : string =
+    match choice with
+    | AskOne user -> askUserLabel user
+    | AskFromMenu _
+    | NobodyToAsk -> "Fragen"
+
+let withdrawQuestionLabel = "Frage zurücknehmen"
+let resolveQuestionLabel = "Erledigt"
+let questionUsersMissingReason = "Die Nutzer sind noch nicht geladen"
+
+/// Warum „fragen“ gesperrt ist, oder `None`.
+let askBlockedReason (users: QuestionUsers) : string option =
+    match askChoiceOf users with
+    | NobodyToAsk -> Some questionUsersMissingReason
+    | AskOne _
+    | AskFromMenu _ -> None
+
+/// Was der Knopf in der Knopfzeile tut (Detail, Karte, Taste L).
+type QuestionTarget =
+    | TargetAsk of AskChoice
+    | TargetWithdraw of questionId: Guid
+
+type QuestionAction = {
     Label: string
-    Target: LenaFlagTarget
+    Target: QuestionTarget
+    /// Der Grund, aus dem die Aktion nicht wirkt.
     DisabledReason: string option
 }
 
-/// Der Sperrgrund für das Flag einer Buchung, die nicht mehr zählt (ledger-k2p9w).
-let lenaRemovedReason (removal: EntryRemovalView) : string =
-    removedLockReason removal "das Flag lässt sich nicht ändern"
+/// Der Sperrgrund für die Frage einer Buchung, die nicht mehr zählt (ledger-k2p9w).
+let questionRemovedReason (removal: EntryRemovalView) : string =
+    removedLockReason removal "die Frage lässt sich nicht ändern"
 
-/// Der Grund, wenn die Lena-Einstellung nicht geladen werden konnte (ledger-vq2g8). Vorher
-/// nannte die Sperre dann "In den Settings die Flag-Farbe für Lena wählen", obwohl die Farbe
-/// gewählt war.
-let lenaColorLoadFailedReason = "Die Lena-Farbe konnte nicht geladen werden"
+/// Geht die offene Frage an den Nutzer dieses Geräts?
+let asksMe (users: QuestionUsers) (question: OpenQuestionView) : bool = users.Me = Some question.AskedUserId
 
-/// Die gewählte Lena-Farbe, sobald die Einstellung geladen ist.
-let lenaColorOf (lenaColor: RemoteData<string option>) : string option =
-    match lenaColor with
-    | Success color -> color
-    | _ -> None
-
-/// Warum "Lena fragen" ohne Farbe gesperrt ist, oder `None` mit Farbe: ein Ladefehler nennt
-/// sich selbst, sonst fehlt die Farbe (oder ist noch nicht geladen).
-let lenaColorBlockReason (lenaColor: RemoteData<string option>) : string option =
-    match lenaColor with
-    | Success (Some _) -> None
-    | Failure _ -> Some lenaColorLoadFailedReason
-    | _ -> Some lenaColorMissingReason
-
-let lenaActionFor (lenaColor: RemoteData<string option>) (entry: LedgerEntryView) : LenaAction =
+/// „<Name> fragen“ bzw. „Fragen“, bei einer offenen Frage an jemand anderen „Frage zurücknehmen“. Wer selbst gefragt ist,
+/// kann einen anderen fragen, das ersetzt die Frage; „Erledigt“ steht im Block darüber.
+let questionActionFor (users: QuestionUsers) (entry: LedgerEntryView) : QuestionAction =
     let label, target =
-        match entry.Flag with
-        | AskLena -> "Rückfrage zurücknehmen", WithdrawLena
-        | _ -> "Lena fragen", AssignLena
+        match entry.OpenQuestion with
+        | Some question when not (asksMe users question) -> withdrawQuestionLabel, TargetWithdraw question.QuestionId
+        | _ ->
+            let choice = askChoiceOf users
+            askLabel choice, TargetAsk choice
     let reason =
-        if (heldLockReason entry).IsSome then heldLockReason entry
-        else
-            match entry.Removal with
-            | Some removal -> Some (lenaRemovedReason removal)
-            // Zurücknehmen braucht die Farbe nicht, nur das Zuweisen.
-            | None when target = AssignLena -> lenaColorBlockReason lenaColor
-            | None -> None
+        match heldLockReason entry, entry.Removal, target with
+        | Some held, _, _ -> Some held
+        | None, Some removal, _ -> Some (questionRemovedReason removal)
+        | None, None, TargetAsk _ -> askBlockedReason users
+        | None, None, TargetWithdraw _ -> None
     { Label = label; Target = target; DisabledReason = reason }
 
-/// Deutet ein rohes Flag wie der Lesepfad (`Ledger.QueryHandlers.ReadModel.flagOf`): der Name
-/// "Lena" (getrimmt, ohne Groß-/Kleinschreibung) ist *Rückfrage Lena*, jedes andere gesetzte
-/// Flag *Markiert*. Der Client braucht es, um die Zeile nach einem Flag-Befehl lokal
-/// nachzuziehen.
-let flagOfState (state: FlagState) : LedgerFlag =
-    let isLena =
-        match state.Name with
-        | Some name -> String.Equals(name.Trim(), lenaFlagName, StringComparison.OrdinalIgnoreCase)
-        | None -> false
-    if isLena then AskLena
-    elif state.Color.IsSome || state.Name.IsSome then Marked
-    else NoFlag
+/// Geht der Befehl an dieser Buchung? Dieselben Regeln wie am Server, gegen die Frage, die gerade dasteht.
+let questionCommandAllowed (users: QuestionUsers) (entry: LedgerEntryView) (command: QuestionCommand) : bool =
+    let countsAndFree = entry.Removal.IsNone && (heldLockReason entry).IsNone
+    countsAndFree
+    && (match command, entry.OpenQuestion with
+        | AskUser user, Some question -> question.AskedUserId <> user.Id && users.Me <> Some user.Id
+        | AskUser user, None -> users.Me <> Some user.Id
+        | WithdrawQuestion id, Some question -> question.QuestionId = id && not (asksMe users question)
+        | ResolveQuestion id, Some question -> question.QuestionId = id && asksMe users question
+        | WithdrawQuestion _, None
+        | ResolveQuestion _, None -> false)
 
-/// Der Toast nach "Lena fragen" bzw. "Rückfrage zurücknehmen".
-let lenaFlagToastText (target: LenaFlagTarget) : string =
-    match target with
-    | AssignLena -> "Lena gefragt"
-    | WithdrawLena -> "Rückfrage zurückgenommen"
+/// Der Name eines Nutzers im Satz über eine Frage: „dich“ bzw. „Du“ für den Nutzer dieses Geräts.
+let private subjectName (users: QuestionUsers) (id: UserId) (name: string) : string =
+    if users.Me = Some id then "Du" else name
 
-/// Der Toast nach "Rückgängig".
-let flagRestoredToastText : string = "Flag zurückgesetzt"
+/// Der Satz über der offenen Frage im Detail: „Lena fragt dich“, „Du hast Lena gefragt“, „Max hat Lena gefragt“.
+let questionText (users: QuestionUsers) (question: OpenQuestionView) : string =
+    let asker = subjectName users question.AskedByUserId question.AskedByUserName
+    if asksMe users question then $"{question.AskedByUserName} fragt dich"
+    elif users.Me = Some question.AskedByUserId then $"{asker} hast {question.AskedUserName} gefragt"
+    else $"{asker} hat {question.AskedUserName} gefragt"
 
-/// Hatte die Buchung vor „Lena fragen“ ein fremdes Flag (etwa rot aus YNAB)? Nur dann braucht es ein eigenes
-/// „Rückgängig“: „Rückfrage zurücknehmen“ ließe die Buchung ohne Flag (Entscheidung Roman 2026-11-19, Punkt 1).
-let hadForeignFlag (target: LenaFlagTarget) (previous: FlagState) : bool =
-    target = AssignLena && (previous.Color.IsSome || previous.Name.IsSome)
+/// Die Marke in der Zeile: „an dich“ bzw. „an Lena“.
+let questionMarkText (users: QuestionUsers) (question: OpenQuestionView) : string =
+    if asksMe users question then "an dich" else $"an {question.AskedUserName}"
 
-/// Lena fragen bzw. Rückfrage zurücknehmen im Detail (ledger-enjex): der Knopf wechselt die Beschriftung und leuchtet,
-/// er ist selbst das Rückgängig, darunter steht kein Text (`Text` leer). Bei einem vorherigen fremden Flag steht unter
-/// dem Knopf „✓ Lena gefragt“ mit „Rückgängig“, das das alte Flag wiederherstellt (`UndoFlag` mit `Previous`).
-let lenaFlagNote
-    (entryId: Guid) (target: LenaFlagTarget) (previous: FlagState) (payee: string option)
-    : DetailNote =
-    let undo = if hadForeignFlag target previous then Some (UndoFlag (entryId, previous)) else None
-    let text = lenaFlagToastText target
-    changeNote entryId AtLena FeedbackOk (if undo.IsSome then text else "") undo text (notePayee payee)
+/// Die Meldung nach einem Befehl, in Zeile, Toast und Leiste.
+let questionDoneText (command: QuestionCommand) : string =
+    match command with
+    | AskUser user -> $"{user.Name} gefragt"
+    | WithdrawQuestion _ -> "Frage zurückgenommen"
+    | ResolveQuestion _ -> "Frage erledigt"
+
+/// Die Meldung nach „Rückgängig“.
+let questionUndoneText = "Frage zurückgesetzt"
+
+/// Wo im Detail die Bestätigung eines Befehls steht.
+let questionNoteField (command: QuestionCommand) : DetailNoteField =
+    match command with
+    | ResolveQuestion _ -> AtQuestion
+    | AskUser _
+    | WithdrawQuestion _ -> AtAsk
+
+/// Die Bestätigung im Detail. Nach einer neuen Frage wechselt der Knopf zu „Frage zurücknehmen“ und leuchtet, er ist selbst
+/// das Rückgängig, darunter steht nichts. Hat die Frage eine andere ersetzt oder ist sie zu, steht der Satz mit
+/// „Rückgängig“ da.
+let questionNote (entryId: Guid) (command: QuestionCommand) (undo: QuestionUndo) (payee: string option) : DetailNote =
+    let ownUndo =
+        match command with
+        | AskUser _ -> undo.PreviousQuestionId.IsNone
+        | WithdrawQuestion _
+        | ResolveQuestion _ -> false
+    let text = questionDoneText command
+    changeNote
+        entryId
+        (questionNoteField command)
+        FeedbackOk
+        (if ownUndo then "" else text)
+        (if ownUndo then None else Some (UndoQuestion undo))
+        text
+        (notePayee payee)
+
+/// Ein gescheiterter Befehl oder ein gescheitertes „Rückgängig“ (`failedText`) im Detail: rot mit Grund, ohne Antwort gelb,
+/// denn der Ausgang ist offen.
+let questionFailedNote (entryId: Guid) (field: DetailNoteField) (failedText: string) (failure: QuestionFailure) : DetailNote =
+    match failure with
+    | QuestionRejected reason -> failedDetailNote entryId field failedText failedText reason
+    | QuestionAnswerLost ->
+        { failedDetailNote entryId field questionAnswerLostTitle questionAnswerLostTitle questionAnswerLostReason with
+            Tone = FeedbackWarning }
+
+/// Wo die Auswahl „Fragen“ gerade offen steht (ab drei Nutzern).
+type AskMenuPlace =
+    | AskMenuInDetail
+    | AskMenuOnCard
+    | AskMenuInSelection
+
+/// Ein Sammelbefehl zur Rückfrage.
+type QuestionBatchCommand =
+    | BatchAsk of User
+    | BatchWithdraw
 
 // ============================================
 // Memo bearbeiten im Detail (ledger-fa1fp, ADR 0062)
@@ -844,7 +944,7 @@ type MemoEdit = {
     MemoDraft: string
 }
 
-/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `FlagHint`).
+/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `QuestionHint`).
 type MemoHint = {
     Title: string
     Reason: string
@@ -1082,7 +1182,7 @@ let payeeRemovedToastText : string = "Payee entfernt"
 let payeeRestoredToastText : string = "Payee zurückgesetzt"
 
 // ============================================
-// Bestätigung am Feld für Memo, Payee und Lena (ledger-enjex, R3 Platz 1, ADR 0098)
+// Bestätigung am Feld für Memo, Payee und Rückfrage (ledger-enjex, R3 Platz 1, ADR 0098)
 // ============================================
 
 /// Memo gespeichert: unter „Memo“ „✓ Gesetzt“, „✓ Geändert“ oder „✓ Entfernt“ mit „Rückgängig“ (`UndoMemo`).
@@ -1243,14 +1343,13 @@ let private amountMatches (filters: Filters) (amount: decimal) : bool =
     && (filters.AmountMax |> Option.forall (fun max -> height <= max))
 
 /// Passt die Buchung nach der Änderung noch zu den aktiven Filtern? Suche, Betrag und Richtung und der Chip
-/// "Rückfrage Lena" sind Und-Bedingungen. Ohne Kategorie-Filter und ohne Chip "Ohne Kategorie" passt sie bei
+/// „An <Name>“ sind Und-Bedingungen. Ohne Kategorie-Filter und ohne Chip "Ohne Kategorie" passt sie bei
 /// der Kategorie immer, mit beiden gilt Oder (ADR 0048). "Ohne Kategorie" trifft keinen Übertrag, keinen Split
 /// und keine Buchung auf einem Konto außerhalb des Budgets (ledger-k4d2r, wie der Server). `isOnBudget` ist
 /// `accountOnBudget`.
 let rowMatchesFilters (isOnBudget: Guid -> bool) (filters: Filters) (entry: LedgerEntryView) : bool =
     let hasCategoryFilter = not (Set.isEmpty filters.CategoryIds)
-    // Der Chip "Rückfrage Lena" ist eine Und-Bedingung (ADR 0056, Punkt 6).
-    if filters.OnlyAskLena && entry.Flag <> AskLena then
+    if filters.QuestionFor.IsSome && (entry.OpenQuestion |> Option.map (fun q -> q.AskedUserId)) <> filters.QuestionFor then
         false
     elif not (searchMatches filters.Search entry) || not (amountMatches filters entry.Amount.Amount) then
         false
@@ -1340,8 +1439,8 @@ type ReviewUndo =
     | UndoConfirmed of Guid * Shared.Domain.ReviewMarkState
     /// „Später“: kein Aufruf, die Karte kommt von links zurück.
     | UndoSkipped of Guid
-    /// „Lena fragen“: `restoreFlag` mit dem Vorzustand.
-    | UndoLenaAsked of Guid * Shared.Domain.FlagState
+    /// „<Name> fragen“, „Erledigt“, „Frage zurücknehmen“: `undoQuestion` mit erwarteter und früherer Frage.
+    | UndoQuestionChange of Shared.Domain.QuestionUndo
     /// „Ist doppelt, verwerfen“: `restoreDiscardedDuplicate`.
     | UndoDiscarded of Guid
     /// Payee auf der Karte: der vorige Payee (auch keiner).
@@ -1352,7 +1451,7 @@ type ReviewRetry =
     | RetryConfirm of Guid
     | RetryConfirmNew of Guid
     | RetryDiscard of Guid
-    | RetryLena of Guid
+    | RetryQuestion of Guid * QuestionCommand
     | RetryPayee of Guid * payee: string option
     | RetryUndo of ReviewUndo
     /// Kategorie auf der Karte (ledger-mf2bg): dieselbe Kategorie noch einmal.
@@ -1376,7 +1475,7 @@ type ReviewLastAct =
 type ReviewLastKind =
     | LastConfirmed
     | LastSkipped
-    | LastLenaAsked
+    | LastQuestion of QuestionCommand
     | LastDiscarded
     | LastConfirmedNew
     | LastPayeeChanged
@@ -1386,14 +1485,15 @@ type ReviewLastKind =
     | LastCategoryChanged
     /// Übertrag auf der Karte: nur als Fehler.
     | LastTransferSet
-    /// Eine Bestätigung aus „Details“ (Kategorie, Memo, Betrag, Payee, Lena, Aufteilung), die beim Schließen in die Zeile
+    /// Eine Bestätigung aus „Details“ (Kategorie, Memo, Betrag, Payee, Rückfrage, Aufteilung), die beim Schließen in die Zeile
     /// kam: Aktion und zweiter Teil wie in der Leiste (`detailNoteBar`), immer ein Erfolg (Fehler wandern nicht mit).
     | LastFromDetail of action: string * detail: string
 
-/// Wie die Aktion ausging: erledigt oder gescheitert (rot, mit Grund).
+/// Wie die Aktion ausging: erledigt, gescheitert (rot, mit Grund) oder ohne Antwort (gelb, der Ausgang ist offen).
 type ReviewLastOutcome =
     | LastDone
     | LastFailed of reason: string
+    | LastAnswerLost of reason: string
 
 /// Die letzte Aktion im Durchgehen (ledger-pz5wv, ADR 0098 Ausnahme Durchgehen): sie steht unter „Passt, weiter“, bis
 /// zur nächsten Aktion oder bis man die Seite verlässt. Gleiche Aktionen werden nicht zusammengefasst.
@@ -1406,10 +1506,10 @@ type ReviewLast = {
     Act: ReviewLastAct option
 }
 
-/// Ein Befehl der Karte, dessen Antwort über einen gemeinsamen Handler kommt (Flag, Payee, Rücknahmen). Nur diese
+/// Ein Befehl der Karte, dessen Antwort über einen gemeinsamen Handler kommt (Rückfrage, Payee, Rücknahmen). Nur diese
 /// Antworten schreiben die Zeile; dieselbe Antwort aus „Details“ meldet sich dort.
 type ReviewAwait =
-    | AwaitLena of Guid
+    | AwaitQuestion of Guid
     | AwaitPayee of Guid * payee: string option
     | AwaitUndo of ReviewUndo
 
@@ -1444,7 +1544,7 @@ type DuplicateDecision =
     | DecisionDiscard
 
 /// Das laufende Durchgehen. Die gezeigte Karte ist die Buchung in `DetailFor`: so laufen Kategorie,
-/// Übertrag, Payee, Memo und Lena über dieselben Befehle wie im Detail.
+/// Übertrag, Payee, Memo und Rückfrage über dieselben Befehle wie im Detail.
 type ReviewSession = {
     /// Die Schlange beim Öffnen, in fester Folge: „i von n“ springt nicht, auch wenn Buchungen
     /// inzwischen geprüft sind.
@@ -1503,7 +1603,7 @@ let reviewStarting : ReviewSession =
 let reviewReturnSideOf (undo: ReviewUndo) : ReviewReturnSide =
     match undo with
     | UndoConfirmed _ -> ReturnFromRight
-    | UndoSkipped _ | UndoLenaAsked _ | UndoDiscarded _ | UndoPayeeChanged _ -> ReturnFromLeft
+    | UndoSkipped _ | UndoQuestionChange _ | UndoDiscarded _ | UndoPayeeChanged _ -> ReturnFromLeft
 
 /// Das Rückgängig, das die Zeile anbietet (für Taste Z), sonst `None`.
 let reviewUndoOffered (review: ReviewSession) : ReviewUndo option =
@@ -1541,7 +1641,7 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         match last.Kind with
         | LastConfirmed -> "Passt"
         | LastSkipped -> "Später"
-        | LastLenaAsked -> "Lena gefragt"
+        | LastQuestion command -> questionDoneText command
         | LastDiscarded -> "Verworfen"
         | LastConfirmedNew -> "Als neu übernommen"
         | LastPayeeChanged -> "Payee geändert"
@@ -1553,7 +1653,7 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         match last.Kind with
         | LastConfirmed -> "Nicht geprüft"
         | LastSkipped -> "Nicht übersprungen"
-        | LastLenaAsked -> "Flag nicht geändert"
+        | LastQuestion _ -> questionNotChangedText
         | LastDiscarded -> "Nicht verworfen"
         | LastConfirmedNew -> "Nicht übernommen"
         | LastPayeeChanged -> "Payee nicht geändert"
@@ -1572,6 +1672,8 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         { Tone = FeedbackOk; Action = doneText; Detail = last.Payee |> Option.defaultValue "ohne Payee"; Button = button }
     | _, LastFailed reason ->
         { Tone = FeedbackError; Action = failedText; Detail = reason; Button = button }
+    | _, LastAnswerLost reason ->
+        { Tone = FeedbackWarning; Action = questionAnswerLostTitle; Detail = reason; Button = button }
 
 /// Die Zeile der letzten Aktion in der Endansicht „Alles geprüft“: ohne Knopf, weil dort nichts mehr zurückgenommen
 /// oder wiederholt wird (Roman am 20.11.), und nur, wenn ihr Ton nicht grün ist, damit ein Fehler nicht verloren geht.
@@ -1732,14 +1834,14 @@ type ReviewKeyAction =
     | KeyOpenCategory
     /// A: öffnet das Detail mit offenem Split-Editor, wie der Link „Aufteilen“ (ledger-cyd1t).
     | KeyOpenSplit
-    | KeyLena
+    | KeyAsk
     | KeyLeave
     /// Z: nimmt die letzte Aktion der Zeile zurück (ledger-pz5wv).
     | KeyUndo
 
 /// Die Tastenbelegung des Durchgehens: Enter passt (nur mit Ziel, nicht auf der Duplikat-Karte),
-/// S später, K öffnet die Kategorieauswahl, A öffnet das Detail mit dem Split-Editor (ledger-cyd1t) und L fragt Lena
-/// bzw. nimmt die Rückfrage zurück (alle drei nicht auf der Duplikat-Karte), Esc führt zurück, Z nimmt die letzte Aktion zurück, wenn die Zeile ein
+/// S später, K öffnet die Kategorieauswahl, A öffnet das Detail mit dem Split-Editor (ledger-cyd1t) und L fragt
+/// (ab drei Nutzern mit Auswahl) bzw. nimmt die Frage zurück (alle drei nicht auf der Duplikat-Karte), Esc führt zurück, Z nimmt die letzte Aktion zurück, wenn die Zeile ein
 /// Rückgängig anbietet (`undoOffered`). Ohne Karte (Endansicht) nur Esc: dort gibt es kein Rückgängig mehr
 /// (Romans Prüfung am 20.11.). Rein.
 let reviewKeyAction (card: (ReviewCardKind * bool) option) (undoOffered: bool) (key: string) : ReviewKeyAction option =
@@ -1751,7 +1853,7 @@ let reviewKeyAction (card: (ReviewCardKind * bool) option) (undoOffered: bool) (
     | ("s" | "S"), Some _ -> Some KeySkip
     | ("k" | "K"), Some (NormalCard, _) -> Some KeyOpenCategory
     | ("a" | "A"), Some (NormalCard, _) -> Some KeyOpenSplit
-    | ("l" | "L"), Some (NormalCard, _) -> Some KeyLena
+    | ("l" | "L"), Some (NormalCard, _) -> Some KeyAsk
     | _ -> None
 
 /// Die Bestätigung am Feld nach einer Kategorie auf der Karte (ledger-mf2bg): Name und was die Kategorie danach
@@ -1795,7 +1897,7 @@ let reviewProgressPercent (index: int) (count: int) : float =
 type BatchRun =
     | ReviewMarkBatchRun
     | CategoryBatchRun
-    | LenaBatchRun
+    | QuestionBatchRun
 
 /// Was an der Liste gerade lädt: „Weitere laden“ oder das Nachladen im Hintergrund (ledger-ct3cx). Beides
 /// läuft nie zugleich, ein Zustand statt zweier Felder kennt nur die gültigen Kombinationen (ledger-pz028).
@@ -1808,7 +1910,7 @@ type ListActivity =
     /// den ganzen Ausschnitt samt der neuen Seite.
     | LoadingMoreThenRefresh
     /// Das Nachladen im Hintergrund läuft. `basis` sind die Zeilen beim Start: ändert ein Einzelbefehl (Kategorie,
-    /// Prüfvermerk, Memo, Lena, Betrag, Payee, Split, Übertrag) bis zur Antwort eine Zeile, ist die
+    /// Prüfvermerk, Memo, Rückfrage, Betrag, Payee, Split, Übertrag) bis zur Antwort eine Zeile, ist die
     /// Antwort älter als die Liste und wird verworfen. Solange ruht „Weitere laden“: eine angehängte
     /// Seite aus dem alten Ausschnitt passte nicht zur neuen Liste.
     | Refreshing of basis: LedgerEntryView list
@@ -2148,8 +2250,8 @@ type Model = {
     /// `CategoryPickerFor` dem Detail bleibt. Die Auswahl bleibt während der Wahl bestehen.
     BatchCategoryPickerOpen: bool
 
-    /// Welcher Sammel-Aufruf der Auswahl gerade läuft ("Geprüft", "Kategorie setzen", "Lena
-    /// fragen" bzw. "Rückfrage zurücknehmen", oder ihr Rückgängig). Solange einer läuft, sind
+    /// Welcher Sammel-Aufruf der Auswahl gerade läuft ("Geprüft", "Kategorie setzen", „<Name>
+    /// fragen“ bzw. „Frage zurücknehmen“, oder ihr Rückgängig). Solange einer läuft, sind
     /// alle Sammelaktionen der Leiste gesperrt, ein zweiter Klick löst keinen zweiten Aufruf aus
     /// (ledger-sjbvc).
     BatchRunning: BatchRun option
@@ -2216,24 +2318,21 @@ type Model = {
     CategoryRows: Map<Guid, CategoryRowState>
 
     // ============================================
-    // Lena fragen im Detail (ledger-xfjcp, ADR 0056)
+    // Rückfrage an einen Nutzer (ledger-p2hd0)
     // ============================================
 
-    /// Der Zustand der Flag-Aktion je Buchung (Aufruf läuft, Befehl scheiterte).
-    FlagRows: Map<Guid, FlagRowState>
+    /// Der Nutzer dieses Geräts und die anderen. Der Haupt-State hält sie auf dem Stand von `Settings.Users`.
+    Users: QuestionUsers
 
-    /// Die Flag-Farbe, die Roman in den Settings für "Lena" gewählt hat, als Ladezustand der
-    /// Einstellung (`Success None`: keine Farbe gewählt). Ohne Farbe ist "Lena fragen" gesperrt,
-    /// ein Ladefehler nennt einen eigenen Grund (ledger-vq2g8).
-    LenaFlagColor: RemoteData<string option>
+    /// Der Zustand der Rückfrage je Buchung (Aufruf läuft, Befehl scheiterte).
+    QuestionRows: Map<Guid, QuestionRowState>
 
-    /// Zählt die Starts von `LoadLenaFlagSettings` (ledger-dgf6p). Nur die Antwort des zuletzt gestarteten Ladens
-    /// setzt die Farbe.
-    LenaFlagGeneration: int
+    /// Wo die Auswahl „Fragen“ offen steht (ab drei Nutzern).
+    AskMenu: AskMenuPlace option
 
-    /// Die Zahl der Buchungen mit Flag "Lena" im aktiven Konto-Filter, wie die zuletzt geladene
-    /// Seite sie gemeldet hat (unabhängig vom Chip "Rückfrage Lena").
-    AskLenaCount: int
+    /// Die Zahl der offenen Fragen je gefragtem Nutzer im aktiven Konto-Filter, wie die zuletzt geladene Seite sie
+    /// gemeldet hat (unabhängig vom Chip).
+    QuestionCounts: Map<Guid, int>
     /// Die Zahl der Buchungen ohne Kategorie im Konto (`LedgerEntryPage.WithoutCategoryCount`),
     /// hinter dem Schalter „Ohne Kategorie“ im Filter-Sheet (ledger-d9z3n).
     WithoutCategoryCount: int
@@ -2703,22 +2802,12 @@ let categoryBatchUndoGroups (changes: Shared.Domain.CategoryBatchChange list) : 
     |> fun (order, groups) -> order |> List.map (fun key -> key, groups.[key])
 
 // ============================================
-// "Lena fragen" für die ganze Auswahl (ledger-y54gr)
+// Rückfrage für die ganze Auswahl (ledger-p2hd0)
 // ============================================
 
-/// Beschriftung der Sammelaktion "Lena fragen" mit der Zahl der gewählten Buchungen.
-let selectionLenaLabel (count: int) : string =
-    $"Lena fragen ({Client.DesignSystem.Money.formatCount count})"
-
-/// Beschriftung der Sammelaktion "Rückfrage zurücknehmen" mit der Zahl der gewählten Buchungen.
-let selectionWithdrawLabel (count: int) : string =
-    $"Rückfrage zurücknehmen ({Client.DesignSystem.Money.formatCount count})"
-
-/// Warum "Lena fragen" in der Leiste gesperrt ist, oder `None`: ohne gesetzte Flag-Farbe
-/// (ADR 0056, Punkt 1) oder wenn die Einstellung nicht geladen werden konnte (ledger-vq2g8).
-/// Zurücknehmen braucht die Farbe nicht.
-let selectionLenaDisabledReason (lenaColor: RemoteData<string option>) : string option =
-    lenaColorBlockReason lenaColor
+/// Beschriftung einer Sammelaktion mit der Zahl der gewählten Buchungen: „Lena fragen (3)“.
+let withSelectionCount (label: string) (count: int) : string =
+    $"{label} ({Client.DesignSystem.Money.formatCount count})"
 
 /// Der Grund am gesperrten „Kategorie setzen“ einer Auswahl, die nur Buchungen außerhalb des Budgets meint.
 let selectionOutsideBudgetReason = "Außerhalb des Budgets gibt es keine Kategorien"
@@ -2739,36 +2828,62 @@ let selectionCategoryDisabledReason (model: Model) : string option =
 
 /// Die Art des Toasts: Warnung, sobald etwas nicht geklappt hat (gelöscht oder unbekannt, vielleicht doppelt),
 /// Info ohne Änderung, sonst Erfolg.
-let flagBatchToastType (outcome: Shared.Domain.FlagBatchOutcome) : ToastType =
+let questionBatchToastType (outcome: Shared.Domain.QuestionBatchOutcome) : ToastType =
     if outcome.FailedCount > 0 || outcome.HeldCount > 0 then ToastWarning
     elif List.isEmpty outcome.Changed then ToastInfo
     else ToastSuccess
 
-/// Die Meldung nach "Lena fragen" bzw. "Rückfrage zurücknehmen" für die Auswahl (ledger-gwr9j): oben "n Buchungen an
-/// Lena gefragt" bzw. "Rückfrage bei n Buchungen zurückgenommen", darunter bei Bedarf die Zahlen ohne Änderung, gelöscht
-/// oder unbekannt und vielleicht doppelt; "Rückgängig", wenn sich etwas geändert hat.
-let flagBatchFeedback (target: Shared.Domain.LenaFlagTarget) (outcome: Shared.Domain.FlagBatchOutcome) : FeedbackNote =
+/// Wie viele Buchungen ein Sammelbefehl nicht geändert hat, je Grund.
+let private questionBatchCounts (outcome: Shared.Domain.QuestionBatchOutcome) (failedText: string) : string option =
+    [ if outcome.UnchangedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.UnchangedCount} ohne Änderung"
+      if outcome.FailedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.FailedCount} {failedText}"
+      if outcome.HeldCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.HeldCount} vielleicht doppelt" ]
+    |> function
+        | [] -> None
+        | counts -> Some (String.concat ", " counts)
+
+/// Die Meldung nach „<Name> fragen“ bzw. „Frage zurücknehmen“ für die Auswahl: oben „Lena zu n Buchungen gefragt“ bzw.
+/// „Frage bei n Buchungen zurückgenommen“, darunter bei Bedarf die Zahlen ohne Änderung, gelöscht oder unbekannt und
+/// vielleicht doppelt; „Rückgängig“, wenn sich etwas geändert hat.
+let questionBatchFeedback (command: QuestionBatchCommand) (outcome: Shared.Domain.QuestionBatchOutcome) : FeedbackNote =
     let changed = List.length outcome.Changed
-    let count = Client.DesignSystem.Money.formatCount changed
+    let bookings = if changed = 1 then "1 Buchung" else $"{Client.DesignSystem.Money.formatCount changed} Buchungen"
     let head =
-        match target, changed with
-        | Shared.Domain.AssignLena, 0 -> "Keine Buchung an Lena gefragt"
-        | Shared.Domain.AssignLena, 1 -> "1 Buchung an Lena gefragt"
-        | Shared.Domain.AssignLena, _ -> $"{count} Buchungen an Lena gefragt"
-        | Shared.Domain.WithdrawLena, 0 -> "Keine Rückfrage zurückgenommen"
-        | Shared.Domain.WithdrawLena, 1 -> "Rückfrage bei 1 Buchung zurückgenommen"
-        | Shared.Domain.WithdrawLena, _ -> $"Rückfrage bei {count} Buchungen zurückgenommen"
-    let counts =
-        [ if outcome.UnchangedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.UnchangedCount} ohne Änderung"
-          if outcome.FailedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.FailedCount} gelöscht oder unbekannt"
-          if outcome.HeldCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.HeldCount} vielleicht doppelt" ]
-    { Tone = feedbackToneOf (flagBatchToastType outcome)
+        match command, changed with
+        | BatchAsk user, 0 -> $"{user.Name} zu keiner Buchung gefragt"
+        | BatchAsk user, _ -> $"{user.Name} zu {bookings} gefragt"
+        | BatchWithdraw, 0 -> "Keine Frage zurückgenommen"
+        | BatchWithdraw, _ -> $"Frage bei {bookings} zurückgenommen"
+    { Tone = feedbackToneOf (questionBatchToastType outcome)
       Action = head
-      Detail = (if List.isEmpty counts then None else Some (String.concat ", " counts))
-      Act = (if changed = 0 then None else Some { Label = undoToastLabel; Kind = UndoFlagBatch outcome.Changed }) }
+      Detail = questionBatchCounts outcome "gelöscht oder unbekannt"
+      Act =
+        (if changed = 0 then None
+         else Some { Label = undoToastLabel; Kind = UndoQuestionBatch (outcome.Changed |> List.map (fun c -> c.Undo)) }) }
+
+/// Die Meldung nach dem gemeinsamen „Rückgängig“: „✓ Zurückgesetzt“ mit der Zahl. Hat inzwischen jemand umgefragt, bleibt
+/// die neue Frage, und die Meldung nennt die Zahl gelb.
+let questionBatchUndoneFeedback (outcome: Shared.Domain.QuestionBatchOutcome) : FeedbackNote =
+    let changed = List.length outcome.Changed
+    let noun = if changed = 1 then "Buchung" else "Buchungen"
+    let restored = $"Frage bei {Client.DesignSystem.Money.formatCount changed} {noun}"
+    { Tone = feedbackToneOf (questionBatchToastType outcome)
+      Action = (if changed = 0 then "Nicht zurückgesetzt" else "Zurückgesetzt")
+      Detail =
+        (match changed, questionBatchCounts outcome "inzwischen geändert" with
+         | 0, counts -> counts
+         | _, None -> Some restored
+         | _, Some counts -> Some $"{restored}, {counts}")
+      Act = None }
+
+/// Ein Sammelbefehl zur Rückfrage oder sein „Rückgängig“ (`failedText`) scheiterte: rot mit Grund, ohne Antwort gelb.
+let questionBatchFailedFeedback (failedText: string) (failure: QuestionFailure) : FeedbackNote =
+    match failure with
+    | QuestionRejected reason -> failedFeedback failedText reason
+    | QuestionAnswerLost -> feedbackNote FeedbackWarning questionAnswerLostTitle (Some "Die Liste wird neu gelesen.")
 
 /// Die Meldung nach dem gemeinsamen "Rückgängig" einer Sammelaktion (ledger-gwr9j): „✓ Zurückgesetzt“, darunter
-/// was („Kategorie“ oder „Flag“) bei wie vielen Buchungen.
+/// was („Kategorie“) bei wie vielen Buchungen.
 let batchRestoredFeedback (what: string) (count: int) : FeedbackNote =
     let noun = if count = 1 then "Buchung" else "Buchungen"
     feedbackNote FeedbackOk "Zurückgesetzt" (Some $"{what} bei {Client.DesignSystem.Money.formatCount count} {noun}")
@@ -3177,7 +3292,7 @@ type Msg =
     | RemoveAmountAndDirection
 
     /// „Filter löschen“ am Chip und im Filter-Sheet (ledger-d9z3n): setzt alle Filter zurück, auch
-    /// „Zu prüfen“, „Lena“, „Ohne Kategorie“, Sortierung, „Gelöschte zeigen“ und die Suche, und
+    /// „Zu prüfen“, „An dich“, „An <Name>“, „Ohne Kategorie“, Sortierung, „Gelöschte zeigen“ und die Suche, und
     /// lädt ab Seite 0 neu. Das Konto bleibt.
     | ClearAllFilters
 
@@ -3342,35 +3457,32 @@ type Msg =
     | LeaveRouteEntry of RouteLeftFor
 
     // ============================================
-    // Lena fragen im Detail (ledger-xfjcp, ADR 0056)
+    // Rückfrage an einen Nutzer (ledger-p2hd0)
     // ============================================
     // Dieselbe Teilung wie bei der Kategorie (ADR 0020): `Start...` ist rein, `Run...` ruft den Proxy.
 
-    /// Der Chip "Rückfrage Lena (n)" wurde angetippt: kippt `Filters.OnlyAskLena` und lädt ab Seite 0 neu.
-    | ToggleOnlyAskLena
-    /// Lädt die Flag-Farbe aus den Settings (ein Aufruf beim Betreten der Seite).
-    | LoadLenaFlagSettings
-    /// Antwort auf `LoadLenaFlagSettings` mit der `LenaFlagGeneration` ihres Starts (ledger-dgf6p).
-    | LenaFlagSettingsLoaded of generation: int * Result<LenaFlagSettings, string>
-    /// "Lena fragen" bzw. "Rückfrage zurücknehmen" im Detail.
-    | StartSetLenaFlag of Guid * LenaFlagTarget
-    | RunSetLenaFlag of Guid * LenaFlagTarget
-    | LenaFlagSet of Guid * LenaFlagTarget * Result<FlagOutcome, string>
-    /// "Lena fragen" bzw. "Rückfrage zurücknehmen" in der Auswahl-Leiste (ledger-y54gr): sperrt
-    /// die Sammelaktionen und stößt den Aufruf an (nur mit nicht leerer Auswahl, bei
-    /// "Lena fragen" nur mit gesetzter Flag-Farbe).
-    | StartLenaBatch of LenaFlagTarget
-    /// Der Sammel-Aufruf mit der Auswahl und dem Ziel.
-    | RunLenaBatch of ReviewMarkBatchSelection * LenaFlagTarget
-    | LenaBatchDone of LenaFlagTarget * Result<FlagBatchOutcome, string>
-    /// Klick auf "Rückgängig" im Toast: stellt Farbe und Name jeder geänderten Buchung her.
-    | StartUndoFlagBatch of FlagBatchChange list
-    | RunUndoFlagBatch of FlagBatchChange list
-    | FlagBatchRestored of FlagBatchChange list * Result<FlagBatchOutcome, string>
-    /// "Rückgängig" im Toast: stellt Farbe und Name des Vorzustands her.
-    | StartUndoFlag of Guid * FlagState
-    | RunUndoFlag of Guid * FlagState
-    | FlagRestored of Guid * FlagState * Result<FlagOutcome, string>
+    /// Der Chip „An dich“ bzw. „An <Name>“ wurde angetippt: setzt den Filter auf diesen Nutzer oder nimmt ihn weg und lädt
+    /// ab Seite 0 neu.
+    | ToggleQuestionFilter of UserId
+    /// „Fragen“ ab drei Nutzern: öffnet oder schließt die Auswahl an dieser Stelle.
+    | ToggleAskMenu of AskMenuPlace
+    | CloseAskMenu
+    /// Fragen, „Erledigt“ oder „Frage zurücknehmen“ an einer Buchung.
+    | StartQuestion of Guid * QuestionCommand
+    | RunQuestion of Guid * QuestionCommand
+    | QuestionAnswered of Guid * QuestionCommand * Result<QuestionOutcome, QuestionFailure>
+    /// „Rückgängig“: die frühere Frage gilt wieder.
+    | StartUndoQuestion of QuestionUndo
+    | RunUndoQuestion of QuestionUndo
+    | QuestionUndone of QuestionUndo * Result<QuestionOutcome, QuestionFailure>
+    /// Fragen bzw. „Frage zurücknehmen“ für die Auswahl: sperrt die Sammelaktionen und stößt den Aufruf an.
+    | StartQuestionBatch of QuestionBatchCommand
+    | RunQuestionBatch of ReviewMarkBatchSelection * QuestionBatchCommand
+    | QuestionBatchDone of QuestionBatchCommand * Result<QuestionBatchOutcome, QuestionFailure>
+    /// Das gemeinsame „Rückgängig“ der Auswahl.
+    | StartUndoQuestionBatch of QuestionUndo list
+    | RunUndoQuestionBatch of QuestionUndo list
+    | QuestionBatchUndone of Result<QuestionBatchOutcome, QuestionFailure>
     /// Die Karte "Budget nach dem Wechsel" läuft ab (nur die mit dieser Version).
     | CategoryCardExpired of version: int
     /// Das Leuchten des Felds der Bestätigung mit dieser Nummer ist vorbei (ledger-p5y9s).
@@ -3439,8 +3551,9 @@ type Msg =
     /// Leertaste auf der markierten Zeile (ledger-w4vte): nimmt sie in die Auswahl oder
     /// heraus, wie ein Klick auf ihr Kästchen.
     | ToggleFocusedSelected
-    /// Taste L (ledger-cnaz3): fragt Lena für die Auswahl oder, ohne Auswahl, für die markierte Zeile.
-    | LenaKeyPressed
+    /// Taste L (ledger-cnaz3, ledger-p2hd0): „<Name> fragen“ für die Auswahl oder, ohne Auswahl, für die markierte Zeile;
+    /// ab drei Nutzern öffnet sie die Auswahl „Fragen“.
+    | AskKeyPressed
     /// Taste „/“ (ledger-cnaz3): der Fokus springt in die Suche.
     | FocusSearch
 
@@ -3497,8 +3610,10 @@ type Msg =
     | ReviewConfirmed of Guid * Result<ReviewMarkOutcome, string>
     /// „Später“: weiter, die Buchung bleibt ungeprüft.
     | ReviewSkip
-    /// „Lena fragen“ (weiter) bzw. „Rückfrage zurück“ (bleibt).
-    | ReviewLena
+    /// Der Knopf „<Name> fragen“ bzw. „Fragen“ (öffnet die Auswahl) oder „Frage zurücknehmen“ auf der Karte.
+    | ReviewAsk
+    /// Fragen (weiter), „Erledigt“ und „Frage zurücknehmen“ (die Karte bleibt).
+    | ReviewQuestion of QuestionCommand
     /// K: die Kategorieauswahl der Karte.
     | ReviewOpenCategory
     /// Ein Vorschlag unter dem Feld.
@@ -3563,7 +3678,7 @@ let ledgerListTraits : ListKeys.Traits =
     { MultiSelect = true; Tabs = false; Search = true; TypeToSearch = false }
 
 /// Die eigenen Tasten der Kassenbuch-Liste vor der gemeinsamen Regel (F9): J/K bewegen den Fokus, G setzt
-/// „Geprüft“, Umschalt+G „Ungeprüft“, L fragt Lena, Enter öffnet das Detail der markierten Zeile (ledger-q1hw2), die
+/// „Geprüft“, Umschalt+G „Ungeprüft“, L fragt den anderen Nutzer, Enter öffnet das Detail der markierten Zeile (ledger-q1hw2), die
 /// Leertaste wählt sie (ledger-w4vte). Nur ohne Feldfokus; Enter und Leertaste auf einem Knopf oder Link bleiben
 /// dessen eigene Aktivierung, sonst löste ein fokussierter Knopf zweimal aus (ADR 0053).
 let private ledgerOwnKey (tagName: string) (key: string) : Msg option =
@@ -3572,7 +3687,7 @@ let private ledgerOwnKey (tagName: string) (key: string) : Msg option =
     | "k" | "K" -> Some (MoveFocus -1)
     | "g" -> Some (ReviewKeyPressed Reviewed)
     | "G" -> Some (ReviewKeyPressed Unreviewed)
-    | "l" | "L" -> Some LenaKeyPressed
+    | "l" | "L" -> Some AskKeyPressed
     | "Enter" when not (isActivatable tagName) -> Some OpenFocusedDetail
     | " " when not (isActivatable tagName) -> Some ToggleFocusedSelected
     | _ -> None
@@ -3831,7 +3946,7 @@ let nextPageLoading (model: Model) : bool =
 // Bestätigung am Feld: wohin und was beim Schließen (ledger-p5y9s, ADR 0098)
 // ============================================
 
-/// Wohin die Rückmeldung einer Aktion im Detail geht (Kategorie, Übertrag, Aufteilung, Memo, Betrag, Payee, Lena).
+/// Wohin die Rückmeldung einer Aktion im Detail geht (Kategorie, Übertrag, Aufteilung, Memo, Betrag, Payee, Rückfrage).
 type DetailNoteRoute =
     /// Das Detail dieser Buchung steht offen (Sheet oder Panel, im Durchgehen mit „Details“): unter dem Feld.
     | NoteAtField
@@ -3893,5 +4008,5 @@ let detailNoteUndoMsg (kind: ToastActionKind) : Msg option =
     | UndoMemo (entryId, previous) -> Some (StartUndoMemo (entryId, previous))
     | UndoAmount (entryId, previous) -> Some (StartUndoAmount (entryId, previous))
     | UndoPayee (entryId, previous) -> Some (StartUndoPayee (entryId, previous))
-    | UndoFlag (entryId, previous) -> Some (StartUndoFlag (entryId, previous))
+    | UndoQuestion undo -> Some (StartUndoQuestion undo)
     | _ -> None

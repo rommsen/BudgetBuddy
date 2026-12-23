@@ -168,31 +168,22 @@ let private colorSection =
             ]
         ]
         note "Glow nur an der Hauptaktion und an Rückmeldungen (ADR 0087 Punkt 6). \
-              Lena: die Flag-Farbe aus den Settings steht nur im Flag-Symbol, immer mit dem Namen (Punkt 8)."
+              Rückfragen: `question` steht am Flag-Symbol und am Block „<Name> fragt dich“, immer mit Text daneben (Punkt 8)."
 
-        subTitle "Lena (Badge.lenaMark)"
+        subTitle "Rückfrage (Badge.questionMark)"
         row [
             Html.div [
-                yield! Badge.lenaFlagScope (Some "purple")
                 prop.className "flex items-center gap-3"
-                prop.children [ Badge.lenaMark "Lena" ]
+                prop.children [ Badge.questionMark "an Lena"; Badge.questionMark "an dich" ]
             ]
-            caption "mit data-lena-flag (Badge.lenaFlagScope, hier Lila)"
+            caption "Marke in der Zeile: Flag in question, an wen die Frage geht"
         ]
         row [
             Html.div [
                 prop.className "flex items-center gap-3"
-                prop.children [ Badge.lenaMark "Lena" ]
+                prop.children [ Icons.flagSolid Icons.Mark Icons.Question ]
             ]
-            caption "ohne Vorfahr mit data-lena-flag: Symbol gedämpft"
-        ]
-        row [
-            Html.div [
-                yield! Badge.lenaFlagScope (Some "purple")
-                prop.className "flex items-center gap-3"
-                prop.children [ Icons.flagSolid Icons.Mark Icons.LenaFlag ]
-            ]
-            caption "Icons.flagSolid Mark LenaFlag: gefülltes Flag, 15 px, Marke einer Rückfrage an Lena in „Zu tun“"
+            caption "Icons.flagSolid Mark Question: gefülltes Flag, 15 px, Marke offener Fragen in „Zu tun“"
         ]
     ]
 
@@ -1096,7 +1087,7 @@ let private calmListSection =
         els |> List.mapi (fun i el -> React.KeyedFragment (i, [ el ]))
     // Tagesgrenze ohne Kopf (ADR 0049, Punkt 8; ledger-t7k2w): bei Sortierung nach Datum steht das
     // Datum nur in der ersten Zeile eines Tages, über ihr eine 1-px-Linie in `border`, außer ganz oben.
-    // Die Kennzeichen stehen hinter dem Payee (ledger-cnaz3): ein Wort in Gelb („doppelt?“) oder die Lena-Marke.
+    // Die Kennzeichen stehen hinter dem Payee (ledger-cnaz3): ein Wort in Gelb („doppelt?“) oder die Rückfrage.
     let markWord (colorClass: string) (text: string) =
         Html.span [ prop.className ($"shrink-0 whitespace-nowrap {Tokens.FontSizes.xs} " + colorClass); prop.text text ]
     let noCategory =
@@ -1320,7 +1311,7 @@ let private calmListSection =
                         Table.calmHeaderCell "Betrag" (Some "right")
                     ])
                     Table.tbody (keyed [
-                        dataRow false true "Heute" "REWE Mitte" [ Badge.lenaMark "Lena" ] (cat "Alltag: Essen/Einkaufen") "Wocheneinkauf" -48.12m
+                        dataRow false true "Heute" "REWE Mitte" [ Badge.questionMark "an Lena" ] (cat "Alltag: Essen/Einkaufen") "Wocheneinkauf" -48.12m
                         dataRow false false "" "Bäckerei Krause" [ markWord Tokens.Colors.attention "doppelt?" ] (cat "Alltag: Essen/Einkaufen") "" -6.40m
                         dataRow true false "Gestern" "Arbeitgeber GmbH" [] (cat "Ready to Assign") "Gehalt Oktober" 3412.80m
                         dataRow false true "" "Amazon Marketplace" [] noCategory "" -37.45m
@@ -3273,7 +3264,7 @@ let private chipBarSection =
                 // „Kategorie“, „Filter löschen“ als Chip und die Suche rechtsbündig (Prototyp Version 17).
                 ChipBar.bar None [
                     ChipBar.chipWith (Some 4) false { Label = "Zu prüfen"; IsActive = true; OnClick = ignore; OnRemove = None }
-                    ChipBar.chipWith (Some 2) false { Label = "Lena"; IsActive = false; OnClick = ignore; OnRemove = None }
+                    ChipBar.chipWith (Some 2) false { Label = "An dich"; IsActive = false; OnClick = ignore; OnRemove = None }
                     ChipBar.chipWith (Some 1) false { Label = "Ohne Kategorie"; IsActive = false; OnClick = ignore; OnRemove = None }
                     ChipBar.chipWith None true { Label = "Kategorie"; IsActive = false; OnClick = ignore; OnRemove = Some ignore }
                     ChipBar.chipWith None true { Label = "Kategorie: Strom"; IsActive = true; OnClick = ignore; OnRemove = Some ignore }
@@ -3555,7 +3546,7 @@ let private DetailDemo () =
     section "25. Buchungs-Detail" [
         note "Das Detail einer Buchung: Seitenpanel (30 % der Fensterbreite, 380 bis 520 px) am PC, BottomSheet am Handy und in der \
               Kompaktliste. Kopf mit Payee, Betrag mit Prüfstand, Hinweisleiste mit Grund (im Kassenbuch ohne Aktion), \
-              Prüf-Knopf, Feldzeilen mit „alle zeigen“, Knopfzeile Aufteilen und Lena, aufklappbare Historie nach \
+              Prüf-Knopf, Feldzeilen mit „alle zeigen“, offene Frage, Knopfzeile Aufteilen und Fragen, aufklappbare Historie nach \
               §7.11, Herkunft. Farbe nur für Hinweis und Prüfstand (ADR 0049, ADR 0053, Prototyp Version 17)."
 
         card "components-detail-notice" "Detail: Hinweisleiste" "Neutral ohne Aktion, Gelb ohne Aktion, Gelb mit Aktion" [
@@ -3725,23 +3716,33 @@ let private DetailDemo () =
                 (Detail.valueText Tokens.Colors.textMuted "REWE Mitte")
                 (Some (Detail.forwardArrow "styleguide-detail-payee-arrow-locked" "Payee ändern" (Some (payeeRemovedReason RemovedMerged)) ignore))
         ]
-        card "components-detail-actions" "Detail: Knopfzeile, Herkunft" "Aufteilen und Lena fragen gleich breit, Rückfrage zurücknehmen, gesperrt mit Grund darunter; Herkunft als kleine Zeile" [
+        card "components-detail-question" "Detail: offene Frage" "An dich: Block mit Erledigt über die ganze Breite; an jemand anderen: eine Zeile" [
+            Detail.question "Lena fragt dich" "heute 20:14" "Erledigt" false ignore
+            Detail.questionAsked "Du hast Lena gefragt" "heute 20:14"
+        ]
+
+        card "components-detail-actions" "Detail: Knopfzeile, Herkunft" "Aufteilen und Lena fragen gleich breit, ab drei Nutzern Fragen mit Auswahl, Frage zurücknehmen, gesperrt mit Grund darunter; Herkunft als kleine Zeile" [
+            let flag () = Some (Icons.flag Icons.SM Icons.Question)
             Detail.actionRow
-                []
                 [ Detail.rowAction "styleguide-detail-split-action" "Aufteilen" None None false ignore
-                  Detail.rowAction "styleguide-detail-flag-action" "Lena fragen" (Some (Icons.flag Icons.SM Icons.LenaFlag)) None false ignore ]
+                  Detail.rowAction "styleguide-detail-ask" "Lena fragen" (flag ()) None false ignore ]
+                []
+            Detail.actionRowWith
+                (Some (
+                    Detail.AskMenu true false [ { Key = "lena"; Label = "Lena fragen"; OnClick = ignore }; { Key = "max"; Label = "Max fragen"; OnClick = ignore } ] ignore))
+                [ Detail.rowAction "styleguide-detail-split-menu" "Aufteilen" None None false ignore
+                  Detail.rowActionWith (Some true) "styleguide-detail-ask-menu" "Fragen" (flag ()) None false ignore ]
+                []
                 []
             Detail.actionRow
-                []
                 [ Detail.rowAction "styleguide-detail-split-change" "Ändern" None None false ignore
-                  Detail.rowAction "styleguide-detail-flag-withdraw" "Rückfrage zurücknehmen" (Some (Icons.flag Icons.SM Icons.LenaFlag)) None false ignore ]
+                  Detail.rowAction "styleguide-detail-ask-withdraw" "Frage zurücknehmen" (flag ()) None false ignore ]
                 []
             Detail.actionRow
-                []
                 [ Detail.rowAction "styleguide-detail-split-locked" "Aufteilen" None (Some "Abgeglichene Buchungen lassen sich nicht aufteilen") false ignore
-                  Detail.rowAction "styleguide-detail-flag-locked" "Lena fragen" (Some (Icons.flag Icons.SM Icons.LenaFlag)) (Some lenaColorMissingReason) false ignore ]
+                  Detail.rowAction "styleguide-detail-ask-locked" "Fragen" (flag ()) (Some "Die Nutzer sind noch nicht geladen") false ignore ]
                 [ "styleguide-detail-split-lock-hint", "Abgeglichene Buchungen lassen sich nicht aufteilen"
-                  "styleguide-detail-flag-lock-hint", lenaColorMissingReason ]
+                  "styleguide-detail-ask-lock-hint", "Die Nutzer sind noch nicht geladen" ]
             Detail.originLine "Herkunft: Comdirect-Import"
         ]
 
@@ -3938,17 +3939,17 @@ let private barFrame (children: ReactElement list) =
 
 /// Die Leisten der Galerie in je einem Helfer: ändert sich die Signatur der Bausteine, ist hier
 /// die einzige Stelle zum Nachziehen.
-let private demoLena : MultiSelect.LenaAction =
-    { Label = "Lena fragen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore }
+let private demoAsk () : MultiSelect.AskAction =
+    { Label = "Lena fragen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore; Menu = Html.none }
 
-let private demoWithdraw : MultiSelect.LenaAction =
-    { Label = "Rückfrage zurücknehmen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore }
+let private demoWithdraw () : MultiSelect.AskAction =
+    { Label = "Frage zurücknehmen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore; Menu = Html.none }
 
 let private demoBarMobile (sum: Money) (category: MultiSelect.CategoryAction) =
-    MultiSelect.barMobile "3 ausgewählt" sum "Alle 34" false ignore "Geprüft" false false ignore category demoLena demoWithdraw "Auswahl aufheben" ignore
+    MultiSelect.barMobile "3 ausgewählt" sum "Alle 34" false ignore "Geprüft" false false ignore category (demoAsk ()) (demoWithdraw ()) "Auswahl aufheben" ignore
 
 let private demoBarDesktop (sum: Money) (category: MultiSelect.CategoryAction) =
-    MultiSelect.barDesktop Tokens.PanelWidths.fixedRight "3 ausgewählt" sum "Geprüft" false false ignore category demoLena demoWithdraw "Auswahl aufheben" "Esc" ignore
+    MultiSelect.barDesktop Tokens.PanelWidths.fixedRight "3 ausgewählt" sum "Geprüft" false false ignore category (demoAsk ()) (demoWithdraw ()) "Auswahl aufheben" "Esc" ignore
 
 let private multiSelectSection =
     let sum = { Amount = -143.49m; Currency = "EUR" }
@@ -3994,8 +3995,8 @@ let private multiSelectSection =
                     Locked = false
                     OnReviewed = ignore
                     Category = category
-                    Lena = demoLena
-                    Withdraw = Some demoWithdraw
+                    Ask = demoAsk ()
+                    Withdraw = Some (demoWithdraw ())
                     ClearLabel = "Auswahl aufheben"
                     OnClear = ignore
                 }
@@ -4046,7 +4047,7 @@ let private multiSelectSection =
             barFrame [ demoBarMobile sum { category with Reason = Some "Außerhalb des Budgets gibt es keine Kategorien" } ]
         ]
 
-        card "components-multiselect-bar-desktop" "Mehrfachauswahl: Leiste am PC" "Eine Buchung: Anzahl und Summe links, rechts Geprüft, Kategorie setzen, Lena fragen mit Flag, Rückfrage zurücknehmen, Auswahl aufheben mit Taste (ab md sichtbar, ab 1024 px endet sie am Panel)" [
+        card "components-multiselect-bar-desktop" "Mehrfachauswahl: Leiste am PC" "Eine Buchung: Anzahl und Summe links, rechts Geprüft, Kategorie setzen, Lena fragen mit Flag, Frage zurücknehmen, Auswahl aufheben mit Taste (ab md sichtbar, ab 1024 px endet sie am Panel)" [
             barFrame [ demoBarDesktop sum category ]
         ]
 

@@ -79,7 +79,7 @@ let private baseQuery (acc: LedgerAccountId) : LedgerEntryPageQuery =
         LocallyRemoved = 0
         IncludeDeleted = false
         OnlyNeedsReview = false
-        OnlyAskLena = false
+        QuestionFor = None
         WithoutCategory = false
         CategoryIds = []
         DateFrom = None
@@ -155,6 +155,7 @@ let domainTests =
                 Approved = p.Approved
                 FlagColor = p.FlagColor
                 FlagName = p.FlagName
+                OpenQuestion = None
                 ReviewMarkWriteBackFailure = None
                 CategorizationWriteBackFailure = None
                 FlagWriteBackFailure = None
@@ -283,7 +284,7 @@ let persistenceTests =
                 Scope = EveryAccount
                 IncludeDeleted = false
                 OnlyNeedsReview = false
-                OnlyAskLena = false
+                QuestionFor = None
                 WithoutCategory = wc
                 CategoryIds = []
                 DateFrom = None
@@ -398,9 +399,9 @@ let clientTests =
             let m2, _, _ = Components.Ledger.State.update ToggleWithoutCategory m1
             Expect.isFalse m2.Filters.WithoutCategory "aus"
 
-        testCase "der Chip steht in fixedChipOrder vor CategoryChip" <| fun () ->
-            // Prototyp Version 17: die drei Umschalter zuerst, dann Kategorie (ledger-cnaz3).
-            let order = fixedChipOrder
+        testCase "der Chip steht in chipOrder vor CategoryChip" <| fun () ->
+            // Prototyp Version 17: die Umschalter zuerst, dann Kategorie (ledger-cnaz3).
+            let order = chipOrder withLenaAndMax
             Expect.equal (List.findIndex ((=) WithoutCategoryChip) order + 1) (List.findIndex ((=) CategoryChip) order) "direkt vor Kategorie"
 
         // ledger-d9z3n: „Filter löschen“ nimmt auch „Ohne Kategorie“ zurück.

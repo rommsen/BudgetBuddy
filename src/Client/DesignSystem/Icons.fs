@@ -55,7 +55,7 @@ type IconColor =
     | Warning       // text-attention: braucht dich, kein Fehler
     | Error         // text-error
     | Info          // text-info
-    | LenaFlag      // die Farbe aus `lena_flag_color`, nur im Flag-Symbol (ADR 0087 Punkt 8)
+    | Question      // das Flag-Symbol einer Rückfrage (ledger-p2hd0)
     | OnAccent      // text-on-accent: auf einer Fläche im Akzent, etwa das Häkchen in `Button.checkRow`
     | Inherit       // die Schriftfarbe des Knopfs, damit dessen `hover:` auch das Symbol färbt
 
@@ -69,7 +69,7 @@ let colorToClass = function
     | Warning -> "text-attention"
     | Error -> "text-error"
     | Info -> "text-info"
-    | LenaFlag -> "lena-flag-icon"
+    | Question -> "text-question"
     | OnAccent -> "text-on-accent"
     | Inherit -> "text-current"
 
@@ -334,7 +334,7 @@ let pinSolid (size: IconSize) (color: IconColor) =
     ]
 
 /// Gefülltes Flag (Prototyp Version 17 `I.flag`, ledger-s1weh): Stange als Strich, Fahne gefüllt in der Farbe des
-/// Symbols. Die Marke einer Rückfrage an Lena in „Zu tun“, mit `LenaFlag` in der Farbe aus den Einstellungen.
+/// Symbols. Die Marke einer offenen Rückfrage in „Zu tun“, mit `Question`.
 let flagSolid (size: IconSize) (color: IconColor) =
     Svg.svg [
         svg.className $"{sizeToClass size} {colorToClass color} inline-block flex-shrink-0"

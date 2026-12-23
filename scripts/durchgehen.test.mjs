@@ -72,7 +72,7 @@ test("[flow:durchgehen] Am Handy ein Duplikat verwerfen, ohne Kategorie nach rec
     await stateNamed("uebersicht").mock(page);
     const state = await mockReview(page, [REVIEW_QUEUE.held, REVIEW_QUEUE.open]);
     await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) =>
-      json(r, { Entries: [], TotalCount: 0, TotalAmount: { Amount: 0, Currency: "EUR" }, DeletedCount: 0, NeedsReviewCount: 2, AskLenaCount: 0, WithoutCategoryCount: 0 })
+      json(r, { Entries: [], TotalCount: 0, TotalAmount: { Amount: 0, Currency: "EUR" }, DeletedCount: 0, NeedsReviewCount: 2, QuestionCounts: [], WithoutCategoryCount: 0 })
     );
 
     await page.goto(`http://127.0.0.1:${port}/#/`, { waitUntil: "load" });
@@ -229,7 +229,7 @@ test("[tastatur] Am PC passen Enter, S, K, L, Z und Esc; Esc schließt erst den 
     await page.keyboard.press("z");
     await at("2 von 3");
 
-    const lena = page.waitForRequest("**/api/LedgerApi/setLenaFlag");
+    const lena = page.waitForRequest("**/api/LedgerApi/askUser");
     await page.keyboard.press("l");
     await at("3 von 3");
     await lena;
@@ -242,7 +242,7 @@ test("[tastatur] Am PC passen Enter, S, K, L, Z und Esc; Esc schließt erst den 
     await page.waitForURL(/#\/$/);
     assert.deepEqual(
       state.calls.map((c) => c.endpoint),
-      ["setReviewMark", "setLenaFlag"],
+      ["setReviewMark", "askUser"],
       "Enter prüft, L fragt Lena, S schickt nichts"
     );
   } finally {

@@ -25,14 +25,8 @@
   /* Blau: Hinweis. */
   --color-info: #7ab8ff;
 
-  /* Die sechs YNAB-Flag-Farben (Wert von flag_color). Sie erscheinen nur im Flag-Symbol, immer mit
-     dem Namen daneben (ADR 0087 Punkt 8), nie als UI-Farbe. */
-  --color-flag-red: #ff6b6b;
-  --color-flag-orange: #ff9f43;
-  --color-flag-yellow: #f2d45c;
-  --color-flag-green: #5be479;
-  --color-flag-blue: #7ab8ff;
-  --color-flag-purple: #c9a7ff;
+  /* Rückfrage an einen Nutzer: Flag-Symbol und der Block „<Name> fragt dich“ (ledger-p2hd0), immer mit Text daneben. */
+  --color-question: #c9a7ff;
 
   /* Surface Colors (maps to CSS vars for Tailwind utilities) */
   --color-surface-app: var(--bg-app);
@@ -933,22 +927,11 @@ button.filter-chip:focus-visible {
 /* --- Ausgegraute Zeile im Kassenbuch (ledger-dn4vy) ---
    Eine Buchung, die nach einer Änderung nicht mehr zum Filter passt, bleibt stehen. Alle ihre Texte stehen in
    `text-muted` bei voller Deckkraft (5,32:1 auf `bg-card`); `opacity-50` fiel unter 4,5:1. Symbole behalten ihre
-   Farbe (das Lena-Flag), sie erben sonst den gedämpften Text. Gelbe Hinweise („zu prüfen“, „Keine Kategorie“,
+   Farbe (das Flag einer Rückfrage), sie erben sonst den gedämpften Text. Gelbe Hinweise („zu prüfen“, „Keine Kategorie“,
    `text-attention`) bleiben gelb (Roman, 2026-11-12). Außerhalb von @layer, damit die Regel die
    Farb-Utilities der Kinder überstimmt. */
 .filtered-out-text,
 .filtered-out-text :not(svg, svg *, .text-attention) { color: var(--color-text-muted); }
-
-/* --- Lena-Flag (ADR 0087 Punkt 8) ---
-   Die Seite setzt `data-lena-flag` auf die gespeicherte Farbe aus `lena_flag_color`; das Flag-Symbol
-   (`Icons.LenaFlag`) nimmt sie an. Ohne gespeicherte Farbe bleibt es gedämpft. */
-.lena-flag-icon { color: var(--lena-flag, var(--text-muted)); }
-[data-lena-flag="red"] { --lena-flag: var(--color-flag-red); }
-[data-lena-flag="orange"] { --lena-flag: var(--color-flag-orange); }
-[data-lena-flag="yellow"] { --lena-flag: var(--color-flag-yellow); }
-[data-lena-flag="green"] { --lena-flag: var(--color-flag-green); }
-[data-lena-flag="blue"] { --lena-flag: var(--color-flag-blue); }
-[data-lena-flag="purple"] { --lena-flag: var(--color-flag-purple); }
 
 /* --- Input Fields --- */
 .input-field {

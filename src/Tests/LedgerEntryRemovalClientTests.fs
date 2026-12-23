@@ -30,6 +30,7 @@ let private entryOf (removal: EntryRemovalView option) : LedgerEntryView =
       Removal = removal
       NeedsReview = false
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -38,9 +39,9 @@ let private entryOf (removal: EntryRemovalView option) : LedgerEntryView =
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
-/// Die Sperrgründe einer Buchung in der Reihenfolge Flag, Memo, Kategorie, Payee, Aufteilen.
+/// Die Sperrgründe einer Buchung in der Reihenfolge Rückfrage, Memo, Kategorie, Payee, Aufteilen.
 let private lockReasons (entry: LedgerEntryView) : string option list =
-    [ (lenaActionFor (Success (Some "purple")) entry).DisabledReason
+    [ (questionActionFor withLena entry).DisabledReason
       (memoActionFor entry).DisabledReason
       categoryLockHint (categoryLockFor entry)
       payeeLockFor entry
@@ -53,7 +54,7 @@ let tests =
         testCase "eine zusammengelegte Buchung nennt in jedem Sperrgrund „Zusammengelegt“" <| fun () ->
             Expect.equal
                 (lockReasons (entryOf (Some RemovedMerged)))
-                [ Some "Zusammengelegt, das Flag lässt sich nicht ändern"
+                [ Some "Zusammengelegt, die Frage lässt sich nicht ändern"
                   Some "Zusammengelegt, das Memo lässt sich nicht ändern"
                   Some "Zusammengelegt, die Kategorie lässt sich nicht ändern"
                   Some "Zusammengelegt, der Payee lässt sich nicht ändern"

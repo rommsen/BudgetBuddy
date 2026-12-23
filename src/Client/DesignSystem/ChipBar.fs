@@ -45,8 +45,12 @@ let private chipLabelClassName (isActive: bool) (hasRemove: bool) : string =
 /// Ein Chip mit Zusätzen (ledger-cnaz3, Prototyp Version 17 `.fbar .chip`): `count` steht klein in Mono hinter dem
 /// Text, gedämpft, im aktiven Chip im Akzent („Zu prüfen 4“); `chevron` setzt einen Pfeil ▾ dahinter, wenn der Chip
 /// eine Auswahl öffnet („Kategorie ▾“).
-let chipWith (count: int option) (chevron: bool) (props: ChipProps) : ReactElement =
+/// `testId` steht an der Pille.
+let chipWithId (testId: string option) (count: int option) (chevron: bool) (props: ChipProps) : ReactElement =
     Html.div [
+        match testId with
+        | Some id -> prop.custom ("data-testid", id)
+        | None -> ()
         prop.className (chipContainerClassName props.IsActive)
         prop.children [
             Html.button [
@@ -84,6 +88,9 @@ let chipWith (count: int option) (chevron: bool) (props: ChipProps) : ReactEleme
             | _ -> ()
         ]
     ]
+
+/// `chipWithId` ohne Kennung.
+let chipWith (count: int option) (chevron: bool) (props: ChipProps) : ReactElement = chipWithId None count chevron props
 
 /// Ein einzelner Chip.
 let chip (props: ChipProps) : ReactElement = chipWith None false props

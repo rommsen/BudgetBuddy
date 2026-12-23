@@ -30,6 +30,7 @@ let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
     Removal = None
     NeedsReview = needsReview
     Flag = NoFlag
+    OpenQuestion = None
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None

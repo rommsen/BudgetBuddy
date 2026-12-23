@@ -818,6 +818,7 @@ let private entryWith (account: Guid) (payee: string) (amount: decimal) (categor
       Approved = false
       FlagColor = None
       FlagName = None
+      OpenQuestion = None
       ReviewMarkWriteBackFailure = None
       CategorizationWriteBackFailure = None
       FlagWriteBackFailure = None

@@ -21,7 +21,7 @@ import { mockWealth } from "./wealth-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
-import { mockUsers, rememberUser, user, USERS } from "./user-fixture.mjs";
+import { MAX_ID, mockUsers, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
@@ -59,7 +59,6 @@ async function mockApp(page) {
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
   );
-  await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: "Purple", SuggestedColor: null }));
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
   // design-system-bf7ry: ohne Version vom Server fliegt Buddy nach dem Laden nicht.
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => json(r, null));
@@ -83,7 +82,7 @@ async function mockApp(page) {
   // Die Zahl an der Übersicht in Rail und Seitenleiste lädt beim Start auf jeder Seite (ledger-s1weh): keine offene
   // Buchung, also kein Zähler. Seiten mit eigener Liste überschreiben die Antwort.
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) =>
-    json(r, { Entries: [], TotalCount: 0, TotalAmount: eur(0), DeletedCount: 0, NeedsReviewCount: 0, AskLenaCount: 0, WithoutCategoryCount: 0 })
+    json(r, { Entries: [], TotalCount: 0, TotalAmount: eur(0), DeletedCount: 0, NeedsReviewCount: 0, QuestionCounts: [], WithoutCategoryCount: 0 })
   );
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (r) =>
     json(r, NAV_ACCOUNTS.Accounts.map((a, i) => ({ AccountId: a.Id, Balance: eur(i === 1 ? -31240.4 : 123456.78) })))
@@ -412,7 +411,9 @@ export const POSSIBLE_DUPLICATE = {
   MatchEntryId: null,
 };
 
-function ledgerEntries(accountId) {
+/// `question`: die offene Rückfrage an „AMAZON PAYMENTS“ (ledger-p2hd0), im Sweep fragt Lena den Nutzer des Geräts: im
+/// Detail der Block mit „Erledigt“, in der Zeile „an dich“.
+function ledgerEntries(accountId, question = openQuestion(guid(9500), USERS[1], USERS[0])) {
   const entry = (n, extra) => buildEntryFixture(accountId, n, { Date: TODAY, ...extra });
   const lebensmittel = { CategoryId: CATEGORY_IDS.lebensmittel, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" };
   return [
@@ -422,11 +423,12 @@ function ledgerEntries(accountId) {
       // design-system-x045q: so lang, dass der Memo-Block im Detail bei 412 px über mindestens drei Zeilen umbricht.
       Memo: "304-1234567-7654321 Lampe, Glühbirnen und Kabel und ein sehr langes Memo, das weit über die Spalte hinausgeht und im Detail über mehrere Zeilen umbricht",
       ExternalLinks: [{ Label: "Bestellung 304-1234567-7654321", Url: "https://www.amazon.de/gp/your-account/order-details?orderID=304-1234567-7654321" }],
+      OpenQuestion: question,
       ...lebensmittel,
     }),
     entry(3, { Payee: "PayPal Shop", ExternalLinks: [{ Label: "PayPal Activity", Url: "https://www.paypal.com/activities" }] }),
     entry(4, { Payee: LONG_PAYEE, Amount: eur(-12345.67), CategoryName: LONG_CATEGORY, CategoryGroupName: "Rücklagen mit einem langen Gruppennamen" }),
-    entry(5, { Payee: "Rückfrage und Prüfung", NeedsReview: true, Flag: "AskLena" }),
+    entry(5, { Payee: "Rückfrage und Prüfung", NeedsReview: true, OpenQuestion: openQuestion(guid(9501), USERS[0], USERS[1]) }),
     // ledger-gssdy: ein Eingang (grün mit „+“) mit langer Kategorie und langem Bank-Memo, zu prüfen. Am Handy hat die
     // Kategorie in Zeile 2 Vorrang vor dem Memo, „zu prüfen“ bleibt im Bild, nichts ragt ohne Ellipse heraus.
     entry(10, {
@@ -525,14 +527,14 @@ const LEDGER_SYNC_HISTORY = (() => {
   ];
 })();
 
-async function mockLedger(page, { accounts = 3, bank = "abweichung" } = {}) {
+export async function mockLedger(page, { accounts = 3, bank = "abweichung", question } = {}) {
   await mockApp(page);
   const accountsFixture = buildAccountsFixture(accounts);
   accountsFixture.Accounts[2].Name = "Gemeinschaftskonto mit einem sehr langen Kontonamen";
   await mockFilterBarApi(page, {
     accountsFixture,
     balancesFixture: buildBalancesFixture(accountsFixture.Accounts).map((b, i) => (i === 2 ? { ...b, Balance: eur(-12345.67) } : b)),
-    resolveEntries: () => ledgerEntries(accountsFixture.DefaultAccountId),
+    resolveEntries: () => ledgerEntries(accountsFixture.DefaultAccountId, question),
   });
   await page.route("**/api/LedgerApi/getBankComparison", (r) => json(r, bankComparisons(accountsFixture.Accounts, bank)));
   // ledger-rd7gb: die Übersicht im Panel mit großen Monatssummen und je einem Abruf von Comdirect und ING; am Handy
@@ -729,7 +731,7 @@ const openMobileSelection = async (page) => {
   await bar.waitFor();
   await row.dispatchEvent("pointerup", init);
   await row.dispatchEvent("click", { bubbles: true, clientX: init.clientX, clientY: init.clientY });
-  await bar.getByRole("button", { name: /^Lena fragen/ }).waitFor();
+  await bar.getByRole("button", { name: /^(Lena fragen|Fragen)/ }).waitFor();
 };
 
 // ============================================================
@@ -842,12 +844,9 @@ const openSettings = async (page) => page.locator('[data-testid="auto-fetch-swit
 /// Die Karte mit dem Titel `title` (Kopf `h2` in der Karte).
 const settingsCard = (page, title) => page.getByRole("heading", { name: title, exact: true }).locator("xpath=ancestor::div[2]");
 
-/// banking-import-vwhfm: Lena-Farbe speichern gelingt, das Konto für Neue Buchung lehnt der Server ab (ynab-sync-km6rx:
-/// in der Karte „Konten“ statt im Formular der Karte YNAB Verbindung).
+/// banking-import-vwhfm: das Konto für Neue Buchung lehnt der Server ab (ynab-sync-km6rx: in der Karte „Konten“).
 async function mockSettingsFeedback(page) {
   await mockSettings(page);
-  await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: null, SuggestedColor: "purple" }));
-  await page.route("**/api/SettingsApi/saveLenaFlagColor", (r) => json(r, { Ok: null }));
   await page.route("**/api/BookingSettingsApi/setQuickAddAccount", (r) => json(r, { Error: { LocalWriteFailed: "Datenbankfehler, der Grund steht im Server-Log." } }));
 }
 
@@ -964,7 +963,7 @@ async function mockOverview(page) {
     buildEntryFixture(accountId, n, n === 0 ? { Payee: LONG_PAYEE, CategoryName: null, Amount: eur(-123456.78) } : {})
   );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) =>
-    json(r, { Entries: entries, TotalCount: 6, TotalAmount: eur(-1000), DeletedCount: 0, NeedsReviewCount: 0, AskLenaCount: 0, WithoutCategoryCount: 0 })
+    json(r, { Entries: entries, TotalCount: 6, TotalAmount: eur(-1000), DeletedCount: 0, NeedsReviewCount: 0, QuestionCounts: [], WithoutCategoryCount: 0 })
   );
   // „Zu tun“ (ledger-s1weh): kein bekannter Import. Die Einträge kommen aus dem Monat.
   await page.route("**/api/SyncApi/getSyncHistory", (r) => json(r, []));
@@ -1002,7 +1001,7 @@ export const REVIEW_QUEUE = (() => {
       Origin: "MirroredFromYnab",
       UserName: null,
       Amount: eur(-21.5),
-      Flag: "AskLena",
+      OpenQuestion: openQuestion(guid(9502), USERS[0], USERS[1]),
       CategoryFromOrderId: true,
       ...lebensmittel,
       ExternalLinks: [
@@ -1052,10 +1051,12 @@ export async function mockReview(page, queue) {
     state.byId.set(id, { ...state.byId.get(id), NeedsReview: true });
     return answer(r, { Ok: { Previous: { IsApproved: true, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged" } });
   });
-  await page.route("**/api/LedgerApi/setLenaFlag", (r) => {
-    const [id, target] = r.request().postDataJSON();
-    state.calls.push({ endpoint: "setLenaFlag", id, target });
-    return answer(r, { Ok: { Previous: { Color: null, Name: null }, Change: "FlagChanged" } });
+  await page.route("**/api/LedgerApi/askUser", (r) => {
+    const [id, asked] = r.request().postDataJSON();
+    state.calls.push({ endpoint: "askUser", id, asked });
+    const question = openQuestion(guid(9503), USERS[0], USERS[1]);
+    state.byId.set(id, { ...state.byId.get(id), OpenQuestion: question });
+    return answer(r, { Ok: { Question: question, Undo: { EntryId: id, ExpectedQuestionId: question.QuestionId, PreviousQuestionId: null } } });
   });
   await page.route("**/api/LedgerApi/discardDuplicateEntry", (r) => {
     const [id] = r.request().postDataJSON();
@@ -1728,7 +1729,7 @@ export const STATES = [
   // Konten-Spalte (ledger-d9z3n). ledger-j7ke3: das gewählte Konto weicht von der Bank ab, der Block mit großen
   // Beträgen steht unter dem Kopf (PC) bzw. unter dem Feld „Konto“ (Handy), in der Seitenleiste „weicht ab“.
   // Review-Lauf über ledger-gssdy: bei 320 px in „Alle Konten“ schnitt Zeile 2 am Handy „zu prüfen“ ab, wenn die Zeile ein
-  // Zustandswort oder die Lena-Marke trug (das Konto schrumpfte dort nicht). Styleguide §2 verlangt bei 320 px alles im
+  // Zustandswort oder die Marke einer Rückfrage trug (das Konto schrumpfte dort nicht). Styleguide §2 verlangt bei 320 px alles im
   // Bild; bei dieser Breite öffnet der Zustand deshalb die Gesamtsicht, die Zeilen mit Kennzeichen stehen in `ledgerEntries`.
   // ledger-rd7gb: ab 1024 px steht ohne Auswahl die Übersicht im Panel (Stand, Kacheln mit großen Summen, „Braucht dich“
   // mit „Zu prüfen“ offen und „Ohne Kategorie“ erledigt, „Abruf“ mit zwei Banken, Knopf zu den Gelöschten), am Handy
@@ -2308,17 +2309,24 @@ export const STATES = [
       await popover.waitFor({ state: "detached" });
     },
   },
-  // ledger-y54gr: die Auswahl-Leiste am Handy mit beiden Lena-Aktionen und dem Grund als Zeile. Am Ende der Liste
-  // liegt die letzte Buchung über ihr (Invariante 5, am Ende gescrollt).
+  // ledger-y54gr: die Auswahl-Leiste am Handy mit beiden Aktionen zur Rückfrage. ledger-p2hd0: mit drei Nutzern und
+  // offener Auswahl „Fragen“ ist sie am höchsten. Am Ende der Liste liegt die letzte Buchung über ihr (Invariante 5, am
+  // Ende gescrollt).
   {
     name: "kassenbuch-auswahl-handy",
     route: "/ledger",
     widths: [HANDY_WIDTH],
     mock: async (page) => {
       await mockLedger(page);
-      await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: null, SuggestedColor: null }));
+      await mockUsers(page, [...USERS, user(MAX_ID, "Maximiliane Mustermann-Beispiel")]);
     },
-    open: openMobileSelection,
+    open: async (page) => {
+      await openMobileSelection(page);
+      const bar = page.locator(".selection-bar").filter({ visible: true });
+      await bar.getByRole("button", { name: /^Fragen/ }).click();
+      await bar.getByTestId("ask-menu-user").nth(1).waitFor();
+      await frames(page);
+    },
   },
   // banking-import-t4raw: die Karte Comdirect mit Schalter „Automatisch abrufen“ und Auswahlfeld „Alle“. Oben die Karte
   // „Konten“ mit beiden gespeicherten Konten (ynab-sync-km6rx).
@@ -2598,7 +2606,7 @@ export const STATES = [
     },
   },
   // ledger-v6s7c: das Durchgehen. Karte mit langem Payee und großem Betrag, Karte mit Bestell-Link, Vorschlägen und
-  // Lena-Hinweis, Duplikat-Karte und Endansicht; „Passt, weiter“ (bzw. der Hauptknopf der Karte) ohne Scrollen.
+  // Hinweis zur offenen Rückfrage, Duplikat-Karte und Endansicht; „Passt, weiter“ (bzw. der Hauptknopf der Karte) ohne Scrollen.
   {
     name: "durchgehen-karte",
     route: "/review",

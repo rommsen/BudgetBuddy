@@ -50,7 +50,7 @@ let private page (needsReview: int) (withoutCategory: int) : LedgerEntryPage =
       TotalAmount = eur 0m
       DeletedCount = 0
       NeedsReviewCount = needsReview
-      AskLenaCount = 0
+      QuestionCounts = Map.empty
       WithoutCategoryCount = withoutCategory }
 
 /// Ein Kassenbuch mit geladener Liste im gewählten Filter.

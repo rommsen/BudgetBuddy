@@ -73,7 +73,6 @@ export async function mockCapture(page, { catchAll = true } = {}) {
   // antwortet der Server mit einer Ablehnung, die Ansicht bleibt still leer.
   await page.route("**/api/LedgerApi/getDepotAccountView", (r) => json(r, { Error: "Für dieses Konto gibt es keinen Depotbestand." }));
   await page.route("**/api/SyncApi/getCurrentSession", (r) => json(r, null));
-  await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: null, SuggestedColor: null }));
   // ledger-pjqs6, ledger-fb961: die Sicht „Übertragsziele“ mit Kassenbuch-Konto-Id, für Ziel und Konto-Auswahl von
   // „Neue Buchung“ wie für den Split-Editor.
   await page.route("**/api/LedgerApi/getTransferTargets", (r) =>

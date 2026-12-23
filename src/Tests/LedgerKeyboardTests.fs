@@ -156,14 +156,14 @@ let reconcileTests =
         testCase "der Fokus bleibt beim Nachladen einer Seite" <| fun () ->
             let page2 : LedgerEntryPage =
                 { Entries = [ entry 4 true ]; TotalCount = 4; TotalAmount = { Amount = 0m; Currency = "EUR" }
-                  DeletedCount = 0; NeedsReviewCount = 4; AskLenaCount = 0; WithoutCategoryCount = 0 }
+                  DeletedCount = 0; NeedsReviewCount = 4; QuestionCounts = Map.empty; WithoutCategoryCount = 0 }
             let model = { (modelWith (rows 3) |> focusOn 2) with NextPage = 1 } |> step (EntriesPageLoaded (0, 1, Ok page2))
             Expect.equal model.FocusedRow (Some (idOf 2)) "Fokus bleibt"
 
         testCase "fällt die Fokuszeile nach einem Filterwechsel aus der Liste, springt er auf die erste Zeile" <| fun () ->
             let page : LedgerEntryPage =
                 { Entries = [ entry 7 true; entry 8 true ]; TotalCount = 2; TotalAmount = { Amount = 0m; Currency = "EUR" }
-                  DeletedCount = 0; NeedsReviewCount = 2; AskLenaCount = 0; WithoutCategoryCount = 0 }
+                  DeletedCount = 0; NeedsReviewCount = 2; QuestionCounts = Map.empty; WithoutCategoryCount = 0 }
             let model =
                 modelWith (rows 3) |> focusOn 2
                 |> step ToggleOnlyNeedsReview
@@ -511,9 +511,10 @@ let selectionRulesTests =
         testCase "Tastenleiste: die kurze Zeile hat die sechs Kürzel der Skizze, die zweite die vier übrigen" <| fun () ->
             let texts items = items |> List.map Client.DesignSystem.ReviewCard.keyHintText
             Expect.equal
-                (texts Components.Ledger.View.keyboardHintShort)
+                (texts (Components.Ledger.View.keyboardHintShort withLena))
                 [ "↑ ↓ J K bewegen"; "Enter Detail"; "G geprüft"; "L Lena fragen"; "Leertaste auswählen"; "/ suchen" ]
                 "die kurze Zeile in dieser Folge"
+            Expect.contains (texts (Components.Ledger.View.keyboardHintShort withLenaAndMax)) "L fragen" "ab drei Nutzern ohne Namen"
             Expect.equal
                 (texts Components.Ledger.View.keyboardHintMore)
                 [ "⇧+G ungeprüft"; "⇧+↑ ⇧+↓ Auswahl erweitern"; "Pfeile wirken auch in der Suche"; "Esc schließen" ]
@@ -523,7 +524,7 @@ let selectionRulesTests =
             // Orakel: die in `ledgerOwnKey` und `keyCommandFor` belegten Tasten, hier von Hand gelistet.
             let bound = [ "↑"; "↓"; "J"; "K"; "Enter"; "G"; "⇧+G"; "L"; "Leertaste"; "⇧+↑"; "⇧+↓"; "/"; "Esc" ]
             let shown =
-                Components.Ledger.View.keyboardHintShort @ Components.Ledger.View.keyboardHintMore
+                Components.Ledger.View.keyboardHintShort withLena @ Components.Ledger.View.keyboardHintMore
                 |> List.collect (fun item -> (Client.DesignSystem.ReviewCard.keyHintText item).Split(' ') |> List.ofArray)
                 |> Set.ofList
             for key in bound do

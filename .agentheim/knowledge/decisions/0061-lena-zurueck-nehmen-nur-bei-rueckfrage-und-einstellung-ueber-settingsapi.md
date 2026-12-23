@@ -2,8 +2,9 @@
 id: ADR-0061
 title: Rückfrage zurücknehmen nur bei Rückfrage Lena, Einstellung über SettingsApi
 scope: ledger
-status: accepted
+status: superseded
 date: 2026-10-25
+superseded_by: [0122]
 related_tasks: [ledger-xfjcp]
 related_adrs: [0032, 0050, 0055, 0056]
 ---

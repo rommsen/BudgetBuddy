@@ -1,12 +1,12 @@
 module AccountsLoadOrderTests
 
-// Lade-Nummern für Konten, Stände und Lena-Farbe in Kassenbuch und Übersicht (ledger-dgf6p, Bestandsreview ledger
-// 2026-12-05, Gruppe G1). Vorher trugen `AccountsLoaded` und `AccountsRefreshed` des Kassenbuchs, `AccountsLoaded`,
-// `BalancesLoaded` und `LenaFlagLoaded` der Übersicht sowie `LenaFlagSettingsLoaded` des Kassenbuchs keine Nummer:
+// Lade-Nummern für Konten, Stände und Zu-tun-Quellen in Kassenbuch und Übersicht (ledger-dgf6p, Bestandsreview ledger
+// 2026-12-05, Gruppe G1). Vorher trugen `AccountsLoaded` und `AccountsRefreshed` des Kassenbuchs, `AccountsLoaded`
+// und `BalancesLoaded` der Übersicht keine Nummer:
 // eine späte Antwort eines älteren Ladens überschrieb frischere Konten oder Stände oder setzte die Konten auf Fehler.
 // Dass die Cmds aus `update` mit den Nummern nach dem Start antworten, belegen Tests, die den Cmd ausführen (der Proxy
 // wirft unter .NET im Typinitialisierer, ohne zu senden, die Antwort kommt mit Fehler). Die übrigen Tests nehmen die
-// Antworten aus den reinen Start-Funktionen (`startAccountsLoad`, `startAccountsRefresh`, `startLenaFlagLoad`) oder aus
+// Antworten aus den reinen Start-Funktionen (`startAccountsLoad`, `startAccountsRefresh`) oder aus
 // den Nummern im Modell nach dem Start (`Overview.State.accountsAnswers`).
 
 open System
@@ -50,7 +50,7 @@ let private balancesOf (amount: decimal) : LedgerAccountBalanceView list =
     [ { AccountId = accountGuid; Balance = { Amount = amount; Currency = "EUR" } } ]
 
 // ============================================
-// Kassenbuch: Konten und Lena-Farbe
+// Kassenbuch: Konten
 // ============================================
 
 [<Tests>]
@@ -94,13 +94,11 @@ let ledgerAccountsTests =
         // Die Antwort kommt aus dem Cmd, den `update` baut (Review-Fund zu ledger-dgf6p): der Proxy wirft unter .NET im
         // Typinitialisierer, ohne zu senden, und der Cmd schickt die Antwort mit Fehler. Die Nummern im Modell stehen
         // nicht auf dem Startwert, damit eine Antwort mit der Nummer vor dem Start auffällt.
-        testCase "LoadAccounts, RefreshAccounts und LoadLenaFlagSettings starten wie ihre reine Start-Funktion, die Antwort aus dem Cmd trägt deren Nummer" <| fun () ->
+        testCase "LoadAccounts und RefreshAccounts starten wie ihre reine Start-Funktion, die Antwort aus dem Cmd trägt deren Nummer" <| fun () ->
             let model =
                 { freshLedger () with
                     Accounts = Success (accountsNamed "alt")
-                    AccountsGeneration = 4
-                    LenaFlagColor = Failure "x"
-                    LenaFlagGeneration = 7 }
+                    AccountsGeneration = 4 }
             let accountsAnswer msg =
                 match msg with
                 | AccountsLoaded (_, Error e)
@@ -113,43 +111,10 @@ let ledgerAccountsTests =
                 Expect.equal m started $"{msg}: Modell wie die Start-Funktion"
                 let sent, error = Tests.CmdTiming.firstMatching 3000 accountsAnswer cmd
                 Expect.equal sent (answer (Error error)) $"{msg}: die Antwort aus dem Cmd"
-            let started, answer = Components.Ledger.State.startLenaFlagLoad model
-            let m, cmd = update LoadLenaFlagSettings model
-            Expect.equal m started "LoadLenaFlagSettings: Modell wie die Start-Funktion"
-            let sent, error =
-                cmd
-                |> Tests.CmdTiming.firstMatching 3000 (fun msg ->
-                    match msg with
-                    | LenaFlagSettingsLoaded (_, Error e) -> Some (msg, e)
-                    | _ -> None)
-            Expect.equal sent (answer (Error error)) "LoadLenaFlagSettings: die Antwort aus dem Cmd"
-    ]
-
-[<Tests>]
-let ledgerLenaFlagTests =
-    testList "Lade-Nummer der Lena-Farbe im Kassenbuch" [
-
-        // Regression ledger-dgf6p: `LenaFlagSettingsLoaded` trug keine Nummer, die Antwort eines älteren Ladens
-        // überschrieb die Farbe des jüngeren.
-        testCase "Eine späte Antwort eines älteren Ladens ersetzt die Farbe des jüngeren nicht" <| fun () ->
-            for late in [ Ok { SavedColor = Some "red"; SuggestedColor = None }; Error "Http error (0)" ] do
-                let first, firstAnswer = Components.Ledger.State.startLenaFlagLoad (freshLedger ())
-                let second, secondAnswer = Components.Ledger.State.startLenaFlagLoad first
-                let answered, _ = update (secondAnswer (Ok { SavedColor = Some "blue"; SuggestedColor = None })) second
-                let after, _ = update (firstAnswer late) answered
-                Expect.equal after.LenaFlagColor (Success (Some "blue")) $"{late}"
-
-        testCase "Ein einzelnes Laden setzt die Farbe, sein Scheitern ohne Farbe merkt den Fehler" <| fun () ->
-            let loading, answer = Components.Ledger.State.startLenaFlagLoad (freshLedger ())
-            Expect.equal loading.LenaFlagColor Loading "lädt"
-            let loaded, _ = update (answer (Ok { SavedColor = Some "blue"; SuggestedColor = None })) loading
-            Expect.equal loaded.LenaFlagColor (Success (Some "blue")) "geladen"
-            let failed, _ = update (answer (Error "weg")) loading
-            Expect.equal failed.LenaFlagColor (Failure "weg") "Fehler"
     ]
 
 // ============================================
-// Übersicht: Konten, Stände, Lena-Farbe
+// Übersicht: Konten, Stände, Zu-tun-Quellen
 // ============================================
 
 /// Die Nummer einer Antwort aus einem Cmd der Übersicht.
@@ -163,14 +128,14 @@ let private balancesRequest (msg: Components.Overview.Types.Msg) =
     | Components.Overview.Types.BalancesLoaded (request, _) -> Some request
     | _ -> None
 
-let private lenaRequest (msg: Components.Overview.Types.Msg) =
+let private ingSettingsRequest (msg: Components.Overview.Types.Msg) =
     match msg with
-    | Components.Overview.Types.LenaFlagLoaded (request, _) -> Some request
+    | Components.Overview.Types.IngSettingsLoaded (request, _) -> Some request
     | _ -> None
 
 [<Tests>]
 let overviewTests =
-    testList "Anfrage-Nummern der Übersicht für Konten, Stände und Lena-Farbe" [
+    testList "Anfrage-Nummern der Übersicht für Konten, Stände und Zu-tun-Quellen" [
 
         // Regression ledger-dgf6p: die Antwort eines Übersichts-Ladens, das vor dem Neuladen im Kassenbuch begann,
         // überschrieb die frischeren Konten und Stände, die `syncNavAccounts` gesetzt hatte.
@@ -216,24 +181,10 @@ let overviewTests =
             Expect.equal after.Accounts (Success (accountsNamed "neu")) "Konten"
             Expect.equal after.Balances (Success (balancesOf 20m)) "Stände"
 
-        // Regression ledger-dgf6p: `LenaFlagLoaded` trug keine Nummer, eine späte Antwort eines früheren Betretens
-        // überschrieb die Farbe des jüngeren. Die Nummer kommt aus dem Cmd des echten `Entered`, die Farbe setzt der Test.
-        testCase "Die Lena-Farbe der Übersicht kommt aus dem zuletzt gestarteten Betreten" <| fun () ->
-            let today = DateTime(2026, 12, 5)
-            let enter (model: Components.Overview.Types.Model) =
-                let entered, cmd = Components.Overview.State.update (Components.Overview.Types.Entered today) model
-                let request = Tests.CmdTiming.firstMatching 3000 lenaRequest cmd
-                entered, fun (name: string) -> Components.Overview.Types.LenaFlagLoaded (request, Ok { SavedColor = Some name; SuggestedColor = None })
-            let first, firstColor = enter Components.Overview.Types.init
-            let second, secondColor = enter first
-            let after, _ = Components.Overview.State.update (secondColor "blue") second
-            let after, _ = Components.Overview.State.update (firstColor "red") after
-            Expect.equal after.LenaFlagColor (Some "blue") "die jüngere Antwort bleibt"
-
         // Die Antworten kommen aus dem Cmd, den `update` baut (Review-Fund zu ledger-dgf6p): der Proxy wirft unter .NET im
         // Typinitialisierer, ohne zu senden, und der Cmd schickt die Antwort mit Fehler. Jede Nummer im Modell hat einen
         // eigenen Wert, damit eine Antwort mit der Nummer vor dem Start oder eines anderen Strangs auffällt.
-        testCase "Konten, Stände und Lena-Farbe antworten aus dem Cmd mit den Nummern nach dem Start" <| fun () ->
+        testCase "Konten, Stände und Zu-tun-Quellen antworten aus dem Cmd mit den Nummern nach dem Start" <| fun () ->
             let model =
                 { Components.Overview.Types.init with
                     MonthRequest = 11
@@ -247,7 +198,7 @@ let overviewTests =
             let entered, enterCmd = Components.Overview.State.update (Components.Overview.Types.Entered today) model
             let reloaded, reloadCmd = Components.Overview.State.update Components.Overview.Types.ReloadRequested model
             Expect.equal sidebar (fst (Components.Overview.State.startAccounts model)) "SidebarNeedsAccounts wie `startAccounts`"
-            for name, (started: Components.Overview.Types.Model), cmd, withLena in
+            for name, (started: Components.Overview.Types.Model), cmd, withTodoSources in
                 [ "SidebarNeedsAccounts", sidebar, sidebarCmd, false
                   "Entered", entered, enterCmd, true
                   "ReloadRequested", reloaded, reloadCmd, true ] do
@@ -255,9 +206,9 @@ let overviewTests =
                 Expect.equal started.BalancesRequest 16 $"{name}: neue Stände-Nummer"
                 Expect.equal (Tests.CmdTiming.firstMatching 3000 accountsRequest cmd) 15 $"{name}: Konten antworten mit der neuen Nummer"
                 Expect.equal (Tests.CmdTiming.firstMatching 3000 balancesRequest cmd) 16 $"{name}: Stände antworten mit der neuen Nummer"
-                if withLena then
+                if withTodoSources then
                     Expect.equal started.TodoSourcesRequest 14 $"{name}: neue Nummer der Zu-tun-Quellen"
-                    Expect.equal (Tests.CmdTiming.firstMatching 3000 lenaRequest cmd) 14 $"{name}: Lena-Farbe mit der Nummer der Zu-tun-Quellen"
+                    Expect.equal (Tests.CmdTiming.firstMatching 3000 ingSettingsRequest cmd) 14 $"{name}: Sperre der ING mit der Nummer der Zu-tun-Quellen"
     ]
 
 // ============================================
@@ -363,7 +314,7 @@ let private enterToday = DateTime(2026, 12, 5)
 
 /// Startet das Laden der Übersicht über das echte `update` der Wurzel und gibt die Antworten zurück, gebunden an die
 /// Nummern im Modell nach dem Start. Dass der Cmd mit genau diesen Nummern antwortet, belegt der Test „Konten, Stände
-/// und Lena-Farbe antworten aus dem Cmd mit den Nummern nach dem Start“.
+/// und Zu-tun-Quellen antworten aus dem Cmd mit den Nummern nach dem Start“.
 let private startOverview (source: Source) (m: State.Model) : State.Model * Components.Overview.State.AccountsAnswers =
     let msg =
         match source with

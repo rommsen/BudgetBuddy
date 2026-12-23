@@ -94,6 +94,14 @@ let deviceUser (model: Model) : User option =
     | Success users -> users |> List.tryFind (fun user -> Some user.Id = model.Device)
     | _ -> None
 
+/// Der Nutzer dieses Geräts und alle anderen, für die Rückfragen (ledger-p2hd0).
+let questionUsers (model: Model) : QuestionUsers =
+    { Me = model.Device
+      Others =
+        match model.Users with
+        | Success users -> users |> List.filter (fun user -> Some user.Id <> model.Device)
+        | _ -> [] }
+
 /// Fragt BB „Wer bist du?“? Erst mit geladener Liste (die Frage zeigt die Namen), dann ohne gemerkten Nutzer und bei
 /// einer Id, die BB nicht kennt. Lässt sich die Liste nicht laden, bleibt BB lesbar.
 let usersToChoose (model: Model) : User list option =

@@ -25,6 +25,7 @@
     <!-- Gruppennamen für testSequencedGroup (infrastructure-x7p2e), vor jeder Datei, die sie nutzt. -->
     <Compile Include="TestGroups.fs" />
     <Compile Include="DecisionFixture.fs" />
+    <Compile Include="QuestionFixture.fs" />
     <Compile Include="CounterpartTakeoverFixture.fs" />
     <Compile Include="BudgetAxisFixture.fs" />
     <!-- Mechanisierte Durchsetzung der Konvention "DB-Setup nur in testCase-Closures"
@@ -119,8 +120,6 @@
     <Compile Include="BudgetGeneralHistoryTests.fs" />
     <Compile Include="LedgerReviewMarkBatchTests.fs" />
     <Compile Include="LedgerCategoryBatchTests.fs" />
-    <Compile Include="LedgerLenaFlagTests.fs" />
-    <Compile Include="LedgerLenaFlagBatchTests.fs" />
     <Compile Include="LedgerReviewMarkClientTests.fs" />
     <Compile Include="LedgerPushFailureTests.fs" />
     <Compile Include="LedgerHeldDuplicateTests.fs" />
@@ -198,6 +197,8 @@
     <Compile Include="LedgerSplitEditorClientTests.fs" />
     <Compile Include="LedgerWithoutCategoryTests.fs" />
     <Compile Include="LedgerTransferTargetLedgerIdTests.fs" />
+    <Compile Include="LedgerQuestionTests.fs" />
+    <Compile Include="LedgerQuestionMigrationTests.fs" />
     <Compile Include="LedgerSplitTransferLedgerIdTests.fs" />
     <Compile Include="LedgerReviewStateTests.fs" />
     <Compile Include="LedgerSelectionTests.fs" />
@@ -213,13 +214,12 @@
     <Compile Include="LedgerHeldDuplicateClientTests.fs" />
     <Compile Include="LedgerReviewMarkBatchClientTests.fs" />
     <Compile Include="LedgerCategoryBatchClientTests.fs" />
-    <Compile Include="LedgerLenaFlagClientTests.fs" />
-    <Compile Include="LedgerLenaFlagBatchClientTests.fs" />
     <Compile Include="LedgerRowLockWaysTests.fs" />
     <Compile Include="LedgerEntryChangeWaysTests.fs" />
     <Compile Include="ListKeysTests.fs" />
     <Compile Include="LedgerKeyboardTests.fs" />
     <Compile Include="LedgerPcOrderTests.fs" />
+    <Compile Include="LedgerQuestionClientTests.fs" />
     <Compile Include="LedgerDetailOrderTests.fs" />
     <Compile Include="MoneyFormatTests.fs" />
     <Compile Include="BudgetPageTests.fs" />

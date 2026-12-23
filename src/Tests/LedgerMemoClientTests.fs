@@ -32,6 +32,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Removal = None
       NeedsReview = false
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -102,7 +103,7 @@ let memoBuildingBlockTests =
             Expect.equal (memoToastText (Some "a") (Some "b")) "Memo geändert" "geändert"
             Expect.equal (memoToastText (Some "a") None) "Memo entfernt" "entfernt"
 
-        testCase "Hinweis Memo nicht geändert nach gescheitertem Befehl; in der Leiste hat das Flag Vorrang" <| fun () ->
+        testCase "Hinweis Memo nicht geändert nach gescheitertem Befehl; in der Leiste hat die Rückfrage Vorrang" <| fun () ->
             let failedRow = Some (MemoCommandFailed "Netz")
             let hint = memoHintFor failedRow |> Option.get
             Expect.equal (hint.Title, hint.Reason) ("Memo nicht geändert", "Netz") "Titel und Grund"
@@ -110,9 +111,9 @@ let memoBuildingBlockTests =
             match Components.Ledger.View.detailNoticeWithMemo None None None failedRow NotAsked (withMemo 1 "Lampe") with
             | Some (Components.Ledger.View.MemoNotice _) -> ()
             | other -> failtest $"erwartet MemoNotice, war {other}"
-            match Components.Ledger.View.detailNoticeWithMemo None None (Some (FlagCommandFailed "Flag weg")) failedRow NotAsked (withMemo 1 "Lampe") with
-            | Some (Components.Ledger.View.FlagNotice _) -> ()
-            | other -> failtest $"das Flag hat Vorrang, war {other}"
+            match Components.Ledger.View.detailNoticeWithMemo None None (Some (QuestionFailed (QuestionRejected "abgelehnt"))) failedRow NotAsked (withMemo 1 "Lampe") with
+            | Some (Components.Ledger.View.QuestionNotice _) -> ()
+            | other -> failtest $"die Rückfrage hat Vorrang, war {other}"
 
         testCase "Toast Rückgängig wird zur Nachricht StartUndoMemo" <| fun () ->
             match State.toastActionMsg (UndoMemo (idOf 1, Some "alt")) with

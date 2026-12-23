@@ -46,8 +46,7 @@ let settingsFeedbackTests =
         // Speichern über ein Formular: der Abschnitt schließt, der Kopf zeigt „✓ Gespeichert“, die Zeile leuchtet.
         for label, section, answer in
             [ "Zugangsdaten", ComdirectSection, ComdirectCredentialsSaved ({ ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some "konto" }, Ok ())
-              "Sync-Zeitraum", SyncSection, SyncSettingsSaved (loadedView.Sync, Ok ())
-              "Lena-Farbe", LenaSection, LenaFlagColorSaved (Some "purple", Ok ()) ] do
+              "Sync-Zeitraum", SyncSection, SyncSettingsSaved (loadedView.Sync, Ok ()) ] do
             test $"{label} gespeichert: der Abschnitt schließt, im Kopf „✓ Gespeichert“, die Zeile leuchtet" {
                 let editing = { loaded () with EditingSection = Some section }
                 let saved, cmd, external = run answer editing
@@ -66,23 +65,19 @@ let settingsFeedbackTests =
               "Nicht gespeichert: Comdirect-Zugangsdaten ungültig: PIN ist erforderlich"
               "Sync-Zeitraum", SyncSection,
               SyncSettingsSaved (loadedView.Sync, Error (SaveFailure.Refused (SettingsError.DatabaseError ("validation", "Tage muss zwischen 7 und 90 liegen")))),
-              "Nicht gespeichert: Tage muss zwischen 7 und 90 liegen"
-              "Lena-Farbe", LenaSection,
-              LenaFlagColorSaved (Some "pink", Error (SettingsError.DatabaseError ("save_lena_flag_color", "voll"))),
-              "Nicht gespeichert: Datenbankfehler beim Speichern: voll" ] do
+              "Nicht gespeichert: Tage muss zwischen 7 und 90 liegen" ] do
             test $"{label} nicht gespeichert: rot am Feld, der Abschnitt bleibt offen, die Eingaben bleiben" {
                 let editing =
                     { loaded () with
                         EditingSection = Some section
                         ComdirectClientIdInput = "id-entwurf"
-                        SyncDaysInput = 45
-                        LenaFlagColorInput = "pink" }
+                        SyncDaysInput = 45 }
                 let failed, _, external = run answer editing
                 expectFeedback failed (FormField section) (SettingsNote.Failed text)
                 Expect.equal failed.EditingSection (Some section) "Abschnitt offen"
                 Expect.equal
-                    (failed.ComdirectClientIdInput, failed.SyncDaysInput, failed.LenaFlagColorInput)
-                    ("id-entwurf", 45, "pink")
+                    (failed.ComdirectClientIdInput, failed.SyncDaysInput)
+                    ("id-entwurf", 45)
                     "Eingaben bleiben"
                 Expect.isNone failed.Flash "nichts leuchtet"
                 Expect.equal external NoOp "kein Toast"
@@ -162,17 +157,6 @@ let settingsFeedbackTests =
             Expect.equal external NoOp "kein Toast"
         }
 
-        // Kann-Sammlung ledger Punkt 152: „Failed to load Lena flag colour: …“ stand englisch im Toast.
-        test "Lena-Farbe nicht geladen: deutsch in der Karte, bis sie geladen ist" {
-            let failed, _, external = run (LenaFlagSettingsLoaded (Error "Http error (0)")) (loaded ())
-            Expect.equal failed.LenaFlagLoadError (Some "Lena-Farbe nicht geladen: Http error (0)") "in der Karte"
-            Expect.equal external NoOp "kein Toast"
-            let stays, _, _ = run (StartEditing SyncSection) failed
-            Expect.isSome stays.LenaFlagLoadError "ein Zustand der Karte, keine Meldung"
-            let fixedUp, _, _ = run (LenaFlagSettingsLoaded (Ok { SavedColor = Some "blue"; SuggestedColor = None })) failed
-            Expect.isNone fixedUp.LenaFlagLoadError "geladen"
-        }
-
         test "ein überholtes Ende des Leuchtens ändert nichts" {
             let flashing = { loaded () with Flash = Some BankRow }
             let kept, _, _ = run (FlashEnded (SectionRow SyncSection)) flashing
@@ -191,7 +175,6 @@ let settingsNextActionTests =
         for label, msg in
             [ "Tippen in der Client-ID", UpdateComdirectClientIdInput "a"
               "Schieben der Tage", UpdateSyncDaysInput 20
-              "Wahl der Lena-Farbe", UpdateLenaFlagColorInput "red"
               "Bearbeiten", StartEditing SyncSection
               "Abbrechen", CancelEditing
               "Schalter", SetAutoFetchEnabled false
@@ -208,8 +191,7 @@ let settingsNextActionTests =
 
         for label, msg in
             [ "Ende des Leuchtens", FlashEnded BankRow
-              "Stand der Bank gelesen", BankStatusLoaded (standing.BankStatusReadVersion, Ok BankConnected)
-              "Lena-Farbe geladen", LenaFlagSettingsLoaded (Ok { SavedColor = None; SuggestedColor = None }) ] do
+              "Stand der Bank gelesen", BankStatusLoaded (standing.BankStatusReadVersion, Ok BankConnected) ] do
             test $"{label} ist keine Aktion" {
                 Expect.isFalse (isNextAction msg) "keine Aktion"
                 let next, _, _ = run msg standing
@@ -219,11 +201,11 @@ let settingsNextActionTests =
         // Diese Nachrichten rufen `Client.Api` direkt; unter .NET geht nur die reine Funktion.
         test "Aktualisieren, Speichern, Testen und Auswählen sind Aktionen, Laden im Hintergrund nicht" {
             for msg in
-                [ LoadSettings; SaveComdirectCredentials; SaveLenaFlagColor
+                [ LoadSettings; SaveComdirectCredentials
                   SetDefaultAccount accountId; SetQuickAddAccount accountId
                   TestComdirectConnection; ConfirmComdirectTan; ConfirmBankDisconnect ] do
                 Expect.isTrue (isNextAction msg) $"%A{msg}"
-            for msg in [ LoadBankStatus; LoadLenaFlagSettings ] do
+            for msg in [ LoadBankStatus ] do
                 Expect.isFalse (isNextAction msg) $"%A{msg}"
         }
     ]

@@ -44,7 +44,7 @@ const entries = Array.from({ length: 6 }, (_, n) =>
     CategoryName: "Lebensmittel",
   })
 );
-const entriesPage = { Entries: entries, TotalCount: entries.length, TotalAmount: eur(-75), DeletedCount: 0, NeedsReviewCount: 0, AskLenaCount: 0, WithoutCategoryCount: 0 };
+const entriesPage = { Entries: entries, TotalCount: entries.length, TotalAmount: eur(-75), DeletedCount: 0, NeedsReviewCount: 0, QuestionCounts: [], WithoutCategoryCount: 0 };
 
 const CURRENT = "2026-12-01";
 const category = (n, name) => ({
@@ -75,7 +75,6 @@ async function mockAll(page, calls) {
   });
   const routes = {
     "SettingsApi/getSettings": settings,
-    "SettingsApi/getLenaFlagSettings": { SavedColor: "Purple", SuggestedColor: null },
     "SyncApi/getBankConnectionStatus": "BankConnected",
     "SyncApi/getCurrentSession": null,
     "SyncApi/getSyncHistory": [],

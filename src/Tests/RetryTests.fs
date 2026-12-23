@@ -53,12 +53,6 @@ let private wrappedCalls (source: string) =
     |> Seq.map (fun m -> m.Groups[1].Value)
     |> List.ofSeq
 
-let private wrappedLenaFlagCall =
-    Regex(@"Retry\.reading\s+Api\.settings\.getLenaFlagSettings")
-
-let private unprotectedLenaFlagCalls (source: string) =
-    Regex.Matches(source, @"(?<!Retry\.reading\s+)Api\.settings\.getLenaFlagSettings").Count
-
 [<Tests>]
 let tests =
     testList "Retry (infrastructure-y6atr)" [
@@ -141,7 +135,7 @@ let tests =
             Expect.equal (wrappedCalls "// Retry.reading Api.ledger.e\nApi.ledger.e") [] "Zeilenkommentar zählt nicht"
 
             let inventory =
-                [ "Components/Settings/State.fs", [ "getSettings"; "getLenaFlagSettings" ]
+                [ "Components/Settings/State.fs", [ "getSettings" ]
                   // categorization-n3sxw: der Muster-Test liest nur, wie an den anderen lesenden Stellen (Entscheidung aus
                   // categorization-h2w8k).
                   // categorization-enp54: die Zeile „Greift auf diese Buchung“ liest ebenso nur.
@@ -151,7 +145,7 @@ let tests =
                   // ledger-ea70s: mit Quick Add entfielen dessen Vorlagen und Kategorien im Root.
                   "State.fs", [ "getCategories" ]
                   "Components/Ledger/State.fs",
-                  [ "getLedgerAccounts"; "getLedgerAccounts"; "getLenaFlagSettings"
+                  [ "getLedgerAccounts"; "getLedgerAccounts"
                     "getLedgerAccountBalances"
                     // ledger-j7ke3: der Bankvergleich lädt mit den Kontoständen.
                     "getBankComparison"
@@ -186,36 +180,6 @@ let tests =
                     (List.sort (wrappedCalls (readClient file)))
                     (List.sort expected)
                     $"{file}: genau diese, kein Schreibaufruf"
-        }
-
-        // infrastructure-awstw: Verhindert den Befund vom 2026-10-29 (Firefox, Toast "Failed to
-        // load Lena flag colour: Http error (0)" auf der Settings-Seite). Das ist derselbe
-        // Browser-Abbruch wie in infrastructure-y6atr, nur an einer Abfrage, die y6atr nicht
-        // umhüllt hatte. Der Fable.Remoting-Proxy läuft unter .NET nicht, deshalb prüft der Test
-        // die Verdrahtung im Quelltext.
-        test "die Lena-Flag-Farbe wird an allen Aufrufstellen über den Helfer geladen" {
-            for file in [ "Settings"; "Ledger" ] do
-                let source = readClient $"Components/{file}/State.fs"
-                Expect.isTrue (wrappedLenaFlagCall.IsMatch source) $"{file}: über Retry.reading"
-        }
-
-        test "im Client steht kein Aufruf der Lena-Flag-Farbe ohne den Helfer" {
-            // Gegenbeweis: die Zählung erkennt einen ungeschützten Aufruf und lässt einen
-            // umhüllten durch.
-            Expect.equal (unprotectedLenaFlagCalls "Api.settings.getLenaFlagSettings ()") 1 "ungeschützt zählt"
-            Expect.equal (unprotectedLenaFlagCalls "(Retry.reading\n  Api.settings.getLenaFlagSettings)") 0 "umhüllt zählt nicht"
-
-            let clientRoot = Path.Combine(repoRoot, "src", "Client")
-            let isBuildOutput (path: string) =
-                path.Contains $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"
-                || path.Contains $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"
-                || path.Contains "fable_modules"
-            let sources =
-                Directory.GetFiles(clientRoot, "*.fs", SearchOption.AllDirectories)
-                |> Array.filter (isBuildOutput >> not)
-            Expect.isNonEmpty sources "Client-Quelltext gefunden"
-            let unprotected = sources |> Array.sumBy (File.ReadAllText >> unprotectedLenaFlagCalls)
-            Expect.equal unprotected 0 "kein Aufruf ohne Retry.reading"
         }
     ]
 

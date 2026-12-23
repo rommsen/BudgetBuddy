@@ -30,6 +30,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Removal = None
       NeedsReview = true
       Flag = NoFlag
+      OpenQuestion = None
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
@@ -47,7 +48,6 @@ let private held (n: int) : LedgerEntryView =
                    MatchCategoryName = Some "Lebensmittel"
                    MatchEntryId = None } }
 
-let private lenaColor : RemoteData<string option> = Success (Some "purple")
 
 [<Tests>]
 let tests =
@@ -70,7 +70,7 @@ let tests =
             Expect.equal (categoryLockHint CategoryLockedHeld) (Some possibleDuplicateLockedText) "Kategorie-Hinweis"
             Expect.equal (splitLockReason entry) (Some possibleDuplicateLockedText) "Aufteilen"
             Expect.equal (splitActionMsg inBudget entry) None "Aufteilen tut nichts"
-            Expect.equal (lenaActionFor lenaColor entry).DisabledReason (Some possibleDuplicateLockedText) "Lena"
+            Expect.equal (questionActionFor withLena entry).DisabledReason (Some possibleDuplicateLockedText) "Lena"
             Expect.equal (memoActionFor entry).DisabledReason (Some possibleDuplicateLockedText) "Memo"
             Expect.equal (amountLockFor inBudget entry) (Some possibleDuplicateLockedText) "Betrag"
             Expect.equal (payeeLockFor entry) (Some possibleDuplicateLockedText) "Payee"
@@ -84,7 +84,7 @@ let tests =
             let entry = entryOf 1
             Expect.equal (heldLockReason entry) None "kein Grund"
             Expect.equal (categoryLockFor entry) CategoryEditable "Kategorie"
-            Expect.equal (lenaActionFor lenaColor entry).DisabledReason None "Lena"
+            Expect.equal (questionActionFor withLena entry).DisabledReason None "Lena"
             Expect.equal (memoActionFor entry).DisabledReason None "Memo"
             Expect.isTrue (detailReviewSwitchVisible entry) "Schalter"
             Expect.isTrue (detailDeleteVisible entry) "Löschen"
@@ -94,9 +94,9 @@ let tests =
             let reviewOutcome : ReviewMarkBatchOutcome = { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 2 }
             Expect.equal (reviewBatchFeedback reviewOutcome).Detail (Some "2 vielleicht doppelt") "Geprüft"
             Expect.equal (reviewBatchToastType reviewOutcome) ToastWarning "Warnung"
-            let flagOutcome : FlagBatchOutcome = { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 1 }
-            Expect.equal (flagBatchFeedback AssignLena flagOutcome).Detail (Some "1 vielleicht doppelt") "Lena"
-            Expect.equal (flagBatchToastType flagOutcome) ToastWarning "Warnung"
+            let questionBatch : QuestionBatchOutcome = { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 1 }
+            Expect.equal (questionBatchFeedback (BatchAsk lenaUser) questionBatch).Detail (Some "1 vielleicht doppelt") "Lena"
+            Expect.equal (questionBatchToastType questionBatch) ToastWarning "Warnung"
             let categoryOutcome : CategoryBatchOutcome = { Changed = []; UnchangedCount = 0; Skipped = [ SkipPossibleDuplicate ] }
             Expect.contains (categoryBatchSkipReasons categoryOutcome) "vielleicht doppelt" "Kategorie"
     ]

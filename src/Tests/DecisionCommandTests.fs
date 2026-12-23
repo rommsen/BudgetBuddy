@@ -77,6 +77,18 @@ let cashIn (accountId: LedgerAccountId) (amount: decimal) : EntryId =
 
 let cash () : EntryId = cashIn (account "Giro") -50m
 
+/// Eine Buchung, zu der Roman `asked` gefragt hat, und die Id der Frage.
+let questioned (asked: User) : EntryId * Guid =
+    let id = cash ()
+    let outcome = askUser (romanAt seededAt) knownUsers Guid.NewGuid id asked.Id |> run |> okOrFail
+    id, outcome.Question.Value.QuestionId
+
+/// Der Weg zurück, nachdem Roman eine Frage an Max zurückgenommen hat.
+let withdrawnQuestion () : QuestionUndo =
+    let id, question = questioned maxUser
+    let outcome = withdrawQuestion (romanAt seededAt) knownUsers id question |> run |> okOrFail
+    outcome.Undo.Value
+
 let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> run |> Option.get
 
 /// Ein Übertrag, dessen andere Seite BB angelegt hat.
@@ -186,14 +198,18 @@ let private cases : (string * string list * (unit -> Decision -> unit)) list =
       "Memo", [ "EntryMemoChangedInBb" ], on cash (fun by id -> setEntryMemo by id "Eis")
       "Payee", [ "EntryPayeeChangedInBb" ], on cash (fun by id -> setEntryPayee by id (Some "Eisdiele"))
       "Betrag", [ "EntryAmountChangedInBb" ], on cash (fun by id -> setEntryAmount by id -60m)
-      "Flag", [ "EntryFlagChangedInBb" ], on cash (fun by id -> setLenaFlag by (Some "purple") id AssignLena)
-      "Flag zurücknehmen", [ "EntryFlagChangedInBb" ],
-      on cash (fun by id -> restoreFlag by id { Color = Some "orange"; Name = None })
-      "Flag für eine Auswahl", [ "EntryFlagChangedInBb"; "EntryFlagChangedInBb" ],
+      "Rückfrage", [ "EntryQuestionAsked" ], on cash (fun by id -> askUser by knownUsers Guid.NewGuid id maxUser.Id)
+      "Rückfrage erledigen", [ "EntryQuestionResolved" ],
+      on (fun () -> questioned lenaUser) (fun by (id, question) -> resolveQuestion by knownUsers id question)
+      "Rückfrage zurücknehmen", [ "EntryQuestionWithdrawn" ],
+      on (fun () -> questioned maxUser) (fun by (id, question) -> withdrawQuestion by knownUsers id question)
+      "Rückfrage zurückholen", [ "EntryQuestionReopened" ],
+      on withdrawnQuestion (fun by undo -> undoQuestion by knownUsers undo)
+      "Rückfrage für eine Auswahl", [ "EntryQuestionAsked"; "EntryQuestionAsked" ],
       on (fun () -> [ cash (); cash () ]) (fun by ids ->
-          setLenaFlagBatch by (Some "purple") (BatchPicked (List.map guidOf ids)) AssignLena)
-      "Flag für eine Auswahl zurücknehmen", [ "EntryFlagChangedInBb" ],
-      on cash (fun by id -> restoreFlagBatch by [ { EntryId = guidOf id; Previous = { Color = Some "orange"; Name = None } } ])
+          askUserBatch by knownUsers Guid.NewGuid (BatchPicked (List.map guidOf ids)) maxUser.Id)
+      "Rückfrage für eine Auswahl zurückholen", [ "EntryQuestionReopened" ],
+      on withdrawnQuestion (fun by undo -> undoQuestionBatch by knownUsers [ undo ])
 
       // Übertrag mit anderer Seite
       "Umbuchung mit neuer Gegenbuchung", [ "EntryTransferTargetSetInBb"; "TransferCounterpartAddedInBb" ],

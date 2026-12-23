@@ -38,6 +38,7 @@ let private view (payee: string option) (categoryId: Guid option) : LedgerEntryV
     Removal = None
     NeedsReview = false
     Flag = NoFlag
+    OpenQuestion = None
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
@@ -77,6 +78,7 @@ let private storedEntry : Entry = {
     Approved = true
     FlagColor = None
     FlagName = None
+    OpenQuestion = None
     ReviewMarkWriteBackFailure = None
     CategorizationWriteBackFailure = None
     FlagWriteBackFailure = None
@@ -156,18 +158,18 @@ let filterButtonTests =
             // ledger-w3r9d, seit ledger-cmd1j ohne YNAB-Ziel: eine nicht verknüpfte Buchung bekommt keinen Sperrgrund.
             test "toEntryView setzt für eine nicht verknüpfte Buchung keine Betragssperre" {
                 Expect.isFalse storedEntry.LinkedToYnab "nicht verknüpft"
-                let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab storedEntry
+                let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab storedEntry
                 Expect.isNone view.AmountLockReason "kein Sperrgrund"
             }
             test "toEntryView füllt CategoryId aus der Kategorie der Buchung" {
-                let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab storedEntry
+                let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab storedEntry
                 Expect.equal view.CategoryId (Some categoryGuid) "die Id der Kategorie, nicht ein Nachschlagen über den Namen"
             }
             test "toEntryView lässt CategoryId bei Buchung ohne Kategorie und bei Split leer" {
-                let ohne = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab { storedEntry with Category = None }
+                let ohne = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab { storedEntry with Category = None }
                 Expect.isNone ohne.CategoryId "ohne Kategorie"
                 let aufgeteilt =
-                    ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab
+                    ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab
                         { storedEntry with Category = None; Splits = [ split ] }
                 Expect.isNone aufgeteilt.CategoryId "Split"
             }
@@ -175,7 +177,7 @@ let filterButtonTests =
             // (ein in BB bearbeitetes Memo ist die Grundlage, nicht das ursprüngliche).
             test "toEntryView füllt ExternalLinks aus Payee und aktuellem Memo" {
                 let amazon = { storedEntry with Payee = Some "AMAZON PAYMENTS"; Memo = Some "01305-304-1234567-7654321 Lampe" }
-                let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab amazon
+                let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab amazon
                 Expect.equal
                     (view.ExternalLinks |> List.map (fun l -> l.Label))
                     [ "Bestellung 304-1234567-7654321" ]
@@ -185,12 +187,12 @@ let filterButtonTests =
             test "toEntryView: ein bearbeitetes Memo ersetzt die Grundlage der Erkennung" {
                 let before = { storedEntry with Payee = Some "AMAZON PAYMENTS"; Memo = Some "304-1234567-7654321" }
                 let after = { before with Memo = Some "Geschenk" }
-                let linksOf e = (ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab e).ExternalLinks |> List.map (fun l -> l.Label)
+                let linksOf e = (ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab e).ExternalLinks |> List.map (fun l -> l.Label)
                 Expect.equal (linksOf before) [ "Bestellung 304-1234567-7654321" ] "vorher: Deep-Link"
                 Expect.equal (linksOf after) [ "Amazon Orders" ] "nachher: nur die Bestellübersicht"
             }
             test "toEntryView: Buchung ohne Treffer und ohne Memo hat keine Links" {
-                let view = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab { storedEntry with Memo = None }
+                let view = ReadModel.toEntryView Map.empty Map.empty Map.empty MirroredFromYnab { storedEntry with Memo = None }
                 Expect.isEmpty view.ExternalLinks "REWE ist weder Amazon noch PayPal"
             }
         ]

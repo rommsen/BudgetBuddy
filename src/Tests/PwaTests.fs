@@ -74,7 +74,7 @@ let private anEntry : Shared.Domain.LedgerEntryView = {
     Origin = Shared.Domain.MirroredFromYnab
     Removal = None
     NeedsReview = true
-    Flag = Shared.Domain.NoFlag
+    OpenQuestion = None; Flag = Shared.Domain.NoFlag
     IsTransfer = false
     TransferAccountId = None
     Reconciled = false
@@ -314,7 +314,7 @@ let inputActiveTests =
         // ledger-r8h19, ledger-sjbvc: je Fall des laufenden Sammellaufs ein Eintrag.
         active "Kassenbuch: Sammellauf Geprüft" (withLedger (fun l -> { l with BatchRunning = Some ReviewMarkBatchRun }))
         active "Kassenbuch: Sammellauf Kategorie" (withLedger (fun l -> { l with BatchRunning = Some CategoryBatchRun }))
-        active "Kassenbuch: Sammellauf Lena" (withLedger (fun l -> { l with BatchRunning = Some LenaBatchRun }))
+        active "Kassenbuch: Sammellauf Rückfrage" (withLedger (fun l -> { l with BatchRunning = Some QuestionBatchRun }))
         active "Einstellungen: EditingSection" (fun m ->
             { m with Settings = { m.Settings with EditingSection = Some Components.Settings.Types.ComdirectSection } })
         // Neue Buchung (ledger-ea70s): eine angefangene Eingabe schützt vor dem Neuladen wie vorher Quick Add.

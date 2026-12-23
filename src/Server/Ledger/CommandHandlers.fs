@@ -470,8 +470,6 @@ let pushBankImports
                                          | None, InBudget -> candidate.ReviewSteps
                                          | Some _, _
                                          | None, OutsideBudget -> [])
-                                    // Kein Flag beim Import: "Lena fragen" geht im Kassenbuch (ADR 0093).
-                                    LenaFlagColor = None
                                 }
                             let hold =
                                 match takeover with
@@ -694,7 +692,7 @@ let private changeReviewMarkBatch
 /// "Geprüft" für die ganze Auswahl (ledger-nhwrt): löst die Auswahl auf dem Server auf und setzt `Reviewed` je Buchung.
 let setReviewMarkBatch (by: Decision) (selection: ReviewMarkBatchSelection) : Async<Result<ReviewMarkBatchOutcome, string>> =
     async {
-        // Die Auflösung der Auswahl liegt vor der Sperre, wie bei `setLenaFlagBatch`: sie bestimmt nur die Ids. Ist- und
+        // Die Auflösung der Auswahl liegt vor der Sperre, wie bei `askUserBatch`: sie bestimmt nur die Ids. Ist- und
         // Zielstand jeder Buchung liest `changeReviewMarkBatch` erst unter der Sperre (ledger-kfd5m).
         let! ids = resolveReviewMarkBatchSelection selection
         return! changeReviewMarkBatch by [ for id in ids -> id, reviewMarkTarget Reviewed ]
@@ -2152,23 +2150,64 @@ let restoreDeletedEntry (by: Decision) (entryId: EntryId) : Async<Result<unit, s
     )
 
 // ============================================
-// Lena fragen: Flag setzen (ADR 0056, ledger-xfjcp)
+// Rückfrage an einen Nutzer (ledger-p2hd0)
 // ============================================
 
-let private flagPairOf (entry: Entry) : string option * string option = entry.FlagColor, entry.FlagName
+let questionToSelfText = "Dich selbst kannst du nicht fragen."
+let questionUserUnknownText = "Diesen Nutzer gibt es nicht."
+let questionChangedText = "Inzwischen steht an der Buchung eine andere Frage."
+let questionResolveOnlyAskedText = "Erledigen kann die Frage nur, wer gefragt ist."
+let questionWithdrawByAskedText = "Die Frage geht an dich, schließ sie mit „Erledigt“."
+let questionNotInLogText = "Die frühere Frage steht nicht in der Historie der Buchung."
 
-let private flagStateOf (entry: Entry) : FlagState = { Color = entry.FlagColor; Name = entry.FlagName }
+/// Warum `by` diesen Nutzer nicht fragen kann, oder `None`. `names` sind die Nutzer, die BB kennt.
+let private askRefusal (names: UserNames) (by: Decision) (asked: UserId) : string option =
+    if asked = by.User then Some questionToSelfText
+    elif not (Map.containsKey asked names) then Some questionUserUnknownText
+    else None
 
-/// Gemeinsamer Ablauf für `setLenaFlag` und `restoreFlag`: lädt die Buchung, lehnt gelöschte ab, bestimmt das Ziel
-/// (`resolveTarget`: `Error` lehnt ab, `Ok None` heißt nichts zu tun) und schreibt bei einer Änderung
-/// `EntryFlagChangedInBb` (ADR 0056, Punkt 2 bis 4). Ziel gleich Ist: kein Ereignis, `FlagUnchanged`. Seit ledger-cmd1j
-/// ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der Schreib-Sperre
-/// (`WriteGuard`).
-let private changeFlag
+/// Was ein Befehl zur Rückfrage an einer Buchung tut: ein Ereignis, nichts (`Ok None`) oder eine Ablehnung.
+type private QuestionDecision = Entry -> Result<LedgerEventBody option, string>
+
+/// Fragen: denselben noch einmal zu fragen ändert nichts, eine Frage an einen anderen ersetzt die offene.
+let private askDecision (newQuestionId: unit -> Guid) (asked: UserId) : QuestionDecision =
+    fun entry ->
+        match entry.OpenQuestion with
+        | Some open' when open'.AskedUserId = asked -> Ok None
+        | _ -> Ok (Some (EntryQuestionAsked { QuestionId = newQuestionId (); AskedUserId = asked }))
+
+/// „Rückgängig“: die erwartete Frage muss offen sein (oder keine), dann gilt die frühere wieder. Steht sie schon wieder da,
+/// ist nichts zu tun. `loggedQuestion` liest die frühere Frage aus dem Log der Buchung.
+let private undoDecision (undo: QuestionUndo) (loggedQuestion: Guid -> EntryQuestion option) : QuestionDecision =
+    fun entry ->
+        let current = entry.OpenQuestion |> Option.map (fun q -> q.QuestionId)
+        if current = undo.PreviousQuestionId then Ok None
+        elif current <> undo.ExpectedQuestionId then Error questionChangedText
+        else
+            match undo.PreviousQuestionId, current with
+            | Some previous, _ ->
+                match loggedQuestion previous with
+                | Some question -> Ok (Some (EntryQuestionReopened question))
+                | None -> Error questionNotInLogText
+            | None, Some asked -> Ok (Some (EntryQuestionWithdrawn asked))
+            | None, None -> Ok None
+
+/// Die Buchung nach dem Ereignis eines Befehls: die offene Frage und der Weg zurück.
+let private questionChangeOf (names: UserNames) (before: Entry) (event: LedgerEvent) : QuestionBatchChange =
+    let after = apply (Some before) event
+    let (EntryId id) = before.Id
+    let idOf (entry: Entry) = entry.OpenQuestion |> Option.map (fun q -> q.QuestionId)
+    { Question = after.OpenQuestion |> Option.map (questionViewOf names)
+      Undo = { EntryId = id; ExpectedQuestionId = idOf after; PreviousQuestionId = idOf before } }
+
+/// Gemeinsamer Ablauf der Einzelbefehle zur Rückfrage unter der Schreib-Sperre: unbekannte, wartende und nicht mehr
+/// zählende Buchungen lehnen ab, sonst entscheidet `decide`. Prüfvermerk, Kategorie und Flag bleiben unberührt.
+let private changeQuestion
     (by: Decision)
+    (names: UserNames)
     (entryId: EntryId)
-    (resolveTarget: Entry -> Result<(string option * string option) option, string>)
-    : Async<Result<FlagOutcome, string>> =
+    (decide: QuestionDecision)
+    : Async<Result<QuestionOutcome, string>> =
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
@@ -2176,66 +2215,72 @@ let private changeFlag
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some (Removed removal) -> return! refuseRemoved removal
             | Some entry ->
-                match resolveTarget entry with
+                match decide entry with
                 | Error reason -> return Error reason
                 | Ok None ->
-                    return Ok { Previous = flagStateOf entry; Change = FlagUnchanged }
-                | Ok (Some (newColor, newName)) when (newColor, newName) = flagPairOf entry ->
-                    return Ok { Previous = flagStateOf entry; Change = FlagUnchanged }
-                | Ok (Some (newColor, newName)) ->
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId by (
-                                EntryFlagChangedInBb {
-                                    OldFlagColor = entry.FlagColor
-                                    OldFlagName = entry.FlagName
-                                    NewFlagColor = newColor
-                                    NewFlagName = newName
-                                }
-                            )
-                        ]
-                    return Ok { Previous = flagStateOf entry; Change = FlagChanged }
+                    return Ok { Question = entry.OpenQuestion |> Option.map (questionViewOf names); Undo = None }
+                | Ok (Some body) ->
+                    let event = reviewMarkEvent entryId by body
+                    do! Ledger.Persistence.appendAndApply [ event ]
+                    let change = questionChangeOf names entry event
+                    return Ok { Question = change.Question; Undo = Some change.Undo }
         }
     )
 
-/// Das Ziel-Flag einer Buchung für "Lena fragen" bzw. "Rückfrage zurücknehmen" (ADR 0056):
-/// `Error` lehnt ab (fehlende Farbe), `Ok None` heißt nichts zu tun, `Ok (Some (Farbe, Name))`
-/// ist das neue Flag. Die eine Quelle für den Einzelweg `setLenaFlag` und den Stapel
-/// `setLenaFlagBatch`.
-let private lenaFlagTargetOf
-    (lenaColor: string option)
-    (target: LenaFlagTarget)
-    (entry: Entry)
-    : Result<(string option * string option) option, string> =
-    let isLena = isLenaFlagName entry.FlagName
-    match target with
-    | AssignLena ->
-        match lenaColor with
-        | Some color when List.contains color ynabFlagColors ->
-            if isLena then Ok None else Ok (Some (Some color, Some lenaFlagName))
-        | _ -> Error lenaColorMissingReason
-    | WithdrawLena -> if isLena then Ok (Some (None, None)) else Ok None
-
-/// "Lena fragen" und "Rückfrage zurücknehmen" (ADR 0056). `lenaColor` ist die Einstellung
-/// `lena_flag_color`.
-///
-/// `AssignLena`: ohne gültige Farbe abgelehnt (Fehler, kein Ereignis); deutet der Ist-Stand
-/// schon als *Rückfrage Lena* (Flag-Name "Lena"), nichts zu tun; sonst schreibt der Befehl
-/// Farbe und Name "Lena" und überschreibt ein anderes Flag (*Markiert*). `WithdrawLena`:
-/// schreibt "kein Flag", aber nur, wenn die Buchung *Rückfrage Lena* ist; ein anderes Flag
-/// bleibt stehen, weil "Rückfrage zurücknehmen" nur die Lena-Rückfrage meint.
-let setLenaFlag
+/// „<Name> fragen“ (ledger-p2hd0). `newQuestionId` liefert die Id der neuen Frage.
+let askUser
     (by: Decision)
-    (lenaColor: string option)
+    (names: UserNames)
+    (newQuestionId: unit -> Guid)
     (entryId: EntryId)
-    (target: LenaFlagTarget)
-    : Async<Result<FlagOutcome, string>> =
-    changeFlag by entryId (lenaFlagTargetOf lenaColor target)
+    (asked: UserId)
+    : Async<Result<QuestionOutcome, string>> =
+    async {
+        match askRefusal names by asked with
+        | Some reason -> return Error reason
+        | None -> return! changeQuestion by names entryId (askDecision newQuestionId asked)
+    }
 
-/// "Rückgängig": stellt Farbe und Name des Vorzustands her, auch ein anderes Flag wie
-/// *Markiert* (ADR 0056, Punkt 2).
-let restoreFlag (by: Decision) (entryId: EntryId) (previous: FlagState) : Async<Result<FlagOutcome, string>> =
-    changeFlag by entryId (fun _ -> Ok (Some (previous.Color, previous.Name)))
+/// Schließt genau die genannte Frage. Ist keine mehr offen, ist nichts zu tun; eine andere lehnt ab.
+let private closeQuestion
+    (by: Decision)
+    (names: UserNames)
+    (entryId: EntryId)
+    (expected: Guid)
+    (refusal: EntryQuestion -> string option)
+    (closed: Guid -> LedgerEventBody)
+    : Async<Result<QuestionOutcome, string>> =
+    changeQuestion by names entryId (fun entry ->
+        match entry.OpenQuestion with
+        | None -> Ok None
+        | Some question when question.QuestionId <> expected -> Error questionChangedText
+        | Some question ->
+            match refusal question with
+            | Some reason -> Error reason
+            | None -> Ok (Some (closed expected)))
+
+/// „Erledigt“: nur der Gefragte schließt die Frage so. Eine Fachregel, kein Schutz (ADR 0121).
+let resolveQuestion (by: Decision) (names: UserNames) (entryId: EntryId) (expected: Guid) : Async<Result<QuestionOutcome, string>> =
+    closeQuestion by names entryId expected
+        (fun question -> if question.AskedUserId = by.User then None else Some questionResolveOnlyAskedText)
+        EntryQuestionResolved
+
+/// „Frage zurücknehmen“: jeder außer dem Gefragten.
+let withdrawQuestion (by: Decision) (names: UserNames) (entryId: EntryId) (expected: Guid) : Async<Result<QuestionOutcome, string>> =
+    closeQuestion by names entryId expected
+        (fun question -> if question.AskedUserId = by.User then Some questionWithdrawByAskedText else None)
+        EntryQuestionWithdrawn
+
+/// „Rückgängig“ nach Fragen, „Erledigt“ und „Zurücknehmen“: die frühere Frage gilt mit gleicher Id, gleichem Fragenden
+/// und Zeitpunkt wieder; gab es keine, ist die neue zurückgenommen.
+let undoQuestion (by: Decision) (names: UserNames) (undo: QuestionUndo) : Async<Result<QuestionOutcome, string>> =
+    async {
+        let entryId = EntryId undo.EntryId
+        // Das Log einer Frage ändert sich nicht mehr, deshalb reicht der Stand vor der Sperre.
+        let! logged = Ledger.Persistence.loadEventsForEntries (if undo.PreviousQuestionId.IsSome then [ entryId ] else [])
+        let loggedQuestion questionId = logged |> Map.tryFind entryId |> Option.bind (questionInLog questionId)
+        return! changeQuestion by names entryId (undoDecision undo loggedQuestion)
+    }
 
 // ============================================
 // Memo bearbeiten (ADR 0062, ledger-fa1fp)
@@ -2502,110 +2547,97 @@ let setEntryAmount (by: Decision) (entryId: EntryId) (newAmount: decimal) : Asyn
     refuseValuationAmount entryId (fun () -> setEntryAmountUnlessValuation by entryId newAmount)
 
 // ============================================
-// Lena fragen für eine ganze Auswahl (ledger-y54gr)
+// Rückfrage für eine ganze Auswahl (ledger-p2hd0)
 // ============================================
 
-/// Gemeinsamer Ablauf für `setLenaFlagBatch` und `restoreFlagBatch`: prüft jede Buchung wie `changeFlag` (unbekannt oder
-/// gelöscht: gescheitert, ohne Ereignis; wartend: zurückgehalten; Ziel gleich Ist: unverändert, ohne Ereignis) und
-/// schreibt für jede geänderte Buchung ein eigenes `EntryFlagChangedInBb`, alle in einem Schreiben. Seit ledger-cmd1j
-/// ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der Schreib-Sperre.
-let private changeFlagBatch
+/// Gemeinsamer Ablauf der Stapel-Befehle zur Rückfrage: prüft jede Buchung wie `changeQuestion` (unbekannt, gelöscht oder
+/// abgelehnt: gescheitert, ohne Ereignis; wartend: zurückgehalten; nichts zu tun: unverändert) und schreibt für jede
+/// geänderte Buchung ein eigenes Ereignis, alle in einem Schreiben. Läuft unter der Schreib-Sperre.
+let private changeQuestionBatch
     (by: Decision)
-    (targets: (EntryId * (Entry -> (string option * string option) option)) list)
-    : Async<Result<FlagBatchOutcome, string>> =
+    (names: UserNames)
+    (targets: (EntryId * QuestionDecision) list)
+    : Async<Result<QuestionBatchOutcome, string>> =
     WriteGuard.exclusive (
         async {
-            let candidates = ResizeArray<Entry * (string option * string option)>()
+            let changed = ResizeArray<Entry * LedgerEvent>()
             let mutable unchanged = 0
             let mutable failed = 0
             let mutable held = 0
             let! entries = Ledger.Persistence.loadEntries (targets |> List.map fst)
 
-            for entryId, resolveTarget in targets do
+            for entryId, decide in targets do
                 match Map.tryFind entryId entries with
                 | None -> failed <- failed + 1
                 | Some entry when isHeldAsPossibleDuplicate entry -> held <- held + 1
                 | Some (Removed _) -> failed <- failed + 1
                 | Some entry ->
-                    match resolveTarget entry with
-                    | None -> unchanged <- unchanged + 1
-                    | Some target when target = flagPairOf entry -> unchanged <- unchanged + 1
-                    | Some target -> candidates.Add((entry, target))
+                    match decide entry with
+                    | Error _ -> failed <- failed + 1
+                    | Ok None -> unchanged <- unchanged + 1
+                    | Ok (Some body) -> changed.Add((entry, reviewMarkEvent entryId by body))
 
-            let changed = candidates |> Seq.toList
+            let changed = Seq.toList changed
+            do! Ledger.Persistence.appendAndApply (changed |> List.map snd)
 
-            if not (List.isEmpty changed) then
-                do!
-                    Ledger.Persistence.appendAndApply [
-                        for entry, (newColor, newName) in changed ->
-                            reviewMarkEvent entry.Id by (
-                                EntryFlagChangedInBb {
-                                    OldFlagColor = entry.FlagColor
-                                    OldFlagName = entry.FlagName
-                                    NewFlagColor = newColor
-                                    NewFlagName = newName
-                                }
-                            )
-                    ]
-
-            let outcomes : FlagBatchChange list =
-                [ for entry, _ in changed ->
-                    let (EntryId id) = entry.Id
-                    { EntryId = id; Previous = flagStateOf entry } ]
-
-            return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
+            return
+                Ok {
+                    Changed = changed |> List.map (fun (entry, event) -> questionChangeOf names entry event)
+                    UnchangedCount = unchanged
+                    FailedCount = failed
+                    HeldCount = held
+                }
         }
     )
 
-/// "Lena fragen" bzw. "Rückfrage zurücknehmen" für die ganze Auswahl (ledger-y54gr). Je
-/// Buchung gilt die Regel von `setLenaFlag` (`lenaFlagTargetOf`). `AssignLena` ohne gültige
-/// Farbe lehnt den ganzen Befehl ab (Fehler, kein Ereignis). `lenaColor` ist die Einstellung
-/// `lena_flag_color`.
-let setLenaFlagBatch
+/// „<Name> fragen“ für die ganze Auswahl. Ein unbekannter Nutzer oder der Fragende selbst lehnt den ganzen Befehl ab.
+let askUserBatch
     (by: Decision)
-    (lenaColor: string option)
+    (names: UserNames)
+    (newQuestionId: unit -> Guid)
     (selection: ReviewMarkBatchSelection)
-    (target: LenaFlagTarget)
-    : Async<Result<FlagBatchOutcome, string>> =
+    (asked: UserId)
+    : Async<Result<QuestionBatchOutcome, string>> =
     async {
-        match target, lenaColor with
-        | AssignLena, Some color when not (List.contains color ynabFlagColors) -> return Error lenaColorMissingReason
-        | AssignLena, None -> return Error lenaColorMissingReason
-        | _ ->
+        match askRefusal names by asked with
+        | Some reason -> return Error reason
+        | None ->
             let! ids = resolveReviewMarkBatchSelection selection
-            let resolve (entry: Entry) =
-                match lenaFlagTargetOf lenaColor target entry with
-                | Ok t -> t
-                | Error _ -> None
-            return! changeFlagBatch by [ for id in ids -> id, resolve ]
+            return! changeQuestionBatch by names [ for id in List.distinct ids -> id, askDecision newQuestionId asked ]
     }
 
-/// Ein "Rückgängig" für den ganzen Stapel: stellt für jede genannte Buchung Farbe und Name des Vorzustands wieder her
-/// (Logik von `restoreFlag`), je ein Ereignis. Buchungen, die schon im Vorzustand stehen, bleiben unangetastet.
-let restoreFlagBatch (by: Decision) (items: FlagBatchChange list) : Async<Result<FlagBatchOutcome, string>> =
-    changeFlagBatch by [
-        for item in items -> EntryId item.EntryId, (fun _ -> Some (item.Previous.Color, item.Previous.Name))
-    ]
-
-// ============================================
-// Einstellung "Lena fragen": die Flag-Farbe (ADR 0056, Punkt 1)
-// ============================================
-
-/// Schlüssel der Einstellung: die YNAB-Flag-Farbe, die Roman "Lena" genannt hat.
-let lenaFlagColorSettingKey = "lena_flag_color"
-
-/// Speichert die Farbe für "Lena fragen". `None` löscht die Einstellung. Nur die sechs
-/// YNAB-Flag-Farben sind erlaubt (`Server.Validation.validateLenaFlagColor`).
-let saveLenaFlagColor (color: string option) : Async<Result<unit, string>> =
+/// „Frage zurücknehmen“ für die ganze Auswahl. Fragen an den Nutzer selbst bleiben offen und zählen als unverändert.
+let withdrawQuestionBatch
+    (by: Decision)
+    (names: UserNames)
+    (selection: ReviewMarkBatchSelection)
+    : Async<Result<QuestionBatchOutcome, string>> =
     async {
-        match Server.Validation.validateLenaFlagColor color with
-        | Error message -> return Error message
-        | Ok None ->
-            do! Core.Settings.deleteSetting lenaFlagColorSettingKey
-            return Ok ()
-        | Ok (Some valid) ->
-            do! Core.Settings.setSetting lenaFlagColorSettingKey valid false
-            return Ok ()
+        let! ids = resolveReviewMarkBatchSelection selection
+        let decide (entry: Entry) =
+            match entry.OpenQuestion with
+            | Some question when question.AskedUserId <> by.User -> Ok (Some (EntryQuestionWithdrawn question.QuestionId))
+            | _ -> Ok None
+        return! changeQuestionBatch by names [ for id in List.distinct ids -> id, decide ]
+    }
+
+/// Ein „Rückgängig“ für den ganzen Stapel, je Buchung ein Ereignis (Logik von `undoQuestion`). Eine inzwischen umgefragte
+/// Buchung bleibt, wie sie ist, und zählt als gescheitert.
+let undoQuestionBatch (by: Decision) (names: UserNames) (items: QuestionUndo list) : Async<Result<QuestionBatchOutcome, string>> =
+    async {
+        let items = items |> List.distinctBy (fun item -> item.EntryId)
+        let! logged =
+            items
+            |> List.filter (fun item -> item.PreviousQuestionId.IsSome)
+            |> List.map (fun item -> EntryId item.EntryId)
+            |> Ledger.Persistence.loadEventsForEntries
+        return!
+            changeQuestionBatch by names [
+                for item in items ->
+                    let entryId = EntryId item.EntryId
+                    let loggedQuestion questionId = logged |> Map.tryFind entryId |> Option.bind (questionInLog questionId)
+                    entryId, undoDecision item loggedQuestion
+            ]
     }
 
 // ============================================

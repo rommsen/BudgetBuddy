@@ -1,6 +1,7 @@
 ## ADRs scoped to this BC
 
 <!-- adr-local:start -->
+- **0122** — Rückfrage an einen Nutzer als eigene Ereignisse im Strom der Buchung, höchstens eine offene je Buchung, „Erledigt“ nur durch den Gefragten; alte Lena-Flags deutet `apply`, der Zustand wird beim Start einmal aus dem Log neu geschrieben (löst 0056, 0061, 0064 ab) — 2026-12-23 — `../../decisions/0122-rueckfrage-an-einen-nutzer-als-ereignis-der-buchung.md`
 - **0118**: Übertragsziel ist überall die Kassenbuch-Konto-Id; gespeicherte Ereignisse bleiben, alte Versionen löst der Decoder beim Laden über die Abbildung aus ledger_accounts auf; Platzhalter für verwaiste YNAB-Ziele; Übertrag auf BB-eigenes Konto nur ohne YNAB-Ziel; vier Schritte ledger-bvrw9, ledger-pjqs6, ledger-fb961, ledger-zhcmq · 2026-12-19 · `../../decisions/0118-uebertragsziel-ist-die-kassenbuch-konto-id.md`
 - **0097**: Bob-Grenzen ergänzt: Rumpf der Vorschau höchstens 8192 Bytes beim Lesen gezählt (400 Feld body), Kategorie höchstens 200 Zeichen, Datumsfenster beim Commit am Berliner Tag des Commits neu geprüft (422 date_not_allowed); fest im Code, nur strenger, erweitert ADR 0068 · 2026-11-19 · `../../decisions/0097-bob-grenzen-rumpf-kategorie-und-datumsfenster-beim-commit.md`
 - **0096**: Am PC steht das Panel immer und folgt der Auswahl (eine Buchung: Detail, ab zwei: Zusammenfassung mit Sammelaktionen), keine Zeile trägt mehr eine Prüf-Schaltfläche; ändert ADR 0053 Punkt 2 und 4 für den PC · 2026-11-14 · `../../decisions/0096-panel-am-pc-zeigt-die-auswahl.md`
