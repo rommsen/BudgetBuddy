@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 04:26 -- Batch started: [ledger-g6jy5, ledger-g47hp]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-g6jy5 - "„Fragen an dich“ in der Übersicht, eine nach der anderen", ledger-g47hp - "Nachricht über ntfy bei neuen Fragen"
+**Parallel:** true
+
+---
+
+## 2026-12-23 04:26 -- Modeling / Promoted: ledger-g47hp - "Nachricht über ntfy bei neuen Fragen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-23 04:26 -- Modeling / Promoted: ledger-g6jy5 - "„Fragen an dich“ in der Übersicht, eine nach der anderen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-23 04:26 -- Review-Lauf: ledger-p2hd0
 
 **Type:** Review / Review-Lauf

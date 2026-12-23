@@ -1,7 +1,7 @@
 ---
 id: ledger-g6jy5
 title: "„Fragen an dich“ in der Übersicht, eine nach der anderen"
-status: backlog
+status: doing
 type: feature
 context: ledger
 created: 2026-12-22
