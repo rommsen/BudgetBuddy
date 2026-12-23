@@ -14,9 +14,14 @@ let private run work = Async.RunSynchronously work
 let private roman, lena = Server.Users.romanUserId, Server.Users.lenaUserId
 let private device (endpoint: string) : DeviceSubscription = { Endpoint = endpoint; P256dh = "p"; Auth = "a" }
 let private serverKey = "schluessel-erfunden"
-let private answer (subscribed: bool) : NotificationSettings = { PublicKey = Some serverKey; Subscribed = subscribed; Problem = None }
+let private onlyQuestions : DeviceNotices = { Questions = true; BankLoss = false }
+let private onlyBank : DeviceNotices = { Questions = false; BankLoss = true }
+let private both : DeviceNotices = { Questions = true; BankLoss = true }
+let private answer (subscribed: bool) : NotificationSettings =
+    { PublicKey = Some serverKey; Notices = (if subscribed then onlyQuestions else DeviceNotices.none); BankLossOffered = false; Problem = None }
 
-/// Ein Browser und ein Server im Speicher. `Rows` sind die Abos beim Server mit ihrem Nutzer, `Header` der Nutzer der Anfragen.
+/// Ein Browser und ein Server im Speicher. `Rows` sind die Abos beim Server mit ihrem Nutzer und ihren Nachrichten, `Header` der
+/// Nutzer der Anfragen.
 type private World() =
     member val Header = lena with get, set
     member val Permission = Granted with get, set
@@ -24,7 +29,7 @@ type private World() =
     member val Reply = Granted with get, set
     member val InBrowser : DeviceSubscription option = None with get, set
     member val Remembered : Remembered option = None with get, set
-    member val Rows : Map<string, UserId> = Map.empty with get, set
+    member val Rows : Map<string, UserId * DeviceNotices> = Map.empty with get, set
     member val SubscribeFails = false with get, set
     member val UnsubscribeFails = false with get, set
     /// Die Antwort geht verloren, der Server hat es ausgeführt.
@@ -63,7 +68,11 @@ type private World() =
           Turns = this.Turns }
     member private this.Answer (endpoint: string option) =
         if this.AnswersLost then failwith "Antwort verloren"
-        let settings = { answer (endpoint |> Option.exists (fun e -> this.Rows.TryFind e = Some this.Header)) with PublicKey = this.PublicKey }
+        let notices =
+            match endpoint |> Option.bind this.Rows.TryFind with
+            | Some (user, notices) when user = this.Header -> notices
+            | _ -> DeviceNotices.none
+        let settings = { PublicKey = this.PublicKey; Notices = notices; BankLossOffered = (this.Header = roman); Problem = None }
         let meanwhile = this.Meanwhile
         this.Meanwhile <- ignore
         meanwhile ()
@@ -71,11 +80,14 @@ type private World() =
     member this.Api : NotificationsApi =
         { getNotificationSettings = fun endpoint -> async { return if this.RefusesReading then Error "Grund" else this.Answer endpoint }
           subscribeDevice =
-            fun device -> async {
+            fun device notices -> async {
                 this.Calls.Add "Server: speichern"
                 if this.Refuses then return Error "Grund"
                 else
-                    this.Rows <- this.Rows.Add (device.Endpoint, this.Header)
+                    // Wie `Notifications.subscribeWith`: die Bankmeldung nur für Roman und nicht nach einem Wechsel.
+                    let changedUser = this.Rows.TryFind device.Endpoint |> Option.exists (fun (user, _) -> user <> this.Header)
+                    let kept = { notices with BankLoss = notices.BankLoss && this.Header = roman && not changedUser }
+                    this.Rows <- if DeviceNotices.any kept then this.Rows.Add (device.Endpoint, (this.Header, kept)) else this.Rows.Remove device.Endpoint
                     return this.Answer (Some device.Endpoint) }
           unsubscribeDevice =
             fun endpoint -> async {
@@ -87,13 +99,23 @@ type private World() =
           sendTestMessage = fun _ -> failwith "sendet nicht" }
     member this.Load () = loadWith this.Browser this.Api (Some this.Header) |> run
     member this.State = (Expect.wantOk (this.Load ()) "Stand").State
-    member this.Enable () = enableWith this.Browser this.Api (Some this.Header) serverKey |> run
-    member this.Disable () = disableWith this.Browser this.Api |> run
+    member this.EnableNotice notice = enableWith this.Browser this.Api (Some this.Header) serverKey notice |> run
+    member this.Enable () = this.EnableNotice Notice.Questions
+    member this.DisableNotice shown notice = disableWith this.Browser this.Api (Some this.Header) shown notice |> run
+    member this.Disable () = this.DisableNotice onlyQuestions Notice.Questions
 
 /// Ein eingeschaltetes Gerät von Lena.
 let private switchedOn () =
     let world = World ()
     world.Enable () |> ignore
+    world.Calls.Clear ()
+    world
+
+/// Ein Gerät von Roman mit diesen Nachrichten.
+let private romansWith (notices: DeviceNotices) =
+    let world = World (Header = roman)
+    if notices.Questions then world.EnableNotice Notice.Questions |> ignore
+    if notices.BankLoss then world.EnableNotice Notice.BankLoss |> ignore
     world.Calls.Clear ()
     world
 
@@ -127,7 +149,7 @@ let tests =
             let on = Expect.wantOk (world.Enable ()) "an"
             Expect.equal (on.State, on.Endpoint) (On, Some "abo-1") "Stand"
             Expect.equal (List.ofSeq world.Calls) [ $"abonnieren mit {serverKey}"; "Server: speichern" ] "Reihenfolge"
-            Expect.equal world.Remembered (Some { Endpoint = "abo-1"; User = lena }) "gemerkt"
+            Expect.equal world.Remembered (Some { Endpoint = "abo-1"; User = lena; Notices = onlyQuestions }) "gemerkt"
             Expect.equal world.State On "auch beim nächsten Lesen"
 
         testCase "ohne Erlaubnis entsteht kein Abo: weggeklickt mit einem Satz, abgelehnt als blockiert" <| fun () ->
@@ -150,7 +172,7 @@ let tests =
             Expect.throws (fun () -> world.Load () |> ignore) "auch beim Lesen kein Stand"
             world.AnswersLost <- false
             Expect.equal world.State On "der Server hatte es gespeichert"
-            Expect.equal world.Remembered (Some { Endpoint = "abo-1"; User = lena }) "gemerkt"
+            Expect.equal world.Remembered (Some { Endpoint = "abo-1"; User = lena; Notices = onlyQuestions }) "gemerkt"
             world.Rows <- Map.empty
             Expect.equal world.State Lost "und später verloren"
 
@@ -241,7 +263,7 @@ let tests =
         testCase "hat der Browser das Abo ersetzt oder verworfen, zieht das nächste Lesen es nach" <| fun () ->
             let replaced = switchedOn ()
             replaced.InBrowser <- Some (device "gedreht")
-            Expect.equal (replaced.State, replaced.Rows.TryFind "gedreht") (On, Some lena) "ersetzt"
+            Expect.equal (replaced.State, replaced.Rows.TryFind "gedreht") (On, Some (lena, onlyQuestions)) "ersetzt"
             Expect.equal (List.ofSeq replaced.Calls) [ "Server: speichern" ] "einmal"
             Expect.equal replaced.State On "danach gemerkt"
             Expect.equal replaced.Calls.Count 1 "kein zweites Mal"
@@ -254,7 +276,7 @@ let tests =
             let world = switchedOn ()
             world.Header <- roman
             handOverWith world.Browser world.Api roman |> run
-            Expect.equal (world.Rows.TryFind "abo-1", world.Remembered) (Some roman, Some { Endpoint = "abo-1"; User = roman }) "Roman"
+            Expect.equal (world.Rows.TryFind "abo-1", world.Remembered) (Some (roman, onlyQuestions), Some { Endpoint = "abo-1"; User = roman; Notices = onlyQuestions }) "Roman"
 
         testCase "lehnt der Server das Nachziehen ab, versucht es der nächste Start wieder" <| fun () ->
             let world = switchedOn ()
@@ -270,8 +292,78 @@ let tests =
             Expect.isEmpty world.Calls "nichts"
 
         testCase "das Gemerkte übersteht den Gerätespeicher, Unlesbares gilt als nicht gemerkt" <| fun () ->
-            let known = { Endpoint = "https://fcm.googleapis.com/fcm/send/x:y"; User = lena }
-            Expect.equal (parseRemembered (Some (encodeRemembered known))) (Some known) "hin und zurück"
-            for text in [ None; Some ""; Some "kaputt"; Some "kein-nutzer https://x"; Some $"{Guid.NewGuid ()} " ] do
+            let known = { Endpoint = "https://fcm.googleapis.com/fcm/send/x:y"; User = lena; Notices = onlyQuestions }
+            for notices in [ onlyQuestions; onlyBank; both ] do
+                let known = { known with Notices = notices }
+                Expect.equal (parseRemembered (Some (encodeRemembered known))) (Some known) $"hin und zurück: {notices}"
+            let id = match lena with UserId id -> id
+            Expect.equal (parseRemembered (Some $"{id} {known.Endpoint}")) (Some known) "von vor der Bankmeldung: nur Fragen"
+            for text in [ None; Some ""; Some "kaputt"; Some "kein-nutzer https://x"; Some $"{id} "; Some $"{id}  fragen"; Some $"{id} https://x anderes" ] do
                 Expect.isNone (parseRemembered text) $"{text}"
+
+        // banking-import-r9tfx: die Bankmeldung ist ein zweiter Schalter am selben Abo.
+        testCase "der zweite Schalter ändert nur seine Nachricht und lässt das Abo im Browser stehen" <| fun () ->
+            for first, second in [ Notice.Questions, Notice.BankLoss; Notice.BankLoss, Notice.Questions ] do
+                let world = World (Header = roman)
+                let alone = Expect.wantOk (world.EnableNotice first) "erster"
+                Expect.equal alone.Notices (switched first true DeviceNotices.none) $"{first}: nur er"
+                world.Calls.Clear ()
+                let on = Expect.wantOk (world.EnableNotice second) "zweiter"
+                Expect.equal (on.State, on.Notices, on.Endpoint) (On, both, Some "abo-1") $"{second}: beide"
+                Expect.equal (List.ofSeq world.Calls) [ "Server: speichern" ] "dasselbe Abo"
+                Expect.equal (world.Remembered |> Option.map (fun known -> known.Notices)) (Some both) "gemerkt"
+                let off = Expect.wantOk (world.DisableNotice both first) "erster aus"
+                Expect.equal (off.State, off.Notices) (On, switched first false both) $"{first} aus, {second} bleibt"
+                Expect.isSome world.InBrowser "das Abo bleibt"
+                Expect.equal (Expect.wantOk (world.DisableNotice off.Notices second) "zweiter aus").State Off "nichts mehr an"
+                Expect.equal (world.InBrowser, world.Rows, world.Remembered) (None, Map.empty, None) "das Abo ist weg"
+
+        testCase "der Server lehnt den zweiten Schalter ab oder antwortet nicht: der erste bleibt, wie er war" <| fun () ->
+            for name, prepare in [ "abgelehnt", (fun (world: World) -> world.Refuses <- true); "Lesen abgelehnt", (fun world -> world.RefusesReading <- true) ] do
+                let world = romansWith both
+                prepare world
+                Expect.equal (world.DisableNotice both Notice.BankLoss) (Error (NotDone "Grund")) name
+                Expect.equal (world.EnableNotice Notice.BankLoss) (Error (NotDone "Grund")) name
+                Expect.equal (world.Rows.TryFind "abo-1", world.InBrowser.IsSome) (Some (roman, both), true) $"{name}: unverändert"
+            let lost = romansWith both
+            lost.AnswersLost <- true
+            Expect.throws (fun () -> lost.DisableNotice both Notice.BankLoss |> ignore) "keine Antwort, die Karte liest neu"
+
+        testCase "die andere Nachricht kommt vom Server, auch wenn die Karte einen alten Stand zeigt" <| fun () ->
+            let world = romansWith both
+            world.Rows <- world.Rows.Add ("abo-1", (roman, onlyQuestions))
+            Expect.equal (Expect.wantOk (world.DisableNotice both Notice.Questions) "aus").Notices DeviceNotices.none "die Bankmeldung war schon aus"
+            Expect.equal world.Rows Map.empty "Server"
+
+        testCase "kennt der Server das Abo nicht mehr, meldet der zweite Schalter das tote nicht wieder an" <| fun () ->
+            let world = romansWith onlyQuestions
+            world.Rows <- Map.empty
+            let on = Expect.wantOk (world.EnableNotice Notice.BankLoss) "ein"
+            Expect.equal (on.Notices, on.Endpoint) (onlyBank, Some "abo-2") "mit einem neuen Abo"
+            let off = romansWith both
+            off.Rows <- Map.empty
+            Expect.equal (Expect.wantOk (off.DisableNotice both Notice.BankLoss) "aus").State Lost "verloren"
+            Expect.isEmpty off.Calls "nichts gemeldet"
+
+        testCase "ein ersetztes oder verworfenes Abo behält seine Nachrichten" <| fun () ->
+            for notices in [ onlyQuestions; onlyBank; both ] do
+                for inBrowser in [ Some (device "gedreht"); None ] do
+                    let world = romansWith notices
+                    world.InBrowser <- inBrowser
+                    Expect.equal (Expect.wantOk (world.Load ()) "Stand").Notices notices $"{notices}, {inBrowser}"
+
+        testCase "geht das Gerät an Lena und zurück an Roman, ist die Bankmeldung aus" <| fun () ->
+            for replaced in [ false; true ] do
+                let world = romansWith both
+                for user, abo in [ lena, "gedreht"; roman, "noch-einmal" ] do
+                    if replaced then world.InBrowser <- Some (device abo)
+                    world.Header <- user
+                    let shown = Expect.wantOk (world.Load ()) "Stand"
+                    Expect.equal (shown.Notices, shown.BankLossOffered) (onlyQuestions, (user = roman)) $"{user}, Abo ersetzt: {replaced}"
+
+        testCase "war nur die Bankmeldung an, ist das Gerät bei Lena aus und nicht „verloren“" <| fun () ->
+            let world = romansWith onlyBank
+            world.Header <- lena
+            Expect.equal world.State Off "aus"
+            Expect.equal (world.InBrowser, world.Rows, world.Remembered) (None, Map.empty, None) "das Abo ist weg"
     ]

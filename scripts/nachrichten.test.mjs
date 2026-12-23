@@ -18,7 +18,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { stateNamed } from "./layout-states.mjs";
-import { LENA_ID, mockPush, mockUsers, notifications, PUSH_ENDPOINT, rememberUser, ROMAN_ID } from "./user-fixture.mjs";
+import { LENA_ID, mockPush, mockUsers, NOTICES_OFF, notifications, PUSH_ENDPOINT, rememberUser, ROMAN_ID } from "./user-fixture.mjs";
 
 const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
 
@@ -43,16 +43,18 @@ test("[flow:nachrichten] Am Handy die Nachrichten einschalten, eine Testnachrich
     page.setDefaultTimeout(20000);
     const users = [];
     const calls = [];
+    // banking-import-r9tfx: Das Gerät gehört Roman, die Bankmeldung steht zur Wahl und bleibt aus.
+    const settings = (over) => notifications({ BankLossOffered: true, ...over });
     await rememberUser(page);
     await stateNamed("einstellungen").mock(page);
     await mockUsers(page);
     for (const [method, answer] of [
-      ["subscribeDevice", notifications()],
-      ["sendTestMessage", notifications()],
-      ["unsubscribeDevice", notifications({ Subscribed: false })],
+      ["subscribeDevice", settings()],
+      ["sendTestMessage", settings()],
+      ["unsubscribeDevice", settings({ Notices: NOTICES_OFF })],
     ]) {
       await page.route(`**/api/NotificationsApi/${method}`, (r) => {
-        calls.push([method, r.request().postDataJSON()?.[0]]);
+        calls.push([method, ...r.request().postDataJSON()]);
         users.push(r.request().headers()["x-bb-user"]);
         return json(r, { Ok: answer });
       });
@@ -64,6 +66,7 @@ test("[flow:nachrichten] Am Handy die Nachrichten einschalten, eine Testnachrich
     await toggle.tap();
     await page.getByText("Ein Tipp auf die Nachricht öffnet deine Fragen.").waitFor();
     assert.equal(await toggle.getAttribute("aria-checked"), "true");
+    assert.equal(await page.getByTestId("notify-bank-switch").getAttribute("aria-checked"), "false", "der andere Schalter bleibt aus");
     assert.deepEqual(
       await page.evaluate(() => window.pushOptions),
       { userVisibleOnly: true, applicationServerKey: notifications().PublicKey },
@@ -75,7 +78,11 @@ test("[flow:nachrichten] Am Handy die Nachrichten einschalten, eine Testnachrich
     await page.getByTestId("notify-setup").waitFor({ state: "detached" });
     assert.equal(await toggle.getAttribute("aria-checked"), "false");
     assert.deepEqual(calls, [
-      ["subscribeDevice", { Endpoint: PUSH_ENDPOINT, P256dh: "p256dh-erfunden", Auth: "auth-erfunden" }],
+      [
+        "subscribeDevice",
+        { Endpoint: PUSH_ENDPOINT, P256dh: "p256dh-erfunden", Auth: "auth-erfunden" },
+        { Questions: true, BankLoss: false },
+      ],
       ["sendTestMessage", PUSH_ENDPOINT],
       ["unsubscribeDevice", PUSH_ENDPOINT],
     ]);
@@ -101,7 +108,7 @@ test("[fable] Gehört das Gerät jetzt Roman, meldet schon der Start der App Len
     const request = await registered;
     assert.equal(request.headers()["x-bb-user"], ROMAN_ID);
     assert.equal(request.postDataJSON()[0].Endpoint, PUSH_ENDPOINT);
-    await page.waitForFunction((known) => window.localStorage.getItem("bb-push") === known, `${ROMAN_ID} ${PUSH_ENDPOINT}`);
+    await page.waitForFunction((known) => window.localStorage.getItem("bb-push") === known, `${ROMAN_ID} ${PUSH_ENDPOINT} fragen`);
   } finally {
     await context.close();
   }
@@ -142,30 +149,30 @@ test("[worker] Der Tipp auf eine Nachricht führt die offene App zu „Fragen an
         self.dispatchEvent(event);
         await Promise.all(waits);
         const shown = await self.registration.getNotifications();
-        return shown.map((n) => ({ title: n.title, body: n.body, icon: new URL(n.icon).pathname, target: n.data.target }));
+        return shown.map((n) => ({ title: n.title, body: n.body, icon: new URL(n.icon).pathname, target: n.data.target, tag: n.tag }));
       }, content);
 
     /// Der Tipp auf die gezeigte Nachricht. `openWindow` verlangt einen echten Tipp, hier wird nur die Adresse festgehalten.
-    const tap = () =>
-      worker.evaluate(async () => {
+    const tap = (tag = "bb-fragen") =>
+      worker.evaluate(async (tag) => {
         const opened = [];
         self.clients.openWindow = async (url) => void opened.push(new URL(url, self.location.origin).href);
-        const [notification] = await self.registration.getNotifications();
+        const [notification] = await self.registration.getNotifications({ tag });
         const waits = [];
         const event = new NotificationEvent("notificationclick", { notification });
         event.waitUntil = (work) => waits.push(work);
         self.dispatchEvent(event);
         await Promise.all(waits);
         return { opened, left: (await self.registration.getNotifications()).length };
-      });
+      }, tag);
 
     const icon = "/icons/icon-192.png";
     const first = { sentence: "Roman hat dir eine Frage gestellt", target: "#/fragen" };
     const second = { sentence: "Roman hat dir 2 Fragen gestellt", target: "#/fragen" };
 
     await t.test("[worker] eine neuere Nachricht ersetzt die ältere, der Satz ist der Titel", async () => {
-      assert.deepEqual(await push(first), [{ title: first.sentence, body: "", icon, target: "#/fragen" }]);
-      assert.deepEqual(await push(second), [{ title: second.sentence, body: "", icon, target: "#/fragen" }]);
+      assert.deepEqual(await push(first), [{ title: first.sentence, body: "", icon, target: "#/fragen", tag: "bb-fragen" }]);
+      assert.deepEqual(await push(second), [{ title: second.sentence, body: "", icon, target: "#/fragen", tag: "bb-fragen" }]);
     });
 
     // Ohne sichtbare Nachricht entzieht der Browser irgendwann die Erlaubnis.
@@ -174,6 +181,21 @@ test("[worker] Der Tipp auf eine Nachricht führt die offene App zu „Fragen an
         const [shown] = await push(content);
         assert.equal(shown.title, "Neue Nachricht von BudgetBuddy", String(content));
       }
+      await push(second);
+    });
+
+    // banking-import-r9tfx: `second` steht noch da. Ohne eigene Kennung ersetzte die Bankmeldung die ungelesene Frage.
+    await t.test("[worker] Bankmeldung und Frage stehen nebeneinander, jede öffnet beim Tipp ihre Seite", async () => {
+      const bank = { sentence: "Bankverbindung verloren. Beim nächsten Abrufen ist eine TAN nötig.", target: "#/", tag: "bb-bank" };
+      const byTag = (shown) => Object.fromEntries(shown.map((n) => [n.tag, [n.title, n.target]]));
+      const expected = { "bb-fragen": [second.sentence, "#/fragen"], "bb-bank": [bank.sentence, "#/"] };
+      assert.deepEqual(byTag(await push(bank)), expected);
+      assert.deepEqual(byTag(await push({ ...second, tag: "bb-fragen" })), expected, "auch andersherum, jede einmal");
+      assert.deepEqual(await tap("bb-bank"), { opened: [], left: 1 }, "die Frage bleibt stehen");
+      await page.waitForURL((url) => url.origin === origin && ["", "#/"].includes(url.hash));
+      assert.deepEqual(await tap("bb-fragen"), { opened: [], left: 0 });
+      await page.waitForURL(`${origin}/#/fragen`);
+      await page.goto(`${origin}/#/settings`);
       await push(second);
     });
 

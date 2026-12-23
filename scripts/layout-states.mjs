@@ -800,9 +800,10 @@ async function mockSettings(page) {
   await rememberUser(page, LONG_USER_ID);
   await mockApp(page);
   await mockUsers(page, [...USERS, user(LONG_USER_ID, LONG_USER)]);
-  // ledger-fkbqw: die Karte „Nachrichten“ eingeschaltet, mit der Fehlerzeile nach einer Ablehnung.
+  // ledger-fkbqw: die Karte „Nachrichten“ eingeschaltet, mit der Fehlerzeile nach einer Ablehnung. banking-import-r9tfx: mit
+  // beiden Schaltern, wie Roman sie sieht.
   await mockPush(page, { permission: "granted", subscribed: true });
-  await page.route("**/api/NotificationsApi/getNotificationSettings", (r) => json(r, { Ok: notifications({ Problem: PUSH_REFUSED }) }));
+  await page.route("**/api/NotificationsApi/getNotificationSettings", (r) => json(r, { Ok: notifications({ Notices: { Questions: true, BankLoss: true }, BankLossOffered: true, Problem: PUSH_REFUSED }) }));
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },

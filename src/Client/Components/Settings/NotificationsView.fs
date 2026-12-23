@@ -1,4 +1,5 @@
-/// Der Inhalt der Karte „Nachrichten an <Name>“ (ledger-fkbqw, Skizze `design/skizzen/ledger-fkbqw/`). Logik steht rein in
+/// Der Inhalt der Karte „Nachrichten an <Name>“ (ledger-fkbqw, Skizze `design/skizzen/ledger-fkbqw/`; der zweite Schalter aus
+/// banking-import-r9tfx). Logik steht rein in
 /// `Components.Settings.Notifications` und `PushDevice`.
 module Components.Settings.NotificationsView
 
@@ -52,7 +53,7 @@ let private setup (model: Model) (device: Device) (dispatch: Msg -> unit) =
         prop.children [
             Html.p [
                 prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
-                prop.text "Ein Tipp auf die Nachricht öffnet deine Fragen."
+                prop.text (tapText device.Notices)
             ]
             withStatus
                 true
@@ -85,10 +86,27 @@ let private stateLine (model: Model) (device: Device) =
     | NotConfigured -> mutedLine "notify-not-configured" notConfiguredText
     | Blocked -> ErrorDisplay.inlineAttention blockedText
     // Während des Umschaltens und neben seiner Rückmeldung wäre „bitte wieder einschalten“ ein zweiter Auftrag.
-    | Lost when model.Running.IsNone && (noteAt AtSwitch model).IsNone -> ErrorDisplay.inlineAttention lostText
+    | Lost when model.Running.IsNone && model.Note.IsNone -> ErrorDisplay.inlineAttention lostText
     | Lost
     | On
     | Off -> Html.none
+
+/// Der Schalter einer Nachricht mit seiner Rückmeldung darunter.
+let private noticeSwitch (model: Model) (device: Device) (dispatch: Msg -> unit) (notice: Notice) (testId: string) (title: string) (description: string) =
+    let note = noteAt (AtSwitch notice) model
+    Html.div [
+        prop.className "space-y-1.5"
+        prop.children [
+            withStatus
+                false
+                (Input.switchRow testId title description (isOn notice device.Notices) (switchLocked notice model device) (fun enabled ->
+                    dispatch (SetEnabled (notice, enabled))))
+                (match switchingText notice model with
+                 | Some text -> Some (mutedLine $"{testId}ing" text)
+                 | None -> doneStatus note)
+            problemLine note
+        ]
+    ]
 
 /// Der Inhalt der Karte unter ihrem Kopf.
 let body (model: Model) (dispatch: Msg -> unit) =
@@ -102,19 +120,18 @@ let body (model: Model) (dispatch: Msg -> unit) =
             | Failure reason ->
                 ErrorDisplay.cardCompact $"Nachrichten konnten nicht geladen werden: {reason}" (Some (fun () -> dispatch Load))
             | Success device ->
-                withStatus
-                    false
-                    (Input.switchRow
-                        "notify-switch"
-                        "Nachricht, wenn mich jemand fragt"
-                        "Gilt nur für dieses Gerät. Mehrere Fragen kommen zusammen, 5 Minuten nach der letzten. In der Nachricht stehen nur Name und Zahl."
-                        (device.State = On)
-                        (switchLocked model device)
-                        (SetEnabled >> dispatch))
-                    (match switchingText model with
-                     | Some text -> Some (mutedLine "notify-switching" text)
-                     | None -> doneStatus (noteAt AtSwitch model))
-                problemLine (noteAt AtSwitch model)
+                let switch = noticeSwitch model device dispatch
+                switch
+                    Notice.Questions
+                    "notify-switch"
+                    "Nachricht, wenn mich jemand fragt"
+                    "Gilt nur für dieses Gerät. Mehrere Fragen kommen zusammen, 5 Minuten nach der letzten. In der Nachricht stehen nur Name und Zahl."
+                if device.BankLossOffered then
+                    switch
+                        Notice.BankLoss
+                        "notify-bank-switch"
+                        "Nachricht, wenn die Bankverbindung verloren geht"
+                        "Gilt nur für dieses Gerät. Verbindest du innerhalb von 5 Minuten neu, kommt keine. Von 22 bis 8 Uhr wartet sie bis zum Morgen."
                 stateLine model device
                 if device.State = On then setup model device dispatch
         ]

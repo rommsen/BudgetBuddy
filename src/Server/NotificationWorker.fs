@@ -1,5 +1,5 @@
-/// Der Takt der Nachrichten über Web-Push (ledger-fkbqw, ADR 0124): prüft je Minute, wem eine Nachricht zusteht, sendet und trägt
-/// danach die gemeldeten Fragen ein.
+/// Der Takt der Nachrichten über Web-Push (ledger-fkbqw, ADR 0124): prüft je Minute, wem eine Nachricht zu neuen Fragen oder zum
+/// Verlust der Bankverbindung zusteht, sendet und trägt danach ein, was gemeldet ist.
 module Server.NotificationWorker
 
 open System
@@ -19,6 +19,10 @@ type ReportPorts = {
     /// Gilt der Empfänger noch? Gefragt direkt vor dem Senden: hängt der Push-Dienst beim ersten, ist der Stand beim nächsten alt.
     StillCurrent: Recipient -> Async<bool>
     MarkNotified: DateTime -> Guid list -> Async<unit>
+    LoadPendingLoss: unit -> Async<PendingLoss option>
+    /// Ist der Verlust noch offen, und meldet das Gerät ihn noch? Gefragt wie `StillCurrent`.
+    LossStillCurrent: Server.BankConnectionLoss.OpenLoss -> Recipient -> Async<bool>
+    MarkLossNotified: DateTime -> Guid -> Async<unit>
     /// Löscht ein Abo, das der Push-Dienst nicht mehr kennt.
     RemoveDevice: Shared.Api.DeviceSubscription -> Async<unit>
     Send: PushNotice -> Async<SendResult>
@@ -34,27 +38,37 @@ let errorName (ex: exn) : string =
 /// Trägt gesendete Fragen ein. Scheitert es, bleiben sie im Gedächtnis und der nächste Takt holt es nach.
 let private saveSent (ports: ReportPorts) (memory: DeliveryMemory) : Async<unit> =
     async {
-        let unsaved = memory.Unsaved
+        let unsaved = memory.UnsavedQuestions.Ids
         if not unsaved.IsEmpty then
             try
                 do! ports.MarkNotified (ports.UtcNow ()) (Set.toList unsaved)
-                memory.Saved unsaved
+                memory.UnsavedQuestions.Saved unsaved
             with ex ->
                 ports.Log $"Gemeldete Fragen nicht eingetragen: {errorName ex}"
     }
 
-/// Schickt `questions` an ein Gerät und merkt sich den Ausgang.
-let private notifyDevice (sender: string) (memory: DeliveryMemory) (ports: ReportPorts) (names: UserNames) (device: Recipient, questions: EntryQuestion list) : Async<unit> =
+/// Wie `saveSent` für gemeldete Verluste der Bankverbindung.
+let private saveSentLosses (ports: ReportPorts) (memory: DeliveryMemory) : Async<unit> =
     async {
-        let endpoint = device.Subscription.Endpoint
-        match! ports.Send { Subscription = device.Subscription; Sentence = questionSentence names questions; Sender = sender } with
+        try
+            for loss in memory.UnsavedLosses.Ids do
+                do! ports.MarkLossNotified (ports.UtcNow ()) loss
+                memory.UnsavedLosses.Saved [ loss ]
+        with ex ->
+            ports.Log $"Gemeldeter Verlust der Bankverbindung nicht eingetragen: {errorName ex}"
+    }
+
+/// Schickt eine Nachricht an ein Gerät und merkt sich den Ausgang. Nach der Annahme läuft `delivered`.
+let private notifyDevice (memory: DeliveryMemory) (ports: ReportPorts) (notice: PushNotice) (delivered: unit -> Async<unit>) : Async<unit> =
+    async {
+        let endpoint = notice.Subscription.Endpoint
+        match! ports.Send notice with
         | Delivered ->
             memory.Forget endpoint
-            memory.Sent (questions |> List.map (fun q -> q.QuestionId))
-            do! saveSent ports memory
+            do! delivered ()
         | Gone ->
             try
-                do! ports.RemoveDevice device.Subscription
+                do! ports.RemoveDevice notice.Subscription
                 memory.Forget endpoint
                 ports.Log "Ein Abo gibt es beim Push-Dienst nicht mehr, gelöscht"
             with ex ->
@@ -89,7 +103,7 @@ let reportQuestionsWith (publicUrl: string option) (memory: DeliveryMemory) (por
             for user, devices in pending.Recipients |> List.groupBy (fun device -> device.UserId) do
                 let now = ports.UtcNow ()
                 // Einmal je Nutzer: Nimmt das erste Gerät an, bekommt das zweite dieselben Fragen noch.
-                let reported = Set.union pending.Reported memory.Unsaved
+                let reported = Set.union pending.Reported memory.UnsavedQuestions.Ids
                 let ready =
                     devices
                     |> List.filter (fun device -> memory.MayTry (device.Subscription.Endpoint, now))
@@ -98,7 +112,46 @@ let reportQuestionsWith (publicUrl: string option) (memory: DeliveryMemory) (por
                 if isDue now (ready |> List.collect snd) then
                     for device, questions in ready do
                         let! current = ports.StillCurrent device
-                        if current then do! notifyDevice url memory ports pending.Names (device, questions)
+                        if current then
+                            let notice =
+                                { Subscription = device.Subscription; Sentence = questionSentence pending.Names questions
+                                  Target = questionsTarget; Tag = questionsTag; Sender = url }
+                            do! notifyDevice memory ports notice (fun () ->
+                                memory.UnsavedQuestions.Sent (questions |> List.map (fun q -> q.QuestionId))
+                                saveSent ports memory)
+    }
+
+/// Ein Takt für den Verlust der Bankverbindung (banking-import-r9tfx), an Romans Geräte mit diesem Schalter. Wie bei Fragen:
+/// erst senden, dann eintragen; gemeldet ist er, sobald ein Gerät angenommen hat. `zone` ist Europe/Berlin.
+let reportLossWith (publicUrl: string option) (zone: TimeZoneInfo) (memory: DeliveryMemory) (ports: ReportPorts) : Async<unit> =
+    async {
+        match publicUrl with
+        | None -> ()
+        | Some url ->
+            do! saveSentLosses ports memory
+            match! ports.LoadPendingLoss () with
+            | Some pending when not (memory.UnsavedLosses.Ids.Contains pending.Loss.Id) && isLossDue zone (ports.UtcNow ()) pending.Loss.LostAt ->
+                for device in pending.Recipients do
+                    if memory.MayTry (device.Subscription.Endpoint, ports.UtcNow ()) then
+                        let! current = ports.LossStillCurrent pending.Loss device
+                        if current then
+                            let notice =
+                                { Subscription = device.Subscription; Sentence = bankLossSentence
+                                  Target = bankLossTarget; Tag = bankLossTag; Sender = url }
+                            do! notifyDevice memory ports notice (fun () ->
+                                memory.UnsavedLosses.Sent [ pending.Loss.Id ]
+                                saveSentLosses ports memory)
+            | _ -> ()
+    }
+
+/// Beide Arten nacheinander. Scheitert die eine, läuft die andere trotzdem.
+let reportAllWith (publicUrl: string option) (zone: TimeZoneInfo) (memory: DeliveryMemory) (ports: ReportPorts) : Async<unit> =
+    async {
+        for report in [ reportQuestionsWith publicUrl memory ports; reportLossWith publicUrl zone memory ports ] do
+            try
+                do! report
+            with ex ->
+                ports.Log $"Takt der Nachrichten gescheitert: {errorName ex}"
     }
 
 let private livePorts : ReportPorts = {
@@ -106,14 +159,17 @@ let private livePorts : ReportPorts = {
     LoadPending = Notifications.loadPendingWith Persistence.getConnection
     StillCurrent = Notifications.isCurrentWith Persistence.getConnection
     MarkNotified = Notifications.markNotifiedWith Persistence.getConnection
+    LoadPendingLoss = Notifications.loadPendingLossWith Persistence.getConnection
+    LossStillCurrent = Notifications.isLossCurrentWith Persistence.getConnection
+    MarkLossNotified = Notifications.markLossNotifiedWith Persistence.getConnection
     RemoveDevice = Notifications.removeDeviceWith Persistence.getConnection
     Send = Notifications.liveSend
     Log = eprintfn "%s"
 }
 
-/// Der Takt des laufenden Servers.
-let runTick () : Async<unit> =
-    reportQuestionsWith (Notifications.livePublicUrl ()) Notifications.liveMemory livePorts
+/// Der Takt des laufenden Servers. `zone` ist Europe/Berlin.
+let runTick (zone: TimeZoneInfo) () : Async<unit> =
+    reportAllWith (Notifications.livePublicUrl ()) zone Notifications.liveMemory livePorts
 
 /// Treibt die Nachrichten im festen Takt, gebaut wie `AutoFetchWorker`: registriert nur in `Program.fs` (ADR 0071 Punkt 8),
 /// ein Fehler beendet ihn nicht, gemeldet wird nur `errorName`, das Beenden bricht einen laufenden Takt ab.

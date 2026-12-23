@@ -1588,8 +1588,8 @@ let notificationsApiWith
     : NotificationsApi = {
     getNotificationSettings = fun endpoint ->
         asUserOr noUserText user utcNow (fun by -> Notifications.getSettingsWith connect log memory publicUrl by.User endpoint)
-    subscribeDevice = fun device ->
-        asUser user utcNow (fun by -> Notifications.subscribeWith connect log memory publicUrl by.At by.User device)
+    subscribeDevice = fun device notices ->
+        asUser user utcNow (fun by -> Notifications.subscribeWith connect log memory publicUrl by.At by.User device notices)
     unsubscribeDevice = fun endpoint ->
         asUser user utcNow (fun by -> Notifications.unsubscribeWith connect log memory publicUrl by.User endpoint)
     sendTestMessage = fun endpoint ->

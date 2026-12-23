@@ -24,8 +24,25 @@ type Browser =
     | NoPush
     | Push of Permission * DeviceSubscription option
 
-/// Das eingeschaltete Gerät, wie es sich der Browser merkt: mit welchem Abo und für welchen Nutzer.
-type Remembered = { Endpoint: string; User: UserId }
+/// Das eingeschaltete Gerät, wie es sich der Browser merkt: mit welchem Abo, für welchen Nutzer und mit welchen Nachrichten.
+type Remembered = { Endpoint: string; User: UserId; Notices: DeviceNotices }
+
+/// Einer der zwei Schalter der Karte.
+[<RequireQualifiedAccess>]
+type Notice =
+    | Questions
+    | BankLoss
+
+let isOn (notice: Notice) (notices: DeviceNotices) : bool =
+    match notice with
+    | Notice.Questions -> notices.Questions
+    | Notice.BankLoss -> notices.BankLoss
+
+/// Schaltet nur diese Nachricht, die andere bleibt.
+let switched (notice: Notice) (enabled: bool) (notices: DeviceNotices) : DeviceNotices =
+    match notice with
+    | Notice.Questions -> { notices with Questions = enabled }
+    | Notice.BankLoss -> { notices with BankLoss = enabled }
 
 type DeviceState =
     | Unsupported
@@ -40,6 +57,9 @@ type DeviceState =
 /// Der Stand dieses Geräts.
 type Device = {
     State: DeviceState
+    /// Was hier ankommt. Alles aus, solange der Zustand nicht `On` ist.
+    Notices: DeviceNotices
+    BankLossOffered: bool
     /// Mit diesem Schlüssel legt der Browser das Abo an.
     PublicKey: string option
     /// Das Abo im Browser.
@@ -54,7 +74,7 @@ let stateOf (browser: Browser) (remembered: bool) (server: NotificationSettings)
     | NoPush, _ -> Unsupported
     | Push _, None -> NotConfigured
     | Push (Denied, _), _ -> Blocked
-    | Push (Granted, Some _), _ when server.Subscribed -> On
+    | Push (Granted, Some _), _ when DeviceNotices.any server.Notices -> On
     | Push _, _ -> if remembered then Lost else Off
 
 /// Was beim Start der App nachzuziehen ist.
@@ -74,7 +94,10 @@ let handOverOf (remembered: Remembered option) (user: UserId) (browser: Browser)
     | _ -> Nothing
 
 let private deviceOf (browser: Browser) (remembered: bool) (server: NotificationSettings) : Device =
-    { State = stateOf browser remembered server
+    let state = stateOf browser remembered server
+    { State = state
+      Notices = if state = On then server.Notices else DeviceNotices.none
+      BankLossOffered = server.BankLossOffered
       PublicKey = server.PublicKey
       Endpoint = (match browser with Push (_, Some device) -> Some device.Endpoint | _ -> None)
       Problem = server.Problem }
@@ -131,26 +154,32 @@ let unsubscribeFailedText = "Der Browser hat das Abo nicht gelöscht. Bitte noch
 
 /// Merkt sich das Gerät, wenn das Abo noch im Browser steht. Hat der Nutzer ausgeschaltet, während die Antwort des Servers
 /// unterwegs war, schaltete der nächste Start es sonst wieder ein.
-let private rememberCurrent (browser: BrowserPorts) (endpoint: string) (user: UserId) : Async<unit> =
+let private rememberCurrent (browser: BrowserPorts) (endpoint: string) (user: UserId) (notices: DeviceNotices) : Async<unit> =
     async {
         match! browser.Read () with
-        | Push (Granted, Some device) when device.Endpoint = endpoint -> browser.Remember (Some { Endpoint = endpoint; User = user })
+        | Push (Granted, Some device) when device.Endpoint = endpoint -> browser.Remember (Some { Endpoint = endpoint; User = user; Notices = notices })
         | _ -> ()
     }
 
 let private handOver (browser: BrowserPorts) (api: NotificationsApi) (user: UserId) : Async<unit> =
-    let register (device: DeviceSubscription) =
-        async {
-            match! api.subscribeDevice device with
-            | Ok _ -> do! rememberCurrent browser device.Endpoint user
-            | Error _ -> ()
-        }
     async {
         match browser.Remembered () with
         | None -> ()
-        | remembered ->
+        | Some known ->
+            // Ein neuer Nutzer übernimmt nur die Fragen, die Bankmeldung schaltet er selbst ein.
+            let notices = if known.User = user then known.Notices else switched Notice.BankLoss false known.Notices
+            let register (device: DeviceSubscription) =
+                async {
+                    match! api.subscribeDevice device notices with
+                    | Ok server when DeviceNotices.any server.Notices -> do! rememberCurrent browser device.Endpoint user server.Notices
+                    // Für ihn bleibt nichts eingeschaltet, der Server hat das Abo gelöscht.
+                    | Ok _ ->
+                        let! _ = browser.Unsubscribe ()
+                        browser.Remember None
+                    | Error _ -> ()
+                }
             let! current = browser.Read ()
-            match handOverOf remembered user current with
+            match handOverOf (Some known) user current with
             | Nothing -> ()
             | Register device -> do! register device
             | SubscribeAgain ->
@@ -180,7 +209,7 @@ let private load (browser: BrowserPorts) (api: NotificationsApi) (user: UserId o
             let device = deviceOf current (browser.Remembered ()).IsSome server
             // Nach einer verlorenen Antwort auf das Einschalten ist das Gerät an, ohne dass es sich das gemerkt hat.
             match device, user with
-            | { State = On; Endpoint = Some endpoint }, Some user -> do! rememberCurrent browser endpoint user
+            | { State = On; Endpoint = Some endpoint }, Some user -> do! rememberCurrent browser endpoint user device.Notices
             | _ -> ()
             return Ok device
     }
@@ -191,36 +220,77 @@ let loadWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId optio
 
 /// Ein neues Abo im Browser, dann der Server. Ein altes bestellt es zuerst ab: Es kann beim Push-Dienst schon tot sein, und der
 /// Browser gäbe es sonst wieder heraus.
-let private subscribeAnew (browser: BrowserPorts) (api: NotificationsApi) (user: UserId option) (publicKey: string) : Async<Result<Device, Failure>> =
+let private subscribeAnew
+    (browser: BrowserPorts)
+    (api: NotificationsApi)
+    (user: UserId option)
+    (publicKey: string)
+    (notices: DeviceNotices)
+    : Async<Result<Device, Failure>> =
     async {
         let! gone = browser.Unsubscribe ()
         let! subscribed = if gone then browser.Subscribe publicKey else async.Return None
         match subscribed with
         | None -> return Error (NotDone subscribeFailedText)
         | Some device ->
-            match! api.subscribeDevice device with
+            match! api.subscribeDevice device notices with
             | Error reason ->
                 let! _ = browser.Unsubscribe ()
                 return Error (NotDone reason)
             | Ok server ->
-                user |> Option.iter (fun user -> browser.Remember (Some { Endpoint = device.Endpoint; User = user }))
+                user |> Option.iter (fun user -> browser.Remember (Some { Endpoint = device.Endpoint; User = user; Notices = server.Notices }))
                 return Ok (deviceOf (Push (Granted, Some device)) true server)
     }
 
-/// Schaltet dieses Gerät ein. Die Erlaubnis fragt es sofort, der Browser verlangt dafür den Tipp des Nutzers. Wirft, wenn der
-/// Server nicht antwortet.
-let enableWith (browser: BrowserPorts) (api: NotificationsApi) (user: UserId option) (publicKey: string) : Async<Result<Device, Failure>> =
+/// Schaltet an einem Abo, das der Server kennt, nur `notice` um. Gelesen wird vorher neu: Die andere Nachricht bleibt, wie sie
+/// beim Server steht, und ein dort gelöschtes Abo meldet sich nicht wieder an. `otherwise` läuft, wenn es keines gibt.
+let private changeKnown
+    (browser: BrowserPorts)
+    (api: NotificationsApi)
+    (user: UserId option)
+    (notice: Notice)
+    (enabled: bool)
+    (otherwise: unit -> Async<Result<Device, Failure>>)
+    : Async<Result<Device, Failure>> =
+    async {
+        match! browser.Read () with
+        | Push (_, Some device) as current ->
+            match! api.getNotificationSettings (Some device.Endpoint) with
+            | Error reason -> return Error (NotDone reason)
+            | Ok known when DeviceNotices.any known.Notices ->
+                match! api.subscribeDevice device (switched notice enabled known.Notices) with
+                | Error reason -> return Error (NotDone reason)
+                | Ok server ->
+                    match user with
+                    | Some user when DeviceNotices.any server.Notices -> do! rememberCurrent browser device.Endpoint user server.Notices
+                    | _ -> ()
+                    return Ok (deviceOf current true server)
+            | Ok _ -> return! otherwise ()
+        | _ -> return! otherwise ()
+    }
+
+/// Schaltet eine Nachricht auf diesem Gerät ein, ohne Abo mit einem neuen. Die Erlaubnis fragt es sofort, der Browser verlangt
+/// dafür den Tipp des Nutzers. Wirft, wenn der Server nicht antwortet.
+let enableWith
+    (browser: BrowserPorts)
+    (api: NotificationsApi)
+    (user: UserId option)
+    (publicKey: string)
+    (notice: Notice)
+    : Async<Result<Device, Failure>> =
     async {
         match! browser.AskPermission () with
         | NotDecided -> return Error PermissionOpen
         | Denied ->
             let! device = loadWith browser api user
             return Result.mapError NotDone device
-        | Granted -> return! browser.Turns.Next (subscribeAnew browser api user publicKey)
+        | Granted ->
+            let anew () = subscribeAnew browser api user publicKey (switched notice true DeviceNotices.none)
+            return! browser.Turns.Next (changeKnown browser api user notice true anew)
     }
 
-/// Schaltet dieses Gerät aus, zuerst im Browser: Danach kommt hier nichts mehr an, auch wenn der Server nicht antwortet.
-let disableWith (browser: BrowserPorts) (api: NotificationsApi) : Async<Result<Device, Failure>> =
+/// Schaltet dieses Gerät ganz aus, zuerst im Browser: Danach kommt hier nichts mehr an, auch wenn der Server nicht antwortet.
+let private disableDevice (browser: BrowserPorts) (api: NotificationsApi) : Async<Result<Device, Failure>> =
     async {
         let! current = browser.Read ()
         let! gone = browser.Unsubscribe ()
@@ -240,25 +310,54 @@ let disableWith (browser: BrowserPorts) (api: NotificationsApi) : Async<Result<D
             return answer |> Result.map (deviceOf without false) |> Result.mapError (fun _ -> OffWithoutServer)
     }
 
+/// Schaltet eine Nachricht aus. `shown` ist, was die Karte gerade zeigt: Bleibt danach nichts an, geht das ganze Abo. Sonst
+/// ändert nur der Server etwas; antwortet er nicht, wirft es.
+let disableWith
+    (browser: BrowserPorts)
+    (api: NotificationsApi)
+    (user: UserId option)
+    (shown: DeviceNotices)
+    (notice: Notice)
+    : Async<Result<Device, Failure>> =
+    if DeviceNotices.any (switched notice false shown) then
+        let reread () =
+            async {
+                let! device = load browser api user
+                return Result.mapError NotDone device
+            }
+        browser.Turns.Next (changeKnown browser api user notice false reread)
+    else
+        disableDevice browser api
+
 // ============================================
 // Der Browser
 // ============================================
 
-/// Der Schlüssel im Gerätespeicher: Nutzer und Endpoint, getrennt durch ein Leerzeichen.
+/// Der Schlüssel im Gerätespeicher: Nutzer, Endpoint und Nachrichten, getrennt durch Leerzeichen.
 [<Literal>]
 let private storageKey = "bb-push"
 
 let encodeRemembered (remembered: Remembered) : string =
     let (UserId user) = remembered.User
-    $"{user} {remembered.Endpoint}"
+    let notices =
+        match remembered.Notices with
+        | { Questions = true; BankLoss = true } -> "fragen+bank"
+        | { BankLoss = true } -> "bank"
+        | _ -> "fragen"
+    $"{user} {remembered.Endpoint} {notices}"
 
-/// Das Gemerkte aus seinem Text, `None` ohne oder mit unlesbarem Wert.
+/// Das Gemerkte aus seinem Text, `None` ohne oder mit unlesbarem Wert. Ohne Nachrichten stammt es von vor
+/// banking-import-r9tfx, damals gab es nur Fragen.
 let parseRemembered (stored: string option) : Remembered option =
-    match stored |> Option.map (fun text -> text.Split ' ') with
-    | Some [| user; endpoint |] when endpoint <> "" ->
+    let known (user: string) (endpoint: string) (notices: DeviceNotices) =
         match Guid.TryParse user with
-        | true, id -> Some { Endpoint = endpoint; User = UserId id }
-        | false, _ -> None
+        | true, id when endpoint <> "" -> Some { Endpoint = endpoint; User = UserId id; Notices = notices }
+        | _ -> None
+    match stored |> Option.map (fun text -> text.Split ' ') with
+    | Some [| user; endpoint |]
+    | Some [| user; endpoint; "fragen" |] -> known user endpoint { Questions = true; BankLoss = false }
+    | Some [| user; endpoint; "bank" |] -> known user endpoint { Questions = false; BankLoss = true }
+    | Some [| user; endpoint; "fragen+bank" |] -> known user endpoint { Questions = true; BankLoss = true }
     | _ -> None
 
 /// So lange wartet das Einschalten auf den Service Worker. Mit dem Dev-Server gibt es keinen.

@@ -32,8 +32,11 @@ type ConnectionPorts = {
     FetchFirstTransactionsPage: RequestInfo -> Tokens -> string -> Async<ComdirectResult<BankTransaction list>>
     /// Die Salden aller Konten (ADR 0114), live `getAccountBalances`.
     FetchBalances: RequestInfo -> Tokens -> Async<ComdirectResult<ComdirectAccountBalance list>>
-    /// Der Grund trägt Status und `error`-Code, nie Tokens.
+    /// Der Grund trägt Status und `error`-Code, nie Tokens. Läuft bei gehaltenem `Gate` und darf deshalb nicht warten.
     ReportLoss: string -> unit
+    /// Ein gemeldeter Verlust ist erledigt: Die Bank hat die Verbindung bestätigt, oder Roman hat sie getrennt. Wartet
+    /// ebenso nicht.
+    ResolveLoss: unit -> unit
     /// Der gespeicherte Wert aus ADR 0071 Punkt 4.
     Store: ConnectionStore
     /// Die Zugangsdaten liegen in den Einstellungen, nicht im gespeicherten Wert.
@@ -99,6 +102,7 @@ let private refreshConnection (ports: ConnectionPorts) (now: DateTimeOffset) (co
             let refreshed = refreshSucceeded tokens connection
             do! saveStored ports refreshed
             ports.Cell.State.Value <- Connected refreshed
+            ports.ResolveLoss ()
             return Some refreshed
         | Error failure ->
             do! applyRefreshFailure ports now failure
@@ -248,6 +252,7 @@ let confirmChallengeWith (ports: ConnectionPorts) : Async<ComdirectResult<unit>>
                 | Connected connection -> do! saveStored ports connection
                 | _ -> ()
                 ports.Cell.State.Value <- confirmed
+                ports.ResolveLoss ()
                 return Ok ()
             | Error error ->
                 ports.Cell.State.Value <- tanFailed ports.Cell.State.Value
@@ -278,6 +283,7 @@ let disconnectWith (ports: ConnectionPorts) : Async<unit> =
     locked ports (async {
         do! ports.Store.Clear ()
         ports.Cell.State.Value <- Disconnected
+        ports.ResolveLoss ()
     })
 
 let fetchTransactionsWith (ports: ConnectionPorts) (now: DateTimeOffset) (accountId: string) (days: int) (today: DateTime) : Async<ComdirectResult<BankTransaction list>> =
@@ -310,7 +316,8 @@ let livePorts: ConnectionPorts = {
     FetchTransactions = getTransactions
     FetchFirstTransactionsPage = getFirstTransactionsPage
     FetchBalances = getAccountBalances
-    ReportLoss = fun reason -> eprintfn "Bankverbindung verloren: %s" reason
+    ReportLoss = BankConnectionLoss.live.Lost
+    ResolveLoss = BankConnectionLoss.live.Resolved
     Store = liveConnectionStore
     LoadKeys = loadLiveApiKeys
 }

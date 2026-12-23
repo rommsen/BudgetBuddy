@@ -71,10 +71,11 @@ let private lenasPhone = Browser "https://fcm.googleapis.com/fcm/send/lenas-hand
 let private lenasPc = Browser "https://updates.push.services.mozilla.com/wpush/v2/lenas-pc-erfunden"
 let private romansPhone = Browser "https://fcm.googleapis.com/fcm/send/romans-handy-erfunden"
 let private phone = lenasPhone.Device
+let private onlyQuestions : DeviceNotices = { Questions = true; BankLoss = false }
 /// Nichts davon darf in Log, Fehlertext oder Antwort stehen.
 let private secretsOf (browser: Browser) = [ browser.Device.Endpoint; browser.Device.P256dh; browser.Device.Auth ]
 let private deviceOf (user: UserId) (since: DateTime) (browser: Browser) : Recipient =
-    { UserId = user; Subscription = browser.Device; EnabledSince = since }
+    { UserId = user; Subscription = browser.Device; EnabledSince = since; Notices = onlyQuestions }
 
 let private askedBy (by: UserId) (asked: UserId) (time: DateTime) : EntryQuestion =
     { QuestionId = Guid.NewGuid (); AskedUserId = asked; AskedByUserId = by; AskedAt = time }
@@ -112,7 +113,7 @@ let ruleTests =
 
         testCase "Abo und Schlüssel stehen in keiner Ausgabe" <| fun () ->
             let keys = newVapidKeys ()
-            let notice = { Subscription = phone; Sentence = "x"; Sender = url }
+            let notice = { Subscription = phone; Sentence = "x"; Target = questionsTarget; Tag = questionsTag; Sender = url }
             for shown in [ string phone; sprintf "%A" phone; sprintf "%A" notice; sprintf "%A" (deviceOf lenaUserId (at 9 0) lenasPhone); string keys; sprintf "%A" keys ] do
                 for secret in keys.PrivateKey :: secretsOf lenasPhone do
                     Expect.isFalse (shown.Contains secret) shown
@@ -132,6 +133,8 @@ type private Story() =
     member val Memory = DeliveryMemory () with get, set
     member val Answers : SendResult list = [] with get, set
     member val MarkFails = false with get, set
+    /// Der offene Verlust der Bankverbindung, solange er nicht gemeldet ist.
+    member val Loss : Server.BankConnectionLoss.OpenLoss option = None with get, set
     member val Attempts = ResizeArray<string * string> ()
     /// Uhrzeit und Gerät je Versuch.
     member val Targets = ResizeArray<string * DeviceSubscription> ()
@@ -154,6 +157,15 @@ type private Story() =
                 this.Answers <- rest
                 return next
             | [] -> return Delivered }
+        LoadPendingLoss = fun () -> async {
+            return
+                this.Loss
+                |> Option.map (fun loss -> { Loss = loss; Recipients = this.Devices |> List.filter (fun device -> device.Notices.BankLoss) }) }
+        LossStillCurrent = fun loss _ -> async { return this.Loss = Some loss }
+        MarkLossNotified = fun _ id -> async {
+            if this.MarkFails then failwith "Datenbank gesperrt"
+            Expect.equal (this.Loss |> Option.map (fun loss -> loss.Id)) (Some id) "der gemeldete Verlust"
+            this.Loss <- None }
         RemoveDevice = fun gone -> async { this.Devices <- this.Devices |> List.filter (fun device -> device.Subscription <> gone) }
         Log = this.LogLines.Add }
     /// Läuft minutenweise bis einschließlich `until`. `asked` stellt Fragen, sobald ihre Zeit erreicht ist.
@@ -311,7 +323,7 @@ let tickTests =
             Expect.allEqual story.LogLines "Gemeldete Fragen nicht eingetragen: Exception" "nur der Typ im Log"
             story.MarkFails <- false
             story.Until (at 10 32)
-            Expect.equal (story.Reported, story.Memory.Unsaved) (set [ question.QuestionId ], Set.empty) "nachgetragen"
+            Expect.equal (story.Reported, story.Memory.UnsavedQuestions.Ids) (set [ question.QuestionId ], Set.empty) "nachgetragen"
 
         testCase "eine Frage, die während des Sendens dazukommt, bleibt offen für die nächste Nachricht" <| fun () ->
             let story = Story ()
@@ -457,7 +469,7 @@ let private answering (status: int) =
         Task.FromResult answer)
 
 let private keys = newVapidKeys ()
-let private notice = { Subscription = phone; Sentence = "Roman hat dir eine Frage gestellt"; Sender = url }
+let private notice = { Subscription = phone; Sentence = "Roman hat dir eine Frage gestellt"; Target = questionsTarget; Tag = questionsTag; Sender = url }
 
 /// Die Felder des entschlüsselten Rumpfs.
 let private fieldsOf (body: string) : (string * string) list =
@@ -477,7 +489,7 @@ let private vapidOf (authorization: string) : JsonElement * string =
 [<Tests>]
 let sendTests =
     testList "Nachrichten: Versand an den Push-Dienst" [
-        testCase "die Anfrage ist mit aes128gcm verschlüsselt, weist BB aus und trägt nur Satz und Ziel" <| fun () ->
+        testCase "die Anfrage ist mit aes128gcm verschlüsselt, weist BB aus und trägt nur Satz, Ziel und Kennung" <| fun () ->
             use service = answering 201
             use client = httpClientOn service
             Expect.equal (sendWith client keys notice |> run) Delivered "angenommen"
@@ -485,8 +497,8 @@ let sendTests =
             Expect.equal (sent.Method, sent.Address, sent.Encoding, sent.Urgency) (HttpMethod.Post, phone.Endpoint, [ "aes128gcm" ], "high") "Anfrage"
             Expect.equal
                 (fieldsOf (lenasPhone.Decrypt sent.Body))
-                [ "sentence", "Roman hat dir eine Frage gestellt"; "target", "#/fragen" ]
-                "zwei Felder"
+                [ "sentence", "Roman hat dir eine Frage gestellt"; "tag", "bb-fragen"; "target", "#/fragen" ]
+                "drei Felder"
             Expect.isFalse ((Encoding.UTF8.GetString sent.Body).Contains "Frage") "nicht im Klartext"
             let claims, publicKey = vapidOf sent.Authorization
             Expect.equal publicKey keys.PublicKey "BBs öffentlicher Schlüssel"
@@ -559,18 +571,18 @@ let settingsTests =
             let api = apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some lenaUserId)
             let start = api.getNotificationSettings None |> run |> okOf
             Expect.isSome start.PublicKey "der öffentliche Schlüssel für den Browser"
-            Expect.equal (start.Subscribed, start.Problem) (false, None) "am Anfang"
+            Expect.equal (start.Notices, start.Problem) (DeviceNotices.none, None) "am Anfang"
             Expect.equal (api.getNotificationSettings phoneEndpoint |> run) (Ok start) "unbekanntes Abo"
-            Expect.equal (api.subscribeDevice lenasPhone.Device |> run) (Ok { start with Subscribed = true }) "ein"
-            Expect.equal (api.getNotificationSettings phoneEndpoint |> run) (Ok { start with Subscribed = true }) "gespeichert"
-            Expect.isFalse (api.getNotificationSettings (Some lenasPc.Device.Endpoint) |> run |> okOf).Subscribed "nur dieses Gerät"
+            Expect.equal (api.subscribeDevice lenasPhone.Device onlyQuestions |> run) (Ok { start with Notices = onlyQuestions }) "ein"
+            Expect.equal (api.getNotificationSettings phoneEndpoint |> run) (Ok { start with Notices = onlyQuestions }) "gespeichert"
+            Expect.isFalse (api.getNotificationSettings (Some lenasPc.Device.Endpoint) |> run |> okOf).Notices.Questions "nur dieses Gerät"
             Expect.equal (api.unsubscribeDevice phone.Endpoint |> run) (Ok start) "aus"
             Expect.isEmpty (loadPendingWith connect () |> run).Recipients "gelöscht"
 
         testCase "ein zweites Speichern desselben Abos ersetzt die Schlüssel und lässt den Zeitpunkt stehen" <| fun () ->
             let anchor, connect = ownDb ()
             use _ = anchor
-            let subscribe now device = (apiWith connect (DeliveryMemory ()) neverSend (Some url) now (Some lenaUserId)).subscribeDevice device |> run |> okOf |> ignore
+            let subscribe now device = (apiWith connect (DeliveryMemory ()) neverSend (Some url) now (Some lenaUserId)).subscribeDevice device onlyQuestions |> run |> okOf |> ignore
             subscribe (at 9 0) lenasPhone.Device
             let renewed = Browser phone.Endpoint
             subscribe (at 11 0) renewed.Device
@@ -580,12 +592,12 @@ let settingsTests =
             let anchor, connect = ownDb ()
             use _ = anchor
             let api now user = apiWith connect (DeliveryMemory ()) neverSend (Some url) now (Some user)
-            (api (at 9 0) romanUserId).subscribeDevice lenasPhone.Device |> run |> okOf |> ignore
+            (api (at 9 0) romanUserId).subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf |> ignore
             let before = (loadPendingWith connect () |> run).Recipients |> List.exactlyOne
-            Expect.isTrue ((api (at 10 0) lenaUserId).subscribeDevice lenasPhone.Device |> run |> okOf).Subscribed "Lena"
+            Expect.isTrue ((api (at 10 0) lenaUserId).subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf).Notices.Questions "Lena"
             let devices = (loadPendingWith connect () |> run).Recipients
             Expect.equal devices [ deviceOf lenaUserId (at 10 0) lenasPhone ] "gehört Lena, ab jetzt"
-            Expect.isFalse ((api (at 10 0) romanUserId).getNotificationSettings phoneEndpoint |> run |> okOf).Subscribed "für Roman nicht mehr"
+            Expect.isFalse ((api (at 10 0) romanUserId).getNotificationSettings phoneEndpoint |> run |> okOf).Notices.Questions "für Roman nicht mehr"
             Expect.isFalse (isCurrentWith connect before |> run) "ein schon gelesener Empfänger gilt nicht mehr"
             let story = Story (Devices = devices, Now = at 10 0)
             story.Until (at 12 0, [ toLenaAt (at 9 30); askedBy lenaUserId romanUserId (at 10 30); toLenaAt (at 11 0) ])
@@ -595,7 +607,7 @@ let settingsTests =
             let anchor, connect = ownDb ()
             use _ = anchor
             let api = apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some lenaUserId)
-            api.subscribeDevice lenasPhone.Device |> run |> okOf |> ignore
+            api.subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf |> ignore
             let device = deviceOf lenaUserId (at 9 0) lenasPhone
             Expect.isTrue (isCurrentWith connect device |> run) "unverändert"
             api.unsubscribeDevice phone.Endpoint |> run |> okOf |> ignore
@@ -622,16 +634,16 @@ let settingsTests =
                   { device with Auth = null }, keys
                   { device with Auth = "AAAA" }, keys
                   { Endpoint = "http://x"; P256dh = ""; Auth = "" }, https + " " + keys ] do
-                Expect.equal (api.subscribeDevice changed |> run) (Error expected) $"{changed.Endpoint}"
+                Expect.equal (api.subscribeDevice changed onlyQuestions |> run) (Error expected) $"{changed.Endpoint}"
             Expect.isEmpty (loadPendingWith connect () |> run).Recipients "nichts gespeichert"
-            for browser in [ lenasPhone; lenasPc ] do api.subscribeDevice browser.Device |> run |> okOf |> ignore
+            for browser in [ lenasPhone; lenasPc ] do api.subscribeDevice browser.Device onlyQuestions |> run |> okOf |> ignore
 
         testCase "ohne bekannten Nutzer antwortet jeder Aufruf mit einem Fehler" <| fun () ->
             let anchor, connect = ownDb ()
             use _ = anchor
             let nobody = apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) None
             Expect.equal (nobody.getNotificationSettings phoneEndpoint |> run) (Error Server.Api.noUserText) "lesen"
-            Expect.equal (nobody.subscribeDevice lenasPhone.Device |> run) (Error Server.Api.unknownUserText) "einschalten"
+            Expect.equal (nobody.subscribeDevice lenasPhone.Device onlyQuestions |> run) (Error Server.Api.unknownUserText) "einschalten"
             Expect.equal (nobody.unsubscribeDevice phone.Endpoint |> run) (Error Server.Api.unknownUserText) "ausschalten"
             Expect.equal (nobody.sendTestMessage phone.Endpoint |> run) (Error (TestNotSent Server.Api.noUserText)) "Testnachricht"
 
@@ -646,7 +658,7 @@ let settingsTests =
             Expect.equal (Persistence.Encryption.decrypt stored) (Ok keys.PrivateKey) "entschlüsselbar"
             let api = apiWith connect (DeliveryMemory ()) (fun _ -> async.Return Delivered) (Some url) (at 9 0) (Some lenaUserId)
             let answers =
-                [ api.getNotificationSettings None; api.subscribeDevice lenasPhone.Device; api.getNotificationSettings phoneEndpoint ]
+                [ api.getNotificationSettings None; api.subscribeDevice lenasPhone.Device onlyQuestions; api.getNotificationSettings phoneEndpoint ]
                 |> List.map (run >> okOf)
             let tested = api.sendTestMessage phone.Endpoint |> run |> okOf
             for answer in tested :: answers do
@@ -683,13 +695,13 @@ let settingsTests =
             let send _ = async { onSend (); return Gone }
             let api = apiWith connect memory send (Some url) (at 9 0) (Some lenaUserId)
             let drop () = (use conn = connect () in conn.Execute "DROP TABLE push_subscriptions" |> ignore)
-            api.subscribeDevice lenasPhone.Device |> run |> okOf |> ignore
+            api.subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf |> ignore
             memory.Refused (phone.Endpoint, 403)
             onSend <- drop
             Expect.equal (api.sendTestMessage phone.Endpoint |> run) (Error (TestNotSent settingsNotSavedText)) "Abo weg, Löschen scheitert"
             Expect.equal (api.sendTestMessage phone.Endpoint |> run) (Error (TestNotSent settingsUnreadableText)) "Testnachricht"
             Expect.equal (api.getNotificationSettings phoneEndpoint |> run) (Error settingsUnreadableText) "lesen"
-            Expect.equal (api.subscribeDevice lenasPhone.Device |> run) (Error settingsNotSavedText) "einschalten"
+            Expect.equal (api.subscribeDevice lenasPhone.Device onlyQuestions |> run) (Error settingsNotSavedText) "einschalten"
             Expect.equal (api.unsubscribeDevice phone.Endpoint |> run) (Error settingsNotSavedText) "ausschalten"
             Expect.equal (memory.RefusedStatus phone.Endpoint) (Some 403) "Ablehnung"
 
@@ -698,7 +710,7 @@ let settingsTests =
             use _ = anchor
             let log = ResizeArray<string> ()
             let api = apiLogging log.Add connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some lenaUserId)
-            let publicKey = (api.subscribeDevice lenasPhone.Device |> run |> okOf).PublicKey
+            let publicKey = (api.subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf).PublicKey
             use conn = connect ()
             // Ein Wert, der sich nicht entschlüsseln lässt, und einer, der Unsinn ergibt (falscher Schlüssel mit passender Auffüllung).
             for broken in [ "kaputt"; Persistence.Encryption.encrypt "Unsinn" |> okOf ] do
@@ -714,17 +726,17 @@ let settingsTests =
             let anchor, connect = ownDb ()
             use _ = anchor
             let api user = apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some user)
-            (api romanUserId).subscribeDevice lenasPhone.Device |> run |> okOf |> ignore
+            (api romanUserId).subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf |> ignore
             (api lenaUserId).unsubscribeDevice phone.Endpoint |> run |> okOf |> ignore
             Expect.isEmpty (loadPendingWith connect () |> run).Recipients "kein Empfänger"
 
         testCase "ohne Adresse von BB ist alles aus, auch ein gespeichertes Abo" <| fun () ->
             let anchor, connect = ownDb ()
             use _ = anchor
-            (apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some lenaUserId)).subscribeDevice lenasPhone.Device |> run |> ignore
+            (apiWith connect (DeliveryMemory ()) neverSend (Some url) (at 9 0) (Some lenaUserId)).subscribeDevice lenasPhone.Device onlyQuestions |> run |> ignore
             let api = apiWith connect (DeliveryMemory ()) neverSend None (at 9 0) (Some lenaUserId)
-            Expect.equal (api.getNotificationSettings phoneEndpoint |> run) (Ok { PublicKey = None; Subscribed = false; Problem = None }) "Stand"
-            Expect.equal (api.subscribeDevice lenasPhone.Device |> run) (Error notConfiguredText) "einschalten"
+            Expect.equal (api.getNotificationSettings phoneEndpoint |> run) (Ok { PublicKey = None; Notices = DeviceNotices.none; BankLossOffered = false; Problem = None }) "Stand"
+            Expect.equal (api.subscribeDevice lenasPhone.Device onlyQuestions |> run) (Error notConfiguredText) "einschalten"
             Expect.equal (api.unsubscribeDevice phone.Endpoint |> run) (Error notConfiguredText) "ausschalten"
             Expect.equal (api.sendTestMessage phone.Endpoint |> run) (Error (TestNotSent notConfiguredText)) "Testnachricht"
 
@@ -736,7 +748,7 @@ let settingsTests =
             let api send = apiLogging log.Add connect memory send (Some url) (at 9 0) (Some lenaUserId)
             let problem () = ((api neverSend).getNotificationSettings phoneEndpoint |> run |> okOf).Problem
             Expect.equal ((api neverSend).sendTestMessage phone.Endpoint |> run) (Error DeviceLost) "ohne Abo"
-            for browser in [ lenasPhone; lenasPc ] do (api neverSend).subscribeDevice browser.Device |> run |> okOf |> ignore
+            for browser in [ lenasPhone; lenasPc ] do (api neverSend).subscribeDevice browser.Device onlyQuestions |> run |> okOf |> ignore
             let asRoman = apiWith connect memory neverSend (Some url) (at 9 0) (Some romanUserId)
             Expect.equal (asRoman.sendTestMessage phone.Endpoint |> run) (Error DeviceLost) "nicht an das Gerät eines anderen"
             memory.Refused (phone.Endpoint, 403)
@@ -751,25 +763,25 @@ let settingsTests =
             Expect.isSome (problem ()) "die Ablehnung bleibt stehen"
             let sent = ResizeArray<PushNotice> ()
             let answered = (api (fun m -> sent.Add m; async.Return Delivered)).sendTestMessage phone.Endpoint |> run |> okOf
-            Expect.equal (List.ofSeq sent) [ { Subscription = phone; Sentence = testSentence; Sender = url } ] "eine Nachricht, nur an dieses Gerät"
-            Expect.equal (answered.Subscribed, answered.Problem, problem ()) (true, None, None) "aufgehoben"
+            Expect.equal (List.ofSeq sent) [ { Subscription = phone; Sentence = testSentence; Target = questionsTarget; Tag = questionsTag; Sender = url } ] "eine Nachricht, nur an dieses Gerät"
+            Expect.equal (answered.Notices.Questions, answered.Problem, problem ()) (true, None, None) "aufgehoben"
 
         testCase "kennt der Push-Dienst das Abo bei der Testnachricht nicht mehr, löscht BB es und das Gerät erfährt es" <| fun () ->
             let anchor, connect = ownDb ()
             use _ = anchor
             let api = apiWith connect (DeliveryMemory ()) (fun _ -> async.Return Gone) (Some url) (at 9 0) (Some lenaUserId)
-            api.subscribeDevice lenasPhone.Device |> run |> okOf |> ignore
+            api.subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf |> ignore
             Expect.equal (api.sendTestMessage phone.Endpoint |> run) (Error DeviceLost) "verloren"
-            Expect.isFalse (api.getNotificationSettings phoneEndpoint |> run |> okOf).Subscribed "gelöscht"
+            Expect.isFalse (api.getNotificationSettings phoneEndpoint |> run |> okOf).Notices.Questions "gelöscht"
 
         testCase "erneutes Einschalten hebt eine Ablehnung auf" <| fun () ->
             let anchor, connect = ownDb ()
             use _ = anchor
             let memory = DeliveryMemory ()
             let api = apiWith connect memory neverSend (Some url) (at 9 0) (Some lenaUserId)
-            api.subscribeDevice lenasPhone.Device |> run |> ignore
+            api.subscribeDevice lenasPhone.Device onlyQuestions |> run |> ignore
             memory.Refused (phone.Endpoint, 403)
-            Expect.isNone (api.subscribeDevice lenasPhone.Device |> run |> okOf).Problem "neu eingeschaltet"
+            Expect.isNone (api.subscribeDevice lenasPhone.Device onlyQuestions |> run |> okOf).Problem "neu eingeschaltet"
     ]
 
 // ============================================
@@ -784,6 +796,9 @@ let private tickOn (client: HttpClient) (memory: DeliveryMemory) (now: DateTime)
         LoadPending = loadPendingWith connect
         StillCurrent = isCurrentWith connect
         MarkNotified = markNotifiedWith connect
+        LoadPendingLoss = fun () -> async.Return None
+        LossStillCurrent = fun _ _ -> failwith "kein Verlust"
+        MarkLossNotified = fun _ _ -> failwith "kein Verlust"
         RemoveDevice = removeDeviceWith connect
         Send = sendWith client keys
         Log = ignore }
@@ -799,7 +814,7 @@ let private withListener (since: DateTime) (body: User -> Browser -> unit) : uni
     conn.Execute ("INSERT INTO users (user_id, name, position) VALUES (@id, @name, 99)", {| id = userIdText user.Id; name = user.Name |}) |> ignore
     try
         createKeys global.Persistence.getConnection |> ignore
-        (apiWith connect (DeliveryMemory ()) neverSend (Some url) since (Some user.Id)).subscribeDevice browser.Device |> run |> okOf |> ignore
+        (apiWith connect (DeliveryMemory ()) neverSend (Some url) since (Some user.Id)).subscribeDevice browser.Device onlyQuestions |> run |> okOf |> ignore
         body user browser
     finally
         conn.Execute (
@@ -832,8 +847,8 @@ let bookingTests =
                 let body = browser.Decrypt (Seq.exactlyOne service.Requests).Body
                 Expect.equal
                     (fieldsOf body)
-                    [ "sentence", "Roman hat dir eine Frage gestellt"; "target", "#/fragen" ]
-                    "Satz und Ziel"
+                    [ "sentence", "Roman hat dir eine Frage gestellt"; "tag", "bb-fragen"; "target", "#/fragen" ]
+                    "Satz, Ziel und Kennung"
                 let (UserId userId), (EntryId entryId) = user.Id, entry
                 for secret in
                     [ shown.Payee.Value; shown.Memo.Value; shown.Category.Value.CategoryName; string shown.Category.Value.CategoryId; "50"
@@ -887,14 +902,14 @@ let bookingTests =
                 for minute in [ 5; 30 ] do tickOn client (DeliveryMemory ()) (at 10 minute)
                 Expect.equal service.Requests.Count 1 "ein Versuch"
                 let settings = (apiWith global.Persistence.getConnection (DeliveryMemory ()) neverSend (Some url) (at 11 0) (Some user.Id)).getNotificationSettings (Some browser.Device.Endpoint)
-                Expect.isFalse (settings |> run |> okOf).Subscribed "die Karte erfährt es beim nächsten Lesen")
+                Expect.isFalse (settings |> run |> okOf).Notices.Questions "die Karte erfährt es beim nächsten Lesen")
 
         // Über `Api.webApp`: Der Header wählt den Nutzer. „Testnachricht“ ruft dieser Fall nie auf, sie ginge mit gesetzter
         // Adresse an einen Push-Dienst.
         testCase "über den Server gehört ein Abo dem Nutzer aus dem Header" <| fun () ->
             let variable = Server.ServerConfig.publicUrlVariable
-            let call client user endpoint (argument: obj) =
-                let args = JsonConvert.SerializeObject ([| argument |], FableJsonConverter ())
+            let call client user endpoint (arguments: obj list) =
+                let args = JsonConvert.SerializeObject (arguments, FableJsonConverter ())
                 RemotingPipelineTests.sendAs user client (HttpMethod.Post, $"/api/NotificationsApi/{endpoint}", Some args) |> snd
             let settingsOf (answer: string) =
                 JsonConvert.DeserializeObject<Result<NotificationSettings, string>> (answer, FableJsonConverter ())
@@ -903,9 +918,9 @@ let bookingTests =
                 createKeys global.Persistence.getConnection |> ignore
                 RemotingPipelineTests.withTestHost (fun client ->
                     let roman, lena = Some (userIdText romanUserId), Some (userIdText lenaUserId)
-                    let read user = call client user "getNotificationSettings" (box phoneEndpoint) |> settingsOf
-                    Expect.isTrue (call client lena "subscribeDevice" lenasPhone.Device |> settingsOf |> okOf).Subscribed "Lena schaltet ein"
-                    Expect.equal ((read lena |> okOf).Subscribed, (read roman |> okOf).Subscribed) (true, false) "nur für Lena"
+                    let read user = call client user "getNotificationSettings" [ phoneEndpoint ] |> settingsOf
+                    Expect.isTrue (call client lena "subscribeDevice" [ lenasPhone.Device; onlyQuestions ] |> settingsOf |> okOf).Notices.Questions "Lena schaltet ein"
+                    Expect.equal ((read lena |> okOf).Notices.Questions, (read roman |> okOf).Notices.Questions) (true, false) "nur für Lena"
                     for user in [ None; Some "kein-nutzer"; Some (string (Guid.NewGuid ())) ] do
                         Expect.equal (read user) (Error Server.Api.noUserText) $"{user}"
                     let privateKey = (loadKeysWith global.Persistence.getConnection ignore |> run |> okOf).PrivateKey

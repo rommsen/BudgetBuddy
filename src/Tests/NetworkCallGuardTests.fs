@@ -267,6 +267,7 @@ let networkGuardTests =
             let notificationWorker = net |> Map.tryFind "NotificationWorker" |> Option.defaultValue Set.empty
             Expect.contains notificationWorker "runTick" "NotificationWorker.runTick schließt den echten Versand an"
             Expect.isFalse (notificationWorker.Contains "reportQuestionsWith") "NotificationWorker.reportQuestionsWith nutzt eingespeiste Ports"
+            Expect.isFalse (notificationWorker.Contains "reportLossWith") "NotificationWorker.reportLossWith nutzt eingespeiste Ports"
 
         testCase "Gegenbeweis: ein Testfall mit Netzaufruf ohne Schalter wird gemeldet" <| fun () ->
             let net = Map.ofList [ "ComdirectClient", Set.ofList [ "getFirstTransactionsPage" ] ]

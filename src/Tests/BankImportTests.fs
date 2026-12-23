@@ -222,6 +222,7 @@ type private Probe(initial: BankConnectionState) =
                   | Some ex -> return raise ex
                   | None -> return this.BalanceAnswer }
               ReportLoss = this.Losses.Add
+              ResolveLoss = ignore
               Store =
                 { Load = fun () -> this.StoredRead
                   Save = fun _ -> async.Return ()

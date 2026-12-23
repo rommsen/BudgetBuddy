@@ -400,6 +400,11 @@ let tapTests =
             Expect.equal (messagesOf cmd) [ State.NavigateTo Types.Page.Questions ] "wie ein Tipp in BB"
             Expect.equal next.CurrentPage Types.Page.Ledger "die Seite wechselt erst mit der Adresse"
 
+        // banking-import-r9tfx
+        testCase "die Bankmeldung führt zur Übersicht mit „Abrufen“" <| fun () ->
+            let _, cmd = State.update (State.NotificationTapped Server.Notifications.bankLossTarget) (modelOn Types.Page.Ledger)
+            Expect.equal (messagesOf cmd) [ State.NavigateTo Types.Page.Overview ] "Übersicht"
+
         // Bug (Review zu ledger-fkbqw): mit einer Karte galt immer „Eingabe läuft“, und der Tipp tat nichts.
         testCase "steht die Seite schon da, holt BB die neuen Fragen dazu, auch mitten in einer Eingabe" <| fun () ->
             let model = modelOn Types.Page.Questions

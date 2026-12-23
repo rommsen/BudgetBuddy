@@ -604,15 +604,15 @@ let isAutoFetchWorkerWired (program: string) : bool =
 let isNotificationWorkerWired (program: string) : bool =
     Regex.IsMatch(
         fst (lex program),
-        @"AddHostedService[\s\S]*?NotificationWorker\(\s*Server\.NotificationWorker\.runTick\s*,\s*Server\.NotificationWorker\.tickPeriod\s*\)")
+        @"AddHostedService[\s\S]*?NotificationWorker\(\s*Server\.NotificationWorker\.runTick\s+berlinZone\s*,\s*Server\.NotificationWorker\.tickPeriod\s*\)")
 
 /// Die Live-Ports des Versands: die Uhr, der echte Lesezugriff, das Eintragen und der echte Client. Ein Test darf sie nicht
 /// aufrufen (`NetworkCallGuardTests.fs`), ein leerer Ersatz kompilierte. `runTick` gibt ihnen die Adresse aus der Umgebung
 /// und das Gedächtnis, das auch die Einstellungen lesen.
 let isNotificationTickWired (worker: string) : bool =
     let code = fst (lex worker)
-    [ @"\blivePorts\s*:\s*ReportPorts\s*=\s*\{\s*UtcNow\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoadPending\s*=\s*Notifications\.loadPendingWith\s+Persistence\.getConnection\s+StillCurrent\s*=\s*Notifications\.isCurrentWith\s+Persistence\.getConnection\s+MarkNotified\s*=\s*Notifications\.markNotifiedWith\s+Persistence\.getConnection\s+RemoveDevice\s*=\s*Notifications\.removeDeviceWith\s+Persistence\.getConnection\s+Send\s*=\s*Notifications\.liveSend\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
-      @"\brunTick\s*\(\)\s*:\s*Async<unit>\s*=\s*reportQuestionsWith\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+Notifications\.liveMemory\s+livePorts\b" ]
+    [ @"\blivePorts\s*:\s*ReportPorts\s*=\s*\{\s*UtcNow\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoadPending\s*=\s*Notifications\.loadPendingWith\s+Persistence\.getConnection\s+StillCurrent\s*=\s*Notifications\.isCurrentWith\s+Persistence\.getConnection\s+MarkNotified\s*=\s*Notifications\.markNotifiedWith\s+Persistence\.getConnection\s+LoadPendingLoss\s*=\s*Notifications\.loadPendingLossWith\s+Persistence\.getConnection\s+LossStillCurrent\s*=\s*Notifications\.isLossCurrentWith\s+Persistence\.getConnection\s+MarkLossNotified\s*=\s*Notifications\.markLossNotifiedWith\s+Persistence\.getConnection\s+RemoveDevice\s*=\s*Notifications\.removeDeviceWith\s+Persistence\.getConnection\s+Send\s*=\s*Notifications\.liveSend\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
+      @"\brunTick\s*\(zone:\s*TimeZoneInfo\)\s*\(\)\s*:\s*Async<unit>\s*=\s*reportAllWith\s+\(Notifications\.livePublicUrl\s*\(\)\)\s+zone\s+Notifications\.liveMemory\s+livePorts\b" ]
     |> List.forall (fun pattern -> Regex.IsMatch(code, pattern))
 
 /// Der echte Versand in `Notifications.fs` (ADR 0124): Der Client folgt keiner Umleitung, sonst ginge die Anfrage an eine
@@ -646,7 +646,7 @@ let isNotificationsSchemaWired (program: string) : bool =
 let isLivePortsStorageWired (session: string) : bool =
     Regex.IsMatch(
         fst (lex session),
-        @"let livePorts\b[\s\S]*?\bRefresh = refreshTokensLive\b[\s\S]*?\bFetchTransactions = getTransactions\b[\s\S]*?\bFetchFirstTransactionsPage = getFirstTransactionsPage\b[\s\S]*?\bFetchBalances = getAccountBalances\b[\s\S]*?\bStore = liveConnectionStore\b[\s\S]*?\bLoadKeys = loadLiveApiKeys\b")
+        @"let livePorts\b[\s\S]*?\bRefresh = refreshTokensLive\b[\s\S]*?\bFetchTransactions = getTransactions\b[\s\S]*?\bFetchFirstTransactionsPage = getFirstTransactionsPage\b[\s\S]*?\bFetchBalances = getAccountBalances\b[\s\S]*?\bReportLoss = BankConnectionLoss\.live\.Lost\b[\s\S]*?\bResolveLoss = BankConnectionLoss\.live\.Resolved\b[\s\S]*?\bStore = liveConnectionStore\b[\s\S]*?\bLoadKeys = loadLiveApiKeys\b")
 
 /// Die Live-Abrufe warten vor einer Wiederholung nach 429 wirklich (banking-import-xmn6m). Kein Test darf sie ausführen,
 /// sie bauen einen echten Client. Das Wiederholen selbst ist über die `*With`-Funktionen mit eingespeistem Warten
@@ -840,7 +840,7 @@ let hostedServiceGuardTests =
         testCase "Gegenbeweis: falsch verdrahtete Nachrichten werden erkannt" <| fun () ->
             let registered (tick: string) (period: string) =
                 $"builder.Services.AddHostedService(fun _ ->\n    new Server.NotificationWorker.NotificationWorker({tick}, {period}))"
-            let tick = "Server.NotificationWorker.runTick"
+            let tick = "Server.NotificationWorker.runTick berlinZone"
             let period = "Server.NotificationWorker.tickPeriod"
             Expect.isTrue (isNotificationWorkerWired (registered tick period)) "richtig verdrahtet"
             Expect.isFalse (isNotificationWorkerWired (registered "(fun () -> async.Return ())" period)) "leerer Takt"
@@ -854,6 +854,9 @@ let hostedServiceGuardTests =
                 [ "Notifications.liveSend", "(fun _ -> async.Return Notifications.Delivered)"
                   "Notifications.isCurrentWith Persistence.getConnection", "(fun _ -> async.Return true)"
                   "Notifications.markNotifiedWith Persistence.getConnection", "(fun _ _ -> async.Return ())"
+                  "Notifications.loadPendingLossWith Persistence.getConnection", "(fun () -> async.Return None)"
+                  "Notifications.isLossCurrentWith Persistence.getConnection", "(fun _ _ -> async.Return true)"
+                  "Notifications.markLossNotifiedWith Persistence.getConnection", "(fun _ _ -> async.Return ())"
                   "Notifications.removeDeviceWith Persistence.getConnection", "(fun _ -> async.Return ())"
                   "Notifications.liveMemory", "(Notifications.DeliveryMemory())"
                   "Notifications.livePublicUrl ()", "Some fest" ] do
@@ -900,6 +903,11 @@ let hostedServiceGuardTests =
         testCase "die Ports des Servers nutzen den echten Speicher und die echten Schlüssel" <| fun () ->
             let session = serverSources "ComdirectAuthSession.fs" |> List.exactlyOne |> snd
             Expect.isTrue (isLivePortsStorageWired session) "sonst wird nichts gespeichert oder jeder Wert beim Start gelöscht"
+            // banking-import-r9tfx: ohne sie erfährt Roman nie von einem Verlust oder auch nach der neuen Verbindung noch davon.
+            for real, fake in [ "BankConnectionLoss.live.Lost", "ignore"; "BankConnectionLoss.live.Resolved", "ignore" ] do
+                let changed = session.Replace(real, fake)
+                Expect.notEqual changed session $"{real} steht im Quelltext"
+                Expect.isFalse (isLivePortsStorageWired changed) $"Gegenbeweis: {fake} statt {real}"
 
         testCase "die Live-Abrufe von Umsätzen und Saldo warten vor einer Wiederholung nach 429 wirklich" <| fun () ->
             let client = serverSources "ComdirectClient.fs" |> List.exactlyOne |> snd
@@ -1145,7 +1153,7 @@ let hostedServiceGuardTests =
 
         testCase "Gegenbeweis: ein Ersatz für Speicher oder Schlüssel wird gemeldet" <| fun () ->
             let portsWithBalances (balances: string) (refresh: string) (fetch: string) (firstPage: string) (store: string) (keys: string) =
-                $"let livePorts: ConnectionPorts = {{\n    Refresh = {refresh}\n    FetchTransactions = {fetch}\n    FetchFirstTransactionsPage = {firstPage}\n    FetchBalances = {balances}\n    Store = {store}\n    LoadKeys = {keys}\n}}"
+                $"let livePorts: ConnectionPorts = {{\n    Refresh = {refresh}\n    FetchTransactions = {fetch}\n    FetchFirstTransactionsPage = {firstPage}\n    FetchBalances = {balances}\n    ReportLoss = BankConnectionLoss.live.Lost\n    ResolveLoss = BankConnectionLoss.live.Resolved\n    Store = {store}\n    LoadKeys = {keys}\n}}"
             let portsFull = portsWithBalances "getAccountBalances"
             let portsWith (refresh: string) = portsFull refresh "getTransactions" "getFirstTransactionsPage"
             let ports = portsWith "refreshTokensLive"
