@@ -366,6 +366,13 @@ let gapTests =
             | other -> failtest $"Abweichung erwartet, war {other}"
         }
 
+        test "Ohne Betrag der nächsten Bewertung kündigt der Kopf keinen an" {
+            match depotGapDisplay today { budgetWithGap with NextValuation = None } with
+            | Some (DepotGapNeutral (_, rows)) ->
+                Expect.equal (rows |> List.map (fun r -> r.Label)) [ "Kurswert, 18.12. 17:30"; "Stand, bewertet am 01.12." ] "Zeilen"
+            | other -> failtest $"neutrale Lücke erwartet, war {other}"
+        }
+
         test "Ohne Kurswert kein Kopf" {
             Expect.isNone (depotGapDisplay today { withNewPaper with MarketValue = None }) "nichts"
         }

@@ -2227,6 +2227,18 @@ let recordImportPush
 let originOf (events: LedgerEvent list) : (Actor * LedgerEventBody) option =
     events |> List.tryHead |> Option.map (fun e -> e.Actor, e.Body)
 
+/// Das noch nicht zurückgenommene Löschen einer Buchung: das letzte `EntryDeletedInBb` im Log,
+/// wenn danach kein `EntryRestoredInBb` folgt. Rein.
+let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload option =
+    events
+    |> List.choose (fun e ->
+        match e.Body with
+        | EntryDeletedInBb p -> Some (Some p)
+        | EntryRestoredInBb _ -> Some None
+        | _ -> None)
+    |> List.tryLast
+    |> Option.flatten
+
 let private splitTargetIdentity (target: SplitTarget) : SplitTarget =
     match target with
     | ToCategory (categoryId, _) -> ToCategory (categoryId, "")

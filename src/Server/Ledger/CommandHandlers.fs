@@ -1914,18 +1914,6 @@ let deletedInBbPayloadOf (entry: Entry) (importId: string option) : EntryDeleted
       Approved = entry.Approved
       ImportId = importId }
 
-/// Das noch nicht zurückgenommene Löschen einer Buchung: das letzte `EntryDeletedInBb` im Log,
-/// wenn danach kein `EntryRestoredInBb` folgt. Rein.
-let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload option =
-    events
-    |> List.choose (fun e ->
-        match e.Body with
-        | EntryDeletedInBb p -> Some (Some p)
-        | EntryRestoredInBb _ -> Some None
-        | _ -> None)
-    |> List.tryLast
-    |> Option.flatten
-
 /// Der Befehl *BuchungLöschen* (ledger-z6sya, ADR 0092 Punkt 1, ledger-t8k2h): für jede Buchung außer abgeglichenen und
 /// schon gelöschten (dann Ablehnung ohne Ereignis, ADR 0091 Punkt 3). Unter der Schreib-Sperre schreibt BB
 /// `EntryDeletedInBb` (Actor `UserInBb`) ohne YNAB-Id mit dem Stand vor dem Löschen. Einen ganzen Übertrag löscht BB mit

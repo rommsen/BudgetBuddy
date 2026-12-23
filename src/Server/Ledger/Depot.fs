@@ -354,9 +354,11 @@ let private quantitiesOf (positions: (string * decimal) list) : Map<string, deci
     |> List.map (fun (isin, rows) -> isin, rows |> List.sumBy snd)
     |> Map.ofList
 
+let private valuedQuantities (positions: ValuationPosition list) : Map<string, decimal> =
+    positions |> List.map (fun p -> p.Isin, p.Quantity) |> quantitiesOf
+
 /// Die Stückzahl je ISIN einer Bewertung.
-let valuationQuantities (payload: ValuationRecordedPayload) : Map<string, decimal> =
-    payload.Positions |> List.map (fun p -> p.Isin, p.Quantity) |> quantitiesOf
+let valuationQuantities (payload: ValuationRecordedPayload) : Map<string, decimal> = valuedQuantities payload.Positions
 
 /// Die Stückzahl je ISIN gezählter Positionen.
 let holdingQuantities (positions: HoldingPosition list) : Map<string, decimal> =
@@ -501,8 +503,9 @@ let private toCents (amount: decimal) : decimal = Math.Round(amount, 2, Midpoint
 /// Der Betrag einer Bewertung und sein Ausgleich, ohne Rücksicht auf den Takt, auf Cent. Außerhalb des Budgets immer
 /// Marktwert der gezählten Positionen minus Kontostand (`Full`). Im Budget-Konto ebenso, solange kein Kauf oder Verkauf
 /// unzugeordnet ist und kein Übertrag ohne Stücke im Bestand steht (`unassignedTrade`), sonst nur der Kurseffekt auf die
-/// Stückzahl der Basis (`PriceEffectOnly`), ohne Basis 0. Für die Buchung (`valueAccount`) und ihre Ankündigung im Kopf
-/// (`depotAccountView`, ledger-qg85z).
+/// Stückzahl der Basis (`PriceEffectOnly`), ohne Basis 0. Ohne Position und ohne lebende Bewertung gibt es nichts zu
+/// bewerten, der Betrag ist 0 (`valueAccount` endet dann mit `NothingToValue`). Für die Buchung (`valueAccount`) und
+/// ihre Ankündigung im Kopf (`depotAccountView`, ledger-qg85z).
 let private valuationAmount
     (account: LedgerAccount)
     (valuations: RecordedValuation list)
@@ -511,15 +514,16 @@ let private valuationAmount
     (positions: ValuationPosition list)
     : ValuationBalancing * Money =
     let full = (positions |> List.sumBy (fun p -> p.Value.Amount)) - balance.Amount
+    let live = liveValuations valuations
     let balancing, amount =
         match account.BudgetAxis with
+        | _ when positions.IsEmpty && live.IsEmpty -> Full, 0m
         | OutsideBudget -> Full, full
         | InBudget ->
             let baseline = baseValuation valuations
-            let quantities = positions |> List.map (fun p -> p.Isin, p.Quantity) |> quantitiesOf
-            if not (unassignedTrade baseline transfers quantities) then Full, full
+            if not (unassignedTrade baseline transfers (valuedQuantities positions)) then Full, full
             else
-                match baseline, List.tryLast (liveValuations valuations) with
+                match baseline, List.tryLast live with
                 | Some b, Some last -> PriceEffectOnly, priceEffect b last positions
                 | _ -> PriceEffectOnly, 0m
     balancing, { balance with Amount = toCents amount }
@@ -642,13 +646,9 @@ let valuationRestoreConflict
         events
         |> List.filter (fun (at, e) -> e.EntryId = entryId && at < position)
         |> List.sortBy fst
-        |> List.choose (fun (_, e) ->
-            match e.Body with
-            | EntryDeletedInBb _ -> Some true
-            | EntryRestoredInBb _ -> Some false
-            | _ -> None)
-        |> List.tryLast
-        |> Option.defaultValue false
+        |> List.map snd
+        |> pendingDeletionIn
+        |> Option.isSome
     let conflictWith (own: int64) (living: EntryId, position: int64) =
         if position > own && wasDeletedAt position deleted then Some ValuedSinceDeletion
         elif position < own && wasDeletedAt own living then Some EarlierValuationIsBack

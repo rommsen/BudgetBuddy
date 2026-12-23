@@ -3800,7 +3800,6 @@ let depotGapDisplay (today: DateTime) (view: DepotAccountView) : DepotGapDisplay
                 )
             )
         | None ->
-            let next = view.NextValuation |> Option.defaultValue over
             let cents (money: Money) = roundHalfUp (money.Amount * 100m)
             let compared : Card.ValuationGapRow list =
                 [ { Label = (match pricedAt with Some at -> $"Kurswert, {at}" | None -> "Kurswert")
@@ -3808,28 +3807,28 @@ let depotGapDisplay (today: DateTime) (view: DepotAccountView) : DepotGapDisplay
                     ValueColor = balanceColor market
                     Mono = true }
                   { Label = stand; Value = amount false view.Balance; ValueColor = balanceColor view.Balance; Mono = true } ]
-            let transferWithoutPieces : Card.ValuationGapRow list =
-                if view.OnBudget && cents over <> cents next then
-                    [ { Label = "Übertrag ohne Änderung im Bestand"
-                        Value = gainText (Some { over with Amount = over.Amount - next.Amount })
+            let outlook : Card.ValuationGapRow list =
+                match view.OnBudget, view.NextValuation with
+                | false, _ ->
+                    [ { Label = "Nächste Bewertung, ohne Budget-Wirkung"
+                        Value = nextValuationMonth today
                         ValueColor = Tokens.Colors.textSecondary
-                        Mono = true } ]
-                else []
-            let outlook : Card.ValuationGapRow =
-                if view.OnBudget then
-                    { Label = "Mit der nächsten Bewertung nach „Zu verteilen“"
-                      Value = gainText (Some next)
-                      ValueColor = gainColor (Some next)
-                      Mono = true }
-                else
-                    { Label = "Nächste Bewertung, ohne Budget-Wirkung"
-                      Value = nextValuationMonth today
-                      ValueColor = Tokens.Colors.textSecondary
-                      Mono = false }
+                        Mono = false } ]
+                | true, None -> []
+                | true, Some next ->
+                    [ if cents over <> cents next then
+                          ({ Label = "Übertrag ohne Änderung im Bestand"
+                             Value = gainText (Some { over with Amount = over.Amount - next.Amount })
+                             ValueColor = Tokens.Colors.textSecondary
+                             Mono = true } : Card.ValuationGapRow)
+                      ({ Label = "Mit der nächsten Bewertung nach „Zu verteilen“"
+                         Value = gainText (Some next)
+                         ValueColor = gainColor (Some next)
+                         Mono = true } : Card.ValuationGapRow) ]
             Some (
                 DepotGapNeutral (
                     $"Kurswert heute {gainText (Some over)} gegenüber dem Stand",
-                    compared @ transferWithoutPieces @ [ outlook ]
+                    compared @ outlook
                 )
             )
 
