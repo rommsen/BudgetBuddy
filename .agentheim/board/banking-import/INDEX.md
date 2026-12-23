@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
+- **Backlog:** 2
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 46
@@ -62,7 +62,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **banking-import-h6m2w** — "Abruf bei geschlossenem Sheet: die Meldung nennt den Satz der Bank mit dem Problem" (feature) — `backlog/banking-import-h6m2w-satz-der-bank-in-der-meldung-nach-dem-abruf.md`
 - **banking-import-krjey** — "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist" (spike) — `backlog/banking-import-krjey-consors-depot-sonde.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- backlog-list:end -->

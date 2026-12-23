@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 15:31 -- Modeling / Dismissed: banking-import-h6m2w
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- banking-import-h6m2w - "Abruf bei geschlossenem Sheet: die Meldung nennt den Satz der Bank mit dem Problem" (banking-import)
+
+---
+
 ## 2026-12-23 15:30 -- Modeling / Dismissed: budgeting-bk6tq
 
 **Type:** Modeling / Dismiss
