@@ -1,7 +1,7 @@
 ---
 id: infrastructure-wk8wp
 title: "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme"
-status: backlog
+status: todo
 type: bug
 context: infrastructure
 created: 2026-12-23

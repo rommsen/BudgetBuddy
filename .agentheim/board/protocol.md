@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 15:37 -- Modeling / Promoted: infrastructure-wk8wp, infrastructure-pdp2v, design-system-cz7w7, budgeting-wnkgj, banking-import-r9tfx
+
+**Type:** Modeling / Promote
+**BC:** infrastructure, design-system, budgeting, banking-import
+**From → To:** backlog → todo
+**Summary:** Von Hand verschoben, weil `promote` Tasks mit offenen Vorgängern ablehnt. Roman will im Backlog nur Kann-Sammlungen und die Consors-Depot-Sonde. `work` beginnt sie erst, wenn ihre `depends_on` in done/ liegen.
+
+---
+
 ## 2026-12-23 15:37 -- Modeling / Promoted: infrastructure-h9xj7 - "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt"
 
 **Type:** Modeling / Promote

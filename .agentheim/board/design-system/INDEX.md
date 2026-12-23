@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
-- **Todo:** 0
+- **Backlog:** 1
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 62
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **design-system-cz7w7** — "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen" (refactor) — `todo/design-system-cz7w7-bausteine-ohne-aufrufer.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -52,7 +53,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **design-system-cz7w7** — "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen" (refactor) — `backlog/design-system-cz7w7-bausteine-ohne-aufrufer.md`
 - **design-system-k8s2m** — "Kann-Sammlung design-system" (chore) — `backlog/design-system-k8s2m-kann-sammlung-design-system.md`
 <!-- backlog-list:end -->
 

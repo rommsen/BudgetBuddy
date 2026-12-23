@@ -1,7 +1,7 @@
 ---
 id: banking-import-r9tfx
 title: "Verlust der Bankverbindung per Web-Push melden"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-11-01
