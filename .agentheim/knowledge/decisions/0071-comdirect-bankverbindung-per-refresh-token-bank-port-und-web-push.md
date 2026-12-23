@@ -161,3 +161,7 @@ Punkt 4 gilt mit zwei Präzisierungen. "Scheitert er, wird der Wert gelöscht" g
 ## Nachtrag 2026-11-01 (banking-import-v8n3k)
 
 Punkt 2 gilt mit einer Änderung. Ein Verbindungstest bei `Connected` liest die erste Umsatzseite der konfigurierten Konto-Id statt der Konten. Der Kontenabruf lieferte im Live-Befund (`banking-import-p5mcp`) in allen sechs Runden 404, der Umsatzabruf kam durch, und der Test war der einzige Nutzer des Kontenabrufs. Der Bank-Port aus Punkt 5 verliert deshalb die Konten.
+
+## Nachtrag
+
+**Nachtrag 2026-12-23 (ledger-g47hp, ADR 0123):** Punkt 9 (Web-Push-Kanal in `infrastructure`) gilt nicht mehr. Nachrichten gehen über ntfy (ADR 0123): kein VAPID, keine Abos in SQLite, kein Handler im Service Worker. Es bleibt dabei, dass der Text fest ist und keine Beträge oder Bankdaten nennt. Den Verlust der Bankverbindung meldet BB weiterhin nicht, das ist banking-import-r9tfx; diese Task baut dann auf dem Kanal aus ADR 0123 auf. infrastructure-jsys4 ist damit abgelöst.

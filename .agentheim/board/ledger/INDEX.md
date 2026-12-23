@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 225
+- **Doing:** 1
+- **Done:** 226
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,12 +22,12 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-g47hp** — "Nachricht über ntfy bei neuen Fragen" (feature) — `doing/ledger-g47hp-benachrichtigung-fuer-lena.md`
 - **ledger-g6jy5** — "„Fragen an dich“ in der Übersicht, eine nach der anderen" (feature) — `doing/ledger-g6jy5-fragen-an-dich-in-der-uebersicht.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-g47hp** — "Nachricht über ntfy bei neuen Fragen" (feature) — `done/ledger-g47hp-benachrichtigung-fuer-lena.md`
 - **ledger-p2hd0** — "„<Nutzer> fragen“ löst „Lena fragen“ ab" (feature) — `done/ledger-p2hd0-nutzer-fragen-loest-lena-fragen-ab.md`
 - **ledger-t0na2** — "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen" (bug) — `done/ledger-t0na2-konten-in-uebersicht-und-kontowahl-am-handy.md`
 - **ledger-etfe2** — "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach" (bug) — `done/ledger-etfe2-nach-einer-aenderung-zeigt-bb-alte-staende.md`

@@ -61,6 +61,13 @@ let main args =
         new Server.AutoFetchWorker.AutoFetchWorker(Server.Api.runAutoFetch, Server.AutoFetchWorker.tickPeriod))
     |> ignore
 
+    // Meldet dem Gefragten neue Fragen über ntfy (ledger-g47hp, ADR 0123). Nur hier registriert, im TestServer läuft der
+    // Dienst nie (ADR 0071 Punkt 8, Wächter in StructureGuardTests.fs).
+    builder.Services.AddHostedService(fun (_: System.IServiceProvider) ->
+        new Server.NtfyWorker.NtfyWorker(Server.NtfyWorker.runTick, Server.NtfyWorker.tickPeriod))
+    |> ignore
+    printfn "%s" (Server.ServerConfig.publicUrlLogLine (System.Environment.GetEnvironmentVariable Server.ServerConfig.publicUrlVariable))
+
     let app = builder.Build()
 
     // Initialize database (creates tables if they don't exist)
@@ -73,6 +80,7 @@ let main args =
     Persistence.Settings.removeStoredWithoutYnabSince ()
     EventStore.initializeSchema()
     Server.UserStore.initializeUsersSchema()
+    Server.Notifications.initializeNotificationsSchema()
     Ledger.Persistence.initializeLedgerSchema()
     // Die Flag-Farbe für „Lena fragen“ einmal löschen, Fragen tragen kein Flag mehr (ledger-p2hd0). Erst nach der Umstellung
     // der Lena-Flags: Bricht sie den Start ab, bleibt die Farbe für den älteren Stand da.

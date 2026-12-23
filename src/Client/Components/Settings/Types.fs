@@ -196,6 +196,9 @@ type Model = {
     /// Die Nutzer und wer dieses Gerät ist: Karte „Nutzer“, „Wer bist du?“ und der Name in der Seitenleiste
     /// (infrastructure-hndrc).
     Users: Components.Settings.Users.Model
+
+    /// Karte „Nachrichten an <Name>“ über ntfy (ledger-g47hp).
+    Notifications: Components.Settings.Notifications.Model
 }
 
 /// Settings-specific messages
@@ -282,6 +285,8 @@ type Msg =
     | PersonsMsg of Components.Settings.Persons.Msg
     // Karte „Nutzer“ und „Wer bist du?“ (infrastructure-hndrc)
     | UsersMsg of Components.Settings.Users.Msg
+    // Karte „Nachrichten an <Name>“ (ledger-g47hp)
+    | NotificationsMsg of Components.Settings.Notifications.Msg
 
 /// Nachricht an die Wurzel. Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), deshalb gibt es nur `NoOp`.
 type ExternalMsg =
@@ -326,6 +331,7 @@ let isNextAction (msg: Msg) : bool =
     | SaveIngAccounts -> true
     | PersonsMsg personsMsg -> Components.Settings.Persons.isUserAction personsMsg
     | UsersMsg usersMsg -> Components.Settings.Users.isUserAction usersMsg
+    | NotificationsMsg notificationsMsg -> Components.Settings.Notifications.isUserAction notificationsMsg
     // Rollen ist keine Aktion: eine Rückmeldung bleibt stehen.
     | RevealIngCardRequested
     | RereadSettings

@@ -58,7 +58,7 @@ let userNotSavedText = "Nicht gespeichert. Der Grund steht im Server-Log."
 let userUnknownText = "Diesen Nutzer gibt es nicht."
 
 /// Führt `work` auf einer eigenen Verbindung aus. Eine Ausnahme geht ins Server-Log und wird zu `failed`.
-let private onDatabase (connect: unit -> SqliteConnection) (what: string) (failed: 'E) (work: SqliteConnection -> Result<'T, 'E>) =
+let onDatabase (connect: unit -> SqliteConnection) (what: string) (failed: 'E) (work: SqliteConnection -> Result<'T, 'E>) =
     async {
         try
             use conn = connect ()
@@ -70,7 +70,7 @@ let private onDatabase (connect: unit -> SqliteConnection) (what: string) (faile
 
 /// Führt Prüfen und Schreiben in einer Transaktion aus (`BEGIN IMMEDIATE`): Ein zweites Gerät liest die Namen erst nach
 /// dem Ende der ersten, so bleibt ein Name eindeutig. Bei `Error` ist nichts geschrieben.
-let private inTransaction (conn: SqliteConnection) (work: SqliteTransaction -> Result<'T, 'E>) : Result<'T, 'E> =
+let inTransaction (conn: SqliteConnection) (work: SqliteTransaction -> Result<'T, 'E>) : Result<'T, 'E> =
     if conn.State <> Data.ConnectionState.Open then conn.Open ()
     use tx = conn.BeginTransaction ()
     let result = work tx

@@ -1202,6 +1202,16 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                         ]
                         Html.div [
                             prop.className "animate-slide-up"
+                            prop.style [ style.custom ("animationDelay", "35ms") ]
+                            prop.children [
+                                Card.standard [
+                                    cardHeadWith CardTitleBody None (Notifications.title (Users.deviceUser model.Users)) None
+                                    NotificationsView.body model.Notifications (NotificationsMsg >> dispatch)
+                                ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "animate-slide-up"
                             prop.style [ style.custom ("animationDelay", "50ms") ]
                             prop.children [
                                 accountsCard model dispatch

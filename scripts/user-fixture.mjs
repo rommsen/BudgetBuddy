@@ -23,6 +23,9 @@ export const openQuestion = (questionId, by, asked, askedAt = new Date().toISOSt
   AskedAt: askedAt,
 });
 
+/// Die Nachrichten eines Nutzers als `NotificationSettings` (ledger-g47hp), eingeschaltet mit dem erfundenen Thema der Skizze.
+export const notifications = (over = {}) => ({ Configured: true, Enabled: true, Topic: "bb-beispiel-7f3kq9x2m4", Problem: null, ...over });
+
 /// Die Zähler je Gefragtem einer Seite (`LedgerEntryPage.QuestionCounts`, eine Map als Liste von Paaren).
 export const questionCounts = (entries) => {
   const counts = new Map();
@@ -42,8 +45,11 @@ export const rememberUser = (target, id = ROMAN_ID) =>
     [DEVICE_USER_KEY, id],
   );
 
-/// Mockt `getUsers` und merkt Roman auf dem Gerät.
+/// Mockt `getUsers` und merkt Roman auf dem Gerät. Die Karte „Nachrichten“ der Einstellungen ist aus.
 export async function mockUsers(page, users = USERS) {
+  await page.route("**/api/NotificationsApi/getNotificationSettings", (r) =>
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: notifications({ Enabled: false, Topic: null }) }) }),
+  );
   await page.route("**/api/UsersApi/getUsers", (r) =>
     r.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: users }) }),
   );

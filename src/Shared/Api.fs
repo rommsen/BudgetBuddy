@@ -212,6 +212,41 @@ type UsersApi = {
 }
 
 // ============================================
+// Nachrichten über ntfy (ledger-g47hp, ADR 0123)
+// ============================================
+
+/// Die Nachrichten eines Nutzers, wie die Einstellungen sie zeigen.
+type NotificationSettings = {
+    /// `false`: Der Server hat keine Adresse (`BB_PUBLIC_URL`) und sendet nichts. Die übrigen Felder sind dann leer.
+    Configured: bool
+    Enabled: bool
+    /// Das eigene Thema bei ntfy, ein Secret: nur eingeschaltet und nur an seinen Nutzer.
+    Topic: string option
+    /// Ein Satz, warum gerade nichts ankommt.
+    Problem: string option
+}
+
+/// Warum eine Testnachricht nicht sicher angekommen ist.
+type TestMessageFailure =
+    | TestNotSent of reason: string
+    /// ntfy hat nicht geantwortet, sie kann trotzdem ankommen.
+    | TestAnswerMissing
+
+/// Die Nachrichten des Nutzers aus dem Header `X-BB-User`. Ohne bekannten Nutzer antwortet jeder Aufruf mit `Error`.
+type NotificationsApi = {
+    getNotificationSettings: unit -> Async<Result<NotificationSettings, string>>
+
+    /// Schaltet die Nachrichten ein oder aus. Fragen von vor dem Einschalten meldet BB nicht.
+    setNotificationsEnabled: bool -> Async<Result<NotificationSettings, string>>
+
+    /// Ersetzt das Thema. Das alte bekommt danach keine Nachrichten mehr.
+    renewNotificationTopic: unit -> Async<Result<NotificationSettings, string>>
+
+    /// Schickt sofort eine Testnachricht an das eigene Thema.
+    sendTestMessage: unit -> Async<Result<NotificationSettings, TestMessageFailure>>
+}
+
+// ============================================
 // Ledger API (Kassenbuch)
 // ============================================
 

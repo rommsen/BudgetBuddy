@@ -3131,6 +3131,22 @@ let loadOrderIdCategorizedEntries (entryIds: EntryId list) : Async<Set<Guid>> =
     }
 
 [<CLIMutable>]
+type private OpenQuestionRow =
+    { question_id: string; question_asked_user_id: string; question_asked_by_user_id: string; question_asked_at: string }
+
+/// Alle sichtbaren offenen Fragen über alle Konten, für die Nachrichten über ntfy (ledger-g47hp).
+let loadOpenQuestionsOn (conn: SqliteConnection) : EntryQuestion list =
+    conn.Query<OpenQuestionRow>(
+        $"SELECT question_id, question_asked_user_id, question_asked_by_user_id, question_asked_at FROM ledger_entries WHERE {openQuestionSqlClause}"
+    )
+    |> Seq.map (fun row ->
+        { QuestionId = Guid.Parse row.question_id
+          AskedUserId = UserId (Guid.Parse row.question_asked_user_id)
+          AskedByUserId = UserId (Guid.Parse row.question_asked_by_user_id)
+          AskedAt = dateFromText row.question_asked_at })
+    |> List.ofSeq
+
+[<CLIMutable>]
 type private QuestionCountRow = { user_id: string; question_count: int64 }
 
 /// Die Zahl der offenen Fragen je gefragtem Nutzer in einem Konto oder in den Konten aus `scope` (ledger-p2hd0),

@@ -21,7 +21,7 @@ import { mockWealth } from "./wealth-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
-import { MAX_ID, mockUsers, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
+import { MAX_ID, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
@@ -794,6 +794,16 @@ async function mockSettings(page) {
   await rememberUser(page, LONG_USER_ID);
   await mockApp(page);
   await mockUsers(page, [...USERS, user(LONG_USER_ID, LONG_USER)]);
+  // ledger-g47hp: die Karte „Nachrichten“ eingeschaltet, mit einem Thema in voller Länge (22 Zeichen) und der
+  // Fehlerzeile nach einer Ablehnung.
+  await page.route("**/api/NotificationsApi/getNotificationSettings", (r) =>
+    json(r, {
+      Ok: notifications({
+        Topic: "w".repeat(22),
+        Problem: "ntfy hat die letzte Nachricht abgelehnt (Status 403). BB sendet wieder nach einer Testnachricht oder mit einem neuen Thema.",
+      }),
+    })
+  );
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
@@ -2351,6 +2361,11 @@ export const STATES = [
       await users.getByText("Diesen Namen hat schon ein anderer Nutzer.").waitFor();
       await users.getByTestId("settings-user-add").click();
       await users.getByText("Der Name fehlt.").waitFor();
+      // ledger-g47hp: „Neues Thema erzeugen“ mit der längsten Bestätigung.
+      const notify = page.getByTestId("settings-notify");
+      await page.route("**/api/NotificationsApi/renewNotificationTopic", (r) => json(r, { Ok: notifications({ Topic: "m".repeat(22), Problem: "ntfy hat die letzte Nachricht abgelehnt (Status 403). BB sendet wieder nach einer Testnachricht oder mit einem neuen Thema." }) }));
+      await notify.getByTestId("notify-new-topic").click();
+      await notify.getByText("Neues Thema, bitte in ntfy neu abonnieren").waitFor();
       const persons = page.getByTestId("settings-persons");
       await persons.getByRole("button", { name: "Max Beispiel umbenennen" }).click();
       await persons.getByRole("textbox", { name: "Max Beispiel umbenennen" }).waitFor();

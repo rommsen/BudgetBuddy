@@ -63,6 +63,8 @@ let private pipelineCalls : Map<string, HttpMethod * string * string option> =
         "ServerInfoApi", (HttpMethod.Post, "/api/ServerInfoApi/getServerVersion", Some "[]")
         // infrastructure-hndrc: die Nutzer, ohne Header lesbar.
         "UsersApi", (HttpMethod.Post, "/api/UsersApi/getUsers", Some "[]")
+        // ledger-g47hp: die eigenen Nachrichten, ohne `BB_PUBLIC_URL` nicht eingerichtet.
+        "NotificationsApi", (HttpMethod.Post, "/api/NotificationsApi/getNotificationSettings", Some "[]")
     ]
 
 let withTestHost (body: HttpClient -> unit) =
@@ -72,6 +74,7 @@ let withTestHost (body: HttpClient -> unit) =
     Budgeting.Persistence.initializeBudgetingSchema ()
     Server.Factsheets.Persistence.initializeFactsheetsSchema ()
     Server.UserStore.initializeUsersSchema ()
+    Server.Notifications.initializeNotificationsSchema ()
     let builder = WebApplication.CreateBuilder()
     builder.WebHost.UseTestServer() |> ignore
     builder.Services.AddGiraffe() |> ignore

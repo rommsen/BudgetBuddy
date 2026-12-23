@@ -58,6 +58,8 @@
     <Compile Include="Ledger/CommandHandlers.fs" />
     <Compile Include="BankImport.fs" />
     <Compile Include="AutoFetchWorker.fs" />
+    <Compile Include="Notifications.fs" />
+    <Compile Include="NtfyWorker.fs" />
     <Compile Include="Ledger/QueryHandlers.fs" />
     <Compile Include="Ing/IngSettings.fs" />
     <Compile Include="Ing/IngImport.fs" />
