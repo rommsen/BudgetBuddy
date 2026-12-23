@@ -9,11 +9,11 @@
 //   * die Tasten am PC im echten DOM: K öffnet den Picker, Esc schließt erst ihn, Enter passt, L fragt Lena, S geht
 //     weiter, Esc führt zurück zur Übersicht;
 //   * Taste A öffnet das Detail mit dem Split-Editor, Esc schließt je eine Stufe (ledger-cyd1t);
-//   * „Fragen an dich“ (ledger-g6jy5): der Happy Path am Handy, die Höhe der Seite an jeder Breite, der Fokus im Memo;
+//   * „Fragen an dich“ (ledger-g6jy5): der Happy Path am Handy, der Fokus im Memo;
 //   * Datum und Betrag des Treffers auf der Duplikat-Karte im Fable-Kompilat (die Aussage aus dem in d0fey
 //     entfernten `scripts/import-pruefen-duplikat-details.test.mjs`).
 // Reihenfolge, Sperren, Toasts und die Folge der Karten prüfen die .NET-Tests (`LedgerReviewClientTests.fs`), das
-// Layout der Sweep (Zustände `durchgehen-*` in `layout-states.mjs`).
+// Layout der Sweep (Zustände `durchgehen-*` in `layout-states.mjs`, „Fragen an dich“ in `durchgehen-karte`).
 //
 // Ausführen: npm run test:scripts -- scripts/durchgehen.test.mjs
 
@@ -314,6 +314,8 @@ const QUESTION_CARDS = ["Buchladen am Markt", "Spielwaren Lehmann", "Apotheke am
   Id: `00000000-0000-0000-0000-00000000640${i}`,
   Payee: payee,
   Memo: null,
+  // Eine schon geprüfte Buchung kann eine offene Frage tragen; im Durchgehen stünde sie nicht.
+  NeedsReview: i !== 1,
 }));
 
 test("[flow:fragen-an-dich] Am Handy Fragen an dich öffnen, ein Memo schreiben und erledigen, die nächste per Wisch, die letzte an Roman zurückgeben und beim Ende ankommen", async () => {
@@ -365,45 +367,9 @@ test("[flow:fragen-an-dich] Am Handy Fragen an dich öffnen, ein Memo schreiben 
   }
 });
 
-// Die Karte „Fragen an dich“ füllt an jeder Breite den Platz und scrollt selbst. Am PC steht die Auswahl der Kategorie in
-// diesem Scrollbereich: sie darf nicht unter seinem Rand verschwinden.
-test("[layout] Fragen an dich scrollt an keiner Breite, der Hauptknopf steht im Bild, und die Auswahl der Kategorie am PC ist zu sehen", async () => {
-  for (const [width, height] of [[320, 844], [412, 844], [1024, 768], [1440, 900]]) {
-    const mobile = width < 768;
-    const context = await browser.newContext({ viewport: { width, height }, hasTouch: mobile, isMobile: mobile });
-    const page = await context.newPage();
-    page.setDefaultTimeout(20000);
-    try {
-      await unmocked(page);
-      await mockQuestions(page, [{ ...REVIEW_QUEUE.memoLong, Id: QUESTION_CARDS[0].Id }]);
-      await page.goto(`http://127.0.0.1:${port}/#/fragen`, { waitUntil: "load" });
-      await page.locator('[data-testid="questions-suggestions"]').waitFor();
-      await settle(page, { where: `fragen @ ${width} px` });
-      const sizes = await page.evaluate(() => {
-        const main = document.querySelector('[data-testid="questions-done"]').getBoundingClientRect();
-        const root = document.scrollingElement;
-        return { page: root.scrollHeight, view: innerHeight, wide: root.scrollWidth, main: main.bottom };
-      });
-      assert.ok(sizes.page <= sizes.view, `${width} px: Seite ${sizes.page} px höher als ${sizes.view} px`);
-      assert.ok(sizes.wide <= width, `${width} px: seitliches Scrollen (${sizes.wide} px)`);
-      assert.ok(sizes.main <= sizes.view, `${width} px: Hauptknopf endet bei ${sizes.main} px`);
-      if (!mobile) {
-        await page.locator('[data-testid="questions-category"]').click();
-        const search = page.getByPlaceholder(/suchen…$/).first();
-        await search.waitFor();
-        await settle(page, { where: `Kategorie @ ${width} px` });
-        const [field, area] = [await search.boundingBox(), await page.locator('[data-testid="questions-card"]').boundingBox()];
-        assert.ok(field.y >= area.y && field.y + field.height + 150 <= area.y + area.height, `${width} px: Suche und erste Zeilen stehen in der Karte`);
-      }
-    } finally {
-      await context.close();
-    }
-  }
-});
-
 // Bei 412 px schließt die Tastatur, sobald das Feld den Fokus verliert. Das Memo ist ein eigenes Sheet: solange es offen ist,
 // hält es den Fokus, auch während „Speichern“ läuft und nach einer Ablehnung.
-test("[fokus] Am Handy behält das Memo der Karte beim Speichern und nach einer Ablehnung den Fokus, danach öffnet die Kategorie", async () => {
+test("[fokus] Am Handy behält das Memo der Karte beim Speichern und nach einer Ablehnung den Fokus", async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -431,10 +397,6 @@ test("[fokus] Am Handy behält das Memo der Karte beim Speichern und nach einer 
     await sheet.getByText("Datenbankfehler").waitFor();
     assert.ok(await focused(), "Fokus bleibt nach der Ablehnung");
     assert.equal(await field.inputValue(), "Für Oma", "der Entwurf bleibt");
-    await sheet.getByRole("button", { name: "Abbrechen" }).tap();
-    await page.locator(".bottom-sheet.active").waitFor({ state: "detached" });
-    await page.locator('[data-testid="questions-category"]').tap();
-    await page.locator(".bottom-sheet.active").getByText("Lebensmittel", { exact: true }).first().waitFor();
   } finally {
     await context.close();
   }

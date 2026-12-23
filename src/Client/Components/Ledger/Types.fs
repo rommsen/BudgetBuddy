@@ -1816,6 +1816,15 @@ let reviewSkipsEntry (kind: ReviewKind) (users: QuestionUsers) (entry: LedgerEnt
     | ReviewWalk, Some e -> not e.NeedsReview || e.Removal.IsSome
     | QuestionWalk, Some e -> not (entryAsksMe users e)
 
+/// Warum „fragen“ auf der Karte „Fragen an dich“ gesperrt ist, wenn sie keine Frage an den Nutzer mehr trägt: sie ist
+/// erledigt oder ging an einen anderen. `None`, solange ein Befehl zur Frage läuft (`busy`). Rein.
+let questionGoneReason (users: QuestionUsers) (busy: bool) (entry: LedgerEntryView) : string option =
+    match entry.OpenQuestion with
+    | _ when busy -> None
+    | Some question when asksMe users question -> None
+    | Some question -> Some $"Frage geht an {question.AskedUserName}"
+    | None -> Some "Frage ist erledigt"
+
 /// „<Fragender> fragen“ auf der Karte „Fragen an dich“: die Frage geht an den zurück, der sie gestellt hat, auch bei
 /// mehr als zwei Nutzern ohne Auswahl. Rein.
 let askBackCommand (question: OpenQuestionView) : QuestionCommand =
@@ -1919,12 +1928,14 @@ let reviewDiscardedInBbText = "Verworfen"
 let reviewRestoredText = "Steht wieder zur Entscheidung"
 
 /// Die Endansicht von „Fragen an dich“ (ledger-g6jy5): Titel, Zeile darunter und ob alles beantwortet ist (grün). Mit
-/// „Später“ gelassene Fragen nennt sie, sonst sähe es aus, als wäre nichts mehr offen. Rein.
-let questionEndText (count: int) (stillOpen: int) : string * string * bool =
+/// „Später“ gelassene Fragen nennt sie, sonst sähe es aus, als wäre nichts mehr offen. Ohne Frage und ohne die Liste der
+/// Nutzer bleibt offen, ob BB den Richtigen gefragt hat: dann steht der Grund da, ohne Grün. Rein.
+let questionEndText (load: UsersLoad) (count: int) (stillOpen: int) : string * string * bool =
     let walked = if count = 1 then "1 Frage durchgegangen." else $"{count} Fragen durchgegangen."
     if stillOpen > 0 then
         (if stillOpen = 1 then "Noch 1 Frage offen" else $"Noch {stillOpen} Fragen offen"), $"{walked} Offene stehen weiter in „Zu tun“.", false
-    elif count = 0 then "Keine Frage offen", "Eine neue Frage an dich steht in „Zu tun“.", true
+    elif count = 0 && load = UsersFailed then "Keine Frage gefunden", questionUsersFailedReason, false
+    elif count = 0 then "Keine Frage offen", "Neue Fragen an dich erscheinen in „Zu tun“.", true
     else "Keine Frage mehr offen", walked, true
 
 /// Die Zeile der Endansicht: wie viele Buchungen die Schlange hatte (Einzahl „1 Buchung“).
@@ -2500,11 +2511,12 @@ let reviewCardOf (model: Model) : LedgerEntryView option =
         model.DetailFor |> Option.filter (fun d -> d.Id = ids.[review.Index])
     | _ -> None
 
+/// Ist das Durchgehen „Fragen an dich“ (ledger-g6jy5)?
+let isQuestionWalk (model: Model) : bool = model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk)
+
 /// Ist der Hauptknopf der Karte frei? „Erledigt“ braucht keine Kategorie, „Passt“ schon (`reviewHasTarget`). Rein.
 let reviewCanFinish (model: Model) (entry: LedgerEntryView) : bool =
-    match model.Review with
-    | Some { Kind = QuestionWalk } -> true
-    | _ -> reviewHasTarget (accountOnBudget model.Accounts) entry
+    isQuestionWalk model || reviewHasTarget (accountOnBudget model.Accounts) entry
 
 /// Wie viele Fragen der Schlange noch offen sind, nach dem letzten bekannten Stand jeder Buchung, für die Endansicht.
 /// `None`, solange zu einer Buchung der Schlange ein Befehl läuft: dann ist es noch nicht entschieden. Nach einem

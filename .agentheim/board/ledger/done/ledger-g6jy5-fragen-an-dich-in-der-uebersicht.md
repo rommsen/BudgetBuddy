@@ -95,3 +95,8 @@ Die Übersicht zeigt „n Fragen an dich“ zuerst in „Zu tun“, eigene offen
 **Für den Conductor**
 - `main` enthält inzwischen ledger-g47hp (Nachricht über ntfy). Die README-Deltas sind gegen diesen Stand geprüft, das Gate lief auf dem Stand davor (6516ec8d). Beim Zusammenführen gibt es nach einer Probe einen Textkonflikt: die Import-Zeile aus `./user-fixture.mjs` in `scripts/layout-states.mjs`, richtig sind beide Namen, `LENA_ID` und `notifications`.
 - Die Nachricht über ntfy öffnet heute die Adresse aus `BB_PUBLIC_URL`. Ob sie direkt auf `#/fragen` führen soll, steht in keiner der beiden Tasks.
+
+### Nach dem Review-Lauf (2026-12-23)
+
+- Behoben: Eine veraltete Liste des Kassenbuchs verdeckte die Frage, „Erledigt, weiter“ sendete dann nichts. Eine offene Eingabe (Memo, Payee) hält die Karte jetzt fest.
+- Neue Texte: „Frage ist erledigt“ und „Frage geht an <Name>“ als Sperrgrund, „Keine Frage gefunden“ am Ende, wenn BB die Nutzer nicht laden konnte.

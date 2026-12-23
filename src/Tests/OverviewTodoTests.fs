@@ -164,12 +164,14 @@ let todoTests =
                 todos { inputs with Month = Some (monthOf 120m [ category foodId "Lebensmittel" -1m None ]); NeedsReview = 1; Questions = asking romanUser lenaUser 1 }
             Expect.equal (targetsOf withDistribute) [ TodoReview; TodoCover foodId; TodoDistribute; TodoQuestions lenaUser.Id ] "4 am Ende"
 
-        // budgeting-q8m4z: Zu verteilen im Minus steht vor allem anderen, auch vor dem Durchgehen und den Kategorien im
-        // Minus; Eintrag 6 entfällt dann wie bisher.
-        testCase "0: Zu verteilen unter null steht als Ausgleichen an erster Stelle, vor 1 und 2" <| fun () ->
+        // budgeting-q8m4z: Zu verteilen im Minus steht direkt nach den Fragen an dich (ledger-g6jy5), vor dem Durchgehen und den
+        // Kategorien im Minus; Eintrag 6 entfällt dann wie bisher.
+        testCase "0: Zu verteilen unter null steht als Ausgleichen direkt nach den Fragen an dich, vor 1 und 2" <| fun () ->
             let month = monthOf -182.90m [ category foodId "Lebensmittel" -24.10m None; category clothesId "Kleidung" 143m None ]
             let all = todos { inputs with Month = Some month; NeedsReview = 3; Questions = asking romanUser lenaUser 1 }
-            Expect.equal (targetsOf all) [ TodoBalance (eur -182.90m); TodoReview; TodoCover foodId; TodoQuestions lenaUser.Id ] "0 zuerst, kein 6"
+            Expect.equal (targetsOf all) [ TodoBalance (eur -182.90m); TodoReview; TodoCover foodId; TodoQuestions lenaUser.Id ] "ohne Frage an dich zuerst, kein 6"
+            let asked = todos { inputs with Month = Some month; NeedsReview = 3; Questions = asking lenaUser romanUser 1 }
+            Expect.equal (targetsOf asked) [ TodoMyQuestions; TodoBalance (eur -182.90m); TodoReview; TodoCover foodId ] "nach der Frage an dich"
             let first = all.Head
             Expect.equal first.Title "Zu verteilen ist im Minus" "Text"
             Expect.equal first.Detail "-182,90 € · Geld aus Kategorien zurücknehmen" "Zeile 2"
@@ -738,6 +740,51 @@ let captureTests =
                 State.update failed opened |> snd |> dispatched |> List.contains (State.OverviewMsg ReloadRequested)
             Expect.isTrue (reloads Overview) "auf der Übersicht"
             Expect.isFalse (reloads Ledger) "im Kassenbuch"
+
+        // Bug (Review zu ledger-g6jy5): scheiterte die Liste der Nutzer und kannte das Gerät eine Id, die in keiner Frage
+        // vorkommt, stand „Alles erledigt“ da, obwohl Fragen offen sind.
+        testCase "Scheitert die Liste der Nutzer und nennt keine Frage den Nutzer des Geräts, zählt jede offene Frage" <| fun () ->
+            let titles (device: User) (answer: Result<User list, string>) =
+                let root = rootModel Overview
+                let users = Components.Settings.Users.initFor (Some device.Id)
+                let start =
+                    { root with
+                        Settings = { root.Settings with Users = users }
+                        Overview = { loaded with Questions = Success (entriesOf (asking romanUser lenaUser 1)) } }
+                let msg = Components.Settings.Types.UsersMsg (Components.Settings.Users.Loaded (users.ReadVersion, answer))
+                let model, _ = State.update (State.SettingsMsg msg) start
+                match todoState model.Overview with
+                | TodosShown list -> list |> List.map (fun todo -> todo.Title)
+                | other -> failtestf "Liste erwartet: %A" other
+            let everyone = [ romanUser; lenaUser; maxUser ]
+            Expect.equal (titles maxUser (Error "weg")) [ "1 Frage an Lena offen" ] "unbekannt: die Frage zählt"
+            Expect.equal (titles lenaUser (Error "weg")) [ "1 Frage an dich" ] "gefragt: bekannt"
+            Expect.equal (titles romanUser (Error "weg")) [ "1 Frage an Lena offen" ] "hat gefragt: bekannt"
+            Expect.equal (titles maxUser (Ok everyone)) [] "mit Liste ist Max bekannt, die Frage geht ihn nichts an"
+
+        // Bug (Review zu ledger-g6jy5): antwortete der Server erst nach der Rückkehr zur Übersicht, blieb „1 Frage an dich“ stehen.
+        testCase "Eine Antwort zur Frage lädt die offene Übersicht neu, auch eine gescheiterte, auf anderen Seiten nicht" <| fun () ->
+            let id = (questionEntry 1).Id
+            let outcome = lenaAsked id
+            let undo = undoLenaAsked id
+            let answers =
+                [ Components.Ledger.Types.QuestionAnswered (id, Components.Ledger.Types.AskUser lenaUser, Ok outcome)
+                  Components.Ledger.Types.QuestionAnswered (id, Components.Ledger.Types.AskUser lenaUser, Error Components.Ledger.Types.QuestionAnswerLost)
+                  Components.Ledger.Types.QuestionUndone (undo, Ok outcome)
+                  Components.Ledger.Types.QuestionUndone (undo, Error (Components.Ledger.Types.QuestionRejected "Grund"))
+                  Components.Ledger.Types.QuestionBatchDone (Components.Ledger.Types.BatchAsk lenaUser, Error Components.Ledger.Types.QuestionAnswerLost)
+                  Components.Ledger.Types.QuestionBatchUndone (Error Components.Ledger.Types.QuestionAnswerLost) ]
+            for answer in answers do
+                let reloads (page: Page) =
+                    State.update (State.LedgerMsg answer) (rootModel page) |> snd |> dispatched |> List.contains (State.OverviewMsg ReloadRequested)
+                Expect.isTrue (reloads Overview) $"Übersicht: {answer}"
+                Expect.isFalse (reloads Questions) $"Fragen an dich: {answer}"
+
+        testCase "Wer das Durchgehen oder Fragen an dich verlässt, schließt die Karte im Kassenbuch" <| fun () ->
+            for page, path in [ Review, "review"; Questions, "fragen" ] do
+                let leaving (target: string list) = State.update (State.UrlChanged target) (rootModel page) |> snd |> dispatched
+                Expect.contains (leaving []) (State.LedgerMsg Components.Ledger.Types.ReviewLeft) $"{page} zur Übersicht"
+                Expect.isFalse (leaving [ path ] |> List.contains (State.LedgerMsg Components.Ledger.Types.ReviewLeft)) $"{page} bleibt"
 
         // Bug (Review ledger-s1weh): das Formular trug beim Öffnen fest, ob nach dem Anlegen das Detail kommt. Am PC im
         // Kassenbuch begonnen und auf der Übersicht gespeichert, lud es das Detail im Kassenbuch; aus der Übersicht

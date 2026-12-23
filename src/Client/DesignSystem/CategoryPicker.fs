@@ -736,8 +736,10 @@ let private Content (input: ContentProps) =
 // ============================================
 
 /// Der Inhalt der Popover mit Haken an der aktuellen Kategorie.
-let private popoverChildren (props: CategoryPickerProps) : ReactElement list =
-    [ Content { Picker = props; FocusSearch = true; ListClass = "max-h-72 overflow-y-auto"; MarkCurrent = true; FooterHint = Some popoverFooterHint } ]
+let private popoverChildrenWith (listClass: string) (props: CategoryPickerProps) : ReactElement list =
+    [ Content { Picker = props; FocusSearch = true; ListClass = listClass; MarkCurrent = true; FooterHint = Some popoverFooterHint } ]
+
+let private popoverChildren (props: CategoryPickerProps) : ReactElement list = popoverChildrenWith "max-h-72 overflow-y-auto" props
 
 /// Hülle für den PC: Popover unter dem Auslöser. Der Aufrufer stellt den Auslöser in einen
 /// `position:relative`-Wrapper (siehe `FilterPopover`). Esc oder ein Klick außerhalb
@@ -748,11 +750,15 @@ let popoverWithWidth (widthClassName: string) (isOpen: bool) (props: CategoryPic
         (popoverChildren props)
 
 /// Wie `popoverWithWidth`, rückt beim Öffnen ins Bild: für ein Feld in einer Karte, die selbst scrollt („Fragen an dich“
-/// am PC, ledger-g6jy5).
+/// am PC, ledger-g6jy5). Höher als der Platz wird es nicht (`100cqh`, dahinter 8 px Luft): die Liste gibt nach und scrollt,
+/// Suche, Fußzeile und Rand bleiben sichtbar. Der Platz ist der Vorfahr mit `[container-type:size]`; er braucht eine feste
+/// Höhe von außen (`flex-1 min-h-0`), sein Inhalt zählt dafür nicht.
 let popoverRevealed (widthClassName: string) (isOpen: bool) (props: CategoryPickerProps) : ReactElement =
     FilterPopover.viewRevealed
-        { IsOpen = isOpen; OnClose = props.OnClose; WidthClassName = widthClassName }
-        (popoverChildren props)
+        { IsOpen = isOpen
+          OnClose = props.OnClose
+          WidthClassName = widthClassName + " flex max-h-[calc(100cqh-0.5rem)] flex-col *:min-h-0" }
+        (popoverChildrenWith "min-h-0 max-h-72 overflow-y-auto" props)
 
 /// Das Popover für die Auswahl-Leiste (ledger-w29y6): öffnet über dem Auslöser und
 /// rechtsbündig mit ihm (die Leiste sitzt fest am unteren Bildschirmrand) und markiert keine

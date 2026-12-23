@@ -129,3 +129,9 @@ Die Handänderungen stehen nur in den Dateien, weil `--hand` alle Paare auf eine
 ## Nachtrag 2026-12-23 (ledger-g47hp)
 
 Punkt 9 (Web-Push-Kanal in `infrastructure`) gilt nicht mehr. Nachrichten gehen über ntfy (ADR 0123): kein VAPID, keine Abos in SQLite, kein Handler im Service Worker. Es bleibt dabei, dass der Text fest ist und keine Beträge oder Bankdaten nennt. Den Verlust der Bankverbindung meldet BB weiterhin nicht, das ist banking-import-r9tfx; diese Task baut dann auf dem Kanal aus ADR 0123 auf. infrastructure-jsys4 ist damit abgelöst.
+
+### Nach dem Review-Lauf (2026-12-23)
+
+- `npm run skizze:vergleich -- ledger-g47hp` meldet jetzt je Breite drei Unterschiede: „Kopiert“ steht direkt unter dem Thema auf einem festen Platz (`role="status"`), den die Skizze nicht zeigt. Die Karte ist dadurch 22 px höher, dafür springen die Knöpfe nicht.
+- „Neues Thema erzeugt“ steht in Grün, darunter in Gelb „In ntfy neu abonnieren, sonst kommt nichts an.“
+- Der Takt prüft direkt vor dem Senden, ob Empfänger und Thema noch gelten.

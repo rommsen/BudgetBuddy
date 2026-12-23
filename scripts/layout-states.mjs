@@ -1080,12 +1080,14 @@ export async function mockReview(page, queue) {
 }
 
 /// „Fragen an dich“ (ledger-g6jy5) auf Lenas Gerät: Roman hat zu jeder Buchung aus `queue` gefragt, die Schlange kommt in
-/// dieser Folge. Sonst wie `mockReview`; „Roman fragen“ gibt die Frage an Roman zurück.
+/// dieser Folge. Sonst wie `mockReview`; „Roman fragen“ gibt die Frage an Roman zurück. Zu prüfen ist nichts: lädt die Seite
+/// die Schlange des Durchgehens statt der Fragen, bleibt sie leer.
 export async function mockQuestions(page, queue, askedAt) {
   await rememberUser(page, LENA_ID);
   const [roman, lena] = USERS;
   const asked = queue.map((e, i) => ({ ...e, OpenQuestion: openQuestion(guid(9600 + i), roman, lena, askedAt) }));
   const state = await mockReview(page, asked);
+  await page.route("**/api/LedgerApi/getReviewQueue", (r) => json(r, []));
   const change = (id, question) => {
     const before = state.byId.get(id).OpenQuestion;
     state.byId.set(id, { ...state.byId.get(id), OpenQuestion: question });
@@ -1112,6 +1114,45 @@ export async function mockQuestions(page, queue, askedAt) {
   });
   return state;
 }
+
+/// „Fragen an dich“ (ledger-g6jy5) füllt an jeder Breite den Platz und scrollt nicht, der Hauptknopf steht im Bild. Am PC
+/// öffnet die Kategorie-Auswahl in der Karte, die selbst scrollt: sie steht ganz darin, samt Fußzeile und Rand (Bug aus dem
+/// Review: bei 1024 × 768 war sie unten abgeschnitten).
+const checkQuestionsPage = async (page, { mobile }) => {
+  const full = page.viewportSize();
+  const sizes = mobile ? [full, { width: NARROW_WIDTH, height: full.height }] : [full, { width: 1024, height: 768 }];
+  await page.locator('[data-testid="questions-suggestions"]').waitFor();
+  for (const size of sizes) {
+    const where = `Fragen an dich @ ${size.width} × ${size.height}`;
+    await page.setViewportSize(size);
+    await settle(page, { where });
+    const box = await page.evaluate(() => {
+      const root = document.scrollingElement;
+      return { page: root.scrollHeight, wide: root.scrollWidth, main: document.querySelector('[data-testid="questions-done"]').getBoundingClientRect().bottom };
+    });
+    if (box.page > size.height) throw new Error(`${where}: Seite ist ${box.page} px hoch`);
+    if (box.wide > size.width) throw new Error(`${where}: seitliches Scrollen (${box.wide} px)`);
+    if (box.main > size.height) throw new Error(`${where}: Hauptknopf endet bei ${box.main} px`);
+    if (mobile) continue;
+    await page.locator('[data-testid="questions-category"]').click();
+    await page.locator('[data-testid="category-picker-footer-hint"]').waitFor();
+    await settle(page, { where: `${where}, Kategorie` });
+    const picker = await page.evaluate(() => {
+      const rect = (selector) => {
+        const { top, bottom } = document.querySelector(selector).getBoundingClientRect();
+        return { top, bottom };
+      };
+      return { card: rect('[data-testid="questions-card"]'), layer: rect('[data-layer="popover"]'), foot: rect('[data-testid="category-picker-footer-hint"]'), list: rect('[data-layer="popover"] [role="listbox"]') };
+    });
+    const { card, layer, foot, list } = picker;
+    if (layer.top < card.top || layer.bottom > card.bottom || foot.bottom > layer.bottom || list.bottom > foot.top)
+      throw new Error(`${where}: Auswahl der Kategorie abgeschnitten (${JSON.stringify(picker)})`);
+    if (list.bottom - list.top < 100) throw new Error(`${where}: Liste nur ${list.bottom - list.top} px hoch`);
+    await page.keyboard.press("Escape");
+    await page.locator('[data-layer="popover"]').waitFor({ state: "detached" });
+  }
+  await page.setViewportSize(full);
+};
 
 const reviewOpen = (testId) => async (page) => page.locator(`[data-testid="${testId}"]`).first().waitFor();
 /// Das Durchgehen mit offenen „Details“ (ledger-hme9k): am Handy das Detail-Sheet, am PC das Panel neben der Karte.
@@ -2401,7 +2442,7 @@ export const STATES = [
       const notify = page.getByTestId("settings-notify");
       await page.route("**/api/NotificationsApi/renewNotificationTopic", (r) => json(r, { Ok: notifications({ Topic: "m".repeat(22), Problem: "ntfy hat die letzte Nachricht abgelehnt (Status 403). BB sendet wieder nach einer Testnachricht oder mit einem neuen Thema." }) }));
       await notify.getByTestId("notify-new-topic").click();
-      await notify.getByText("Neues Thema, bitte in ntfy neu abonnieren").waitFor();
+      await notify.getByText("In ntfy neu abonnieren, sonst kommt nichts an.").waitFor();
       const persons = page.getByTestId("settings-persons");
       await persons.getByRole("button", { name: "Max Beispiel umbenennen" }).click();
       await persons.getByRole("textbox", { name: "Max Beispiel umbenennen" }).waitFor();
@@ -2660,11 +2701,16 @@ export const STATES = [
   // Hinweis zur offenen Rückfrage, Duplikat-Karte und Endansicht; „Passt, weiter“ (bzw. der Hauptknopf der Karte) ohne Scrollen.
   {
     name: "durchgehen-karte",
-    route: "/review",
+    // Zuerst dieselbe Karte als „Fragen an dich“ auf Lenas Gerät (`checkQuestionsPage`), kein eigener Zustand
+    // (`MAX_LAYOUT_STATES`). Gemessen wird danach das Durchgehen.
+    route: "/fragen",
     widths: [HANDY_WIDTH, PC_WIDTH],
-    // ledger-xbgv2: die Karte trägt dazu den Zustand „Ersetzt die Gegenbuchung vom … · Rückgängig“ unter dem Feld.
-    mock: (page) => mockReview(page, [{ ...REVIEW_QUEUE.plain, ReplacedCounterpartDate: "2025-03-10T00:00:00.0000000" }]),
-    open: async (page) => {
+    mock: (page) => mockQuestions(page, [REVIEW_QUEUE.memoLong]),
+    open: async (page, { mobile }) => {
+      await checkQuestionsPage(page, { mobile });
+      // ledger-xbgv2: die Karte trägt dazu den Zustand „Ersetzt die Gegenbuchung vom … · Rückgängig“ unter dem Feld.
+      await mockReview(page, [{ ...REVIEW_QUEUE.plain, ReplacedCounterpartDate: "2025-03-10T00:00:00.0000000" }]);
+      await page.evaluate(() => (location.hash = "#/review"));
       await reviewOpen("review-card")(page);
       await page.locator('[data-testid="review-takeover"]').filter({ visible: true }).first().waitFor();
     },

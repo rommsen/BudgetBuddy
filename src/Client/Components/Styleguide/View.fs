@@ -4231,7 +4231,7 @@ let private ExplanationDemo () =
 
 let private reviewCardSection =
     section "29. Durchgehen (Karte für Karte)" [
-        note "ReviewCard: Fortschritt 4 px (Spur border, Füllung Akzent), die Karte des Durchgehens (Radius 14 px, Hinweis und Trefferzeile 12 px) mit Payee und Betrag in 20 px, die Duplikat-Karte mit gelbem Rand („braucht dich“) und die Tastenleiste am PC mit kbd-Kästchen. Höchstens drei Schriftgrößen je Ansicht (§7.14): 20 px, 16/14 px, 12 px."
+        note "ReviewCard: Fortschritt 4 px (Spur border, Füllung Akzent), die Karte des Durchgehens (Radius 14 px, Hinweis und Trefferzeile 12 px) mit Payee und Betrag in 20 px, die Duplikat-Karte mit gelbem Rand („braucht dich“) und die Tastenleiste am PC mit kbd-Kästchen. Drei Schriftgrößen je Ansicht (§7.14): 20 px, 16 px am Handy bzw. 14 px am PC, 12 px. Bei „Fragen an dich“ kommt am Handy als vierte die Zeile „Roman fragt dich“ mit 14 px dazu (ReviewCard.askedBy, Skizze)."
         subTitle "ReviewCard.progress"
         Html.div [ prop.className "max-w-md"; prop.children [ ReviewCard.progress "review" 30.0 (Some "4 von 10") ] ]
         subTitle "ReviewCard.skeleton"
