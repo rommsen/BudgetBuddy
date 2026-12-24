@@ -488,27 +488,31 @@ let amount (value: decimal) (currency: string) (muted: bool) : ReactElement =
 /// `onClick = None` sperrt den Knopf vorübergehend (etwa solange ein Aufruf läuft): `aria-disabled`,
 /// ohne Wirkung und ohne Hover, der Pfeil gedämpft wie beim gesperrten `pickerArrow` (`opacity-40`).
 /// Der Fokus bleibt, deshalb kein `disabled`.
-let amountButton (value: decimal) (currency: string) (label: string) (onClick: (unit -> unit) option) : ReactElement =
+/// `lockedHint`: gesperrt, solange daneben eine andere Eingabe offen ist (ledger-t5qsd): der ganze Knopf gedämpft wie
+/// `rowAction`, ohne Wirkung, der Grund als `title`; der Name bleibt.
+let amountButton (value: decimal) (currency: string) (label: string) (lockedHint: string option) (onClick: (unit -> unit) option) : ReactElement =
     let name = $"{label}, {Money.entryAmountText value currency}"
-    let disabled = onClick.IsNone
+    let held = lockedHint.IsSome
+    let disabled = held || onClick.IsNone
     Html.button [
         prop.type'.button
         prop.custom ("data-testid", "detail-amount-edit")
         prop.ariaLabel name
-        prop.title name
+        prop.title (lockedHint |> Option.defaultValue name)
         prop.custom ("aria-disabled", (if disabled then "true" else "false"))
         prop.className (
             $"-ml-1 inline-flex {TouchTargets.mobileMinHeight} md:min-h-11 items-center gap-2 rounded-lg px-1 " +
             "transition-colors touch-manipulation " +
-            (if disabled then "cursor-not-allowed" else "hover:bg-surface-hover")
+            (if disabled then "cursor-not-allowed" else "hover:bg-surface-hover") +
+            (if held then " opacity-40" else "")
         )
         prop.onClick (fun e ->
             e.stopPropagation ()
-            onClick |> Option.iter (fun click -> click ()))
+            if not disabled then onClick |> Option.iter (fun click -> click ()))
         prop.children [
             amount value currency false
             Html.span [
-                prop.className (Colors.textMuted + (if disabled then " opacity-40" else ""))
+                prop.className (Colors.textMuted + (if disabled && not held then " opacity-40" else ""))
                 prop.ariaHidden true
                 prop.children [ Icons.chevronRight Icons.SM Icons.Default ]
             ]
@@ -875,8 +879,11 @@ let notice (props: NoticeProps) : ReactElement =
 // ============================================
 
 /// Eine Feldzeile: Bezeichnung links, Wert rechts, optional ein Knopf dahinter
-/// (Filter-Knopf, ab v2 der Pfeil des Kategorie-Pickers). `testId` benennt die Zeile.
-let fieldRowWith
+/// (Filter-Knopf, ab v2 der Pfeil des Kategorie-Pickers). `testId` benennt die Zeile. `heldBy`: daneben ist eine andere
+/// Eingabe offen (ledger-t5qsd), der Wert ist gedämpft, die Zeile nennt den Grund als `title` und wirkt nicht; was
+/// dahinter steht („alle zeigen“, Pfeil), sperrt der Aufrufer selbst.
+let fieldRowHeld
+    (heldBy: string option)
     (onClick: (unit -> unit) option)
     (testId: string)
     (label: string)
@@ -887,21 +894,25 @@ let fieldRowWith
         prop.custom ("data-testid", testId)
         prop.className (
             $"flex min-h-14 items-center gap-3 px-4 detail-inset detail-line py-2 border-b {Borders.subtle}"
-            + (if onClick.IsSome then " cursor-pointer" else "")
+            + (if onClick.IsSome && heldBy.IsNone then " cursor-pointer" else "")
         )
+        match heldBy with
+        | Some reason -> prop.title reason
+        | None -> ()
         match onClick with
-        | Some click ->
+        | Some click when heldBy.IsNone ->
             prop.onClick (fun _ -> click ())
             // Ein offenes Popover schließt bei einem Mausdruck außerhalb. Gehört der Druck zu
             // dieser Zeile, soll der Klick es schalten und nicht erst schließen und neu öffnen.
             prop.onMouseDown (fun e -> e.stopPropagation ())
-        | None -> ()
+        | _ -> ()
         prop.children [
             Html.span [ prop.className $"shrink-0 {FontSizes.sm} {Colors.textMuted}"; prop.text label ]
             Html.div [
                 prop.className "flex min-w-0 flex-1 items-center justify-end gap-1 text-right"
                 prop.children [
-                    value
+                    if heldBy.IsSome then Html.div [ prop.className "flex min-w-0 opacity-40"; prop.children [ value ] ]
+                    else value
                     match trailing with
                     | Some button -> button
                     | None -> ()
@@ -909,6 +920,10 @@ let fieldRowWith
             ]
         ]
     ]
+
+/// `fieldRowHeld` ohne Sperre.
+let fieldRowWith onClick testId label value trailing : ReactElement =
+    fieldRowHeld None onClick testId label value trailing
 
 let fieldRow (testId: string) (label: string) (value: ReactElement) (trailing: ReactElement option) : ReactElement =
     fieldRowWith None testId label value trailing

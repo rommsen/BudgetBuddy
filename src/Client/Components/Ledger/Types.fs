@@ -2557,6 +2557,15 @@ let isReviewCard (model: Model) (entryId: Guid) : bool =
 let entryInputOpen (model: Model) : bool =
     model.MemoEdit.IsSome || model.AmountEdit.IsSome || model.PayeeEdit.IsSome || model.SplitEditor.IsSome
 
+/// Der Grund an jedem Knopf, den eine offene Eingabe sperrt: Kartenwechsel im Durchgehen (ledger-cyd1t, ledger-qbt3r) und
+/// die übrigen Eingaben an der Buchung (ledger-t5qsd). Höchstens eine ist offen. Rein.
+let inputHeldTitle (model: Model) : string option =
+    if model.SplitEditor.IsSome then Some "Erst die Aufteilung speichern oder abbrechen"
+    elif model.MemoEdit.IsSome then Some "Erst das Memo speichern oder abbrechen"
+    elif model.AmountEdit.IsSome then Some "Erst den Betrag speichern oder abbrechen"
+    elif model.PayeeEdit.IsSome then Some "Erst den Payee speichern oder abbrechen"
+    else None
+
 /// Verwirft jede offene Eingabe an der Buchung („Ansehen“ an der Meldung „Seite nicht gewechselt“). Rein.
 let dropEntryInput (model: Model) : Model =
     { model with MemoEdit = None; AmountEdit = None; PayeeEdit = None; SplitEditor = None }

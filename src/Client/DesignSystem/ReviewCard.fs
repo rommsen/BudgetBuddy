@@ -93,21 +93,34 @@ let metaAttention (text: string) : ReactElement =
 /// Der Payee groß und halbfett. Mit `onClick` ein Knopf (Payee ändern), sonst Text. Der Name des Knopfs
 /// ist `ariaLabel` mit dem sichtbaren Payee dahinter („Payee ändern: Amazon“), damit Sprachsteuerung
 /// ihn über das sichtbare Wort findet. `missing`: statt eines Payees steht der Platzhalter („ohne Payee“),
-/// gedämpft wie in Liste und Detail (ledger-pkrwd).
-let payee (ids: string) (text: string) (missing: bool) (ariaLabel: string) (onClick: (unit -> unit) option) : ReactElement =
+/// gedämpft wie in Liste und Detail (ledger-pkrwd). `heldBy`: an der Buchung ist eine Eingabe offen (ledger-t5qsd), der
+/// Knopf bleibt mit `aria-disabled` stehen (Höhe und Fokus bleiben), wirkt nicht und nennt den Grund als `title`.
+let payeeHeld (heldBy: string option) (ids: string) (text: string) (missing: bool) (ariaLabel: string) (onClick: (unit -> unit) option) : ReactElement =
     let tone = if missing then Colors.textMuted else Colors.textPrimary
     let cls = $"{FontSizes.placeTitle} {FontWeights.semibold} {tone} min-w-0 break-words"
-    match onClick with
-    | Some click ->
+    if heldBy.IsNone && onClick.IsNone then
+        Html.p [ prop.custom ("data-testid", $"{ids}-payee"); prop.className cls; prop.text text ]
+    else
         Html.button [
             prop.type' "button"
             prop.custom ("data-testid", $"{ids}-payee")
             prop.ariaLabel $"{ariaLabel}: {text}"
-            prop.className $"{cls} -mx-1 px-1 text-left {Radius.sm} {TouchTargets.mobileMinHeight} md:min-h-0 hover:bg-surface-hover touch-manipulation"
-            prop.onClick (fun _ -> click ())
+            match heldBy with
+            | Some reason ->
+                prop.title reason
+                prop.custom ("aria-disabled", "true")
+            | None -> ()
+            prop.className (
+                $"{cls} -mx-1 px-1 text-left {Radius.sm} {TouchTargets.mobileMinHeight} md:min-h-0 touch-manipulation "
+                + (if heldBy.IsSome then "cursor-not-allowed" else "hover:bg-surface-hover")
+            )
+            prop.onClick (fun _ -> if heldBy.IsNone then onClick |> Option.iter (fun click -> click ()))
             prop.text text
         ]
-    | None -> Html.p [ prop.custom ("data-testid", $"{ids}-payee"); prop.className cls; prop.text text ]
+
+/// `payeeHeld` ohne Sperre.
+let payee ids text missing ariaLabel onClick : ReactElement =
+    payeeHeld None ids text missing ariaLabel onClick
 
 /// Klassen des Betrags der Karte: groß in Mono, ein Eingang 600 in `success-soft`, eine Ausgabe 500 neutral (Ton der Buchung,
 /// ADR 0049 Nachtrag 2026-12-14, ledger-gssdy).
@@ -146,14 +159,19 @@ and fieldNeeding (need: bool) (testId: string) (label: string) (value: string op
 
 /// Wie `field` in einem Zustand (`FieldState`): ruhig, „braucht dich“ oder leuchtend nach einer Wahl.
 and fieldIn (state: FieldState) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
-    fieldWith Colors.attention state testId label value placeholder isOpen onClick
+    fieldWith Colors.attention state None testId label value placeholder isOpen onClick
 
 /// Ein Feld, das leer bleiben darf („Memo“ bei „Fragen an dich“, Skizze ledger-g6jy5): der Platzhalter steht in
 /// `text-secondary` statt in Gelb.
 and optionalField (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
-    fieldWith Colors.textSecondary FieldRest testId label value placeholder isOpen onClick
+    optionalFieldHeld None testId label value placeholder isOpen onClick
 
-and private fieldWith (placeholderTone: string) (state: FieldState) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
+/// `optionalField`, solange an der Buchung eine Eingabe offen ist (`heldBy`, ledger-t5qsd): ein Knopf mit `aria-disabled`,
+/// Fokus und Maße bleiben, der Pfeil ist gedämpft, ein Tipp wirkt nicht, der Grund steht als `title`.
+and optionalFieldHeld (heldBy: string option) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
+    fieldWith Colors.textSecondary FieldRest heldBy testId label value placeholder isOpen onClick
+
+and private fieldWith (placeholderTone: string) (state: FieldState) (heldBy: string option) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
     let content =
         [ Html.span [
               prop.className "flex min-w-0 flex-1 flex-col"
@@ -164,7 +182,9 @@ and private fieldWith (placeholderTone: string) (state: FieldState) (testId: str
                   | None -> Truncate.text $"text-base md:text-sm {placeholderTone}" placeholder
               ]
           ]
-          if onClick.IsSome then Icons.chevronRight Icons.SM Icons.Default ]
+          if onClick.IsSome then
+              if heldBy.IsSome then Html.span [ prop.className "inline-flex shrink-0 opacity-40"; prop.children [ Icons.chevronRight Icons.SM Icons.Default ] ]
+              else Icons.chevronRight Icons.SM Icons.Default ]
     let baseCls = "input-field w-full flex items-center gap-3 px-4 py-2 min-h-[52px] text-left"
     let cls =
         match state with
@@ -178,8 +198,13 @@ and private fieldWith (placeholderTone: string) (state: FieldState) (testId: str
             prop.custom ("data-testid", testId)
             prop.custom ("aria-haspopup", "dialog")
             prop.custom ("aria-expanded", (if isOpen then "true" else "false"))
-            prop.className $"{cls} touch-manipulation"
-            prop.onClick (fun _ -> click ())
+            match heldBy with
+            | Some reason ->
+                prop.title reason
+                prop.custom ("aria-disabled", "true")
+            | None -> ()
+            prop.className ($"{cls} touch-manipulation" + (if heldBy.IsSome then " cursor-not-allowed" else ""))
+            prop.onClick (fun _ -> if heldBy.IsNone then click ())
             prop.children content
         ]
     | None -> Html.div [ prop.custom ("data-testid", testId); prop.className cls; prop.children content ]

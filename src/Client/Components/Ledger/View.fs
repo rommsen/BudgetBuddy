@@ -1287,13 +1287,32 @@ let deleteFailureFor (model: Model) (entry: LedgerEntryView) : string option =
 /// Der Satz unter „Buchung löschen“ nach einem Fehler.
 let deleteFailureText (reason: string) : string = $"Nicht gelöscht: {reason}"
 
-/// Die Nachricht des Betrags-Knopfs im Kopf, oder `None`, wenn er nichts öffnen darf
-/// (`State.amountEditOpenable`, ledger-m7mye, ADR 0092).
+/// Der Grund am gesperrten Payee: die eigene Sperre, sonst die offene Eingabe (ledger-t5qsd). Rein.
+let payeeLockHint (model: Model) (entry: LedgerEntryView) : string option =
+    payeeLockFor entry |> Option.orElse (inputHeldTitle model)
+
+/// Der Grund an „Aufteilen“ bzw. „Ändern“, in derselben Reihenfolge wie `payeeLockHint`. Rein.
+let splitActionLockHint (model: Model) (entry: LedgerEntryView) : string option =
+    splitLockReason entry |> Option.orElse (inputHeldTitle model)
+
+/// Der Grund an der Memo-Aktion, in derselben Reihenfolge wie `payeeLockHint`. Rein.
+let memoLockHint (model: Model) (entry: LedgerEntryView) : string option =
+    (memoActionFor entry).DisabledReason |> Option.orElse (inputHeldTitle model)
+
+/// Der Grund an der Kategorie-Zeile einer aufgeteilten Buchung bei offener Eingabe: sie öffnet den Split-Editor. Die
+/// Auswahl einer nicht aufgeteilten Buchung bleibt frei (ledger-t5qsd). Rein.
+let categoryHeldTitle (model: Model) (entry: LedgerEntryView) : string option =
+    match categoryLockFor entry with
+    | CategoryOpensSplitEditor when not (entryOutsideBudget (accountOnBudget model.Accounts) entry) -> inputHeldTitle model
+    | _ -> None
+
 /// Die Nachricht eines Tipps auf die Payee-Zeile: öffnet die Payee-Auswahl, wenn der Payee sich
 /// ändern lässt und gerade kein Aufruf läuft, sonst nichts (ledger-fxt09).
 let payeeEditMsg (model: Model) (entry: LedgerEntryView) : Msg option =
     if Components.Ledger.State.payeeEditOpenable model entry then Some (OpenPayeeEdit entry.Id) else None
 
+/// Die Nachricht des Betrags-Knopfs im Kopf, oder `None`, wenn er nichts öffnen darf
+/// (`State.amountEditOpenable`, ledger-m7mye, ADR 0092).
 let amountEditMsg (model: Model) (entry: LedgerEntryView) : Msg option =
     if Components.Ledger.State.amountEditOpenable model entry then Some (OpenAmountEdit entry.Id)
     else None
@@ -1367,6 +1386,7 @@ let private detailAmountRow (dispatch: Msg -> unit) (model: Model) (entry: Ledge
                 entry.Amount.Amount
                 entry.Amount.Currency
                 amountEditLabel
+                (inputHeldTitle model)
                 (amountEditMsg model entry |> Option.map (fun msg -> fun () -> dispatch msg))
     React.Fragment [
         Html.div [
@@ -1434,7 +1454,8 @@ let categoryArrowMsg (model: Model) (entry: LedgerEntryView) : Msg option =
     | CategoryEditable ->
         if model.CategoryPickerFor = Some entry.Id then Some CloseCategoryPicker
         else Some (OpenCategoryPicker entry.Id)
-    // Bei einer Split-Buchung öffnet der Pfeil den Split-Editor (ledger-pafkp).
+    // Bei einer Split-Buchung öffnet der Pfeil den Split-Editor (ledger-pafkp), nicht neben einer offenen Eingabe.
+    | CategoryOpensSplitEditor when entryInputOpen model -> None
     | CategoryOpensSplitEditor -> Some (OpenSplitEditor entry.Id)
     | _ -> None
 
@@ -1549,7 +1570,8 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
     let isOnBudget = accountOnBudget model.Accounts
     let outside = entryOutsideBudget isOnBudget entry
     let pickerOpen = model.CategoryPickerFor = Some entry.Id
-    let lock = categoryLockFor entry
+    let heldBy = categoryHeldTitle model entry
+    let arrowHint = categoryLockHint (categoryLockFor entry) |> Option.orElse heldBy
     let arrowMsg = categoryArrowMsg model entry
     let onArrow = fun () -> arrowMsg |> Option.iter dispatch
     let pickerProps = detailPickerProps dispatch model entry
@@ -1559,7 +1581,8 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
             // leuchtet die Zeile kurz (ledger-p5y9s).
             prop.className ("relative" + (if noteFlashing model entry AtCategory then " " + Feedback.flash else ""))
             prop.children [
-                Detail.fieldRowWith
+                Detail.fieldRowHeld
+                    heldBy
                     (if arrowMsg.IsSome then Some onArrow else None)
                     "detail-category"
                     "Kategorie"
@@ -1572,7 +1595,7 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                                 Detail.showAllLink label (fun () -> dispatch (FilterByRowCategory categoryId))
                             | _ -> ()
                             if outside then Detail.pickerArrowSpacer ()
-                            else Detail.pickerArrow categoryArrowLabel pickerOpen (categoryLockHint lock) onArrow
+                            else Detail.pickerArrow categoryArrowLabel pickerOpen arrowHint onArrow
                         ]
                     ))
                 match categoryPickerPlacement model.DetailForm with
@@ -1681,8 +1704,9 @@ let private questionBlock (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 
 /// Die Knopfzeile unter den Feldern (Prototyp Version 17 `.btnrow`, ledger-zfj78): „Aufteilen“ (bei einer
 /// aufgeteilten Buchung „Ändern“) öffnet den Split-Editor und ersetzt das Feld Split; „<Name> fragen“ mit Flagge (ab drei
-/// Nutzern „Fragen“ mit Auswahl darunter) bzw. „Frage zurücknehmen“. Gesperrte Knöpfe nennen ihren Grund darunter. Auf
-/// einem Konto außerhalb des Budgets steht nur „fragen“ da, über die ganze Breite (ledger-hhgab).
+/// Nutzern „Fragen“ mit Auswahl darunter) bzw. „Frage zurücknehmen“. Gesperrte Knöpfe nennen ihren Grund darunter, eine
+/// offene Eingabe daneben nur im `title` (ledger-t5qsd). Auf einem Konto außerhalb des Budgets steht nur „fragen“ da, über
+/// die ganze Breite (ledger-hhgab).
 let private detailActionRow
     (dispatch: Msg -> unit)
     (model: Model)
@@ -1699,7 +1723,7 @@ let private detailActionRow
                   "detail-split-action"
                   (SplitLogic.splitActionLabel entry)
                   None
-                  splitLock
+                  (splitActionLockHint model entry)
                   false
                   (fun () -> splitActionMsg isOnBudget entry |> Option.iter dispatch)
           // Nach „fragen“ wechselt der Knopf die Beschriftung und leuchtet kurz (ledger-enjex): er ist selbst die
@@ -1730,10 +1754,9 @@ let private detailActionRow
           | _ -> () ]
 
 /// Die Nachricht der Memo-Aktion ("Memo hinzufügen" bzw. "Bearbeiten"): `None`, wenn sie
-/// gesperrt ist oder gerade ein Aufruf läuft (ledger-fa1fp, ADR 0062).
+/// gesperrt ist, eine Eingabe offen ist oder gerade ein Aufruf läuft (ledger-fa1fp, ADR 0062).
 let memoActionMsg (model: Model) (entry: LedgerEntryView) : Msg option =
-    let action = memoActionFor entry
-    if action.DisabledReason.IsSome || (model.MemoRows |> Map.tryFind entry.Id) = Some MemoSending then None
+    if (memoLockHint model entry).IsSome || (model.MemoRows |> Map.tryFind entry.Id) = Some MemoSending then None
     else Some (StartMemoEdit entry.Id)
 
 /// Der Text der Memo-Aktion ohne Memo (Prototyp Version 17, Skizze ledger-vf5h6): „hinzufügen ›“.
@@ -1795,7 +1818,7 @@ let private memoField
                 "detail-memo-action"
                 (if memo.IsSome then "Bearbeiten" else memoEmptyText)
                 action.Label
-                (if openMsg.IsSome then None else Some (action.DisabledReason |> Option.defaultValue action.Label))
+                (if openMsg.IsSome then None else Some (memoLockHint model entry |> Option.defaultValue action.Label))
                 (fun () -> openMsg |> Option.iter dispatch))
             [ match memo with
               | Some text -> Detail.blockText textColor text
@@ -1928,7 +1951,8 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
               Html.div [
                   prop.className (if noteFlashing model entry AtPayee then Feedback.flash else "")
                   prop.children [
-                      Detail.fieldRowWith
+                      Detail.fieldRowHeld
+                          (if (payeeLockFor entry).IsSome then None else inputHeldTitle model)
                           (payeeOpenMsg |> Option.map (fun msg -> fun () -> dispatch msg))
                           "detail-payee"
                           "Payee"
@@ -1943,7 +1967,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                                   Detail.forwardArrow
                                       "detail-payee-arrow"
                                       payeeEditLabel
-                                      (if payeeOpenMsg.IsSome then None else Some (payeeLockFor entry |> Option.defaultValue payeeEditLabel))
+                                      (if payeeOpenMsg.IsSome then None else Some (payeeLockHint model entry |> Option.defaultValue payeeEditLabel))
                                       (fun () -> payeeOpenMsg |> Option.iter dispatch)
                               ]
                           ))
@@ -6726,15 +6750,6 @@ let reviewLeaveOf (model: Model) (action: ReviewKeyAction) : ReviewCard.SwipeLea
         | _ -> None
     | _ -> None
 
-/// Der Grund an den Knöpfen, die die Karte wechseln, solange an ihr eine Eingabe offen ist (ledger-cyd1t, ledger-qbt3r).
-/// Höchstens eine ist offen. Rein.
-let reviewHeldTitle (model: Model) : string option =
-    if model.SplitEditor.IsSome then Some "Erst die Aufteilung speichern oder abbrechen"
-    elif model.MemoEdit.IsSome then Some "Erst das Memo speichern oder abbrechen"
-    elif model.AmountEdit.IsSome then Some "Erst den Betrag speichern oder abbrechen"
-    elif model.PayeeEdit.IsSome then Some "Erst den Payee speichern oder abbrechen"
-    else None
-
 /// „Aufteilen“ auf der Karte, solange eine Eingabe offen ist: gesperrt mit ihrem Grund, `ReviewOpenSplit` täte nichts. Rein.
 let reviewSplitLinkHeld (heldBy: string option) (link: ReviewSplitLink) : ReviewSplitLink =
     match link, heldBy with
@@ -6853,7 +6868,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     // „Passt, weiter“ bzw. „Erledigt, weiter“ läuft.
     let finishing = review.Confirming = Some entry.Id
     // Am PC steht die Eingabe im Panel neben der Karte: die gedämpften Knöpfe nennen den Grund per `title`.
-    let heldTitle = reviewHeldTitle model
+    let heldTitle = inputHeldTitle model
     // Die Bestätigung am Feld nach Kategorie oder Übertrag auf der Karte (ledger-mf2bg).
     let fieldNote = review.FieldNote |> Option.filter (fun n -> n.EntryId = entry.Id)
     let flashing = fieldNote |> Option.exists (fun n -> n.Flashing)
@@ -6884,7 +6899,8 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                     ReviewCard.askedBy "questions-from" (questionText model.Users question) (dayTimeText today question.AskedAt)
                 | _ -> ()
             ReviewCard.meta ids (reviewMetaText today (reviewAccountName model entry.AccountId) entry)
-            ReviewCard.payee
+            ReviewCard.payeeHeld
+                (if (payeeLockFor entry).IsSome then None else heldTitle)
                 ids
                 (payeeLabel entry)
                 (payeeMissing entry)
@@ -6941,7 +6957,8 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             match memoTextOf entry with
             // Bei „Fragen an dich“ ist das Memo ein Feld der Karte (Skizze ledger-g6jy5); gesperrt ohne Pfeil.
             | memo when questions ->
-                ReviewCard.optionalField
+                ReviewCard.optionalFieldHeld
+                    heldTitle
                     "questions-memo"
                     "Memo"
                     memo

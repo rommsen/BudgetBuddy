@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 13:35 -- Task verified and completed: ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
+
+**Type:** Work / Task completion
+**Task:** ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
+**Summary:** Eine offene Eingabe (Memo, Betrag, Payee, Aufteilung) lässt keine zweite aufgehen, ein getipptes Memo bleibt stehen
+**Duration:** ca. 25m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 11
+**Tests added:** 10
+**ADRs written:** none
+
+---
+
 ## 2026-12-24 13:12 -- Batch started: [ledger-t5qsd]
 
 **Type:** Work / Batch start

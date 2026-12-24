@@ -3638,7 +3638,7 @@ let private DetailDemo () =
                 prop.className "flex px-4"
                 prop.children [ Detail.panelButton Detail.SheetDanger "Steckbrief löschen" false false ignore ]
             ]
-            Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)) (Detail.reviewStatus (not reviewed))
+            Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" None (Some ignore)) (Detail.reviewStatus (not reviewed))
             Detail.reviewButton
                 (if reviewed then "Als ungeprüft markieren" else "Geprüft")
                 (not reviewed)
@@ -3648,7 +3648,7 @@ let private DetailDemo () =
             // Rahmenknopf, solange eine Frage an dich offen ist (ledger-xh9mz).
             Detail.reviewButton "Geprüft" false false ignore
         ]
-        card "components-detail-fields" "Detail: Felder mit „alle zeigen“" "Kategorie mit Pfeil, gesperrt und ohne Klick, Split-Karte, Angebot, Memo als Block, Payee mit „alle zeigen“ und Pfeil, gesperrte Zeilen" [
+        card "components-detail-fields" "Detail: Felder mit „alle zeigen“" "Kategorie mit Pfeil, gesperrt und ohne Klick, Payee neben einer offenen Eingabe (Grund im Tooltip), Split-Karte, Angebot, Memo als Block, Payee mit „alle zeigen“ und Pfeil, gesperrte Zeilen" [
             // Kategorie: „alle zeigen“ setzt den Filter, der Pfeil öffnet den Picker (ledger-sfab0, ledger-zfj78).
             Detail.fieldRowWith
                 (Some ignore)
@@ -3677,6 +3677,19 @@ let private DetailDemo () =
                 "Kategorie"
                 (Detail.valueText Tokens.Colors.textPrimary "Aufgeteilt")
                 (Some (Detail.pickerArrow "Kategorie ändern" false (Some "Aufgeteilt, die Kategorie steht je Zeile") ignore))
+            // Neben einer offenen Eingabe (ledger-t5qsd): Wert und Pfeil gedämpft, „alle zeigen“ bleibt, der Grund im `title`.
+            Detail.fieldRowHeld
+                (Some "Erst das Memo speichern oder abbrechen")
+                None
+                "styleguide-detail-payee-held"
+                "Payee"
+                (Detail.valueText Tokens.Colors.textPrimary "REWE Mitte")
+                (Some (
+                    React.Fragment [
+                        Detail.showAllLink "Buchungen von REWE Mitte zeigen" ignore
+                        Detail.forwardArrow "styleguide-detail-payee-held-arrow" "Payee ändern" (Some "Erst das Memo speichern oder abbrechen") ignore
+                    ]
+                ))
             // Ohne Klick und Pfeil (ledger-hhgab): auf einem Konto außerhalb des Budgets gibt es nichts zu wählen.
             Detail.fieldRow
                 "styleguide-detail-category-outside"
@@ -3856,15 +3869,17 @@ let private DetailDemo () =
 
         // Betrag im Kopf (ledger-m7mye): als Knopf mit Pfeil, vorübergehend gesperrt (ein Aufruf läuft)
         // und gesperrt mit Grund darunter.
-        card "components-detail-amount" "Detail: Betrag im Kopf" "Betrag, Betrag als Knopf mit Pfeil (öffnet „Betrag“), Knopf während eines Aufrufs, gesperrt mit Grund; ein Eingang grün mit „+“ (ledger-gssdy)" [
+        card "components-detail-amount" "Detail: Betrag im Kopf" "Betrag, Betrag als Knopf mit Pfeil (öffnet „Betrag“), Knopf während eines Aufrufs, Knopf neben einer offenen Eingabe (gedämpft, Grund im Tooltip), gesperrt mit Grund; ein Eingang grün mit „+“ (ledger-gssdy)" [
             Html.div [
                 prop.className "flex flex-col gap-4"
                 prop.children [
                     Detail.amount -48.12m "EUR" false
                     Detail.amount 120m "EUR" false
-                    Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)
-                    Detail.amountButton 120m "EUR" "Betrag bearbeiten" (Some ignore)
-                    Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" None
+                    Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" None (Some ignore)
+                    Detail.amountButton 120m "EUR" "Betrag bearbeiten" None (Some ignore)
+                    Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" None None
+                    // Daneben ist eine andere Eingabe offen (ledger-t5qsd), der Grund steht im `title`.
+                    Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some "Erst das Memo speichern oder abbrechen") None
                     Detail.amountLocked -48.12m "EUR" false "Abgeglichen, der Betrag lässt sich nicht ändern"
                 ]
             ]
@@ -3878,7 +3893,7 @@ let private DetailDemo () =
                         "Detail REWE Mitte"
                         [ Detail.titleHead "REWE Mitte" false "Gestern · Girokonto Comdirect" (Some ignore)
                           Detail.scrollBody [
-                              Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)) (Detail.reviewStatus true)
+                              Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" None (Some ignore)) (Detail.reviewStatus true)
                               Detail.reviewButton "Geprüft" true false ignore
                               Detail.fieldRowWith
                                   (Some ignore)
@@ -4285,6 +4300,11 @@ let private reviewCardSection =
                     ReviewCard.askedBy "demo-questions-from" "Roman fragt dich" "heute 20:14"
                     ReviewCard.payee "review" "Buchladen am Markt" false "" None
                     ReviewCard.optionalField "demo-questions-memo" "Memo" None "Notiz hinzufügen" false (Some ignore)
+                ]
+                // Dieselbe Karte neben einer offenen Eingabe (ledger-t5qsd): Payee und Memo wirken nicht.
+                ReviewCard.card false [] [
+                    ReviewCard.payeeHeld (Some "Erst das Memo speichern oder abbrechen") "review" "Buchladen am Markt" false "Payee ändern" (Some ignore)
+                    ReviewCard.optionalFieldHeld (Some "Erst das Memo speichern oder abbrechen") "demo-questions-memo-held" "Memo" None "Notiz hinzufügen" false (Some ignore)
                 ]
                 ReviewCard.foot "review" (ReviewCard.FootHint "Wischen: rechts „Passt“, links „Später“")
                 ReviewCard.foot "review" (ReviewCard.FootNeed "Erst Kategorie wählen")

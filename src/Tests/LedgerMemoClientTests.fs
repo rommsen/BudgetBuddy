@@ -374,3 +374,117 @@ let detailFeinschliffTests =
                 "Wohnen: Möbel"
                 "unabhängig von der Form des Details"
     ]
+
+// ============================================
+// Eine offene Eingabe hält jede zweite auf (ledger-t5qsd)
+// ============================================
+
+let private steps (msgs: Msg list) (model: Model) : Model =
+    msgs |> List.fold (fun m msg -> let next, _, _ = run msg m in next) model
+
+/// Die vier Eingaben an der Buchung 1: Name, öffnende Nachricht, Tippen, Abbrechen, Grund am gesperrten Feld.
+let private inputs : (string * Msg * Msg list * Msg * string) list =
+    [ "Memo", StartMemoEdit (idOf 1), [ MemoEditChanged "Entwurf" ], CancelMemoEdit, "Erst das Memo speichern oder abbrechen"
+      "Betrag", OpenAmountEdit (idOf 1), [ AmountDraftChanged "12,50" ], CancelAmountEdit, "Erst den Betrag speichern oder abbrechen"
+      "Payee", OpenPayeeEdit (idOf 1), [], CancelPayeeEdit, "Erst den Payee speichern oder abbrechen"
+      "Aufteilung", OpenSplitEditor (idOf 1), [ AddSplitLine ], CloseSplitEditor, "Erst die Aufteilung speichern oder abbrechen" ]
+
+/// Welche Eingaben offen sind, in der Reihenfolge von `inputs`.
+let private openOnes (model: Model) =
+    [ model.MemoEdit.IsSome; model.AmountEdit.IsSome; model.PayeeEdit.IsSome; model.SplitEditor.IsSome ]
+
+let private splitOf (n: int) : LedgerEntryView =
+    { entryOf n with
+        CategoryId = None
+        CategoryName = None
+        Splits =
+            [ { Amount = eur -4m; Target = Uncategorized; Memo = None }
+              { Amount = eur -6m; Target = Uncategorized; Memo = None } ] }
+
+[<Tests>]
+let secondInputTests =
+    let memoTyped = [ StartMemoEdit (idOf 1); MemoEditChanged "Entwurf" ]
+    testList "Detail: eine offene Eingabe hält jede zweite auf (ledger-t5qsd)" [
+
+        // Bug (Review zu ledger-qbt3r): `OpenAmountEdit` und `OpenPayeeEdit` setzten `MemoEdit = None`, das getippte Memo
+        // war ohne Meldung weg.
+        for name, open' in [ "Betrag", OpenAmountEdit (idOf 1); "Payee", OpenPayeeEdit (idOf 1) ] do
+            testCase $"{name} öffnen lässt das getippte Memo stehen" <| fun () ->
+                let typed = modelWith [ withMemo 1 "Lampe" ] |> steps memoTyped
+                let after, msgs, _ = run open' typed
+                Expect.equal (after.MemoEdit |> Option.map (fun e -> e.MemoDraft)) (Some "Entwurf") "Entwurf"
+                Expect.equal (openOnes after, msgs) ([ true; false; false; false ], []) "nur das Memo ist offen, kein Aufruf"
+
+        // Bug: der Split-Editor verdeckte das offene Memo; × und Esc verwarfen zuerst das unsichtbare Memo, erst der zweite
+        // Druck schloss den Editor.
+        testCase "Aufteilen öffnet sich nicht über einem getippten Memo, × schließt das Memo und danach das Detail" <| fun () ->
+            let typed = modelWith [ withMemo 1 "Lampe" ] |> steps memoTyped
+            let after, msgs, _ = run (OpenSplitEditor (idOf 1)) typed
+            Expect.equal (after, msgs) (typed, []) "nichts geschieht"
+            let closeStep model = Components.Ledger.State.detailCloseStep model (rowOf 1 model)
+            Expect.equal (closeStep after) CancelMemoEdit "× am sichtbaren Memo"
+            Expect.equal (closeStep (steps [ CancelMemoEdit ] after)) CloseDetail "danach das Detail"
+
+        // Bug: ein zweites Öffnen (Memo-Feld der Karte „Fragen an dich“ neben dem offenen Panel) setzte den Entwurf auf den
+        // gespeicherten Text zurück.
+        testCase "das Memo noch einmal öffnen lässt den Entwurf stehen" <| fun () ->
+            let typed = modelWith [ withMemo 1 "Lampe" ] |> steps memoTyped
+            let after, msgs, _ = run (StartMemoEdit (idOf 1)) typed
+            Expect.equal (after, msgs) (typed, []) "nichts geschieht"
+
+        testCase "jede offene Eingabe hält jede öffnende Nachricht auf, nach dem Abbrechen öffnen alle wieder" <| fun () ->
+            for index, (name, open', typing, cancel, _) in List.indexed inputs do
+                let editing = modelWith [ withMemo 1 "Lampe" ] |> steps (open' :: typing)
+                Expect.equal (openOnes editing) (List.init 4 ((=) index)) $"{name} ist offen"
+                for second, (other, openOther, _, _, _) in List.indexed inputs do
+                    let after, msgs, external = run openOther editing
+                    Expect.equal after editing $"{name} offen, {other}: Feld und Entwurf bleiben"
+                    Expect.equal (msgs, external) ([], NoOp) $"{name} offen, {other}: kein Aufruf"
+                    let reopened = editing |> steps [ cancel; openOther ]
+                    Expect.equal (openOnes reopened) (List.init 4 ((=) second)) $"nach {name} öffnet {other}"
+
+        testCase "nach dem Speichern des Memos öffnen alle vier wieder" <| fun () ->
+            let saved =
+                modelWith [ withMemo 1 "Lampe" ]
+                |> steps (memoTyped @ [ StartSaveMemo (idOf 1); MemoSet (idOf 1, Ok (outcome (Some "Lampe") (Some "Entwurf"))) ])
+            for index, (name, open', _, _, _) in List.indexed inputs do
+                Expect.equal (openOnes (steps [ open' ] saved)) (List.init 4 ((=) index)) name
+
+        testCase "die gesperrten Felder nennen die offene Eingabe, ihre Knöpfe schicken nichts" <| fun () ->
+            for entry in [ entryOf 1; splitOf 1 ] do
+                let isSplit = not (List.isEmpty entry.Splits)
+                let free = modelWith [ entry ]
+                let hints model =
+                    [ Components.Ledger.View.payeeLockHint model entry
+                      Components.Ledger.View.splitActionLockHint model entry
+                      Components.Ledger.View.memoLockHint model entry ]
+                Expect.equal (hints free) [ None; None; None ] "ohne Eingabe frei"
+                Expect.isNone (Components.Ledger.View.categoryHeldTitle free entry) "Kategorie frei"
+                for name, open', typing, _, reason in inputs do
+                    let editing = free |> steps (open' :: typing)
+                    Expect.equal (inputHeldTitle editing) (Some reason) $"{name}: Grund"
+                    Expect.equal (hints editing) [ Some reason; Some reason; Some reason ] $"{name}: Payee, Aufteilen, Memo"
+                    Expect.isNone (Components.Ledger.View.amountEditMsg editing entry) $"{name}: Betrag"
+                    Expect.isNone (Components.Ledger.View.payeeEditMsg editing entry) $"{name}: Payee"
+                    Expect.isNone (Components.Ledger.View.memoActionMsg editing entry) $"{name}: Memo"
+                    // Nur bei einer aufgeteilten Buchung öffnet die Kategorie-Zeile den Split-Editor.
+                    Expect.equal (Components.Ledger.View.categoryHeldTitle editing entry) (if isSplit then Some reason else None) $"{name}: Kategorie"
+                    Expect.equal
+                        (Components.Ledger.View.categoryArrowMsg editing entry)
+                        (if isSplit then None else Some (OpenCategoryPicker entry.Id))
+                        $"{name}: Kategorie-Auswahl"
+
+        testCase "die eigene Sperre eines Felds hat Vorrang vor der offenen Eingabe" <| fun () ->
+            let memoOpen entry = modelWith [ entry ] |> steps memoTyped
+            let transfer = { entryOf 1 with IsTransfer = true; SplitLockReason = Some "Übertrag" }
+            Expect.equal (Components.Ledger.View.payeeLockHint (memoOpen transfer) transfer) (Some payeeTransferReason) "Payee eines Übertrags"
+            Expect.equal (Components.Ledger.View.splitActionLockHint (memoOpen transfer) transfer) (Some "Übertrag") "Aufteilen eines Übertrags"
+            let reconciled = { splitOf 1 with Reconciled = true; SplitLockReason = Some "Abgeglichen" }
+            Expect.equal (Components.Ledger.View.splitActionLockHint (memoOpen reconciled) reconciled) (Some "Abgeglichen") "Ändern, abgeglichen"
+            Expect.isNone (Components.Ledger.View.categoryHeldTitle (memoOpen reconciled) reconciled) "Kategorie, abgeglichen"
+            let deleted = { entryOf 1 with Removal = Some RemovedDeleted }
+            // Erst nach dem Öffnen gelöscht: der Grund der Löschung steht vor dem der offenen Eingabe.
+            let model = memoOpen (entryOf 1)
+            Expect.equal (Components.Ledger.View.payeeLockHint model deleted) (payeeLockFor deleted) "Payee, gelöscht"
+            Expect.equal (Components.Ledger.View.memoLockHint model deleted) (memoActionFor deleted).DisabledReason "Memo, gelöscht"
+    ]

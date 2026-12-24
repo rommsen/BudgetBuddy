@@ -2095,21 +2095,21 @@ let private openCapture (filterAccount: Guid option) (model: Model) : Model * Cm
         NoOp
 
 /// Darf der Betrags-Knopf im Kopf das Sheet "Betrag" öffnen? Nicht bei gesperrtem Betrag, nicht
-/// solange ein Aufruf zum Betrag läuft, nicht bei offenem Split-Editor (der Kopf zeigt dort den
-/// Gesamtbetrag des Editors) und nicht, solange die Buchung gelöscht wird (ledger-m7mye).
+/// solange ein Aufruf zum Betrag läuft, nicht neben einer offenen Eingabe (`entryInputOpen`, ihr Entwurf ginge
+/// verloren, ledger-t5qsd) und nicht, solange die Buchung gelöscht wird (ledger-m7mye).
 let amountEditOpenable (model: Model) (entry: LedgerEntryView) : bool =
     (amountLockFor (accountOnBudget model.Accounts) entry).IsNone
     && (model.AmountRows |> Map.tryFind entry.Id) <> Some AmountSending
-    && model.SplitEditor.IsNone
+    && not (entryInputOpen model)
     && not (model.DeletingEntries.Contains entry.Id)
 
 /// Darf ein Tipp auf die Payee-Zeile die Payee-Auswahl öffnen? Nicht bei gesperrtem Payee, nicht
-/// solange ein Aufruf zum Payee läuft, nicht bei offenem Split-Editor und nicht, solange die
+/// solange ein Aufruf zum Payee läuft, nicht neben einer offenen Eingabe und nicht, solange die
 /// Buchung gelöscht wird (ledger-fxt09).
 let payeeEditOpenable (model: Model) (entry: LedgerEntryView) : bool =
     (payeeLockFor entry).IsNone
     && (model.PayeeRows |> Map.tryFind entry.Id) <> Some PayeeSending
-    && model.SplitEditor.IsNone
+    && not (entryInputOpen model)
     && not (model.DeletingEntries.Contains entry.Id)
 
 /// Schließt „alle zeigen“ am Payee das Detail (ledger-zfj78)? Nur unter 1024 px, wo es ein Sheet über der Liste
@@ -3961,7 +3961,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | StartMemoEdit entryId ->
         match findEntry model entryId with
+        // Neben einer offenen Eingabe nicht, auch nicht neben demselben Memo: der Entwurf ginge verloren (ledger-t5qsd).
         | Some entry when (memoActionFor entry).DisabledReason.IsNone
+                          && not (entryInputOpen model)
                           && (model.MemoRows |> Map.tryFind entryId) <> Some MemoSending ->
             { model with
                 MemoEdit = Some { MemoEntryId = entryId; MemoDraft = memoTextOf entry |> Option.defaultValue "" }
@@ -4094,7 +4096,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             { model with
                 AmountEdit = Some (amountEditFor entry)
                 AmountRows = model.AmountRows |> Map.remove entryId
-                MemoEdit = None
                 CategoryPickerFor = None
                 CategorySuggestions = [] },
             Cmd.none,
@@ -4253,8 +4254,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 PayeeChoices = choices
                 PayeeChoicesScope = scope
                 PayeeChoicesGeneration = (if sameScope then model.PayeeChoicesGeneration else model.PayeeChoicesGeneration + 1)
-                MemoEdit = None
-                AmountEdit = None
                 CategoryPickerFor = None
                 CategorySuggestions = [] },
             load,
@@ -4455,10 +4454,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // ============================================
 
     | OpenSplitEditor entryId ->
-        // Nur für die Buchung im offenen Detail und nur, wenn die Sperren es erlauben; sonst bleibt
-        // der Editor zu (gesperrte Fälle haben Knöpfe ohne Wirkung).
+        // Nur für die Buchung im offenen Detail, nur, wenn die Sperren es erlauben, und nicht über einer offenen
+        // Eingabe (der Editor verdeckte sie, ledger-t5qsd); sonst bleibt der Editor zu.
         match findEntry model entryId with
         | Some entry when model.DetailFor |> Option.exists (fun d -> d.Id = entryId)
+                          && not (entryInputOpen model)
                           && entry.Removal.IsNone
                           && entry.SplitLockReason.IsNone
                           && not (entryOutsideBudget (accountOnBudget model.Accounts) entry)

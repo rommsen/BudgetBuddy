@@ -989,13 +989,25 @@ let openInputTests =
             for (name, openInput, cancel), (_, title) in List.zip (openInputs (idOf cardA)) titles do
                 let editing = reviewing [ cardA; cardC ] |> openInput
                 let card = (reviewCardOf editing).Value
-                Expect.equal (Components.Ledger.View.reviewHeldTitle editing) (Some title) name
+                Expect.equal (inputHeldTitle editing) (Some title) name
                 Expect.isTrue (reviewCardHeld editing card.Id && reviewAskHeld editing card) $"{name}: gesperrt"
                 Expect.isNone (Components.Ledger.View.reviewLeaveOf editing KeyAsk) $"{name}: fliegt nicht"
                 Expect.isFalse (reviewAskHeld editing { card with OpenQuestion = Some (toLena card.Id) }) $"{name}: „Frage zurücknehmen“ frei"
                 let freed = step cancel editing
-                Expect.isNone (Components.Ledger.View.reviewHeldTitle freed) $"{name}: danach kein Grund"
+                Expect.isNone (inputHeldTitle freed) $"{name}: danach kein Grund"
                 Expect.isFalse (reviewCardHeld freed card.Id || reviewAskHeld freed card) $"{name}: danach frei"
+
+        // Bug (ledger-t5qsd): am PC steht das offene Memo im Panel neben der Karte, ein Tipp auf den Payee der Karte oder auf
+        // Betrag und Aufteilen im Panel verwarf oder verdeckte den Entwurf.
+        testCase "eine offene Eingabe lässt an der Karte keine zweite aufgehen, nach dem Abbrechen schon" <| fun () ->
+            let opening = [ StartMemoEdit (idOf cardA); OpenAmountEdit (idOf cardA); OpenPayeeEdit (idOf cardA); OpenSplitEditor (idOf cardA) ]
+            for name, openInput, cancel in openInputs (idOf cardA) do
+                let editing = reviewing [ cardA; cardC ] |> openInput
+                for msg in opening do
+                    let after, msgs, external = run msg editing
+                    Expect.equal after editing $"{name}, {msg}: Karte, Feld und Entwurf bleiben"
+                    Expect.equal (msgs, external) ([], NoOp) $"{name}, {msg}: kein Aufruf"
+                    Expect.isTrue (editing |> step cancel |> step msg |> entryInputOpen) $"nach {name}, {msg}: öffnet"
 
         testCase "mit mehreren anderen Nutzern öffnet „fragen“ bei offener Eingabe auch die Auswahl nicht" <| fun () ->
             let editing = { reviewing [ cardA; cardC ] with Users = withLenaAndMax } |> step (OpenPayeeEdit (idOf cardA))

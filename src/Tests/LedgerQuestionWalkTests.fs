@@ -283,6 +283,19 @@ let walkTests =
                     Expect.equal (held, msgs) (model, []) $"{name}: {msg}"
                 Expect.isTrue (reviewCardHeld model a.Id && reviewAskHeld model a) $"{name}: Knöpfe gedämpft"
 
+        // Bug (ledger-t5qsd): das Memo-Feld der Karte setzte neben dem offenen Memo im Panel den Entwurf auf den gespeicherten
+        // Text zurück, der Payee der Karte verwarf ihn.
+        testCase "eine offene Eingabe lässt an der Karte keine zweite aufgehen" <| fun () ->
+            let memo = walking [ a; b ] |> step ReviewShowDetails |> step (StartMemoEdit a.Id) |> step (MemoEditChanged "Geschenk")
+            let amount = walking [ a; b ] |> step ReviewShowDetails |> step (OpenAmountEdit a.Id) |> step (AmountDraftChanged "12,50")
+            let payee = walking [ a; b ] |> step (OpenPayeeEdit a.Id)
+            let splitting = walking [ a; b ] |> step ReviewOpenSplit
+            for name, editing in [ "Memo", memo; "Betrag", amount; "Payee", payee; "Aufteilung", splitting ] do
+                Expect.isTrue (entryInputOpen editing) $"{name}: offen"
+                for msg in [ StartMemoEdit a.Id; OpenAmountEdit a.Id; OpenPayeeEdit a.Id; OpenSplitEditor a.Id ] do
+                    let after, msgs, _ = run msg editing
+                    Expect.equal (after, msgs) (editing, []) $"{name}, {msg}: nichts geschieht"
+
         // ledger-xh9mz: am PC steht das Detail neben der Karte mit „Erledigt, weiter“, am Handy verdeckt das Sheet sie.
         testCase "neben der Karte fehlt im Detail Erledigt und Geprüft bleibt Rahmenknopf, im Sheet steht Erledigt" <| fun () ->
             let card : LedgerEntryView = { a with NeedsReview = true }

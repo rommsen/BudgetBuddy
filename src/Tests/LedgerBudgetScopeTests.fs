@@ -254,7 +254,9 @@ let clientTests =
         test "Die Payee-Vorschläge folgen der Sicht: nach einem Wechsel laden sie neu, sonst nicht" {
             let opened (model: Model) =
                 let entry = { entryOn giro with Origin = ImportedFromIng }
-                send (OpenPayeeEdit entry.Id) { model with Entries = Success [ entry ]; DetailFor = Some entry }
+                // Neben einer offenen Auswahl öffnet keine zweite (ledger-t5qsd): die vorige schließt zuerst.
+                let closed, _ = send CancelPayeeEdit model
+                send (OpenPayeeEdit entry.Id) { closed with Entries = Success [ entry ]; DetailFor = Some entry }
             let all = shown AllAccounts
             Expect.equal (payeeChoicesScope all) OnlyBudgetAccounts "nur im Budget"
             let first, sent = opened all
