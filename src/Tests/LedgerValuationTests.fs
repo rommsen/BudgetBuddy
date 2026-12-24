@@ -390,20 +390,30 @@ let accountHistoryTests =
             Expect.isFalse (unassignedTrade (Some baseNov) transfers (Map.ofList [ isinA, 15m ])) "deckt den Kauf nach der Basis (Stelle 10)"
         }
         // Eine Bewertung zwischen Aufheben und erneutem Setzen kannte die Gegenbuchung nicht (ledger-w2gaw).
-        test "Eine nach dem Aufheben zurückgeholte Gegenbuchung zählt ab dem erneuten Setzen, eine wiederhergestellte ab dem ersten" {
+        // Bug (Review zu ledger-w2gaw): ohne Bewertung dazwischen rückte „Aufheben, Rückgängig“ den Übertrag hinter die Basis und
+        // deckte so einen späteren Kauf ohne Übertrag.
+        test "Eine nach dem Aufheben zurückgeholte Gegenbuchung zählt nur nach einer Bewertung dazwischen ab dem erneuten Setzen" {
             let id, partner = newEntryId (), newEntryId ()
             let added =
                 eventOf id (TransferCounterpartAddedInBb {
                     AccountId = accountId; PartnerEntryId = partner; PartnerAccountId = Some (newLedgerAccountId ())
                     PartnerAccountName = "Extra-Konto erfunden"; Date = DateTime(2026, 11, 1); Amount = eur 500m; Payee = None
                     Memo = None; Cleared = Cleared; Approved = true })
-            for reason, expected in [ TransferCleared, 20L; PartnerDeleted, 5L ] do
+            // Die Bewertung: Stelle (nach dem Aufheben an Stelle 7 oder davor) und ob sie gelöscht ist.
+            for reason, valuedAt, valuationDeleted, expected in
+                [ TransferCleared, 10L, false, 20L
+                  TransferCleared, 10L, true, 5L
+                  TransferCleared, 6L, false, 5L
+                  PartnerDeleted, 10L, false, 5L ] do
                 let removed =
                     eventOf id (TransferCounterpartRemovedInBb { PartnerEntryId = partner; Reason = reason; Amount = eur 500m; Date = DateTime(2026, 11, 1) })
                 let restored = eventOf id (TransferCounterpartRestoredInBb { PartnerEntryId = partner })
                 let entry = Expect.wantSome (replay [ added; removed; restored ]) "Gegenbuchung"
-                let _, transfers = accountHistory [ entry ] [ 5L, added; 7L, removed; 20L, restored ]
-                Expect.equal transfers [ { Position = expected; Amount = eur 500m } ] $"{reason}"
+                let valued = valuationEvent (newEntryId ())
+                let valuationEntry =
+                    { Expect.wantSome (replay [ valued ]) "Bewertung" with Removal = if valuationDeleted then Some DeletedInBb else None }
+                let _, transfers = accountHistory [ entry; valuationEntry ] [ 5L, added; 7L, removed; valuedAt, valued; 20L, restored ]
+                Expect.equal transfers [ { Position = expected; Amount = eur 500m } ] $"{reason}, Bewertung an {valuedAt}, gelöscht: {valuationDeleted}"
         }
         test "Ein gelöschter Übertrag zählt nicht" {
             let id = newEntryId ()

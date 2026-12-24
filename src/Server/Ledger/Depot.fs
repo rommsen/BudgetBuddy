@@ -583,14 +583,14 @@ let valueAccount
 /// Formt das Ereignis einen Übertrag an dieser Buchung (setzt ihn, verbindet sie als andere Seite, legt sie als
 /// Gegenbuchung an, verschiebt sie hierher oder holt sie beim erneuten Setzen nach dem Aufheben zurück)? Das jüngste solche
 /// Ereignis ist der Zeitpunkt, zu dem der Übertrag im Konto gesetzt wurde. `previous` ist das Ereignis davor an derselben
-/// Buchung.
-let setsTransfer (previous: LedgerEventBody option) (body: LedgerEventBody) : bool =
+/// Buchung, `valuedSince` sagt, ob seitdem eine lebende Bewertung des Kontos geschrieben wurde.
+let private setsTransfer (previous: LedgerEventBody option) (valuedSince: bool) (body: LedgerEventBody) : bool =
     match body with
-    // ledger-w2gaw: eine Bewertung zwischen Aufheben und erneutem Setzen kannte die Seite nicht. Nach dem Löschen und
-    // Wiederherstellen bleibt es bei der alten Stelle.
+    // ledger-w2gaw: eine Bewertung zwischen Aufheben und erneutem Setzen kannte die Seite nicht. Ohne eine solche kennt die
+    // letzte Bewertung den Übertrag schon, dann bleibt die alte Stelle, ebenso nach dem Löschen und Wiederherstellen.
     | TransferCounterpartRestoredInBb _ ->
         match previous with
-        | Some (TransferCounterpartRemovedInBb p) -> p.Reason = TransferCleared
+        | Some (TransferCounterpartRemovedInBb p) -> p.Reason = TransferCleared && valuedSince
         | _ -> false
     | EntryTransferTargetSetInBb _
     | TransferCounterpartAddedInBb _
@@ -623,10 +623,14 @@ let accountHistory
         |> List.filter (fun e -> e.Removal.IsNone && (e.TransferAccountId.IsSome || e.TransferEntryId.IsSome))
         |> List.choose (fun entry ->
             let own = eventsOf |> Map.tryFind entry.Id |> Option.defaultValue [] |> List.sortBy fst
-            let previous = None :: (own |> List.map (fun (_, e) -> Some e.Body))
+            let previous = None :: (own |> List.map Some)
+            let valuedBetween from until =
+                valuations |> List.exists (fun v -> not v.Removed && v.Position > from && v.Position < until)
             let setting =
                 List.zip (List.truncate own.Length previous) own
-                |> List.filter (fun (before, (_, e)) -> setsTransfer before e.Body)
+                |> List.filter (fun (before, (position, e)) ->
+                    let valuedSince = before |> Option.exists (fun (at, _) -> valuedBetween at position)
+                    setsTransfer (before |> Option.map (fun (_, b) -> b.Body)) valuedSince e.Body)
                 |> List.tryLast
                 |> Option.map snd
             match setting |> Option.orElse (List.tryHead own) with
