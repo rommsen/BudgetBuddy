@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 2
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 234
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `todo/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `doing/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 11:07 -- Batch started: [ledger-k479r]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
+**Parallel:** no (1 worker), zweite Welle nach Review-Lauf und Endstand-Gate
+
+---
+
 ## 2026-12-24 11:07 -- Modeling / Promoted: ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
 
 **Type:** Modeling / Promote

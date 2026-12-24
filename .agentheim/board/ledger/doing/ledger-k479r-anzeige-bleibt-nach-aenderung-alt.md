@@ -1,7 +1,7 @@
 ---
 id: ledger-k479r
 title: "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-24
