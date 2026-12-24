@@ -475,8 +475,8 @@ type TransferCounterpartRemovedInBbPayload = {
     Date: DateTime
 }
 
-/// BB hat die mit weggenommene andere Seite eines Übertrags zurückgeholt, weil Roman ihre Partnerseite ohne YNAB-Ziel
-/// wiederhergestellt hat (ledger-w4r8t, Actor `UserInBb`). Die Seite gilt danach nicht mehr als gelöscht und behält
+/// BB hat die mit weggenommene andere Seite eines Übertrags zurückgeholt, weil Roman ihre Partnerseite wiederhergestellt
+/// (ledger-w4r8t) oder den aufgehobenen Übertrag neu gesetzt hat (ledger-w2gaw, Actor `UserInBb`). Die Seite gilt danach nicht mehr als gelöscht und behält
 /// Konto, Betrag, Verknüpfungen und Gegenbuchung; welche Seite zurückkam, nennt `PartnerEntryId`. Kein YNAB-Begriff.
 type TransferCounterpartRestoredInBbPayload = {
     PartnerEntryId: EntryId
@@ -517,7 +517,7 @@ type TransferCounterpartReplacedOnImportPayload = {
 }
 
 /// Roman hat das Ersetzen beim Abruf zurückgenommen (ledger-xbgv2, Actor `UserInBb`). Dasselbe Ereignis steht im selben
-/// Anhängen an allen drei Buchungen: am Import (kein Übertrag mehr), an BBs Gegenbuchung (lebt wieder) und an der
+/// Anhängen an allen drei Buchungen: am Import (kein Übertrag mehr, ohne die übernommene Frage), an BBs Gegenbuchung (lebt wieder) und an der
 /// Partnerseite (zeigt wieder auf die Gegenbuchung). Am Import folgt `EntryHeldAsPossibleDuplicate` mit der Gegenbuchung
 /// als Treffer.
 type CounterpartTakeoverRevokedInBbPayload = {
@@ -681,7 +681,7 @@ type EntryQuestionAskedPayload = {
 }
 
 /// Die Rückfrage einer Buchung (ledger-p2hd0): Zustand der offenen Frage und zugleich die Payload von
-/// `EntryQuestionReopened`. Nur Ids, den Namen schlägt die Anzeige nach (Nutzer werden nie gelöscht, ADR 0121).
+/// `EntryQuestionReopened` („Rückgängig“ oder beim Ersetzen von der Gegenbuchung übernommen, ledger-w2gaw). Nur Ids, den Namen schlägt die Anzeige nach (Nutzer werden nie gelöscht, ADR 0121).
 type EntryQuestion = {
     /// Bleibt beim „Rückgängig“ dieselbe. Eine Frage aus einem alten Lena-Flag trägt die Id der Buchung.
     QuestionId: Guid

@@ -16,6 +16,7 @@ do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
 
 open Expecto
 open Shared.Domain
+open Server.Users
 open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
@@ -793,4 +794,150 @@ let withoutTargetPairTests =
             let before = eventTypesOf x @ eventTypesOf y
             expectRefused "mit weggenommen" entryRestoreNotDeletedInBbText (restoreWithout y)
             Expect.equal (eventTypesOf x @ eventTypesOf y) before "kein Ereignis"
+    ]
+
+// ============================================
+// Aufheben und dasselbe Ziel wieder setzen (ledger-w2gaw)
+// ============================================
+
+let private later (minutes: float) : Decision = romanAt (at.AddMinutes minutes)
+
+/// Hebt den Übertrag an `id` zur Minute `minute` auf.
+let private clearAt (minute: float) (id: EntryId) = setEntryCategory (later minute) id (Some catN.CategoryId) |> run |> unwrap |> ignore
+
+/// Setzt den Übertrag an `id` zur Minute `minute` auf `target`.
+let private setAt (minute: float) (id: EntryId) (target: LedgerAccountId) = setEntryTransfer (later minute) id target |> run |> unwrap |> ignore
+
+let private replayedOf (id: EntryId) : Entry = CounterpartTakeoverFixture.replayedOf id
+
+/// Beide Buchungen leben und verweisen aufeinander.
+let private expectPair (x: EntryId) (y: EntryId) =
+    Expect.equal (wholeTransferPartner (entryOf x) (Some (entryOf y)) |> Option.map (fun e -> e.Id)) (Some y) "Quelle → Gegenbuchung"
+    Expect.equal (wholeTransferPartner (entryOf y) (Some (entryOf x)) |> Option.map (fun e -> e.Id)) (Some x) "Gegenbuchung → Quelle"
+    for id in [ x; y ] do
+        Expect.isNone (entryOf id).Removal "lebt"
+        Expect.equal (replayedOf id) (entryOf id) "Replay = Zustand"
+
+[<Tests>]
+let clearAndSetAgainTests =
+    let testCase name body =
+        testCase name (fun () ->
+            initializeLedgerSchema ()
+            global.Persistence.initializeDatabase ()
+            seedCategories ()
+            body ())
+
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`); jeder Fall legt eigene Konten und Buchungen mit eindeutigen
+    // Ids an.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Übertrag aufheben und wieder setzen" [
+
+        // Bug ledger-w2gaw: „Rückgängig“ nach dem Aufheben legte eine neue Gegenbuchung an, Frage, Prüfvermerk und eigenes
+        // Memo der alten fehlten.
+        testCase "dasselbe Ziel holt die weggenommene andere Seite mit Frage, Prüfvermerk und Memo zurück, an jeder Seite" <| fun () ->
+            for actAtCounterpart in [ false; true ] do
+                let accounts = freshAccounts ()
+                let x, y = seedPair accounts
+                let acting, other, target = if actAtCounterpart then y, x, accounts.LedgerA else x, y, accounts.LedgerB
+                Expect.isOk (askUser (later 1.0) knownUsers Guid.NewGuid other lenaUserId |> run) "gefragt"
+                Expect.isOk (setReviewMark (later 2.0) other Reviewed |> run) "geprüft"
+                setEntryMemo (later 3.0) other "Eigenes Memo" |> run |> ignore
+                let otherBefore, balancesBefore = entryOf other, (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB)
+                clearAt 4.0 acting
+                setAt 5.0 acting target
+                Expect.equal (entryOf other) otherBefore "die andere Seite wie vor dem Aufheben"
+                Expect.isSome otherBefore.OpenQuestion "mit offener Frage"
+                Expect.equal (eventTypesOf other |> List.last) "TransferCounterpartRestoredInBb" "zurückgeholt"
+                Expect.equal ((liveIn accounts.LedgerA).Length, (liveIn accounts.LedgerB).Length) (1, 1) "keine zweite Buchung"
+                Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) balancesBefore "Salden wie davor"
+                expectPair x y
+
+        testCase "ohne Frage und Prüfvermerk kommt dieselbe Gegenbuchung zurück, auch beim zweiten Mal" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            for round in [ 1.0; 2.0 ] do
+                clearAt (round * 10.0) x
+                setAt (round * 10.0 + 1.0) x accounts.LedgerB
+                expectPair x y
+            Expect.equal
+                (eventTypesOf y)
+                [ "TransferCounterpartAddedInBb"
+                  "TransferCounterpartRemovedInBb"; "TransferCounterpartRestoredInBb"
+                  "TransferCounterpartRemovedInBb"; "TransferCounterpartRestoredInBb" ]
+                "nur Wegnehmen und Zurückholen"
+            Expect.equal (balanceOf accounts.LedgerB) 50m "zählt einmal"
+
+        testCase "hat sich der Betrag geändert, legt BB eine neue Gegenbuchung an und die alte bleibt weggenommen" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            clearAt 1.0 x
+            setEntryAmount (later 2.0) x -70m |> run |> unwrap |> ignore
+            setAt 3.0 x accounts.LedgerB
+            let fresh = (entryOf x).TransferEntryId.Value
+            Expect.notEqual fresh y "eine neue"
+            Expect.isSome (entryOf y).Removal "die alte bleibt weg"
+            Expect.equal (balanceOf accounts.LedgerB) 70m "nur die neue zählt"
+            expectPair x fresh
+
+        testCase "ein seit dem Aufheben geändertes Memo der Buchung folgt an die zurückgeholte Seite" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            clearAt 1.0 x
+            setEntryMemo (later 2.0) x "Neu" |> run |> ignore
+            setAt 3.0 x accounts.LedgerB
+            Expect.equal (entryOf y).Memo (Some "Neu") "folgt"
+            expectPair x y
+
+        testCase "steht im Zielkonto eine passende echte Buchung, verbindet BB diese, die weggenommene bleibt weg" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            clearAt 1.0 x
+            let real, _ = observedIn accounts.LedgerB 50m [] None
+            setAt 2.0 x accounts.LedgerB
+            expectPair x real
+            Expect.isSome (entryOf y).Removal "bleibt weg"
+            Expect.equal (balanceOf accounts.LedgerB) 50m "zählt einmal"
+
+        testCase "anderes Ziel, dann zurück: die mitgezogene Gegenbuchung bleibt die eine, die alte lebt nicht auf" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            clearAt 1.0 x
+            setAt 2.0 x accounts.LedgerC
+            let moved = (entryOf x).TransferEntryId.Value
+            Expect.notEqual moved y "im anderen Konto eine neue"
+            setAt 3.0 x accounts.LedgerB
+            expectPair x moved
+            Expect.isSome (entryOf y).Removal "die alte bleibt weg"
+            // Zwei weggenommene Seiten im selben Konto: die zuletzt weggenommene kommt zurück.
+            clearAt 4.0 x
+            setAt 5.0 x accounts.LedgerB
+            expectPair x moved
+            Expect.isSome (entryOf y).Removal "die ältere bleibt weg"
+            Expect.equal (balanceOf accounts.LedgerB, balanceOf accounts.LedgerC) (50m, 0m) "zählt einmal"
+
+        testCase "nur die unveränderte, durch das Aufheben an dieser Buchung weggenommene Seite kommt zurück" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            clearAt 1.0 x
+            let bodiesOf id = loadEventsForEntry id |> run |> List.map (fun r -> r.Event)
+            let side, sideEvents, removed, events = entryOf x, bodiesOf x, entryOf y, bodiesOf y
+            let revived side sideEvents entry events =
+                revivableCounterpart side sideEvents accounts.LedgerB [ entry, events ] |> Option.map (fun r -> r.Entry.Id)
+            let withReason reason =
+                events
+                |> List.map (fun e ->
+                    match e.Body with
+                    | TransferCounterpartRemovedInBb p -> { e with Body = TransferCounterpartRemovedInBb { p with Reason = reason } }
+                    | _ -> e)
+            Expect.equal (revived side sideEvents removed events) (Some y) "unverändert"
+            let memo = { List.last events with Body = EntryMemoChangedInBb { OldMemo = None; NewMemo = Some "x" } }
+            Expect.isNone (revived side sideEvents removed (events @ [ memo ])) "weiteres Ereignis an der weggenommenen Seite"
+            for reason in [ PartnerDeleted; PartnerDiscarded; ReplacedByImport ] do
+                Expect.isNone (revived side sideEvents removed (withReason reason)) $"{reason}"
+            let withoutClearing = sideEvents |> List.filter (fun e -> match e.Body with EntryTransferTargetClearedInBb _ -> false | _ -> true)
+            Expect.isNone (revived side withoutClearing removed events) "als Zeile einer Aufteilung weggefallen, nicht durch Aufheben"
+            Expect.isNone (revived { side with Amount = eur -51m } sideEvents removed events) "anderer Betrag"
+            Expect.isNone (revived { side with AccountId = accounts.LedgerC } sideEvents removed events) "Buchung in einem anderen Konto"
+            Expect.isNone (revived side sideEvents { removed with AccountId = accounts.LedgerC } events) "nicht im Zielkonto"
+            Expect.isNone (revived side sideEvents { removed with TransferEntryId = Some (newEntryId ()) } events) "andere Partnerseite"
     ]

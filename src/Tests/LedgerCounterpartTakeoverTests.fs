@@ -18,6 +18,7 @@ do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
 
 open Expecto
 open Shared.Domain
+open Server.Users
 open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
@@ -122,23 +123,6 @@ type private Scene = {
     IngName: string
     ComdirectName: string
 }
-
-let private importCandidate (reference: string) (amount: decimal) (date: DateTime) : ImportCandidate =
-    let importId = $"BB:{reference}"
-    { Prepared =
-        { TransactionId = TransactionId reference
-          ImportId = importId
-          PayeeName = "Max Beispiel (Regel)"
-          Memo = "Umbuchung Ref: x" }
-      Origin = FromComdirect reference
-      Date = date
-      Amount = eur amount
-      Payee = Some "Max Beispiel (Regel)"
-      RawPayee = Some "Max Beispiel"
-      Memo = Some "Umbuchung Ref: x"
-      ReviewSteps = []
-      Hold = None
-      MayReplaceCounterpart = true }
 
 /// Wie `scene`, mit der Wahl, ob das Comdirect-Konto im Kassenbuch steht (`saveComdirect`), und dem Ergebnis des Abrufs.
 let private sceneWith (saveComdirect: bool) : Scene * ImportPushResult =
@@ -285,6 +269,113 @@ let handlerTests =
             let t = scene ()
             setEntryCategory (romanAt at) t.Imported None |> run |> ignore
             Expect.contains (descriptions t.Pair.Partner) $"In BB gelöst: der Übertrag mit {t.ComdirectName} ist aufgehoben" "nach dem Lösen"
+    ]
+
+// ============================================
+// Die offene Frage an der Gegenbuchung (ledger-w2gaw)
+// ============================================
+
+let private questionOf (id: EntryId) : EntryQuestion option = (entryOf id).OpenQuestion
+
+/// Ein Paar in zwei gespeicherten Konten; Roman fragt Lena zur Gegenbuchung. Liefert Paar, Zielkonto und Frage.
+let private askedPair () : SeededPair * LedgerAccountId * EntryQuestion =
+    let ing, comdirect = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
+    let ingYnab, comdirectYnab = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+    saveAccount ing ingYnab "ING"
+    saveAccount comdirect comdirectYnab "Comdirect"
+    let pair = seedPair ing ingYnab "ING" comdirect comdirectYnab "Comdirect" day -100m
+    Expect.isOk (askUser (romanAt (at.AddHours -1.0)) knownUsers Guid.NewGuid pair.Counterpart lenaUserId |> run) "gefragt"
+    pair, comdirect, (questionOf pair.Counterpart).Value
+
+/// Die sichtbaren Buchungen mit dieser Frage in „Fragen an dich“.
+let private entriesAsking (question: EntryQuestion) : EntryId list =
+    Ledger.QueryHandlers.getOpenQuestionEntries ()
+    |> run
+    |> List.filter (fun e -> e.OpenQuestion |> Option.exists (fun q -> q.QuestionId = question.QuestionId))
+    |> List.map (fun e -> EntryId e.Id)
+
+let private expectReplayEqualsState (ids: EntryId list) =
+    for id in ids do Expect.equal (replayedOf id) (entryOf id) "Replay = Zustand"
+
+[<Tests>]
+let questionTests =
+    let testCase name body =
+        testCase name (fun () ->
+            initializeLedgerSchema ()
+            global.Persistence.initializeDatabase ()
+            Server.UserStore.initializeUsersSchema ()
+            body ())
+    // Geteilt: die In-Memory-DB, nacheinander in `TestGroups.InMemoryDb`; jeder Testfall hat eigene Konten und Ids.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Import ersetzt Gegenbuchung: offene Frage" [
+
+        // Bug ledger-w2gaw: die Frage blieb an der weggenommenen Gegenbuchung und verschwand ohne Hinweis bei der Gefragten.
+        testCase "der Import übernimmt die offene Frage mit Id, Fragendem, Gefragtem und Zeitpunkt, sie steht genau einmal da" <| fun () ->
+            let pair, comdirect, question = askedPair ()
+            let imported = replaceByImport at pair
+            Expect.equal (questionOf imported) (Some question) "dieselbe Frage"
+            Expect.equal
+                (eventTypesOf imported)
+                [ "EntryImportedFromComdirect"; "EntryQuestionReopened"; "EntryTookOverTransferCounterpartOnImport" ]
+                "die Frage vor dem Ersetzen"
+            Expect.equal (entriesAsking question) [ imported ] "Fragen an dich"
+            let (LedgerAccountId account), (UserId lena) = comdirect, lenaUserId
+            let page =
+                Ledger.QueryHandlers.getLedgerEntriesPage
+                    { AccountId = Some account; Scope = EveryAccount; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
+                      OnlyNeedsReview = false; QuestionFor = Some lena; WithoutCategory = false; CategoryIds = []; DateFrom = None
+                      DateTo = None; Search = None; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
+                      Sort = LedgerSort.defaultSort }
+                |> run
+            Expect.equal (page.Entries |> List.map (fun e -> EntryId e.Id)) [ imported ] "Liste „An Lena“"
+            Expect.equal page.QuestionCounts (countsOf [ lenaUserId, 1 ]) "Zähler"
+            let history = Ledger.QueryHandlers.getEntryHistory (let (EntryId id) = imported in id) |> run
+            Expect.contains (history |> List.map (fun l -> l.Description)) "Frage an Lena von der Gegenbuchung übernommen" "Historie"
+            expectReplayEqualsState [ imported; pair.Counterpart; pair.Partner ]
+
+        testCase "ohne offene Frage entstehen dieselben Ereignisse wie bisher, Memo und Prüfvermerk gehen nicht über" <| fun () ->
+            for asked in [ false; true ] do
+                let s =
+                    if asked then
+                        // Eine schon erledigte Frage zählt nicht als offen.
+                        let pair, _, question = askedPair ()
+                        Expect.isOk (resolveQuestion (lenaAt at) knownUsers pair.Counterpart question.QuestionId |> run) "erledigt"
+                        pair
+                    else
+                        (scene ()).Pair
+                let imported = if asked then replaceByImport at s else (entryOf s.Partner).TransferEntryId.Value
+                Expect.equal (eventTypesOf imported) [ "EntryImportedFromComdirect"; "EntryTookOverTransferCounterpartOnImport" ] "am Import"
+                Expect.equal (eventTypesOf s.Counterpart |> List.last) "TransferCounterpartRemovedInBb" "an der Gegenbuchung"
+                Expect.equal (eventTypesOf s.Partner |> List.last) "TransferCounterpartReplacedOnImport" "an der Partnerseite"
+                Expect.equal ((entryOf imported).Memo, (entryOf imported).Approved) (Some "Umbuchung Ref: x", false) "Memo und Prüfvermerk"
+
+        testCase "„Erledigt“ am Import schließt die Frage" <| fun () ->
+            let pair, _, question = askedPair ()
+            let imported = replaceByImport at pair
+            Expect.isOk (resolveQuestion (lenaAt at) knownUsers imported question.QuestionId |> run) "erledigt"
+            Expect.isEmpty (entriesAsking question) "nirgends mehr offen"
+
+        testCase "Rückgängig: die Frage steht wieder an der Gegenbuchung, am Import auch nach „Ist neu“ nicht" <| fun () ->
+            let pair, _, question = askedPair ()
+            let imported = replaceByImport at pair
+            Expect.equal (revokeCounterpartTakeover (romanAt at) imported |> run) (Ok ()) "zurückgenommen"
+            Expect.equal (questionOf pair.Counterpart, questionOf imported) (Some question, None) "nur an der Gegenbuchung"
+            Expect.isOk (confirmEntryIsNew (romanAt at) imported |> run) "Ist neu"
+            Expect.equal (entriesAsking question) [ pair.Counterpart ] "nach „Ist neu“ genau einmal"
+            expectReplayEqualsState [ imported; pair.Counterpart; pair.Partner ]
+
+        testCase "ist die Frage am Import erledigt, zurückgenommen oder neu gestellt, lehnt Rückgängig ohne Ereignis ab" <| fun () ->
+            let changes : (string * (EntryId -> EntryQuestion -> Async<Result<QuestionOutcome, string>>)) list =
+                [ "erledigt", fun id question -> resolveQuestion (lenaAt at) knownUsers id question.QuestionId
+                  "zurückgenommen", fun id question -> withdrawQuestion (romanAt at) knownUsers id question.QuestionId
+                  "neu gestellt", fun id _ -> askUser (romanAt at) knownUsers Guid.NewGuid id maxUser.Id ]
+            for label, change in changes do
+                let pair, _, question = askedPair ()
+                let imported = replaceByImport at pair
+                Expect.isOk (change imported question |> run) label
+                let before = eventTypesOf imported, eventTypesOf pair.Counterpart, eventTypesOf pair.Partner
+                Expect.equal (revokeCounterpartTakeover (romanAt at) imported |> run) (Error counterpartTakeoverChangedText) label
+                Expect.equal (eventTypesOf imported, eventTypesOf pair.Counterpart, eventTypesOf pair.Partner) before $"{label}: kein Ereignis"
     ]
 
 // ============================================

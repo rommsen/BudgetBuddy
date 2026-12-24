@@ -886,6 +886,24 @@ let bookingTests =
                 tickOn client (DeliveryMemory ()) (at 12 0)
                 Expect.equal service.Requests.Count 1 "eine Nachricht")
 
+        // Bug ledger-w2gaw: der Abruf ersetzte die Gegenbuchung, und eine noch nicht gemeldete Frage daran entfiel.
+        testCase "übernimmt ein Import die Frage der Gegenbuchung, kommt genau eine Nachricht, vorher oder nachher" <| fun () ->
+            for reportedBefore in [ true; false ] do
+                withListener (at 9 0) (fun user _ ->
+                    let own, target = newLedgerAccountId (), newLedgerAccountId ()
+                    let ownYnab, targetYnab = YnabAccountId (Guid.NewGuid ()), YnabAccountId (Guid.NewGuid ())
+                    CounterpartTakeoverFixture.saveAccount own ownYnab "ING"
+                    CounterpartTakeoverFixture.saveAccount target targetYnab "Comdirect"
+                    let pair = CounterpartTakeoverFixture.seedPair own ownYnab "ING" target targetYnab "Comdirect" (at 0 0) -100m
+                    ask (romanAt (at 10 0)) user pair.Counterpart |> ignore
+                    use service = answering 201
+                    use client = httpClientOn service
+                    if reportedBefore then tickOn client (DeliveryMemory ()) (at 10 5)
+                    Expect.equal service.Requests.Count (if reportedBefore then 1 else 0) "vor dem Abruf"
+                    CounterpartTakeoverFixture.replaceByImport (at 10 6) pair |> ignore
+                    tickOn client (DeliveryMemory ()) (at 12 0)
+                    Expect.equal service.Requests.Count 1 $"eine Nachricht (vor dem Abruf gemeldet: {reportedBefore})")
+
         testCase "404 löscht das Abo in der Datenbank" <| fun () ->
             withListener (at 9 0) (fun user browser ->
                 ask (romanAt (at 10 0)) user (DecisionCommandTests.cash ()) |> ignore

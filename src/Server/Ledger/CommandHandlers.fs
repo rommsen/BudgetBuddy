@@ -908,7 +908,10 @@ let private transferPairOriginOf (entry: Entry) (other: Entry) : Async<TransferP
 /// Kassenbuch-Konto des Ziels eine passende Buchung (`transferLinkFor`, ledger-g4d0b), verbindet BB sie als andere Seite
 /// (`TransferCounterpartLinkedInBb`) statt eine Gegenbuchung anzulegen; die Antwort trägt dann ihr Datum
 /// (`LinkedCounterpartDate`). Dafür braucht BB den Namen des eigenen Kontos; fehlt es im Kassenbuch,
-/// `transferSetAccountUnknownText`. Ziel wechseln an einem Paar mit vorhandener Buchung (`transferPairOrigin`: verbunden
+/// `transferSetAccountUnknownText`. Gibt es keine passende, aber die beim Aufheben weggenommene andere Seite steht noch
+/// unverändert im Zielkonto (`revivableCounterpart`, ledger-w2gaw), holt BB sie zurück (`TransferCounterpartRestoredInBb`),
+/// mit Frage, Prüfvermerk und Memo; ein seit dem Aufheben geändertes Memo der Buchung folgt.
+/// Ziel wechseln an einem Paar mit vorhandener Buchung (`transferPairOrigin`: verbunden
 /// oder ein Import, der die Gegenbuchung ersetzt hat) lehnt ohne Ereignis ab (`linkedPairRetargetReason`, Roman
 /// 2026-12-13, ledger-s5ytq): die vorhandene Buchung ist eine echte Buchung ihres Kontos und zöge sonst mit ins neue
 /// Zielkonto. An der Partnerseite eines ersetzten Paars ist die andere Seite der Bankimport, dort gilt R1
@@ -973,9 +976,24 @@ let private setTransferInLedger
                                 let! candidates = Ledger.Persistence.loadTransferLinkCandidates targetAccount.Id entry.Date
                                 return transferLinkFor entry targetAccount.Id candidates
                             }
+                    let! revived =
+                        if isTransfer || linked.IsSome then async.Return None
+                        else
+                            async {
+                                let! removed = Ledger.Persistence.loadRemovedCounterparts targetAccount.Id entry.Id
+                                if removed.IsEmpty then
+                                    return None
+                                else
+                                    let! recorded = Ledger.Persistence.loadEventsForEntry entry.Id
+                                    return revivableCounterpart entry (recorded |> List.map (fun r -> r.Event)) targetAccount.Id removed
+                            }
                     let counterpartId, pairEvents =
-                        match linked, own with
-                        | Some other, Some own ->
+                        match linked, revived, own with
+                        | None, Some back, _ ->
+                            let events change = transferPairEvents by entry (Some back.Entry) change
+                            Some back.Entry.Id,
+                            events CounterpartRestored @ (if back.MemoChangedSince then events (MemoFollowed entry.Memo) else [])
+                        | Some other, _, Some own ->
                             Some other.Id,
                             transferPairEvents
                                 by

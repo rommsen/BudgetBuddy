@@ -7,7 +7,7 @@ date: 2026-12-23
 supersedes: [0056, 0061, 0064]
 superseded_by: []
 amends: [0083, 0087]
-related_tasks: [ledger-p2hd0, ledger-g6jy5, ledger-g47hp]
+related_tasks: [ledger-p2hd0, ledger-g6jy5, ledger-g47hp, ledger-w2gaw]
 related_adrs: [0013, 0056, 0061, 0064, 0083, 0087, 0093, 0119, 0121]
 related_research: []
 ---
@@ -73,3 +73,25 @@ Im Log stehen Lena-Flags in vier Ereignistypen: `EntryObservedInYnab`, `EntryImp
 - **Neue Ereignisse beim Start:** Das jüngste Ereignis am Import entscheidet, ob eine ersetzte Gegenbuchung zurückgeholt werden
   kann. Ein Ereignis der Umstellung sperrte das. Dazu käme ein falsches Fragedatum.
 - **Name und Id in der Payload:** Schützt nur gegen gelöschte Nutzer, die es nicht gibt.
+
+## Nachtrag 2026-12-24 (ledger-w2gaw): die Frage geht auf den Import über, der die Gegenbuchung ersetzt
+
+Ersetzt der Abruf BBs Gegenbuchung eines Übertrags (ADR 0113, Nachtrag ledger-xbgv2) und trägt sie eine offene Frage, übernimmt
+der Import diese Frage (Entscheidung Roman, 2026-12-24). Vorher blieb sie an der weggenommenen Gegenbuchung und verschwand bei
+dem Gefragten ohne Hinweis.
+
+- **Ereignis:** `EntryQuestionReopened` am Import, mit `questionId`, Gefragtem, Fragendem und Zeitpunkt der Frage, im selben
+  Anhängen wie das Ersetzen. Es bleibt bei Version 1. Actor ist der des Imports, Fragender bleibt der Nutzer aus der Frage.
+  Punkt 3 gilt damit auch hier: Dieselbe `questionId` verhindert eine zweite Nachricht (ADR 0124).
+- **Reihenfolge:** Das Ereignis steht vor `EntryTookOverTransferCounterpartOnImport`. Das Rückgängig des Ersetzens geht nur,
+  solange dieses das jüngste Ereignis am Import ist.
+- **Kein eigenes Ereignis:** Inhalt und Wirkung sind dieselben, eine frühere Frage gilt an dieser Buchung. Den Unterschied nennt
+  die Historie am Actor: Bei einem Nutzer heißt es „Frage an Lena wieder offen“, beim Import „Frage an Lena von der Gegenbuchung
+  übernommen“.
+- **An der Gegenbuchung** entsteht kein Ereignis zur Frage. Sie behält die Frage im Zustand, Liste und Zähler blenden sie aus.
+- **Rückgängig:** `CounterpartTakeoverRevokedInBb` nimmt in `apply` die Frage am Import weg, an der Gegenbuchung ist sie damit wieder
+  sichtbar. Ist die Frage am Import inzwischen erledigt, zurückgenommen oder ersetzt, lehnt BB das Rückgängig ab wie nach jeder
+  anderen Änderung am Import.
+
+Memo und Prüfvermerk der Gegenbuchung gehen weiter nicht über. Wird ein Übertrag aufgehoben und dasselbe Ziel wieder gesetzt,
+geht keine Frage über: BB holt die weggenommene Buchung selbst zurück (`TransferCounterpartRestoredInBb`), mit ihrer Frage.

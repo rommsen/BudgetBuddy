@@ -3539,13 +3539,34 @@ let loadTransferLinkCandidates (accountId: LedgerAccountId) (day: DateTime) : As
                 |> Option.map (fun entry -> { Entry = entry; CreatedAt = row.position }))
     }
 
+/// Die weggenommenen Buchungen eines Kassenbuch-Kontos, die auf `partner` zeigen, mit ihren Ereignissen (ledger-w2gaw).
+/// Welche davon beim erneuten Setzen zurückkommt, entscheidet `Ledger.Domain.revivableCounterpart`.
+let loadRemovedCounterparts (accountId: LedgerAccountId) (partner: EntryId) : Async<(Entry * LedgerEvent list) list> =
+    async {
+        let (LedgerAccountId account), (EntryId partnerId) = accountId, partner
+        let ids =
+            use conn = Core.getConnection ()
+            conn.Query<string>(
+                "SELECT id FROM ledger_entries WHERE account_id = @account AND transfer_entry_id = @partner AND removed = 1",
+                {| account = account.ToString(); partner = partnerId.ToString() |}
+            )
+            |> Seq.map (Guid.Parse >> EntryId)
+            |> Seq.toList
+        let! entries = loadEntries ids
+        let! events = loadEventsForEntries ids
+        return
+            entries
+            |> Map.toList
+            |> List.map (fun (id, entry) -> entry, events |> Map.tryFind id |> Option.defaultValue [])
+    }
+
 /// Die Buchungen, an denen Rückgängig des Ersetzens frei ist (ledger-xbgv2), mit dem Tag der ersetzten Gegenbuchung:
 /// das jüngste Ereignis am Import ist `EntryTookOverTransferCounterpartOnImport`, und das jüngste an seiner Partnerseite
 /// ist `TransferCounterpartReplacedOnImport` auf den Import. Zwei Abfragen über die wenigen Ereignisse dieser Typen.
 /// Die dritte Prüfung von `Ledger.Domain.counterpartTakeoverUndo` (die Gegenbuchung ist noch `ReplacedByImport`) fehlt
 /// hier mit Absicht: aus diesem Zustand holt sie nur ein Ereignis zurück, das auch an Import oder Partnerseite steht.
 /// `CounterpartTakeoverRevokedInBb` steht an allen drei Buchungen, `TransferCounterpartRestoredInBb` folgt nur dem
-/// Wiederherstellen der Partnerseite, das dort ein jüngeres Ereignis hinterlässt; Wiederherstellen an der Gegenbuchung
+/// Wiederherstellen oder dem erneuten Setzen an der Partnerseite, das dort ein jüngeres Ereignis hinterlässt; Wiederherstellen an der Gegenbuchung
 /// selbst lehnt `restoreDeletedEntry` ab, weil sie kein Lösch-Ereignis hat. Der Befehl prüft die dritte Bedingung trotzdem.
 let loadOpenCounterpartTakeovers () : Async<Map<EntryId, DateTime>> =
     async {

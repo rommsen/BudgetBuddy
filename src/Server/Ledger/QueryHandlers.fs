@@ -367,18 +367,22 @@ module ReadModel =
     /// Der Satz eines Ereignisses zur Rückfrage mit dem heutigen Namen des Gefragten (ledger-p2hd0), `None` bei jedem
     /// anderen. „Erledigt“ und „Zurücknehmen“ tragen nur die Id der Frage, der Gefragte steht in der offenen Frage davor
     /// (`before`). Wer gehandelt hat, steht wie überall in der Marke der Zeile.
-    let private describeQuestion (names: UserNames) (before: Entry option) (body: LedgerEventBody) : string option =
+    let private describeQuestion (names: UserNames) (before: Entry option) (event: LedgerEvent) : string option =
         let nameOf = nameOrUnknown names
         let askedBefore () =
             before
             |> Option.bind (fun e -> e.OpenQuestion)
             |> Option.map (fun q -> $" an {nameOf q.AskedUserId}")
             |> Option.defaultValue ""
-        match body with
+        match event.Body with
         | EntryQuestionAsked p -> Some $"{nameOf p.AskedUserId} gefragt"
         | EntryQuestionWithdrawn _ -> Some $"Frage{askedBefore ()} zurückgenommen"
         | EntryQuestionResolved _ -> Some $"Frage{askedBefore ()} erledigt"
-        | EntryQuestionReopened q -> Some $"Frage an {nameOf q.AskedUserId} wieder offen"
+        | EntryQuestionReopened q ->
+            match event.Actor with
+            | UserInBb _ -> Some $"Frage an {nameOf q.AskedUserId} wieder offen"
+            // Der Abruf hat die Gegenbuchung ersetzt und ihre Frage mitgenommen (ledger-w2gaw).
+            | _ -> Some $"Frage an {nameOf q.AskedUserId} von der Gegenbuchung übernommen"
         | _ -> None
 
     /// Sätze für die Memo-Änderung aus BB (ADR 0062): gesetzt, geändert, entfernt.
@@ -657,7 +661,7 @@ module ReadModel =
                 let next = apply state r.Event
                 let wasCounting = state |> Option.forall (fun e -> e.Removal.IsNone)
                 let line = toHistoryLine names (wasCounting && next.Removal.IsSome) r
-                { line with Description = describeQuestion names state r.Event.Body |> Option.defaultValue line.Description }, Some next)
+                { line with Description = describeQuestion names state r.Event |> Option.defaultValue line.Description }, Some next)
             None
         |> fst
 

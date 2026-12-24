@@ -1256,7 +1256,9 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         // ledger-xbgv2: Rückgängig des Ersetzens, an jeder der drei Buchungen ihr Teil.
         let e = requireExisting ()
         if event.EntryId = p.ImportEntryId then
-            { e with TransferEntryId = None; TransferAccountId = None; PayeeBeforeTransfer = None }
+            // ledger-w2gaw: die Frage kam mit dem Ersetzen und steht an der Gegenbuchung noch. Eine andere kann es nicht
+            // sein, jede Änderung am Import sperrt das Rückgängig.
+            { e with TransferEntryId = None; TransferAccountId = None; PayeeBeforeTransfer = None; OpenQuestion = None }
         elif event.EntryId = p.CounterpartEntryId then
             { e with Removal = None }
         elif event.EntryId = p.PartnerEntryId then
@@ -1419,8 +1421,8 @@ type TransferPairChange =
     | CounterpartRemoved of TransferCounterpartRemovalReason
     /// Memo geändert: die andere Seite trägt dasselbe Memo (YNAB führt es ebenso nach, Probelauf ledger-q5p0v).
     | MemoFollowed of memo: string option
-    /// Ohne YNAB-Ziel wiederhergestellt (ledger-w4r8t): die mit weggenommene andere Seite kommt zurück, eine lebende
-    /// bleibt, wie sie ist.
+    /// Wiederhergestellt (ledger-w4r8t) oder nach dem Aufheben auf dasselbe Ziel neu gesetzt (ledger-w2gaw): die mit
+    /// weggenommene andere Seite kommt zurück, eine lebende bleibt, wie sie ist.
     | CounterpartRestored
     /// Übertrag ohne YNAB-Ziel gesetzt, und im Kassenbuch-Konto des Ziels steht schon eine passende Buchung
     /// (`transferLinkFor`, ledger-g4d0b): sie wird die andere Seite. Dazu das Übertragsziel der anderen Seite (wie bei
@@ -1528,6 +1530,51 @@ let transferLinkFor (side: Entry) (targetAccount: LedgerAccountId) (candidates: 
     |> List.sortBy (fun c -> distance c.Entry, c.CreatedAt)
     |> List.tryHead
     |> Option.map (fun c -> c.Entry)
+
+/// Die andere Seite, die durch das Aufheben an einer Buchung wegfiel und beim erneuten Setzen zurückkommt (ledger-w2gaw).
+type RevivedCounterpart = {
+    Entry: Entry
+    /// Hat sich das Memo der Buchung seit dem Aufheben geändert? Dann folgt die andere Seite ihm wieder.
+    MemoChangedSince: bool
+}
+
+/// Die andere Seite, die BB beim erneuten Setzen eines Übertrags an `side` zurückholt, statt eine neue anzulegen
+/// (ledger-w2gaw): sie fiel durch das Aufheben an `side` weg (nicht als Zeile einer Aufteilung), trägt seitdem kein
+/// weiteres Ereignis, steht im Konto des Ziels, zeigt auf `side` und ihr Konto und trägt noch den Gegenbetrag. Bei mehreren
+/// die zuletzt weggenommene. `removed`: weggenommene Buchungen, je mit ihren Ereignissen in Reihenfolge. Rein.
+let revivableCounterpart
+    (side: Entry)
+    (sideEvents: LedgerEvent list)
+    (targetAccount: LedgerAccountId)
+    (removed: (Entry * LedgerEvent list) list)
+    : RevivedCounterpart option =
+    // Aufheben und Wegnehmen stehen in einem Anhängen und tragen denselben Zeitpunkt.
+    let clearedAt (removedAt: DateTime) =
+        sideEvents
+        |> List.tryFindIndexBack (fun e ->
+            match e.Body with
+            | EntryTransferTargetClearedInBb _ -> e.OccurredAt = removedAt
+            | _ -> false)
+    removed
+    |> List.choose (fun (entry, events) ->
+        match List.tryLast events with
+        | Some { Body = TransferCounterpartRemovedInBb p; OccurredAt = removedAt } when
+            p.Reason = TransferCleared
+            && p.PartnerEntryId = side.Id
+            && entry.TransferEntryId = Some side.Id
+            && entry.TransferAccountId = Some side.AccountId
+            && entry.AccountId = targetAccount
+            && entry.Amount = { side.Amount with Amount = -side.Amount.Amount } ->
+            clearedAt removedAt |> Option.map (fun index -> index, entry)
+        | _ -> None)
+    |> List.sortByDescending fst
+    |> List.tryHead
+    |> Option.map (fun (index, entry) ->
+        { Entry = entry
+          MemoChangedSince =
+            sideEvents
+            |> List.skip (index + 1)
+            |> List.exists (fun e -> match e.Body with EntryMemoChangedInBb _ -> true | _ -> false) })
 
 /// Formt das Ereignis, wer an einem Übertrag die andere Seite ist? Das jüngste solche Ereignis einer Buchung sagt, wie
 /// sie heute zu ihrer anderen Seite kam (ledger-g4d0b).
@@ -1726,7 +1773,9 @@ let transferDuplicateReason (day: DateTime) : string =
 
 /// Die Ereignisse, mit denen ein Import die offene Gegenbuchung ersetzt (ledger-xbgv2), im selben Anhängen nach seiner
 /// Entstehung: am Import `EntryTookOverTransferCounterpartOnImport`, an der Gegenbuchung `TransferCounterpartRemovedInBb`
-/// (`ReplacedByImport`), an der Partnerseite `TransferCounterpartReplacedOnImport`. Actor der des Imports. Rein.
+/// (`ReplacedByImport`), an der Partnerseite `TransferCounterpartReplacedOnImport`. Trägt die Gegenbuchung eine offene
+/// Frage, steht sie mit derselben Id davor am Import (`EntryQuestionReopened`, ledger-w2gaw); dahinter sperrte sie das
+/// Rückgängig (`counterpartTakeoverUndo`). Actor der des Imports. Rein.
 let counterpartTakeoverEvents
     (now: DateTime)
     (actor: Actor)
@@ -1736,7 +1785,10 @@ let counterpartTakeoverEvents
     (partnerAccountName: string)
     : LedgerEvent list =
     let on (entryId: EntryId) (body: LedgerEventBody) = { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body }
-    [ on importId (
+    [ match counterpart.OpenQuestion with
+      | Some question -> on importId (EntryQuestionReopened question)
+      | None -> ()
+      on importId (
           EntryTookOverTransferCounterpartOnImport {
               PartnerEntryId = partner.Id
               PartnerAccountId = counterpart.TransferAccountId

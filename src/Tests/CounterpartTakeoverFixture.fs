@@ -72,6 +72,37 @@ let seedPair
     Ledger.Persistence.appendAndApply ([ creation; setTarget ] @ added) |> run
     { Partner = partner; Counterpart = counterpart }
 
+/// Ein Comdirect-Umsatz über `amount` am `date`, wie `pushBankImports` ihn bekommt; er darf eine Gegenbuchung ersetzen.
+let importCandidate (reference: string) (amount: decimal) (date: DateTime) : Ledger.CommandHandlers.ImportCandidate =
+    let importId = $"BB:{reference}"
+    { Prepared =
+        { TransactionId = TransactionId reference
+          ImportId = importId
+          PayeeName = "Max Beispiel (Regel)"
+          Memo = "Umbuchung Ref: x" }
+      Origin = FromComdirect reference
+      Date = date
+      Amount = { Amount = amount; Currency = "EUR" }
+      Payee = Some "Max Beispiel (Regel)"
+      RawPayee = Some "Max Beispiel"
+      Memo = Some "Umbuchung Ref: x"
+      ReviewSteps = []
+      Hold = None
+      MayReplaceCounterpart = true }
+
+/// Trägt der Abruf die andere Seite des Paars als Umsatz ein? Liefert den Import, der BBs Gegenbuchung ersetzt.
+let replaceByImport (now: DateTime) (pair: SeededPair) : EntryId =
+    let counterpart = Ledger.Persistence.loadEntry pair.Counterpart |> run |> Option.get
+    let reference = $"w2gaw-{Guid.NewGuid():N}"
+    Ledger.CommandHandlers.pushBankImports now counterpart.AccountId [ importCandidate reference counterpart.Amount.Amount counterpart.Date ]
+    |> run
+    |> ignore
+    Ledger.Persistence.findEntryByLink ImportIdSystem $"BB:{reference}" |> run |> Option.get
+
+/// Der Stand einer Buchung, nur aus ihren Ereignissen neu aufgebaut.
+let replayedOf (entryId: EntryId) : Entry =
+    Ledger.Persistence.loadEventsForEntry entryId |> run |> List.map (fun r -> r.Event) |> replay |> Option.get
+
 /// Der gespeicherte Stand einer Buchung.
 let entryOf (entryId: EntryId) : Entry = Ledger.Persistence.loadEntry entryId |> run |> Option.get
 

@@ -581,10 +581,17 @@ let valueAccount
         }
 
 /// Formt das Ereignis einen Übertrag an dieser Buchung (setzt ihn, verbindet sie als andere Seite, legt sie als
-/// Gegenbuchung an oder verschiebt sie hierher)? Das jüngste solche Ereignis ist der Zeitpunkt, zu dem der Übertrag im
-/// Konto gesetzt wurde.
-let setsTransfer (body: LedgerEventBody) : bool =
+/// Gegenbuchung an, verschiebt sie hierher oder holt sie beim erneuten Setzen nach dem Aufheben zurück)? Das jüngste solche
+/// Ereignis ist der Zeitpunkt, zu dem der Übertrag im Konto gesetzt wurde. `previous` ist das Ereignis davor an derselben
+/// Buchung.
+let setsTransfer (previous: LedgerEventBody option) (body: LedgerEventBody) : bool =
     match body with
+    // ledger-w2gaw: eine Bewertung zwischen Aufheben und erneutem Setzen kannte die Seite nicht. Nach dem Löschen und
+    // Wiederherstellen bleibt es bei der alten Stelle.
+    | TransferCounterpartRestoredInBb _ ->
+        match previous with
+        | Some (TransferCounterpartRemovedInBb p) -> p.Reason = TransferCleared
+        | _ -> false
     | EntryTransferTargetSetInBb _
     | TransferCounterpartAddedInBb _
     | TransferCounterpartLinkedInBb _
@@ -616,7 +623,12 @@ let accountHistory
         |> List.filter (fun e -> e.Removal.IsNone && (e.TransferAccountId.IsSome || e.TransferEntryId.IsSome))
         |> List.choose (fun entry ->
             let own = eventsOf |> Map.tryFind entry.Id |> Option.defaultValue [] |> List.sortBy fst
-            let setting = own |> List.filter (fun (_, e) -> setsTransfer e.Body) |> List.tryLast
+            let previous = None :: (own |> List.map (fun (_, e) -> Some e.Body))
+            let setting =
+                List.zip (List.truncate own.Length previous) own
+                |> List.filter (fun (before, (_, e)) -> setsTransfer before e.Body)
+                |> List.tryLast
+                |> Option.map snd
             match setting |> Option.orElse (List.tryHead own) with
             | Some (position, _) -> Some { Position = position; Amount = entry.Amount }
             | None -> None)

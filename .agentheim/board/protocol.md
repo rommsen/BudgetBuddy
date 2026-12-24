@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 10:20 -- Task verified and completed: ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
+
+**Type:** Work / Task completion
+**Task:** ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
+**Summary:** Ersetzt der Abruf eine Gegenbuchung mit offener Frage, geht die Frage auf den Import über; nach Aufheben und erneutem Setzen eines Übertrags kommt dieselbe Gegenbuchung mit Frage, Prüfvermerk und Memo zurück
+**Duration:** ca. 17m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 14
+**ADRs written:** none (Nachtrag zu 0122)
+
+---
+
 ## 2026-12-24 10:05 -- Batch started: [ledger-qbt3r, ledger-w2gaw]
 
 **Type:** Work / Batch start

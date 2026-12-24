@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 232
+- **Doing:** 1
+- **Done:** 233
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,12 +22,12 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-w2gaw** — "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt" (bug) — `doing/ledger-w2gaw-rueckfrage-an-ersetzter-gegenbuchung.md`
 - **ledger-qbt3r** — "Angefangene Eingaben gehen ohne Meldung verloren" (bug) — `doing/ledger-qbt3r-angefangene-eingaben-gehen-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-w2gaw** — "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt" (bug) — `done/ledger-w2gaw-rueckfrage-an-ersetzter-gegenbuchung.md`
 - **ledger-q8a02** — "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen" (bug) — `done/ledger-q8a02-zahl-zu-pruefen-bleibt-stehen.md`
 - **ledger-k5g7c** — "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung" (bug) — `done/ledger-k5g7c-memo-der-gegenbuchung-geht-verloren.md`
 - **ledger-qg85z** — "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt" (bug) — `done/ledger-qg85z-bewertung-kopf-und-doppeltes-wiederherstellen.md`
