@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 09:06 -- Capture / Captured: ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Ersetzt der Abruf eine Gegenbuchung oder legt BB sie nach „Rückgängig“ neu an, geht die offene Frage ohne Hinweis verloren.
+
+---
+
 ## 2026-12-24 09:06 -- Capture / Captured: ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
 
 **Type:** Capture

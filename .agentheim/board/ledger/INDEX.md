@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
+- **Backlog:** 4
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 232
@@ -97,6 +97,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-w2gaw** — "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt" (bug) — `backlog/ledger-w2gaw-rueckfrage-an-ersetzter-gegenbuchung.md`
 - **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `backlog/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`
 - **ledger-qbt3r** — "Angefangene Eingaben gehen ohne Meldung verloren" (bug) — `backlog/ledger-qbt3r-angefangene-eingaben-gehen-verloren.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
