@@ -1,8 +1,7 @@
 // scripts/regeln-tab.test.mjs
 //
-// categorization-n3sxw, categorization-eap1c: die Unterseite „Regeln“ des Kassenbuchs. Hier steht nur, was der Browser misst: der Fokus beim Tipp auf
-// einen Umschalter, der Scrollstand der Buchungen nach
-// „Regeln“ und zurück und drei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
+// categorization-n3sxw, categorization-eap1c: die Unterseite „Regeln“ des Kassenbuchs. Hier steht nur, was der Browser
+// misst: der Fokus beim Tipp auf einen Umschalter, der Scrollstand der Buchungen nach „Regeln“ und zurück und drei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
 // echten DOM auftreten: Klick und Enter auf einem Prioritätspfeil, Leertaste auf der Zeile, Mausdruck auf den Auslöser
 // des Kategorie-Popovers. Liste, Formular, Muster-Test, Löschen mit Rückgängig und Tasten im Modell prüfen die
 // .NET-Tests (`src/Tests/RulesListTests.fs`), Trefferflächen, Picker im Sheet und die Zeile „gelöscht“ am Platz der

@@ -59,7 +59,7 @@
 //     Leisten nicht auseinanderlaufen. Sein Unterrand liegt höchstens um seinen Innenabstand unter dem untersten
 //     Element aus `stays.items` (keine leere Fläche in der Zone, ohne Chips ist sie niedriger).
 //     Direkt unter ihm ist das oberste Element eine Zeile aus `stays.under` (die Liste bleibt bedienbar); was
-//     `stays.away` nennt (Kontowahl, Tabs), liegt nach dem Scrollen nicht mehr im Bild. Dasselbe gilt
+//     `stays.away` nennt (etwa die Kontowahl), liegt nach dem Scrollen nicht mehr im Bild. Dasselbe gilt
 //     bei offener Tastatur mit dem Fokus in `stays.focus`. Scrollt die Seite gar nicht, meldet die Invariante das,
 //     statt still grün zu bleiben. Sie greift nur in Zuständen mit `stays`.
 //  16 kein abgeschnittener Fokusring (Review-Lauf über factsheets-rxszj): schneidet das Elternelement eines Bedienelements

@@ -1862,8 +1862,6 @@ let externalLinksField (entry: LedgerEntryView) : ReactElement list =
 /// Das offene Regel-Formular für die gezeigte Buchung, `true` am Handy (Sheet), `false` am PC (Panel, Dialog).
 type EntryRuleFormSlot = bool -> EntryRuleForm option
 
-let noEntryRuleForm : EntryRuleFormSlot = fun _ -> None
-
 let ruleFromEntryLabel = "Regel anlegen"
 
 /// Der feste Eintrag „Regel anlegen“ unter den Feldern des Details; ohne Payee und außerhalb des Budgets keiner.

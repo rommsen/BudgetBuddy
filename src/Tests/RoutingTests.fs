@@ -13,7 +13,7 @@ let private entryId = System.Guid.Parse "00000000-0000-0000-0000-000000000042"
 let private routes : (Page * string list) list =
     [ // `/` ist die Übersicht. Den Sync-Ablauf unter `/sync` gibt es seit banking-import-d0fey nicht mehr.
       Overview, []
-      // categorization-n3sxw: die Regeln sind ein Tab im Kassenbuch.
+      // categorization-eap1c: die Regeln sind eine Unterseite des Kassenbuchs.
       LedgerRules, [ "ledger"; "rules" ]
       Settings, [ "settings" ]
       Styleguide, [ "styleguide" ]
