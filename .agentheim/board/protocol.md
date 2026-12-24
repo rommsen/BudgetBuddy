@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 11:07 -- Capture / Captured: ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Am PC verwirft ein Klick auf Betrag oder Payee ein offenes Memo ohne Meldung.
+
+---
+
 ## 2026-12-24 11:07 -- Review-Lauf: 58eb9fed..6b22fa0c
 
 **Type:** Review / Review-Lauf

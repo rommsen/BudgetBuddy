@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
+- **Backlog:** 3
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 234
@@ -99,6 +99,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-t5qsd** — "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung" (bug) — `backlog/ledger-t5qsd-payee-oder-betrag-oeffnen-verwirft-memo.md`
 - **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `backlog/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 <!-- backlog-list:end -->
