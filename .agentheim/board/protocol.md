@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 09:06 -- Capture / Captured: ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Ein offener Memo-, Betrags-, Payee- oder Split-Entwurf geht beim Kartenwechsel im Durchgehen und beim Tipp auf eine Web-Push-Nachricht ohne Meldung verloren.
+
+---
+
 ## 2026-12-24 08:42 -- Bestandsreview: ledger
 
 **Type:** Review / Bestandsreview
