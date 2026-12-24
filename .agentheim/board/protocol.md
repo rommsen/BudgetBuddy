@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 11:07 -- Modeling / Promoted: ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-24 11:07 -- Capture / Captured: ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
 
 **Type:** Capture
