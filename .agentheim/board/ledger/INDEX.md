@@ -11,19 +11,19 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 2
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 2
 - **Done:** 232
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-w2gaw** — "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt" (bug) — `todo/ledger-w2gaw-rueckfrage-an-ersetzter-gegenbuchung.md`
-- **ledger-qbt3r** — "Angefangene Eingaben gehen ohne Meldung verloren" (bug) — `todo/ledger-qbt3r-angefangene-eingaben-gehen-verloren.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-w2gaw** — "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt" (bug) — `doing/ledger-w2gaw-rueckfrage-an-ersetzter-gegenbuchung.md`
+- **ledger-qbt3r** — "Angefangene Eingaben gehen ohne Meldung verloren" (bug) — `doing/ledger-qbt3r-angefangene-eingaben-gehen-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

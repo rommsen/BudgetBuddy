@@ -1,7 +1,7 @@
 ---
 id: ledger-w2gaw
 title: "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-24

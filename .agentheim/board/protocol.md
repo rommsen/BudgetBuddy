@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 10:05 -- Batch started: [ledger-qbt3r, ledger-w2gaw]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren", ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
+**Parallel:** yes (2 workers), qbt3r nur Client, w2gaw nur Server; ledger-k479r folgt als zweite Welle, sie hängt von qbt3r ab
+
+---
+
 ## 2026-12-24 09:41 -- Modeling / Promoted: ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
 
 **Type:** Modeling / Promote
