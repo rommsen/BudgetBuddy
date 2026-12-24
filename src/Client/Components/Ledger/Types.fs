@@ -1580,6 +1580,8 @@ type ReviewSession = {
     Queue: RemoteData<Guid list>
     /// Der Stand jeder Buchung der Schlange, wie er beim Laden oder zuletzt gelesen wurde.
     Snapshots: Map<Guid, LedgerEntryView>
+    /// Die Fragen, die bei „Fragen an dich“ schon als Karte dastanden (`addNewQuestions`).
+    SeenQuestions: Set<Guid>
     /// Die Stelle der gezeigten Karte, 0-basiert; die Länge der Schlange heißt Endansicht.
     Index: int
     /// „Passt, weiter“ bzw. „Erledigt, weiter“ läuft für diese Buchung.
@@ -1615,6 +1617,7 @@ let reviewStarting : ReviewSession =
     { Kind = ReviewWalk
       Queue = Loading
       Snapshots = Map.empty
+      SeenQuestions = Set.empty
       Index = 0
       Confirming = None
       Deciding = None
@@ -2351,6 +2354,8 @@ type Model = {
     /// Detail, in „Neue Buchung“ und je Zeile im Split-Editor, dazu die gespiegelten Konten der Konto-Auswahl von
     /// „Neue Buchung“ (ledger-fb961; die BB-eigenen kommen dort aus der Kontenliste, ledger-zhcmq).
     TransferTargets: RemoteData<TransferTargetView list>
+    /// Nummer des jüngsten Ladens der Übertragsziele; nur dessen Antwort zählt (ledger-k479r).
+    TransferTargetsGeneration: int
 
     /// Das offene Formular "Neue Buchung" (ledger-at63w), `None` wenn zu. Am PC im Panel, am Handy
     /// als Sheet (dieselbe Form wie das Detail, `DetailForm`). Höchstens eines von Detail und Formular.
@@ -3530,7 +3535,7 @@ type Msg =
     | EntryRestoreFinished of Guid * Result<unit, string>
     /// Das Kassenbuch ist verlassen (andere Seite als Liste, Buchung und Regeln): die Zeile am Platz endet (ledger-k68sd).
     | LedgerLeft
-    | TransferTargetsLoaded of Result<TransferTargetView list, string>
+    | TransferTargetsLoaded of generation: int * Result<TransferTargetView list, string>
     | AddSplitLine
     | RemoveSplitLine of int
     | SetSplitLineAmount of int * string
@@ -3715,12 +3720,12 @@ type Msg =
     | ReviewQueueLoaded of generation: int * Result<LedgerEntryView list, string>
     /// Tipp auf eine Nachricht, während „Fragen an dich“ schon offen ist (ledger-fkbqw): neue Fragen kommen hinten dazu.
     | NewQuestionsNeeded
-    | NewQuestionsLoaded of generation: int * Result<LedgerEntryView list, string>
+    | NewQuestionsLoaded of generation: int * basis: Map<Guid, Guid option> * Result<LedgerEntryView list, string>
     /// Die gezeigte Karte wird neu gelesen; eine inzwischen geprüfte oder gelöschte übersprungen.
     | RunReviewRefresh of Guid
     | ReviewEntryRefreshed of Guid * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
     | RunReviewSuggestions of Guid * string
-    | ReviewSuggestionsLoaded of Guid * Result<YnabCategoryId list, string>
+    | ReviewSuggestionsLoaded of Guid * payee: string * Result<YnabCategoryId list, string>
     /// Die schon vorhandene Buchung zur Duplikat-Karte wird gelesen.
     | RunReviewMatch of Guid
     | ReviewMatchLoaded of Guid * Result<LedgerEntryView option, string>

@@ -83,6 +83,8 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 35. Die Historie einer zurückgeholten Gegenbuchung sagt auch nach erneutem Setzen des Übertrags „die andere Seite des Übertrags ist wiederhergestellt“, obwohl der Übertrag neu gesetzt wurde (Verifier ledger-w2gaw).
 36. „Rückgängig“ und „Erneut“ in der Zeile der letzten Aktion tun bei offener Eingabe nichts und sehen trotzdem frei aus (`reviewLastMessage`, Review ledger-qbt3r).
 37. Kurz nach einem Deploy kann „Neue Version verfügbar.“ die Meldung „Seite nicht gewechselt“ ersetzen, „Ansehen“ ist dann weg (`applyPwaDecision`, Review ledger-qbt3r).
+38. Lädt der Monat im Budget gerade zum ersten Mal, tut `QuietReloadRequested` nichts. Kommt in dem Moment die Antwort auf eine Änderung im Kassenbuch, bleibt der alte Betrag bis zum nächsten Lesen (Worker ledger-k479r).
+39. „Fragen an dich“: Liegen „Rückgängig“, ein Tipp auf eine Nachricht und ein zweites „Erledigt“ alle vor der Antwort einer Abfrage, steht die erledigte Frage kurz wieder da. Das Neulesen der Karte überspringt sie (Verifier ledger-k479r).
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.

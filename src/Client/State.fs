@@ -97,7 +97,8 @@ type Msg =
     /// Tipp auf eine Nachricht bei offener App (ledger-fkbqw): der Service Worker nennt die Route, etwa `#/fragen`.
     /// Ist auf der gezeigten Seite eine Eingabe offen, wechselt erst „Ansehen“ an der Meldung (`LeaveInputTo`, ledger-qbt3r).
     | NotificationTapped of route: string
-    /// „Ansehen“ an der Meldung „Seite nicht gewechselt“: verwirft die offene Eingabe und wechselt.
+    /// „Ansehen“ an der Meldung „Seite nicht gewechselt“ oder „Durchgehen nicht neu geladen“: verwirft die offene Eingabe und
+    /// wechselt; ist das Ziel die gezeigte Seite, lädt sie neu.
     | LeaveInputTo of Page
 
     // Installierte PWA übernimmt einen neuen Deploy (infrastructure-bnbdc, ADR 0057).
@@ -702,12 +703,17 @@ let private settingsBankStatusCmd (model: Model) : Cmd<Msg> =
 
 /// Was der Root nach einer Nachricht des Sheets „Abrufen“ tut. Nach einem Abruf laden Zu tun, Zähler und
 /// die Zeile „Import: ING <Stand> · Comdirect <Stand>“ der Übersicht neu, dazu die Konten der Seitenleiste und eine offene
-/// Kassenbuch-Liste. „Jetzt durchgehen“ führt bis ledger-v6s7c ins Kassenbuch mit Filter „Zu prüfen“.
+/// Kassenbuch-Liste. „Jetzt durchgehen“ führt ins Durchgehen; steht es schon da, lädt seine Schlange neu.
 let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMsg) : Cmd<Msg> =
     match external with
     | Components.Fetch.Types.NoOp -> Cmd.none
     | Components.Fetch.Types.ShowFeedback (tone, action, detail) ->
         Cmd.ofMsg (ShowFeedback (FeedbackSlot.message (Guid.NewGuid()) tone action detail))
+    // Steht das Durchgehen schon da, täte der Wechsel nichts: die Schlange lädt neu wie beim Betreten (ledger-k479r). Eine
+    // offene Eingabe an der Karte ginge verloren, dann entscheidet „Ansehen“ an der Meldung.
+    | Components.Fetch.Types.OpenReview when model.CurrentPage = Review ->
+        if entryInputShown model then Cmd.ofMsg (ShowFeedback (FeedbackSlot.queueKept (Guid.NewGuid ())))
+        else pageLoadCmd Review
     | Components.Fetch.Types.OpenReview -> Cmd.ofMsg (OpenOverviewTodo Components.Overview.Types.TodoReview)
     | Components.Fetch.Types.BankStatusMayHaveChanged -> settingsBankStatusCmd model
     | Components.Fetch.Types.FetchFinished resultMessage ->
@@ -943,9 +949,11 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         elif page = Questions then model, Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.NewQuestionsNeeded)
         else model, Cmd.none
 
-    // Das Kassenbuch behielte den Entwurf sonst über den Seitenwechsel.
+    // Das Kassenbuch behielte den Entwurf sonst über den Seitenwechsel. Ist das Ziel die gezeigte Seite („Jetzt durchgehen“
+    // bei offenem Durchgehen), lädt sie wie beim Betreten.
     | LeaveInputTo page ->
-        { model with Ledger = Components.Ledger.Types.dropEntryInput model.Ledger }, Cmd.ofMsg (NavigateTo page)
+        { model with Ledger = Components.Ledger.Types.dropEntryInput model.Ledger },
+        (if page = model.CurrentPage then pageLoadCmd page else Cmd.ofMsg (NavigateTo page))
 
     // Installierte PWA übernimmt einen neuen Deploy (ADR 0057). Geprüft wird höchstens
     // alle fünf Minuten; wartet schon ein Worker, wird zusätzlich `decide` ausgewertet,
@@ -1267,7 +1275,10 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         // Zähler und neueste Buchungen ziehen nach. Auch nach einem Fehlschlag: ging nur die Antwort verloren, steht die
         // Buchung im Kassenbuch (ledger-h5d5q). Ebenso nach der späten Antwort eines Befehls zur Rückfrage, dessen Seite schon
         // verlassen ist: sonst bliebe „1 Frage an dich“ stehen (ledger-g6jy5).
-        let overviewCmd =
+        // Eine späte Antwort, die Geld oder Kategorie ändert, lädt die Übersicht neu und liest im Budget den Monat still neu
+        // (`changesBudgetStand`, ledger-k479r).
+        let lateCmd =
+            let budgetStand = Components.Ledger.State.changesBudgetStand ledgerMsg
             match ledgerMsg with
             | Components.Ledger.Types.CaptureSubmitted _
             | Components.Ledger.Types.CapturedDiscarded (_, Ok ())
@@ -1276,18 +1287,24 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Components.Ledger.Types.QuestionBatchDone _
             | Components.Ledger.Types.QuestionBatchUndone _ when model.CurrentPage = Overview ->
                 Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
+            | _ when budgetStand && model.CurrentPage = Overview ->
+                Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
             // Seitenleiste und Kopf des Kassenbuchs zeigen die Zahl „zu prüfen“ auf jeder Seite (ledger-q8a02). Das
             // Neuladen oben bringt sie schon mit.
-            | _ when Components.Ledger.State.changesReviewStand ledgerMsg ->
-                Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.CountsNeeded)
-            | _ -> Cmd.none
+            | _ ->
+                Cmd.batch [
+                    if budgetStand && model.CurrentPage = Budget then
+                        Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.QuietReloadRequested)
+                    if Components.Ledger.State.changesReviewStand ledgerMsg then
+                        Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.CountsNeeded)
+                ]
 
         { model with
             Ledger = ledgerModel'
             // Das Regel-Formular aus einer Buchung schließt, wenn das Kassenbuch sie nicht mehr zeigt (ledger-hg5m5).
             Rules = Components.Rules.State.followEntry (detailId ledgerModel') model.Rules
             Overview = syncNavAccounts model.Ledger ledgerMsg model.Overview },
-        Cmd.batch [ Cmd.map LedgerMsg ledgerCmd; externalCmd; routeCmd; overviewCmd ]
+        Cmd.batch [ Cmd.map LedgerMsg ledgerCmd; externalCmd; routeCmd; lateCmd ]
 
     | OverviewMsg overviewMsg ->
         let overview', cmd = Components.Overview.State.update overviewMsg model.Overview

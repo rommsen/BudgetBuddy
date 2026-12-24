@@ -1,7 +1,7 @@
 ---
 id: ledger-k479r
 title: "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
-status: doing
+status: done
 type: bug
 context: ledger
 created: 2026-12-24
@@ -68,3 +68,47 @@ Quelle: Bestandsreview vom 2026-12-24, G2, `.agentheim/knowledge/reviews/2026-12
 - Abgetrennt am 2026-12-24 in die Kann-Sammlung ledger (Punkte 30 bis 32), weil ohne sichtbaren Nutzen: Fragen-Zähler nur vom Server, ein gemeinsamer Weg zum Neulesen einer Buchung, Übertragsziele aus der Kontenliste. Hier reicht zu den Übertragszielen das Nachladen nach dem Einordnen.
 - `RunLoadTransferTargets` setzt heute `Loading` und nähme die bisherigen Ziele weg.
 - Abhängig von `ledger-qbt3r` wegen der Meldung mit „Ansehen“ und weil beide dieselben Stellen in `Ledger/State.fs` ändern.
+
+## Verifier note (iteration 1)
+
+VERDICT: FAIL, ITERATION_HINT: likely-fixable
+
+- „Fragen an dich“: Laufen zwei Abfragen neuer Fragen gleichzeitig (zwei Tipps kurz nacheinander), kehrt eine Frage zurück, die erst nach dem
+  Start der zweiten in die Schlange kam und inzwischen erledigt ist. `addNewQuestions` vergleicht nur mit den Fragen beim Start der Abfrage.
+- Testlücke: Die Aufzählung in `LedgerQuestionWalkTests` startet mit genau einer Abfrage.
+
+SUGGESTED_FIX: In der Sitzung die Ids der schon gesehenen Fragen merken, eine durchgegangene Buchung kommt nur mit einer nie gesehenen Frage
+wieder dran. Test mit zwei überlappenden Abfragen, vor dem Fix rot. Den Satz zu `newQuestionsAnswer` im ledger-Delta nachziehen.
+
+## Outcome
+
+Nur `src/Client`, kein Server.
+
+**Zahl „Ohne Kategorie“.** Bekommt eine Buchung eine Kategorie oder verliert sie ihre, schicken `applyCategoryResult` und `applyCategoryBatch` in `src/Client/Components/Ledger/State.fs` einmal `RunRefreshTotals`, auch bei „Rückgängig“ und wenn die Buchung nicht mehr geladen ist. Grundlage ist die vorherige Kategorie aus der Antwort (`uncategorizedMoved`). Zeilen, Scrollstand und `OrderStale` bleiben. Scheitert diese Abfrage, erscheint wie bei jeder Summenabfrage die Leiste „Neu laden“, weil die Zahl dann nicht stimmt.
+
+**Neues Konto.** Nach „Neues Konto“ laden die Übertragsziele neu, wenn sie schon einmal geladen wurden, sonst holt sie der erste Picker. Die bisherigen bleiben stehen, auch nach einem Fehler. Die Antwort trägt eine Nummer (`TransferTargetsGeneration`), damit ein früheres Laden das neue Konto nicht überschreibt.
+
+**Späte Antwort.** `changesBudgetStand` steht neben `changesReviewStand`. Die Wurzel schickt auf der Budget-Seite `QuietReloadRequested`, auf der Übersicht genau einmal `ReloadRequested` und dort dann kein `CountsNeeded`. Die Tabelle in `LedgerChangeFollowUpsTests` hat dafür eine eigene Spalte.
+
+**„Jetzt durchgehen“.** Steht das Durchgehen schon da, lädt `fetchExternalCmd` die Schlange wie beim Betreten. Mit offener Eingabe bleibt die Karte, und die Meldung aus ledger-qbt3r erscheint. `LeaveInputTo` lädt die Seite neu, wenn das Ziel die gezeigte ist.
+
+**Karte und Schlange.** Trägt dieselbe Karte nach einem Schritt einen anderen Payee, leert `update` die Vorschläge und lädt die zum neuen. Eine Antwort zum alten Payee zählt nicht. `newQuestionsAnswer` merkt sich beim Start die Fragen der Schlange: bringt die Liste nur diese, obwohl BB die Frage inzwischen als erledigt kennt, bleibt sie draußen.
+
+**Beim Umsetzen entschieden**
+- Wortlaut der Meldung: „Durchgehen nicht neu geladen“ mit dem Grund „Eine Eingabe ist noch offen.“ und „Ansehen“. „Seite nicht gewechselt“ stimmte hier nicht, die Seite sollte nicht wechseln. In Styleguide §7.13 eingetragen.
+- Auch „+ Buchung“ samt „Rückgängig“, die Entscheidungen zu Dubletten und „Gegenbuchung zurückholen“ laden Budget und Übersicht nach. Die Task nennt sie nicht, sie ändern aber Geld wie die übrigen.
+- Die Vorschläge folgen jedem Wechsel des Payees auf der Karte, auch durch Neulesen oder einen Übertrag.
+
+**Tests.** Je Punkt ein Regressionstest mit Kommentar zum Bug: `lateAnswerTests` und `withoutCategoryCountTests` in `LedgerChangeFollowUpsTests`, dazu je einer in `LedgerDepotViewClientTests`, `PwaTests`, `LedgerReviewClientTests` und `LedgerQuestionWalkTests`. Die Tests entstanden nach dem Code. Rot ohne den Fix belegt: die Änderungen in drei Läufen wieder herausgenommen, die zugehörigen Tests schlugen jeweils fehl. Die Aufzählung in `LedgerQuestionWalkTests` beginnt zusätzlich mit einer schon laufenden Abfrage neuer Fragen und prüft in jedem Zustand Schlange und Frage in der Kassenbuch-Zeile, ohne den Fix ebenfalls rot.
+
+**Gate:** `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-k479r.gate.log` (`VERIFY: PASS`). Sweeps liefen nicht.
+
+**Bilder** in `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-k479r-shots/`: `handy-durchgehen-nicht-neu-geladen.png`, `pc-durchgehen-nicht-neu-geladen.png`, `handy-nach-ansehen.png`, `pc-nach-ansehen.png`. Das Sheet „Abrufen“ ist dafür per Skript über das Durchgehen gelegt, die Daten sind Fixtures.
+
+**README-Deltas.** ledger im Block (auch `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-k479r.delta-ledger.iter-1.json`), dazu `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-k479r.delta-budgeting.iter-1.json` und `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-k479r.delta-banking-import.iter-1.json`. Alle drei sind durch `check:readme-delta`. Ganz nachgelesen: ValuationRecorded passt.
+
+**Kann-Sammlung**
+- `QuietReloadRequested` tut nichts, solange der Monat zum ersten Mal lädt (so festgelegt in ledger-etfe2, mit Test). Las der Server den Monat vor dem Speichern und kommt die Antwort auf die Änderung während dieses Ladens an, bleibt der alte Betrag bis zum nächsten Lesen.
+- Eine Sammelaktion „ohne Kategorie“, deren „Rückgängig“ mehrere Kategorien zurückbringt, schickt je Kategorie eine Summenabfrage. Nur die letzte zählt.
+
+**Nachbesserung nach Verifier-FAIL (Conductor, Iteration 2).** Bei zwei Abfragen neuer Fragen nebeneinander brachte die zweite eine Frage zurück, die erst nach ihrem Start in die Schlange kam und inzwischen erledigt war. `ReviewSession.SeenQuestions` merkt sich jetzt die schon gezeigten Fragen; eine davon kommt nur wieder, wenn sich die Frage der Buchung seit dem Start der Abfrage nicht geändert hat (etwa nach „Rückgängig“ an einem anderen Gerät). Ein eigener Test und ein weiterer Start der Aufzählung in `LedgerQuestionWalkTests`, beide vor dem Fix rot.

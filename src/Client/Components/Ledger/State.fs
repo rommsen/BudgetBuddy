@@ -392,6 +392,7 @@ let init () : Model * Cmd<Msg> =
         SplitEditor = None
         QuickAddAccount = NotAsked
         TransferTargets = NotAsked
+        TransferTargetsGeneration = 0
         Capture = None
         CaptureQuestion = None
         DiscardingCaptured = Set.empty
@@ -1011,6 +1012,11 @@ let private applyChangedEntries (outcome: CategoryChangeOutcome) (model: Model) 
                 if view.Removal.IsSome then withoutFilteredOut view.Id changed else changed)
         model
 
+/// Hat eine Buchung mit dieser Änderung ihre Kategorie bekommen oder verloren? Dann stimmt die Zahl „Ohne Kategorie“ nicht
+/// mehr, und BB liest die Zähler neu, ohne selbst mitzuzählen (ledger-k479r). Rein.
+let private uncategorizedMoved (before: CategoryChoice option) (after: YnabCategoryId option) : bool =
+    before.IsNone <> after.IsNone
+
 /// Trägt das Ergebnis von `setEntryCategory` in den Zustand ein. `newId` ist die gewählte
 /// Kategorie, `fallbackName` der Name, falls die Kategorienliste sie nicht kennt (Rücknahme).
 /// `showCard`: die Karte "Budget nach dem Wechsel" zeigen (nicht bei der Rücknahme). Das
@@ -1028,8 +1034,13 @@ let private applyCategoryResult
             CategoryRows = model.CategoryRows |> Map.remove entryId
             CategoryPickerFor = None
             CategorySuggestions = [] }
+    // Nach einem gelösten Übertrag bringt das Nachladen der Liste die Zähler (`afterCategoryChange`).
+    let countsMoved =
+        outcome.Change = CategoryChanged
+        && outcome.PreviousTransferAccountId.IsNone
+        && uncategorizedMoved outcome.Previous newId
     match findEntry cleared entryId with
-    | None -> cleared, Cmd.none
+    | None -> cleared, (if countsMoved then Cmd.ofMsg RunRefreshTotals else Cmd.none)
     | Some _ when outcome.Change = CategoryUnchanged -> cleared, Cmd.none
     | Some entry ->
         let oldId = entry.CategoryId |> Option.map YnabCategoryId
@@ -1071,7 +1082,7 @@ let private applyCategoryResult
                     (fun () -> CategoryCardExpired version)
             else
                 Cmd.none
-        let refresh = if orderChanged then Cmd.ofMsg RunRefreshTotals else Cmd.none
+        let refresh = if orderChanged || countsMoved then Cmd.ofMsg RunRefreshTotals else Cmd.none
         // Die Fortschreibung verwirft die Antwort eines laufenden Abrufs. Er lief vielleicht nach einer Änderung am Geld
         // (`afterBookingChange`) und startet deshalb neu.
         let categories =
@@ -1240,6 +1251,33 @@ let changesReviewStand (msg: Msg) : bool =
     | EntryCategorySet (_, _, Ok outcome)
     | EntryCategoryRestored (_, _, Ok outcome) ->
         outcome.Change = CategoryChanged && outcome.PreviousTransferAccountId.IsSome
+    | _ -> false
+
+/// Hat diese Antwort Geld oder eine Kategorie geändert (ledger-k479r)? Kommt sie erst nach einem Seitenwechsel an, zeigen
+/// Budget und Übersicht noch den Stand davor, und die Wurzel lädt sie nach. Nicht nach einer Antwort ohne Änderung, einem
+/// Fehler, Memo, Payee, Rückfrage oder Prüfvermerk. Eine neue Antwort ordnet die Tabelle in `LedgerChangeFollowUpsTests`
+/// ein. Rein.
+let changesBudgetStand (msg: Msg) : bool =
+    match msg with
+    | EntryCategorySet (_, _, Ok outcome)
+    | EntryCategoryRestored (_, _, Ok outcome)
+    | EntryTransferSet (_, _, _, Ok outcome)
+    | SplitsSaved (_, _, Ok outcome)
+    | SplitsRestored (_, _, Ok outcome)
+    | SplitsWithAmountSaved (_, _, _, Ok outcome) -> outcome.Change = CategoryChanged
+    | AmountSet (_, Ok outcome)
+    | AmountRestored (_, Ok outcome) -> outcome.AmountChange = AmountChanged
+    | CategoryBatchDone (_, Ok outcome) -> not (List.isEmpty outcome.Changed)
+    | CategoryBatchRestored results ->
+        results |> List.exists (function (_, Ok outcome) -> not (List.isEmpty outcome.Changed) | _ -> false)
+    | CaptureSubmitted (Ok _)
+    | CapturedDiscarded (_, Ok ())
+    | EntryDeleteFinished (_, Ok ())
+    | EntryRestoreFinished (_, Ok ())
+    | ReviewConfirmedNew (_, Ok ())
+    | ReviewDiscarded (_, Ok ())
+    | DiscardedDuplicateRestored (_, Ok ())
+    | CounterpartTakeoverRevoked (_, Ok ()) -> true
     | _ -> false
 
 /// Trägt das Ergebnis von `setEntryAmount` in den Zustand ein (ADR 0092): die Zeile bekommt den
@@ -1643,7 +1681,8 @@ let private applyReviewMarkBatch (outcome: ReviewMarkBatchOutcome) (model: Model
 /// sie wieder zum Treffer. Ändert sich der Schlüssel der Sortierung (`SortByCategory`), oder
 /// waren geänderte Buchungen nie geladen (`AllExcept`) und ein Kategorie-Filter ist aktiv,
 /// ist die Liste veraltet (`OrderStale`) und Trefferzahl und Summe werden neu geholt
-/// (`RunRefreshTotals`). Available wird nicht fortgeschrieben, die Kategorien laden danach
+/// (`RunRefreshTotals`), ebenso, wenn eine Buchung ihre Kategorie bekam oder verlor (ohne `OrderStale`). Available wird
+/// nicht fortgeschrieben, die Kategorien laden danach
 /// unbedingt neu. Rein, ohne Proxy.
 let private applyCategoryBatch
     (target: CategoryChoice option)
@@ -1694,7 +1733,8 @@ let private applyCategoryBatch
     let totalsStale = unloadedChanged > 0 && categoryFilterActive filtered.Filters
     let stale = sortKeyMoved || totalsStale
     let finalModel = if stale then { filtered with OrderStale = true } else filtered
-    let refresh = if stale then Cmd.ofMsg RunRefreshTotals else Cmd.none
+    let countsMoved = outcome.Changed |> List.exists (fun c -> uncategorizedMoved c.Previous targetId)
+    let refresh = if stale || countsMoved then Cmd.ofMsg RunRefreshTotals else Cmd.none
     // Die Buchung im offenen Detail liest neu wie nach einer einzelnen Änderung (ledger-etfe2).
     let detail =
         match finalModel.DetailFor with
@@ -2139,6 +2179,12 @@ let presetFilters (filters: Filters) (model: Model) : Model = presetWith filters
 // Durchgehen Karte für Karte (ledger-v6s7c)
 // ============================================
 
+/// Die Vorschläge zum Payee einer Karte laden; ohne Payee gibt es keine.
+let private loadReviewSuggestions (entry: LedgerEntryView) : Cmd<Msg> =
+    match entry.Payee with
+    | Some payee when not (String.IsNullOrWhiteSpace payee) -> Cmd.ofMsg (RunReviewSuggestions (entry.Id, payee))
+    | _ -> Cmd.none
+
 /// Zeigt die Karte an der Stelle `index` der Schlange: die Buchung steht in `DetailFor` (der letzte
 /// bekannte Stand), sie wird neu gelesen, die Vorschläge zum Payee laden. Eine Buchung ohne bekannten
 /// Stand wird übersprungen wie eine unbekannte beim Neulesen (`reviewSkipsEntry`): ohne Stand gibt es
@@ -2162,15 +2208,11 @@ let rec private showReviewCardAt (index: int) (model: Model) : Model * Cmd<Msg> 
                     { cleared with
                         DetailFor = Some entry
                         Review = Some { review with Index = index; Suggestions = []; DetailShown = false; Confirming = None; Deciding = None; ReturnFrom = None; FieldNote = None } }
-                let suggestions =
-                    match entry.Payee with
-                    | Some payee when not (String.IsNullOrWhiteSpace payee) -> Cmd.ofMsg (RunReviewSuggestions (id, payee))
-                    | _ -> Cmd.none
                 let matchLoad =
                     match entry.PossibleDuplicate |> Option.bind (fun d -> d.MatchEntryId) with
                     | Some matchId when not (review.Matches.ContainsKey matchId) -> Cmd.ofMsg (RunReviewMatch matchId)
                     | _ -> Cmd.none
-                shown, Cmd.batch [ Cmd.ofMsg (RunReviewRefresh id); suggestions; matchLoad ]
+                shown, Cmd.batch [ Cmd.ofMsg (RunReviewRefresh id); loadReviewSuggestions entry; matchLoad ]
         else
             { cleared with Review = Some { review with Index = List.length ids; Suggestions = []; DetailShown = false; Confirming = None; Deciding = None; ReturnFrom = None; FieldNote = None } },
             Cmd.none
@@ -2194,19 +2236,40 @@ let private advanceReview (model: Model) : Model * Cmd<Msg> =
 let private editingHoldsCard (model: Model) (entry: LedgerEntryView) : bool =
     entry.Removal.IsNone && entry.PossibleDuplicate.IsNone && entryInputOpen model
 
+/// Die offene Frage einer Buchung der Schlange, wie BB sie gerade kennt.
+let private walkQuestionOf (review: ReviewSession) (model: Model) (entryId: Guid) : Guid option =
+    findEntry model entryId
+    |> Option.orElse (review.Snapshots |> Map.tryFind entryId)
+    |> Option.bind (fun e -> e.OpenQuestion)
+    |> Option.map (fun q -> q.QuestionId)
+
+/// Die Antwort auf das Nachladen neuer Fragen, gebunden an die Sitzung und an die Fragen der Schlange beim Start. Rein, damit
+/// Tests die Antwort eines bestimmten Starts bauen können.
+let newQuestionsAnswer (model: Model) : Result<LedgerEntryView list, string> -> Msg =
+    let generation = model.ReviewGeneration
+    let basis =
+        match model.Review, reviewQueueOf model with
+        | Some review, Some ids -> ids |> List.map (fun id -> id, walkQuestionOf review model id) |> Map.ofList
+        | _ -> Map.empty
+    fun result -> NewQuestionsLoaded (generation, basis, result)
+
 /// Hängt neue Fragen hinten an die Schlange, ohne die gezeigte Karte und ihre Eingaben anzufassen. Eine schon durchgegangene
-/// Buchung kommt nur mit einer neuen Frage noch einmal dran. `None`: nichts Neues; `atEnd`: es stand die Endansicht da. Rein.
-let private addNewQuestions (entries: LedgerEntryView list) (model: Model) : (Model * bool) option =
+/// Buchung kommt nur mit einer neuen Frage noch einmal dran. Bringt die Liste eine Frage, die schon als Karte dastand, und hat sich
+/// die Frage der Buchung seit dem Start der Abfrage (`basis`) geändert, ist die Liste älter als „Erledigt“ und zählt nicht
+/// (ledger-k479r). Das gilt auch für eine Buchung, die erst nach dem Start in die Schlange kam. `None`: nichts Neues; `atEnd`: es stand die Endansicht da. Rein.
+let private addNewQuestions (basis: Map<Guid, Guid option>) (entries: LedgerEntryView list) (model: Model) : (Model * bool) option =
     match model.Review, reviewQueueOf model with
     | Some review, Some ids ->
         let passed = List.truncate review.Index ids
-        let questionOf (entry: LedgerEntryView option) =
-            entry |> Option.bind (fun e -> e.OpenQuestion) |> Option.map (fun q -> q.QuestionId)
         let isNew (entry: LedgerEntryView) =
+            let read = entry.OpenQuestion |> Option.map (fun q -> q.QuestionId)
+            let known = walkQuestionOf review model entry.Id
+            let outdated = read |> Option.exists review.SeenQuestions.Contains && Map.tryFind entry.Id basis <> Some known
             not (List.contains entry.Id ids)
             || (List.contains entry.Id passed
                 && not (rowBusy QuestionLock model entry.Id)
-                && questionOf (findEntry model entry.Id |> Option.orElse (review.Snapshots |> Map.tryFind entry.Id)) <> questionOf (Some entry))
+                && read <> known
+                && not outdated)
         match entries |> List.filter isNew with
         | [] -> None
         | added ->
@@ -2789,10 +2852,17 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | Some { Send = ClassifySending (sent, _) } -> sent = request
             | _ -> false
         match result with
-        | Ok _ ->
+        | Ok classified ->
             // Die Ansicht lädt neu: Konten (ein neues Konto steht unter „Budget“), Stände und mit ihnen Bankvergleich
             // und Depot-Ansichten (die Marke „neu“ ist weg). Nur der eigene Dialog schließt.
-            let reload = Cmd.batch [ Cmd.ofMsg RefreshAccounts; Cmd.ofMsg LoadBalances ]
+            // Ein neues Konto ist auch ein Ziel für Überträge (ledger-k479r). Wurden die Ziele noch nie geladen, lädt sie der
+            // erste Picker (`loadTransferTargets`).
+            let reload =
+                Cmd.batch [
+                    Cmd.ofMsg RefreshAccounts
+                    Cmd.ofMsg LoadBalances
+                    if classified.OpenedAccountId.IsSome && model.TransferTargets <> NotAsked then Cmd.ofMsg RunLoadTransferTargets
+                ]
             if ownDialog then { model with Classify = None; SelectedPosition = None }, reload, NoOp
             else model, reload, NoOp
         | Error reasons ->
@@ -4757,17 +4827,25 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         { model with DetailNote = None; CaptureQuestion = None }, Cmd.none, NoOp
 
     | RunLoadTransferTargets ->
-        { model with TransferTargets = Loading },
+        // Geladene Ziele bleiben bis zur Antwort stehen, auch wenn sie scheitert (ledger-k479r). Die Antwort trägt die Nummer
+        // dieses Starts: eine frühere kennt ein neues Konto noch nicht.
+        let generation = model.TransferTargetsGeneration + 1
+        let targets =
+            match model.TransferTargets with
+            | Success _ -> model.TransferTargets
+            | _ -> Loading
+        { model with TransferTargets = targets; TransferTargetsGeneration = generation },
         Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getTransferTargets)
+            (fun () -> Retry.reading Api.ledger.getTransferTargets ())
             ()
-            (fun targets -> TransferTargetsLoaded (Ok targets))
-            (fun ex -> TransferTargetsLoaded (Error (Retry.failureText ex))),
+            (fun targets -> TransferTargetsLoaded (generation, Ok targets))
+            (fun ex -> TransferTargetsLoaded (generation, Error (Retry.failureText ex))),
         NoOp
 
-    | TransferTargetsLoaded (Ok targets) ->
+    | TransferTargetsLoaded (generation, _) when generation <> model.TransferTargetsGeneration -> model, Cmd.none, NoOp
+    | TransferTargetsLoaded (_, Ok targets) ->
         withCaptureDefaultAccount { model with TransferTargets = Success targets }, Cmd.none, NoOp
-    | TransferTargetsLoaded (Error message) ->
+    | TransferTargetsLoaded (_, Error message) ->
         { model with TransferTargets = RemoteData.lateFailure message model.TransferTargets }, Cmd.none, NoOp
 
     | AddSplitLine -> editSplit SplitEditor.addLine model, Cmd.none, NoOp
@@ -5580,19 +5658,19 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | NewQuestionsNeeded ->
         match model.Review with
         | Some { Kind = QuestionWalk; Queue = Success _ } ->
-            let generation = model.ReviewGeneration
+            let answer = newQuestionsAnswer model
             model,
             Cmd.OfAsync.either
                 (Retry.reading Api.ledger.getOpenQuestionEntries)
                 ()
-                (fun entries -> NewQuestionsLoaded (generation, Ok entries))
-                (fun ex -> NewQuestionsLoaded (generation, Error (Retry.failureText ex))),
+                (Ok >> answer)
+                (fun ex -> answer (Error (Retry.failureText ex))),
             NoOp
         | Some { Kind = QuestionWalk; Queue = Loading } -> model, Cmd.none, NoOp
         | _ -> model, Cmd.ofMsg QuestionsOpened, NoOp
 
-    | NewQuestionsLoaded (generation, Ok entries) when isQuestionWalk model && generation = model.ReviewGeneration ->
-        match addNewQuestions (entries |> List.filter (entryAsksMe model.Users)) model with
+    | NewQuestionsLoaded (generation, basis, Ok entries) when isQuestionWalk model && generation = model.ReviewGeneration ->
+        match addNewQuestions basis (entries |> List.filter (entryAsksMe model.Users)) model with
         | Some (added, atEnd) ->
             let shown, cmd =
                 match added.Review with
@@ -5601,7 +5679,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             shown, Cmd.batch [ cmd; recountAfterReread model added ], NoOp
         | None -> model, Cmd.none, NoOp
 
-    | NewQuestionsLoaded (generation, Error _) when isQuestionWalk model && generation = model.ReviewGeneration ->
+    | NewQuestionsLoaded (generation, _, Error _) when isQuestionWalk model && generation = model.ReviewGeneration ->
         model, Cmd.none, ShowToast ("Neue Fragen ließen sich nicht laden. Bitte die Seite neu öffnen.", ToastError)
 
     | NewQuestionsLoaded _ -> model, Cmd.none, NoOp
@@ -5664,12 +5742,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         Cmd.OfAsync.either
             (Retry.reading (Api.ledger.getPayeeCategorySuggestions payee))
             None
-            (fun ids -> ReviewSuggestionsLoaded (entryId, Ok ids))
-            (fun ex -> ReviewSuggestionsLoaded (entryId, Error (Retry.failureText ex))),
+            (fun ids -> ReviewSuggestionsLoaded (entryId, payee, Ok ids))
+            (fun ex -> ReviewSuggestionsLoaded (entryId, payee, Error (Retry.failureText ex))),
         NoOp
 
-    // Ohne Antwort bleiben die Vorschläge leer, die Karte geht ohne sie weiter.
-    | ReviewSuggestionsLoaded (entryId, result) when isReviewCard model entryId ->
+    // Ohne Antwort bleiben die Vorschläge leer, die Karte geht ohne sie weiter. Eine Antwort zu einem Payee, den die Karte
+    // nicht mehr trägt, zählt nicht (ledger-k479r).
+    | ReviewSuggestionsLoaded (entryId, payee, result)
+        when reviewCardOf model |> Option.exists (fun card -> card.Id = entryId && card.Payee = Some payee) ->
         let ids = match result with Ok ids -> ids | Error _ -> []
         editReview (fun r -> { r with Suggestions = ids }) model, Cmd.none, NoOp
 
@@ -6273,6 +6353,18 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | Some review, Some ids when review.Index < List.length ids && (reviewCardOf model').IsNone ->
             let shown, showCmd = showReviewCardAt review.Index model'
             shown, Cmd.batch [ cmd; showCmd ]
+        | _ -> model', cmd
+    let model' =
+        match model'.Review, reviewCardOf model' with
+        | Some { Kind = QuestionWalk; SeenQuestions = seen }, Some { OpenQuestion = Some question } when not (seen.Contains question.QuestionId) ->
+            editReview (fun r -> { r with SeenQuestions = seen.Add question.QuestionId }) model'
+        | _ -> model'
+    // Trägt dieselbe Karte nach dem Schritt einen anderen Payee (geändert, zurückgenommen, neu gelesen, Übertrag), gelten die
+    // Vorschläge zum alten nicht mehr (ledger-k479r).
+    let model', cmd =
+        match reviewCardOf model, reviewCardOf model' with
+        | Some before, Some shown when before.Id = shown.Id && before.Payee <> shown.Payee ->
+            editReview (fun r -> { r with Suggestions = [] }) model', Cmd.batch [ cmd; loadReviewSuggestions shown ]
         | _ -> model', cmd
     let selectionBegan = not (hasSelection model) && hasSelection model'
     // Am PC (Panel, kein Handy-Modus) zeigt das Panel die Auswahl (ledger-cnaz3, ADR 0087 Punkt 17): bei genau einer

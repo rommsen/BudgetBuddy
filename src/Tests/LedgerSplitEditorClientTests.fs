@@ -738,9 +738,9 @@ let reducerTests =
             Expect.equal reviewed.ReviewMarkRows model.ReviewMarkRows "keine Zeilenänderung"
 
         testCase "TransferTargetsLoaded setzt die Liste, auch den Fehler" <| fun () ->
-            let ok, _, _ = update (TransferTargetsLoaded (Ok [])) (opened (entryOf 1))
+            let ok, _, _ = update (TransferTargetsLoaded (0, Ok [])) (opened (entryOf 1))
             Expect.equal ok.TransferTargets (Success []) "geladen"
-            let failed, _, _ = update (TransferTargetsLoaded (Error "Netz")) (opened (entryOf 1))
+            let failed, _, _ = update (TransferTargetsLoaded (0, Error "Netz")) (opened (entryOf 1))
             Expect.equal failed.TransferTargets (Failure "Netz") "Fehler"
     ]
 

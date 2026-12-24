@@ -911,7 +911,9 @@ Reihenfolge:
    nur aus der Leiste, budgeting-v7e3k). Am PC bleibt es beim Toast. Ebenso „Seite nicht gewechselt · Eine Eingabe ist
    noch offen.“ mit „Ansehen“ nach einem Tipp auf eine Nachricht: im offenen Sheet der Buchung über dem Hauptknopf im Fuß,
    ohne Fuß fest unter dem Kopf (`BottomSheet.viewPinned`), auch über einer gescrollten Auswahl sichtbar, neutral, dazu in der
-   Leiste darunter (`Feedback.sheetLineSilentWrapping`, ledger-qbt3r).
+   Leiste darunter (`Feedback.sheetLineSilentWrapping`, ledger-qbt3r). Tippt man „Jetzt durchgehen“, während das
+   Durchgehen mit offener Eingabe schon dasteht, steht dort „Durchgehen nicht neu geladen“ mit demselben Grund und
+   „Ansehen“ (ledger-k479r).
 3. **Sonst:** die Meldungsleiste über der Navigation (`Feedback.bar`). Auf Seiten mit „+ Buchung“ trägt sie den
    Knopf (kein schwebender Knopf, die Liste endet über der Leiste); kommt eine Meldung, wird der Knopf zum runden
    „+“, links steht die Meldung zweizeilig: oben die Aktion (nie gekürzt, sie bricht um), darunter Name oder Grund

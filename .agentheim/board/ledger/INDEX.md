@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 234
+- **Doing:** 0
+- **Done:** 235
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `doing/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `done/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`
 - **ledger-qbt3r** — "Angefangene Eingaben gehen ohne Meldung verloren" (bug) — `done/ledger-qbt3r-angefangene-eingaben-gehen-verloren.md`
 - **ledger-w2gaw** — "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt" (bug) — `done/ledger-w2gaw-rueckfrage-an-ersetzter-gegenbuchung.md`
 - **ledger-q8a02** — "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen" (bug) — `done/ledger-q8a02-zahl-zu-pruefen-bleibt-stehen.md`

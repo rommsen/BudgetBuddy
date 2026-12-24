@@ -630,6 +630,28 @@ let classifyOrderTests =
             Expect.isGreaterThan paths 10000 "genug Reihenfolgen"
         }
 
+        // Bug (Bestandsreview 2026-12-24, ledger-k479r): waren die Übertragsziele schon geladen, fehlte das neue Konto im
+        // Kategorie-Picker, im Split-Editor und in „Neue Buchung“ bis zum Neuladen der App.
+        test "Nach „Neues Konto“ laden die Übertragsziele neu, die bisherigen bleiben bis zur Antwort und nach einem Fehler" {
+            let targetOf (id: Guid) name : TransferTargetView = { AccountId = LedgerAccountId id; Name = name; Balance = eur 0m; YnabAccountId = None }
+            let old, added = targetOf catchAll "Giro", targetOf (Guid.NewGuid ()) "Depot neu"
+            let classified opened model = Components.Ledger.State.update (SecurityClassified (1, Ok { OpenedAccountId = opened })) model
+            let sentAfter opened model = classified opened model |> fun (_, cmd, _) -> dispatched cmd
+            let shown = { loadedModel catchAll [ catchAll, twoNewPapers ] with TransferTargets = Success [ old ] }
+            Expect.contains (sentAfter (Some (Guid.NewGuid ())) shown) RunLoadTransferTargets "lädt neu"
+            Expect.isFalse (sentAfter None shown |> List.contains RunLoadTransferTargets) "Vermögen legt kein Konto an"
+            Expect.isFalse
+                (sentAfter (Some (Guid.NewGuid ())) { shown with TransferTargets = NotAsked } |> List.contains RunLoadTransferTargets)
+                "nie geladen: der erste Picker lädt sie"
+            let loading = update RunLoadTransferTargets shown
+            Expect.equal loading.TransferTargets (Success [ old ]) "die bisherigen bleiben stehen"
+            Expect.equal (update (TransferTargetsLoaded (loading.TransferTargetsGeneration, Error "Netz")) loading).TransferTargets (Success [ old ]) "auch nach einem Fehler"
+            let loaded = update (TransferTargetsLoaded (loading.TransferTargetsGeneration, Ok [ old; added ])) loading
+            Expect.equal loaded.TransferTargets (Success [ old; added ]) "das neue Konto steht zur Wahl"
+            let late = update (TransferTargetsLoaded (shown.TransferTargetsGeneration, Ok [ old ])) loaded
+            Expect.equal late.TransferTargets loaded.TransferTargets "die Antwort eines früheren Ladens zählt nicht"
+        }
+
         test "Während „Papier einordnen“ läuft, zeigt nur der gewählte Knopf den Lauf, der andere ist gesperrt" {
             let sending = ClassifySending (1, ClassifyIntoNewAccount "Beispiel")
             Expect.equal (classifyButtonState sending (ClassifyIntoNewAccount "anders")) (true, false) "gewählt: Lauf"

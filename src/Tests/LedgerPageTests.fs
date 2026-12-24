@@ -3631,8 +3631,8 @@ let private staleAnswerTests =
 
         testCase "Ein spätes Scheitern ersetzt fertige Überweisungsziele nicht" <| fun () ->
             let shown = { freshModel () with TransferTargets = Success [] }
-            Expect.equal (update (TransferTargetsLoaded (Error "x")) shown).TransferTargets (Success []) "bleibt"
-            Expect.equal (update (TransferTargetsLoaded (Error "x")) { shown with TransferTargets = Loading }).TransferTargets (Failure "x") "ohne Stand gilt der Fehler"
+            Expect.equal (update (TransferTargetsLoaded (0, Error "x")) shown).TransferTargets (Success []) "bleibt"
+            Expect.equal (update (TransferTargetsLoaded (0, Error "x")) { shown with TransferTargets = Loading }).TransferTargets (Failure "x") "ohne Stand gilt der Fehler"
     ]
 
 // Tab „Regeln“ im Kassenbuch (categorization-n3sxw): Scrollstand der Buchungen im Modell und der Kopf je Tab.

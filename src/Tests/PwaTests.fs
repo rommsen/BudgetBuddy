@@ -450,6 +450,30 @@ let tapTests =
                         (ledger.MemoEdit.IsNone && ledger.AmountEdit.IsNone && ledger.PayeeEdit.IsNone && ledger.SplitEditor.IsNone)
                         $"{name}: der Entwurf ist verworfen"
 
+        // Bug (Bestandsreview 2026-12-24, ledger-k479r): bei offenem Durchgehen tat „Jetzt durchgehen“ nichts, die neuen Buchungen
+        // fehlten, und am Ende stand „Alles geprüft“.
+        testCase "„Jetzt durchgehen“ lädt die Schlange neu, wenn das Durchgehen schon dasteht; mit offener Eingabe erst über „Ansehen“" <| fun () ->
+            let opens model = State.fetchExternalCmd model Components.Fetch.Types.OpenReview |> messagesOf
+            let reopened = State.LedgerMsg Components.Ledger.Types.ReviewOpened
+            Expect.contains (opens (modelOn Types.Page.Review)) reopened "wie beim Betreten"
+            Expect.isFalse (opens (modelOn Types.Page.Ledger) |> List.contains reopened) "von anderswo führt der Weg über die Seite"
+            let entry = QuestionFixture.questionEntry 1
+            let editing =
+                modelOn Types.Page.Review
+                |> withLedger (fun m -> { m with DetailFor = Some entry; MemoEdit = Some { MemoEntryId = entry.Id; MemoDraft = "Entwurf" } })
+            let kept = opens editing |> List.exactlyOne |> fun msg -> State.update msg editing |> fst
+            Expect.equal kept.Ledger editing.Ledger "Karte und Entwurf bleiben"
+            let message = kept.Feedback.Value
+            Expect.equal
+                (message.Tone, message.Action, message.Detail)
+                (FeedbackInfo, "Durchgehen nicht neu geladen", Some "Eine Eingabe ist noch offen.")
+                "Meldung"
+            Expect.isTrue (FeedbackSlot.belongsInEntrySheet message) "auch im Sheet der Buchung"
+            let clicked, cmd = State.update (State.FeedbackActClicked message.Id) kept
+            let left, cmd = messagesOf cmd |> List.exactlyOne |> fun msg -> State.update msg clicked
+            Expect.contains (messagesOf cmd) reopened "„Ansehen“ lädt die Schlange neu"
+            Expect.isNone left.Ledger.MemoEdit "der Entwurf ist verworfen"
+
         testCase "endet die Eingabe, bleibt „Ansehen“ ohne den Grund, der nicht mehr stimmt" <| fun () ->
             let editing = modelOn Types.Page.Review |> withLedger (fun m -> { m with MemoEdit = Some { MemoEntryId = Guid.NewGuid (); MemoDraft = "Entwurf" } })
             let kept, _ = tapped editing

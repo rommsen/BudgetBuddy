@@ -158,7 +158,7 @@ let openTests =
                 |> step OpenCapture
                 |> step (CaptureDefaultsLoaded (Ok withQuickAdd))
             Expect.isNone (formOf model).AccountId "noch keine wählbaren Konten"
-            Expect.equal (formOf (step (TransferTargetsLoaded (Ok budget)) model)).AccountId (Some bar) "nachgesetzt"
+            Expect.equal (formOf (step (TransferTargetsLoaded (0, Ok budget)) model)).AccountId (Some bar) "nachgesetzt"
 
         testCase "ein Zuletzt-Chip belegt das Konto des Chips, auch über dem Quick-Add-Konto" <| fun () ->
             let withQuickAdd = { defaults with QuickAddAccountId = Some bar }
@@ -178,7 +178,7 @@ let openTests =
                 |> step OpenCapture
                 |> step (CaptureDefaultsLoaded (Ok defaults))
             Expect.isNone (formOf model).AccountId "noch keine wählbaren Konten"
-            let model' = step (TransferTargetsLoaded (Ok budget)) model
+            let model' = step (TransferTargetsLoaded (0, Ok budget)) model
             Expect.equal (formOf model').AccountId (Some bar) "nachgesetzt"
 
         // Regression (Review ledger-at63w): kamen die Kassenbuch-Konten zuletzt (Deep Link), blieb das Konto leer.
@@ -890,7 +890,7 @@ let ownAccountTests =
                 |> step (CaptureDefaultsLoaded (Ok defaults))
                 |> step (SetCapturePayee "Tankstelle")
                 |> step (ChooseCaptureTarget (Some (BookOnCategory food)))
-                |> step (TransferTargetsLoaded (Ok loaded))
+                |> step (TransferTargetsLoaded (0, Ok loaded))
             Expect.equal ((formOf late).AccountId, (formOf late).Target) (Some depot, None) "Depot ohne Kategorie"
             let _, sent, _ = run (ChooseCaptureAccount bar) late
             Expect.equal sent [ RunLoadCapturePayeeCategory "Tankstelle" ] "Abfrage nachgeholt"
@@ -950,7 +950,7 @@ let ownAccountTests =
             let arrive (target: LedgerBookingTarget) =
                 openedWhileLoading
                 |> step (ChooseCaptureTarget (Some target))
-                |> step (TransferTargetsLoaded (Ok loaded))
+                |> step (TransferTargetsLoaded (0, Ok loaded))
             let transfer = arrive (BookAsTransfer (LedgerAccountId haushalt))
             Expect.equal (formOf transfer).AccountId (Some depot) "vorbelegtes Konto aus dem Filter"
             Expect.isNone (formOf transfer).Target "Übertragsziel leer"
@@ -962,7 +962,7 @@ let ownAccountTests =
                 |> step OpenCapture
                 |> step (CaptureDefaultsLoaded (Ok defaults))
                 |> step (ChooseCaptureTarget (Some (BookAsTransfer (LedgerAccountId haushalt))))
-                |> step (TransferTargetsLoaded (Ok loaded))
+                |> step (TransferTargetsLoaded (0, Ok loaded))
             Expect.equal (formOf inBudget).AccountId (Some bar) "Bar"
             Expect.equal (formOf inBudget).Target (Some (BookAsTransfer (LedgerAccountId haushalt))) "im Budget bleibt das Ziel"
     ]

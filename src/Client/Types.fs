@@ -440,7 +440,7 @@ type ToastActionKind =
     /// „Abrufen“ mit dem Ergebnis, ohne neuen Abruf.
     | ShowFetchResult
     /// „Ansehen“, wenn BB beim Tipp auf eine Nachricht wegen einer offenen Eingabe auf der Seite blieb (ledger-qbt3r): zur
-    /// Seite der Nachricht, der Entwurf ist verworfen.
+    /// Seite der Nachricht, der Entwurf ist verworfen. Ist es die gezeigte Seite, lädt sie neu (`FeedbackSlot.queueKept`).
     | LeaveInputFor of Page
 
 /// Die optionale Aktion eines Toasts: Beschriftung und was der Klick auslöst.
@@ -616,6 +616,11 @@ module FeedbackSlot =
     let pageKept (id: Guid) (target: Page) : FeedbackMessage =
         { message id FeedbackInfo "Seite nicht gewechselt" (Some "Eine Eingabe ist noch offen.") with
             Act = Some { Label = "Ansehen"; Kind = LeaveInputFor target } }
+
+    /// „Jetzt durchgehen“ bei offenem Durchgehen mit einer offenen Eingabe an der Karte (ledger-k479r): die Schlange bleibt,
+    /// „Ansehen“ lädt sie neu.
+    let queueKept (id: Guid) : FeedbackMessage =
+        { pageKept id Review with Action = "Durchgehen nicht neu geladen" }
 
     /// Gehört die Meldung an den Platz im offenen Sheet der Buchung (§7.13 Platz 2)? Dort liegt die Leiste verdeckt.
     let belongsInEntrySheet (message: FeedbackMessage) : bool =

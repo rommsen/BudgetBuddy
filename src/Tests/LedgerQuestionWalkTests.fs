@@ -96,7 +96,7 @@ let walkTests =
 
         // Tipp auf eine Nachricht bei offener Seite (ledger-fkbqw).
         testCase "neue Fragen kommen hinten dazu, Karte und offene Eingabe bleiben; am Ende steht die neue Karte da" <| fun () ->
-            let loaded entries (model: Model) = run (NewQuestionsLoaded (model.ReviewGeneration, Ok entries)) model
+            let loaded entries (model: Model) = run (NewQuestionsLoaded (model.ReviewGeneration, Map.empty, Ok entries)) model
             let editing = walking [ a; b ] |> step ReviewSkip |> step (StartMemoEdit b.Id) |> step (MemoEditChanged "Geschenk")
             let more, _, _ = loaded [ a; b; c ] editing
             Expect.equal (reviewQueueOf more) (Some [ a.Id; b.Id; c.Id ]) "hinten"
@@ -108,22 +108,56 @@ let walkTests =
             Expect.equal (loaded [ c ] ended |> fun (m, _, _) -> cardId m) (Some c.Id) "nach dem Ende"
             let toOther = { c with OpenQuestion = Some (toLena c.Id) }
             Expect.equal (loaded [ toOther ] ended |> fun (m, _, _) -> cardId m) None "Fragen an andere nicht"
-            let late = step (NewQuestionsLoaded (ended.ReviewGeneration - 1, Ok [ c ])) ended
+            let late = step (NewQuestionsLoaded (ended.ReviewGeneration - 1, Map.empty, Ok [ c ])) ended
             Expect.equal late ended "eine Antwort von vor dem Öffnen gilt nicht"
 
         testCase "eine schon erledigte Buchung kommt mit einer neuen Frage noch einmal dran, während eines Befehls nicht" <| fun () ->
             let again = { a with OpenQuestion = a.OpenQuestion |> Option.map (fun q -> { q with QuestionId = Guid.NewGuid () }) }
             let model = walking [ a; b ] |> step ReviewConfirm |> step (resolved a)
-            let answer (m: Model) = step (NewQuestionsLoaded (m.ReviewGeneration, Ok [ again; b ])) m
+            let answer (m: Model) = step (NewQuestionsLoaded (m.ReviewGeneration, Map.empty, Ok [ again; b ])) m
             let more = answer model
             Expect.equal (reviewQueueOf more, cardId more) (Some [ b.Id; a.Id ], Some b.Id) "hinten, die Karte bleibt"
             Expect.equal (more |> step ReviewSkip |> reviewCardOf |> Option.bind (fun e -> e.OpenQuestion)) again.OpenQuestion "mit der neuen Frage"
             let busy = { model with QuestionRows = Map.ofList [ a.Id, QuestionSending ] }
             Expect.equal (reviewQueueOf (answer busy)) (Some [ a.Id; b.Id ]) "der Befehl entscheidet"
 
+        // Bug (Bestandsreview 2026-12-24, ledger-k479r): die Liste war vor „Erledigt, weiter“ gelesen, die erledigte Frage hing
+        // noch einmal hinten an der Schlange und stand wieder in der Zeile im Kassenbuch.
+        testCase "eine Liste von vor „Erledigt, weiter“ bringt die erledigte Frage nicht zurück, eine neue Frage zur Buchung schon" <| fun () ->
+            let model = walkingOver (Success [ a; b ]) [ a; b ]
+            let answer = Components.Ledger.State.newQuestionsAnswer model
+            let next = model |> step ReviewConfirm |> step (resolved a)
+            let late = next |> step (answer (Ok [ a; b ]))
+            Expect.equal late next "Schlange, Stelle und Zeile bleiben"
+            Expect.equal (reviewQueueOf late, late.Review.Value.Index) (Some [ a.Id; b.Id ], 1) "2 von 2"
+            Expect.isNone (late.Entries |> RemoteData.withDefault [] |> List.find (fun e -> e.Id = a.Id)).OpenQuestion "die Zeile ohne Frage"
+            let again = { a with OpenQuestion = a.OpenQuestion |> Option.map (fun q -> { q with QuestionId = Guid.NewGuid () }) }
+            let asked = next |> step (answer (Ok [ again; b; c ]))
+            Expect.equal (reviewQueueOf asked) (Some [ b.Id; a.Id; c.Id ]) "die neue Frage und die neue Buchung hinten"
+            let ended = next |> step ReviewConfirm |> step (resolved b)
+            Expect.isNone (ended |> step (answer (Ok [ a; b ])) |> cardId) "auch am Ende kommt keine zurück"
+
+        // Bug (Verifier zu ledger-k479r): bei zwei Tipps kurz nacheinander kannte die zweite Abfrage beim Start die Frage nicht, die
+        // erst die erste brachte, und holte sie nach „Erledigt“ zurück.
+        testCase "bringt eine zweite, ältere Liste eine inzwischen erledigte Frage, die erst nach ihrem Start dazukam, bleibt sie erledigt" <| fun () ->
+            let model = walkingOver (Success [ a; c ]) [ a ]
+            let answer = Components.Ledger.State.newQuestionsAnswer model
+            let ended =
+                model
+                |> step (answer (Ok [ a; c ]))
+                |> step ReviewConfirm
+                |> step (resolved a)
+                |> step ReviewConfirm
+                |> step (resolved c)
+            Expect.equal (reviewQueueOf ended, cardId ended) (Some [ a.Id; c.Id ], None) "am Ende"
+            Expect.equal (step (answer (Ok [ a; c ])) ended) ended "die zweite Antwort ändert nichts"
+            // Nach „Rückgängig“ an einem anderen Gerät ist dieselbe Frage wieder offen, eine Abfrage von danach bringt sie.
+            let reopened = step (Components.Ledger.State.newQuestionsAnswer ended (Ok [ c ])) ended
+            Expect.equal (cardId reopened) (Some c.Id) "wieder offen"
+
         testCase "lassen sich neue Fragen nicht laden, steht es da und die Karte bleibt" <| fun () ->
             let model = walking [ a ]
-            let next, _, external = run (NewQuestionsLoaded (model.ReviewGeneration, Error "Netz")) model
+            let next, _, external = run (NewQuestionsLoaded (model.ReviewGeneration, Map.empty, Error "Netz")) model
             Expect.equal next model "unverändert"
             Expect.isTrue (match external with ShowToast (_, ToastError) -> true | _ -> false) "Hinweis"
 
@@ -490,7 +524,11 @@ let enumerationTests =
                 Expect.isTrue (isToMe world.Open.[id]) $"die gezeigte Frage ist am Server offen: {shown}"
                 Expect.equal (reviewCardOf model |> Option.bind (fun e -> e.OpenQuestion)) world.Open.[id] $"und dieselbe: {shown}"
             | _ -> ()
+            // Niemand fragt in dieser Welt etwas Neues: keine Buchung kommt noch einmal dran, „i von n“ springt nicht.
+            Expect.equal (reviewQueueOf model) (Some (entries |> List.map (fun e -> e.Id))) $"die Schlange bleibt: {shown}"
             if List.isEmpty world.Pending then
+                for listed in model.Entries |> RemoteData.withDefault [] do
+                    Expect.equal listed.OpenQuestion world.Open.[listed.Id] $"die Frage in der Zeile des Kassenbuchs: {shown}"
                 Expect.isNone (model.Review |> Option.bind (fun r -> r.Confirming)) $"nichts hängt: {shown}"
             if depth > 0 then
                 for name, msg in actions do
@@ -523,6 +561,14 @@ let enumerationTests =
         // Das Kassenbuch hat vorher geladen und kennt die Fragen noch nicht (Bug aus dem Review zu ledger-g6jy5). Eine Stufe
         // weniger: die Reihenfolgen sind dieselben, nur der Start ist ein anderer.
         walk 6 [ "veraltete Liste" ] (walkingOver (Success (entries |> List.map (fun e -> { e with OpenQuestion = None }))) entries, world)
+        // Eine Abfrage neuer Fragen läuft schon, wenn die ersten Schritte kommen (Bug ledger-k479r): ihre Antwort kennt nur den
+        // Stand davor, in jeder Reihenfolge.
+        let listed = walkingOver (Success entries) entries
+        let read = Read (Components.Ledger.State.newQuestionsAnswer listed (Ok entries))
+        walk 6 [ "Nachricht" ] (listed, { world with Pending = [ read ] })
+        // Die zweite von zwei Abfragen: bei ihrem Start stand nur die erste Buchung in der Schlange, den Rest brachte die andere.
+        let second = Read (Components.Ledger.State.newQuestionsAnswer (walkingOver (Success entries) [ List.head entries ]) (Ok entries))
+        walk 6 [ "zweite Nachricht" ] (listed, { world with Pending = [ second ] })
         Expect.isGreaterThan visited 50000 "die Aufzählung läuft wirklich"
         Expect.isGreaterThan lostThenEnd 0 "auch am Ende geht eine Antwort verloren"
         Expect.isGreaterThan undone 0 "Rückgängig kommt vor"

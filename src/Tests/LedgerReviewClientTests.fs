@@ -653,10 +653,10 @@ let caseTests =
                 { model with
                     DetailFor = None
                     Review = model.Review |> Option.map (fun r -> { r with Queue = Success [ unknown; idOf cardC ]; Snapshots = r.Snapshots |> Map.remove (idOf cardA) }) }
-            let after, msgs, _ = run (ReviewSuggestionsLoaded (Guid.NewGuid (), Ok [])) broken
+            let after, msgs, _ = run (ReviewSuggestionsLoaded (Guid.NewGuid (), "Laden", Ok [])) broken
             Expect.equal (cardId after) (Some (idOf cardC)) "weiter zur nächsten bekannten Karte"
             Expect.isEmpty (msgs |> List.filter (function RunReviewRefresh id -> id = unknown | _ -> false)) "die unbekannte wird nicht gelesen"
-            let _, again, _ = run (ReviewSuggestionsLoaded (Guid.NewGuid (), Ok [])) after
+            let _, again, _ = run (ReviewSuggestionsLoaded (Guid.NewGuid (), "Laden", Ok [])) after
             Expect.isEmpty (again |> List.filter (function RunReviewRefresh _ -> true | _ -> false)) "kein Neulesen ohne Anlass"
 
         // ledger-pz5wv: „Rückgängig“ steht in der Zeile; die Karte steht sichtbar wieder da, kein Toast mehr.
@@ -1170,10 +1170,32 @@ let answerResultTests =
         testCase "scheitern die Vorschläge, bleiben sie leer" <| fun () ->
             let model = reviewing [ cardA ]
             let suggestionsOf (m: Model) = m.Review |> Option.map (fun r -> r.Suggestions)
-            let loaded = model |> step (ReviewSuggestionsLoaded (idOf cardA, Ok [ YnabCategoryId food ]))
+            let loaded = model |> step (ReviewSuggestionsLoaded (idOf cardA, cardA.Payee.Value, Ok [ YnabCategoryId food ]))
             Expect.equal (suggestionsOf loaded) (Some [ YnabCategoryId food ]) "Ok übernimmt die Vorschläge"
-            let failed = loaded |> step (ReviewSuggestionsLoaded (idOf cardA, Error "x"))
+            let failed = loaded |> step (ReviewSuggestionsLoaded (idOf cardA, cardA.Payee.Value, Error "x"))
             Expect.equal (suggestionsOf failed) (Some []) "Error: leer"
+
+        // Bug (Bestandsreview 2026-12-24, ledger-k479r): nach einem neuen Payee standen auf der Karte weiter die Kategorien des alten.
+        testCase "ändert sich der Payee der Karte, auch per Rückgängig, gelten nur noch die Vorschläge zum neuen" <| fun () ->
+            let suggestionsOf (m: Model) = (m.Review |> Option.get).Suggestions
+            let asked (msgs: Msg list) = msgs |> List.choose (function RunReviewSuggestions (id, payee) -> Some (id, payee) | _ -> None)
+            let old = cardA.Payee.Value
+            let changed current : PayeeOutcome = { PreviousPayee = Some old; CurrentPayee = current; PayeeChange = PayeeChanged }
+            let suggested = reviewing [ cardA; cardB ] |> step (ReviewSuggestionsLoaded (idOf cardA, old, Ok [ YnabCategoryId food ]))
+            for name, answer in
+                [ "geändert", (fun outcome -> PayeeSet (idOf cardA, Ok outcome))
+                  "Rückgängig", (fun outcome -> PayeeRestored (idOf cardA, Ok outcome)) ] do
+                let renamed, msgs, _ = run (answer (changed (Some "Aldi"))) suggested
+                Expect.isEmpty (suggestionsOf renamed) $"{name}: die alten sind weg"
+                Expect.equal (asked msgs) [ idOf cardA, "Aldi" ] $"{name}: die zum neuen laden"
+                let late = renamed |> step (ReviewSuggestionsLoaded (idOf cardA, old, Ok [ YnabCategoryId food ]))
+                Expect.isEmpty (suggestionsOf late) $"{name}: eine späte Antwort zum alten zählt nicht"
+                let fresh = late |> step (ReviewSuggestionsLoaded (idOf cardA, "Aldi", Ok [ YnabCategoryId food ]))
+                Expect.equal (suggestionsOf fresh) [ YnabCategoryId food ] $"{name}: die neuen stehen da"
+                let without, msgs, _ = run (answer (changed None)) suggested
+                Expect.equal (suggestionsOf without, asked msgs) ([], []) $"{name}: ohne Payee leer"
+            let _, msgs, _ = run (PayeeSet (idOf cardB, Ok (changed (Some "Aldi")))) suggested
+            Expect.isEmpty (asked msgs) "eine andere Buchung lädt nichts"
 
         testCase "scheitert das Lesen des Treffers, bleibt der Schnappschuss aus dem Ereignis" <| fun () ->
             let model = reviewing [ dupD; cardA ]

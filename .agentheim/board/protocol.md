@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 11:37 -- Task verified and completed: ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
+
+**Type:** Work / Task completion
+**Task:** ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
+**Summary:** Die Zahl „Ohne Kategorie“, die Übertragsziele, Budget und Übersicht nach einer späten Antwort, „Jetzt durchgehen“, die Vorschläge zum Payee und „Fragen an dich“ zeigen nach einer Änderung den neuen Stand
+**Duration:** ca. 35m
+**Verification:** PASS (iteration 2)
+**Files changed:** 13
+**Tests added:** 54
+**ADRs written:** none
+
+---
+
+## 2026-12-24 11:33 -- Verification failed: ledger-k479r - Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt
+
+**Type:** Work / Verification failure
+**Task:** ledger-k479r - Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt
+**Iteration:** 1 of 3
+**Reasons:** Bei zwei überlappenden Abfragen neuer Fragen kehrt eine erledigte Frage in die Schlange zurück, der Fall fehlt in den Tests
+**Iteration hint:** likely-fixable
+**Next:** Conductor bessert im Worktree nach
+
+---
+
 ## 2026-12-24 11:07 -- Batch started: [ledger-k479r]
 
 **Type:** Work / Batch start
