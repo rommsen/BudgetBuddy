@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 13:12 -- Batch started: [ledger-t5qsd]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
+**Parallel:** scoped, Roman nannte ledger-t5qsd (1 Worker)
+
+---
+
 ## 2026-12-24 13:12 -- Modeling / Promoted: ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
 
 **Type:** Modeling / Promote

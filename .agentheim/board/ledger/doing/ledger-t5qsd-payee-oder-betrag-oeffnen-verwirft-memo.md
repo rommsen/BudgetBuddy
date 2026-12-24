@@ -1,7 +1,7 @@
 ---
 id: ledger-t5qsd
 title: "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-24
