@@ -1,7 +1,7 @@
 ---
 id: categorization-eap1c
 title: "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten"
-status: doing
+status: done
 type: feature
 context: categorization
 created: 2026-12-24
@@ -69,3 +69,43 @@ Vorlage ist der gebaute Budget-Kopf samt Unterseite „Kategorien“ (`Component
 - Folge für die Ansicht: Zwischen Depot und anderem Konto wechselt die Höhe über der Liste um die Tab-Leiste.
 - Verworfen: Regeln in die Einstellungen legen. Man braucht sie beim Durchsehen der Buchungen, und Budget löst denselben Fall über den Kopf.
 - ADR 0087 Punkt 9 („Regeln sind ein Tab im Kassenbuch“) ist per Nachtrag 2026-12-24 geändert.
+
+## Verifier note (iteration 1)
+VERDICT: FAIL, nur Texte. Das Kriterium „Namen und Kommentare sprechen nicht mehr vom Tab „Regeln““ war an sechs Stellen in Client und
+Tests nicht erfüllt (Kommentare, `LedgerTabs.Fetch`, Testname `inTab`), dazu ein kaputter Satz in `RulesCategoriesReloadTests.fs` und
+„seine“ statt „ihre“ im ledger-Delta. ITERATION_HINT: likely-fixable. Der Conductor hat die Stellen im Worktree behoben.
+
+## Outcome
+
+Die Regeln sind eine Unterseite des Kassenbuchs nach dem Muster „Kategorien verwalten“. Gate: `VERIFY: PASS`, Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/categorization-eap1c.gate.log`, danach keine Datei geändert. Die Sweeps liefen nicht, sie stehen für den Endstand noch aus.
+
+**Kassenbuch** (`src/Client/Components/Ledger/View.fs`): `Button.headTool` mit `ledger-rules-button` steht als erste Aktion im Kopf. `headerActionsFor` bekommt `offersRules`, den Wert rechnet `Components.Ledger.State.offersRules`. Die Tab-Leiste gibt es nur bei einem Wertpapierkonto. `LedgerTabs` heißt jetzt `LedgerHead`.
+
+**Seite „Regeln“** (`Components.Rules.View.view`): `PageHeader.top` mit „Zurück“, Untertitel und „+ Neue Regel“ ab `md`. Das Ziel von „Zurück“ rechnet `backTarget`. Liste, Panel, Sheet und Formular sind unverändert.
+
+**Entschieden, weil die Task es offen ließ**
+- Ist ein einzelnes Konto gewählt und sind die Konten nicht geladen (auch nach einem Ladefehler), fehlt „Regeln“, sonst stünde der Knopf kurz an einem Depot. Bei einem gewöhnlichen Konto erscheint er dadurch erst mit den Konten; die übrigen Knöpfe verschieben sich nicht, er steht ganz links.
+- `pageKey` zählt die Regeln weiter zur Kassenbuch-Seite. So überstehen die Meldung und die Zeile „gelöscht“ wie bisher den Weg zu den Regeln und zurück. Einen neuen Eintrittseffekt gibt es deshalb nicht.
+- „Regeln“ ist mit 36 px niedriger als die Knöpfe daneben (42 px) und steht auf ihrer Mitte (`self-center`).
+- Die Testdatei heißt weiter `scripts/regeln-tab.test.mjs`, weil die Task sie so nennt.
+
+**Entfernt:** `RulesTab`, `RulesTabParts`, `LedgerTab`, `TabActions`, `ShowBookings` und `PageHeader.SubtitleDesktopOnly` samt Demo. Umbenannt: `RulesTabLeft` in `RulesLeft`, `FromRulesTab` in `FromRulesPage`, `forTab` in `forPage`, `data-testid` `rules-tab` in `rules-page`. Kein neuer Layout-Zustand.
+
+**Tests:** Neu ist ein .NET-Test zu „Regeln“ im Kopf (Bankkonto, „Alle im Budget“, Depot auf beiden Tabs, Konten nicht geladen). Der Scroll-Test prüft jetzt „Zurück“ und Browser-Zurück. `RoutingTests` und `FactsheetsLinkingTests` laufen über `backTarget`. Zwei Tests zum Kopf auf dem früheren Tab sind entfallen. Der neue Test entstand zusammen mit dem Code, vorher rot habe ich ihn nicht gesehen. Gegenproben danach: `offersRules` ohne Ladeprüfung und `offersRules` immer wahr machen ihn rot, ohne gemerkten Scrollstand ist der Scroll-Test rot (vorher 700, nachher 0).
+
+**Kopf gemessen** bei 320, 412, 768, 1024, 1280 und 1440 px, mit Konto, langem Kontonamen, Depot und Regeln: überall 0 px Überlauf. Mit dem langen Namen bricht die Zeile unter dem Titel bei 1024 px in zwei Zeilen um.
+
+**Bilder** (erfundene Daten) in `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/categorization-eap1c-shots/`: `kassenbuch-konto`, `kassenbuch-depot` und `regeln` je mit 412 und 1440 px, dazu `kassenbuch-langer-name` mit 412, 1024 und 1440 px.
+
+**Für Romans Blick:** Am Handy ist das Symbol „Regeln“ 20 px groß, „Abrufen“ daneben 22 px (beide Flächen 48 × 48 px). Am PC endet das Panel der Regeln am Seitenanfang 48 px über dem unteren Rand, weil die Tabs darüber fehlen; Höhe und Aufbau sind dieselben wie auf der Seite Kategorien.
+
+**README-Deltas**
+- categorization: Block `README_DELTA`, dazu eine Handänderung in `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/categorization-eap1c.hand-categorization.md`:
+- ALT: („Rückgängig“ im Tab „Regeln“)
+  NEU: („Rückgängig“ auf der Seite „Regeln“)
+- ledger: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/categorization-eap1c.delta-ledger.iter-1.json`
+- factsheets: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/categorization-eap1c.delta-factsheets.iter-1.json`
+
+Alle drei enden im Gate mit Exit 0, je mit `--task categorization-eap1c` und den Deltas der anderen BCs über `--also`. categorization braucht `--keep "Buchungen"`: das Wort steht in Zeile 5 und 25 allgemein und meint keinen Tab. „Ganz nachlesen“ in ledger: SplitSetzen, BuchungLöschen, PapierEinordnen, EntryMergedIntoOtherObservedInYnab, EntryDetailsChangeObservedInYnab und CashExpenseAdded passen, keiner nennt den Tab „Regeln“ oder den Kopf.
+
+**Nachbesserung (Iteration 2, Conductor):** sechs Dateien, nur Kommentare und ein lokaler Testname, dazu „ihre“ statt „seine“ im ledger-Delta. 108 betroffene Tests grün. Verifier danach PASS.

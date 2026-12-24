@@ -133,7 +133,7 @@ let parts (message: Message) : Parts =
 let flash = "feedback-flash"
 
 /// Klasse für eine Karte mit `overflow-hidden`, die ihre Zeilen abschneidet: eine Zeile darin leuchtet innen, wie in
-/// einer Karte mit `overflow-clip` (Tab „Regeln“).
+/// einer Karte mit `overflow-clip` (Regeln).
 let flashInside = "feedback-flash-inside"
 
 /// Farbe des Knopfs: im Akzent, in der getönten Zeile im Sheet in `text-primary`.

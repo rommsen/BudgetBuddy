@@ -239,19 +239,16 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
         match row with
         | Components.Factsheets.Types.NoRow -> None
         | _ -> Some (Components.Factsheets.View.inspectorRowView categoryId row (JumpFromInspector >> dispatch))
-    // Kassenbuch (mit dem Tab Regeln) und Import prüfen füllen die Breite (ADR 0049 Punkt 9, ledger-n4vte,
+    // Kassenbuch (mit den Regeln) und Import prüfen füllen die Breite (ADR 0049 Punkt 9, ledger-n4vte,
     // ynab-sync-aj5tv): ihr Rahmen trägt keine `container`-Begrenzung (max. 1280px), die
     // Seite setzt ihre Ränder selbst.
-    // Die Tabs des Kassenbuchs: „Buchungen“ und „Regeln“ sind Routen (categorization-n3sxw).
-    let ledgerTabs (active: Components.Ledger.View.LedgerTab) : Components.Ledger.View.LedgerTabs =
-        { Active = active
-          ShowBookings = fun () -> if not (isLedgerPage model.CurrentPage) then dispatch (NavigateTo Ledger)
+    let ledgerHead : Components.Ledger.View.LedgerHead =
+        { ShowRules = fun () -> dispatch (NavigateTo LedgerRules)
           Fetch = fun () -> dispatch FetchFromBank
           FetchOpen = model.Fetch.IsOpen
           OverviewReviewCount = Components.Overview.Types.reviewCount model.Overview
-          StartReview = fun () -> dispatch (NavigateTo Review)
-          ShowRules = fun () -> if model.CurrentPage <> LedgerRules then dispatch (NavigateTo LedgerRules) }
-    // Das Regel-Formular aus einer Buchung (ledger-hg5m5): es gehört zum Tab „Regeln“, das Kassenbuch zeigt es dort,
+          StartReview = fun () -> dispatch (NavigateTo Review) }
+    // Das Regel-Formular aus einer Buchung (ledger-hg5m5): es gehört zur Seite „Regeln“, das Kassenbuch zeigt es dort,
     // wo die Buchung steht.
     let entryRuleForm : Components.Ledger.View.EntryRuleFormSlot =
         Components.Rules.View.entryForm model.Rules (RulesMsg >> dispatch)
@@ -333,22 +330,10 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                 Components.Ledger.View.view
                                     model.Ledger
                                     (LedgerMsg >> dispatch)
-                                    (ledgerTabs Components.Ledger.View.BookingsTab)
+                                    ledgerHead
                                     entryRuleForm
                                     sheetNotice
-                            | LedgerRules ->
-                                let rulesDispatch = RulesMsg >> dispatch
-                                Components.Ledger.View.view
-                                    model.Ledger
-                                    (LedgerMsg >> dispatch)
-                                    (ledgerTabs (
-                                        Components.Ledger.View.RulesTab
-                                            { Subtitle = Components.Rules.View.subtitle model.Rules
-                                              Actions = Components.Rules.View.headerActions rulesDispatch
-                                              Content = Components.Rules.View.content model.Rules rulesDispatch }
-                                    ))
-                                    Components.Ledger.View.noEntryRuleForm
-                                    None
+                            | LedgerRules -> Components.Rules.View.view (back ()) model.Rules (RulesMsg >> dispatch)
                             | Budget ->
                                 Components.Budget.View.view
                                     (match model.Overview.Pins with

@@ -38,7 +38,7 @@ let testRequestOf (draft: RuleDraft) : TestRequest option =
     else
         Some { Pattern = draft.Pattern; PatternType = draft.PatternType; TargetField = draft.TargetField; Input = draft.TestInput }
 
-/// Die Anfrage an `testRuleOnEntry` für das Formular aus einer Buchung (categorization-enp54). Im Tab, ohne Payee und
+/// Die Anfrage an `testRuleOnEntry` für das Formular aus einer Buchung (categorization-enp54). Auf der Seite „Regeln“, ohne Payee und
 /// Memo der Buchung oder ohne Muster gibt es nichts zu prüfen.
 let entryRequestOf (entry: EntryText option) (draft: RuleDraft) : EntryCheckRequest option =
     match entry with
@@ -98,7 +98,7 @@ let private panelFor (editor: Editor) : Panel =
       Entry = None
       EntryCheck = NoEntryCheck
       PickerOpen = false
-      Origin = FromRulesTab }
+      Origin = FromRulesPage }
 
 /// Das Formular „Regel anlegen“ aus einer Buchung (ledger-hg5m5), vorbelegt aus Payee und Kategorie. Payee und Memo
 /// der Buchung bleiben für die Zeile „Greift auf diese Buchung“ (categorization-enp54); der Payee getrimmt wie im
@@ -128,13 +128,13 @@ let followEntry (shown: Guid option) (model: Model) : Model =
     | Some entryId when shown <> Some entryId -> { model with Panel = None }
     | _ -> model
 
-/// Das Modell, das der Tab „Regeln“ zeigt: ein Formular aus einer Buchung gehört zur Buchung, nicht in den Tab
-/// (ledger-hg5m5). Ein Formular des Tabs bleibt.
-let forTab (model: Model) : Model =
+/// Das Modell, das die Seite „Regeln“ zeigt: ein Formular aus einer Buchung gehört zur Buchung, nicht auf die Seite
+/// (ledger-hg5m5). Ihr eigenes Formular bleibt.
+let forPage (model: Model) : Model =
     if (entryFormFor model).IsSome then { model with Panel = None } else model
 
-/// Die nächste Aktion auf dem Tab (Regel R3, ADR 0098): Regel wählen, „Neue Regel“, ein Pfeil, ein weiteres Löschen,
-/// „Regel anlegen“ aus einer Buchung, den Tab verlassen. Sie nimmt die Zeile „gelöscht“ und einen Fehler an einer
+/// Die nächste Aktion auf der Seite (Regel R3, ADR 0098): Regel wählen, „Neue Regel“, ein Pfeil, ein weiteres Löschen,
+/// „Regel anlegen“ aus einer Buchung, die Seite verlassen. Sie nimmt die Zeile „gelöscht“ und einen Fehler an einer
 /// Regel weg; ein Zeitlimit gibt es nicht.
 let isNextAction (msg: Msg) : bool =
     match msg with
@@ -143,7 +143,7 @@ let isNextAction (msg: Msg) : bool =
     | MoveRequested _
     | DeleteRequested
     | EntryRuleRequested _
-    | RulesTabLeft -> true
+    | RulesLeft -> true
     | _ -> false
 
 /// Eine Zeile der Liste: eine Regel mit ihrer Nummer oder die Zeile „gelöscht“ ohne Nummer.
@@ -177,7 +177,7 @@ type KeyFocus =
     | InTextField
     | Elsewhere
 
-/// Was eine Taste am PC auf dem Tab „Regeln“ auslöst.
+/// Was eine Taste am PC auf der Seite „Regeln“ auslöst.
 type RuleKey =
     | ShowRule of RuleId
     | CloseRulePanel
@@ -391,11 +391,11 @@ let private saveFailure (error: RulesError) : SaveFailure =
 let private afterSave (shell: Shell) (origin: PanelOrigin) (rule: Rule) : Panel option =
     match shell, origin with
     | _, FromEntry _ -> None
-    | InPanel, FromRulesTab -> Some (panelFor (Editing rule))
-    | InSheet, FromRulesTab -> None
+    | InPanel, FromRulesPage -> Some (panelFor (Editing rule))
+    | InSheet, FromRulesPage -> None
 
 /// Trägt das offene Formular noch die Anfrage `request`? Nur dann gilt ihre Antwort für das Formular. Ist es
-/// geschlossen oder ein anderes (Regel gewechselt, neue Regel, Tab verlassen), zieht sie nur die Liste nach.
+/// geschlossen oder ein anderes (Regel gewechselt, neue Regel, Seite verlassen), zieht sie nur die Liste nach.
 let private savingPanel (model: Model) (request: int) : Panel option =
     model.Panel |> Option.filter (fun panel -> panel.Save = Saving request)
 
@@ -421,7 +421,7 @@ let private saveAnswered
             | None -> model.Panel
         match origin with
         | FromEntry _ -> { model' with Panel = panel }, Cmd.none, ShowFeedback (FeedbackOk, "Regel angelegt", Some rule.Name)
-        | FromRulesTab ->
+        | FromRulesPage ->
             let flashed, cmd = flash rule { model' with Panel = panel }
             flashed, cmd, NoOp
     | Error err, Some panel ->
@@ -430,8 +430,8 @@ let private saveAnswered
         let model', ext = failedElsewhere (rulesErrorToString err)
         model', Cmd.none, ext
 
-/// Startet das Laden der Liste. Eine geladene Liste bleibt stehen, bis die neue da ist: der Wechsel zwischen den
-/// Tabs zeigt kein Skeleton.
+/// Startet das Laden der Liste. Eine geladene Liste bleibt stehen, bis die neue da ist: wer auf die Seite
+/// zurückkommt, sieht kein Skeleton.
 let private startLoad (ports: RulesPorts) (model: Model) : Model * Cmd<Msg> =
     let version = model.LoadVersion + 1
     let rules = if RemoteData.isSuccess model.Rules then model.Rules else Loading
@@ -494,7 +494,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         | _ -> model, Cmd.none, NoOp
 
     | PanelClosed
-    | RulesTabLeft -> { model with Panel = None }, Cmd.none, NoOp
+    | RulesLeft -> { model with Panel = None }, Cmd.none, NoOp
 
     | MoveRequested (ruleId, direction) ->
         match model.Rules with
@@ -606,7 +606,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     | RuleChanged (shell, ruleId, request, result) ->
         saveAnswered
-            model shell FromRulesTab request result
+            model shell FromRulesPage request result
             (fun rule rules -> rules |> List.map (fun r -> if r.Id = rule.Id then rule else r))
             (fun reason -> { model with Fault = Some { RuleId = Some ruleId; Text = $"Nicht gespeichert: {reason}" } }, NoOp)
 

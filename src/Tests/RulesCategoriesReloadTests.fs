@@ -2,8 +2,8 @@ module Tests.RulesCategoriesReloadTests
 
 // Regression budgeting-rfa0h (G3 aus dem Bestandsreview budgeting, 2026-12-17): Die Kategorien des Regel-Formulars
 // luden einmal je App-Sitzung (`rulesCategoriesDue` nur bei `NotAsked` und `Failure`). Eine unter „Kategorien
-// verwalten“ umbenannte oder neu angelegte Kategorie fehlte im Formular bis zum Neuladen der App, beim Betreten des
-// Tabs „Regeln“ wie bei „Regel anlegen“ an einer Buchung. Jetzt liest jedes Betreten und jedes „Regel anlegen“ neu,
+// verwalten“ umbenannte oder neu angelegte Kategorie fehlte im Formular bis zum Neuladen der App, beim Betreten der
+// Seite „Regeln“ wie bei „Regel anlegen“ an einer Buchung. Jetzt liest jedes Betreten und jedes „Regel anlegen“ neu,
 // der alte Stand bleibt bis zur Antwort stehen, und nur die Antwort auf den zuletzt gestarteten Abruf zählt.
 
 open System
@@ -115,7 +115,7 @@ let private entry : LedgerEntryView =
 [<Tests>]
 let rulesCategoriesReloadTests =
     testList "Regeln: Kategorien lesen bei jedem Betreten neu (budgeting-rfa0h)" [
-        test "Nach einer Umbenennung bietet das Formular beim Betreten des Tabs Regeln den neuen Namen an" {
+        test "Nach einer Umbenennung bietet das Formular beim Betreten der Seite Regeln den neuen Namen an" {
             let ports = portsAnswering [ [ lebensmittel ] ]
             let start = rootModel Page.Ledger [ essen ]
             let entered, cmd = State.updateWith ports (UrlChanged [ "ledger"; "rules" ]) start

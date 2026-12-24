@@ -20,8 +20,6 @@ type TitleStyle =
 type Props = {
     Title: string
     Subtitle: string option
-    /// Der Untertitel steht erst ab `md` (Tab „Regeln“ im Kassenbuch: der Prototyp zeigt ihn nur am PC).
-    SubtitleDesktopOnly: bool
     /// Ein Untertitel mit eigenem Aufbau statt `Subtitle` (Kassenbuch am PC, ledger-cnaz3: „Alle Konten · Saldo“ mit
     /// dem Saldo in Mono). Steht in derselben Zeile mit denselben Klassen; gewinnt gegen `Subtitle`.
     SubtitleView: ReactElement option
@@ -32,7 +30,6 @@ type Props = {
 let defaultProps = {
     Title = ""
     Subtitle = None
-    SubtitleDesktopOnly = false
     SubtitleView = None
     Actions = []
     TitleStyle = Standard
@@ -80,16 +77,12 @@ let view (props: Props) =
                     match props.SubtitleView, props.Subtitle with
                     | Some view, _ ->
                         Html.p [
-                            prop.className (
-                                subtitleClass props.TitleStyle + (if props.SubtitleDesktopOnly then " hidden md:block" else "")
-                            )
+                            prop.className (subtitleClass props.TitleStyle)
                             prop.children [ view ]
                         ]
                     | None, Some subtitle ->
                         Html.p [
-                            prop.className (
-                                subtitleClass props.TitleStyle + (if props.SubtitleDesktopOnly then " hidden md:block" else "")
-                            )
+                            prop.className (subtitleClass props.TitleStyle)
                             prop.text subtitle
                         ]
                     | None, None -> Html.none

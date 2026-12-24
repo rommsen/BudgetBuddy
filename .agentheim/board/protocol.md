@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 22:14 -- Task verified and completed: categorization-eap1c - "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten"
+
+**Type:** Work / Task completion
+**Task:** categorization-eap1c - "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten"
+**Summary:** Regeln sind eine Unterseite des Kassenbuchs mit Zurück, erreichbar über den Knopf im Kopf, nicht bei Wertpapierkonten
+**Duration:** ca. 27m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 32
+**Tests added:** 1
+**ADRs written:** none
+**README length:** ledger README hat 695 Zeilen (ADR-0041: rund 600), CONSOLIDATE erwägen
+
+---
+
+## 2026-12-24 22:12 -- Verification failed: categorization-eap1c - "Regeln raus aus den Tabs des Kassenbuchs"
+
+**Type:** Work / Verification failure
+**Task:** categorization-eap1c
+**Iteration:** 1 of 3
+**Reasons:** sechs Kommentare und Testnamen nennen die Regeln noch Tab, ein kaputter Satz in einem Testkommentar, „seine“ statt „ihre“ im ledger-Delta. Kein Fund am Verhalten
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor im Worktree behoben, Verifier prüft nur diese Stellen
+
+---
+
 ## 2026-12-24 21:46 -- Batch started: [categorization-eap1c]
 
 **Type:** Work / Batch start

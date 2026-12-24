@@ -413,12 +413,33 @@ let headerTests =
             let pc (actions: LedgerHeaderAction list) =
                 actions |> List.filter (fun a -> a <> FetchIcon)
             Expect.equal
-                (pc (headerActionsFor false 4))
-                [ FetchButton; ReviewButton 4; CaptureBooking ]
-                "Abrufen, 4 durchgehen, + Buchung"
-            Expect.equal (pc (headerActionsFor false 0)) [ FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
-            Expect.isFalse (headerActionsFor true 4 |> List.exists (function ReviewButton _ -> true | _ -> false)) "nicht auf „Regeln“"
+                (pc (headerActionsFor true 4))
+                [ RulesTool; FetchButton; ReviewButton 4; CaptureBooking ]
+                "Regeln, Abrufen, 4 durchgehen, + Buchung"
+            Expect.equal (pc (headerActionsFor true 0)) [ RulesTool; FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
             Expect.equal (reviewButtonLabel 4) "4 durchgehen" "Text"
+
+        // categorization-eap1c: die Regeln gelten für alle Konten, bei einem Depot ergeben sie keinen Sinn. Solange die Konten
+        // laden, ist die Art des gewählten Kontos offen, der Knopf darf nicht kurz an einem Depot aufblitzen.
+        testCase "„Regeln“ steht als erste Aktion im Kopf, nur bei einem Wertpapierkonto fehlt es, auf Buchungen wie auf Positionen" <| fun () ->
+            let bank = Guid.Parse "0195e900-0000-7000-8000-000000000001"
+            let depot = Guid.Parse "0195e900-0000-7000-8000-000000000003"
+            let account id kind : LedgerAccountView =
+                { Id = id; Name = "Konto"; YnabAccountId = None; Closed = false; Kind = kind; OnBudget = true }
+            let loaded = Success { Accounts = [ account bank LedgerBankAccount; account depot LedgerSecuritiesAccount ]; DefaultAccountId = None }
+            let actions accounts filter positions =
+                let model = { modelWith (rows 1) with Accounts = accounts; SelectedFilter = filter; PositionsShown = positions }
+                headerActionsFor (Components.Ledger.State.offersRules model) 0
+            Expect.equal (List.tryHead (actions loaded (Some (OneAccount bank)) false)) (Some RulesTool) "Bankkonto"
+            Expect.equal (List.tryHead (actions loaded (Some AllAccounts) false)) (Some RulesTool) "Alle im Budget"
+            Expect.equal (List.tryHead (actions Loading (Some AllAccounts) false)) (Some RulesTool) "Alle im Budget, Konten laden"
+            for positions in [ false; true ] do
+                Expect.equal
+                    (actions loaded (Some (OneAccount depot)) positions)
+                    [ FetchIcon; FetchButton; CaptureBooking ]
+                    $"Depot, Positionen offen: {positions}"
+            for accounts in [ NotAsked; Loading; Failure "weg" ] do
+                Expect.isFalse (actions accounts (Some (OneAccount depot)) false |> List.contains RulesTool) $"Art des Kontos offen: %A{accounts}"
 
         testCase "die Zahl kommt in „Alle Konten“ aus dem Kassenbuch, sonst von der Übersicht" <| fun () ->
             Expect.equal (headerReviewCount false true true 3 7) 3 "Alle Konten, geladen"

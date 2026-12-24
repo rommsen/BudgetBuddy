@@ -1,6 +1,6 @@
 module Tests.RulesListTests
 
-// categorization-n3sxw: der Tab „Regeln“ im Kassenbuch. Liste, Formular, Muster-Test, Löschen mit Rückgängig und die
+// categorization-n3sxw: die Seite „Regeln“ unter dem Kassenbuch. Liste, Formular, Muster-Test, Löschen mit Rückgängig und die
 // Tastenlogik laufen über das echte `update` bzw. reine Funktionen; die Aufrufe liegen hinter Lambdas und werden hier
 // nicht ausgeführt.
 
@@ -190,14 +190,14 @@ let panelTests =
         test "Nach dem Anlegen steht die Regel am Ende und leuchtet, das Panel zeigt sie, das Sheet schließt" {
             let created = { rule 9 true with Name = "Neu" }
             let saving = steps [ NewRuleRequested; PatternEntered "x"; CategoryChosen (Some r1.CategoryId); CreateRequested InPanel ] shown
-            let inPanel, cmd, ext = update (RuleCreated (InPanel, FromRulesTab, requestOf saving, Ok created)) saving
+            let inPanel, cmd, ext = update (RuleCreated (InPanel, FromRulesPage, requestOf saving, Ok created)) saving
             Expect.equal (ids inPanel) [ r1.Id; r2.Id; r3.Id; created.Id ] "am Ende"
             Expect.equal (panelOf inPanel).Editor (Editing created) "Panel zeigt sie"
             Expect.equal ext NoOp "kein Toast"
             Expect.equal inPanel.Flashed (Some created.Id) "leuchtet"
             Tests.CmdTiming.expectAfter flashDurationMs (FlashEnded created.Id) cmd
             Expect.isNone (step (FlashEnded created.Id) inPanel).Flashed "danach nicht mehr"
-            Expect.isNone (step (RuleCreated (InSheet, FromRulesTab, requestOf saving, Ok created)) saving).Panel "Sheet zu"
+            Expect.isNone (step (RuleCreated (InSheet, FromRulesPage, requestOf saving, Ok created)) saving).Panel "Sheet zu"
         }
         test "Ein überholtes Ende des Leuchtens lässt eine andere leuchtende Regel stehen" {
             Expect.equal (step (FlashEnded r1.Id) { shown with Flashed = Some r2.Id }).Flashed (Some r2.Id) "bleibt"
@@ -209,7 +209,7 @@ let panelTests =
             let created = { rule 9 true with Name = "Neu" }
             let saving = steps [ NewRuleRequested; PatternEntered "x"; CategoryChosen (Some r1.CategoryId); CreateRequested InPanel ] shown
             let reloaded = { saving with Rules = Success [ r1; created; r2; r3 ] }
-            let after = step (RuleCreated (InPanel, FromRulesTab, requestOf saving, Ok created)) reloaded
+            let after = step (RuleCreated (InPanel, FromRulesPage, requestOf saving, Ok created)) reloaded
             Expect.equal (ids after) [ r1.Id; r2.Id; r3.Id; created.Id ] "einmal, am Ende"
         }
         test "Ein ungültiges Regex steht als Feldfehler am Muster, eine Eingabe nimmt ihn weg" {
@@ -348,14 +348,14 @@ let deleteTests =
             Expect.equal again restoring "kein zweites Wiederherstellen"
             Expect.isEmpty cmd2 "kein Aufruf"
         }
-        // GIVEN die Zeile „gelöscht“ und ein Fehler an einer Regel WHEN Roman eine Aktion auf dem Tab macht THEN sind
+        // GIVEN die Zeile „gelöscht“ und ein Fehler an einer Regel WHEN Roman eine Aktion auf der Seite macht THEN sind
         // beide weg; kein Zeitlimit, das Laden oder Schließen des Formulars ist keine Aktion.
         test "Jede nächste Aktion nimmt Zeile und Fehler weg, ein zweites Löschen ersetzt die Zeile" {
             let deleted = steps [ RuleChosen r3.Id; DeleteRequested; RuleDeleted (r3, 2, Ok ()) ] shown
             let withFault = { deleted with Fault = Some { RuleId = Some r1.Id; Text = "Nicht gespeichert: x" } }
             let entryId = Guid.Parse "0195f700-0000-7000-8000-0000000000aa"
             for action in
-                [ RuleChosen r1.Id; NewRuleRequested; MoveRequested (r2.Id, Up); EntryRuleRequested (entryId, "Rewe", "", None); RulesTabLeft ] do
+                [ RuleChosen r1.Id; NewRuleRequested; MoveRequested (r2.Id, Up); EntryRuleRequested (entryId, "Rewe", "", None); RulesLeft ] do
                 Expect.isTrue (isNextAction action) $"%A{action} ist eine Aktion"
                 let after = step action withFault
                 Expect.isNone after.Removed $"Zeile weg nach %A{action}"
@@ -481,7 +481,7 @@ let private saveEvents (walk: SaveWalk) : (string * Msg list * (Model -> Model -
           | _ -> reopen NewKind)
       "Tippen", [ NameEntered "Anders" ], unchanged
       "Esc", [ PanelClosed ], (fun _ _ _ -> { walk with Open = None })
-      "Tab verlassen", [ RulesTabLeft ], (fun _ _ _ -> { walk with Open = None })
+      "Seite verlassen", [ RulesLeft ], (fun _ _ _ -> { walk with Open = None })
       for shell in [ InPanel; InSheet ] do
           let start =
               match walk.Open with
@@ -546,14 +546,14 @@ let private checkAnswer (walk: SaveWalk) (flight: Flight) (ok: bool) (before: Mo
 
 let private answerMsg (flight: Flight) (ok: bool) : Msg =
     let result = if ok then Ok flight.Saved else Error (RulesError.CategoryLookupFailed "weg")
-    if flight.IsCreate then RuleCreated (flight.Shell, FromRulesTab, flight.Request, result)
+    if flight.IsCreate then RuleCreated (flight.Shell, FromRulesPage, flight.Request, result)
     else RuleChanged (flight.Shell, flight.Saved.Id, flight.Request, result)
 
 [<Tests>]
 let saveOrderTests =
     testList "Regeln: Speichern in jeder Reihenfolge" [
         // GIVEN Regel A speichert WHEN Roman währenddessen eine andere Regel wählt, eine neue anlegt, Esc drückt oder
-        // den Tab verlässt THEN trifft die Antwort für A nicht das Formular, das jetzt offen ist: Eingaben in B
+        // die Seite verlässt THEN trifft die Antwort für A nicht das Formular, das jetzt offen ist: Eingaben in B
         // bleiben, ein Fehler von A erscheint als Toast, ein geschlossenes Panel bleibt zu (Review-Fund, vorher
         // schrieb jede Antwort in das offene Formular). Alle Reihenfolgen bis Tiefe 5 durch das echte `update`.
         test "Eine Antwort auf das Speichern trifft nur das Formular, das sie schickte" {
@@ -716,10 +716,10 @@ let private fromEntryForm = step (EntryRuleRequested (entryOfForm, "Rewe", "", S
 
 [<Tests>]
 let rootTests =
-    testList "Regeln: Tab im Kassenbuch" [
-        // GIVEN Buchungen mit gewähltem Konto, gesetztem Filter und Auswahl WHEN Roman zu „Regeln“ und zurück zu
-        // „Buchungen“ wechselt THEN stehen Konto, Filter und Auswahl wie vorher, die Liste lädt nicht neu (den
-        // Scrollstand hält die Seite selbst).
+    testList "Regeln: Unterseite des Kassenbuchs" [
+        // GIVEN Buchungen mit gewähltem Konto, gesetztem Filter und Auswahl WHEN Roman „Regeln“ und dann „Zurück“
+        // wählt THEN stehen Konto, Filter und Auswahl wie vorher, die Liste lädt nicht neu (den
+        // Scrollstand hält das Modell, `rulesPageTests` in LedgerPageTests).
         test "Der Wechsel zu Regeln und zurück lässt Konto, Filter, Auswahl und Liste stehen" {
             let account = Guid.NewGuid()
             let start = rootModel Page.Ledger
@@ -733,11 +733,11 @@ let rootTests =
             let onBookings = { start with Ledger = ledger }
             let onRules, toRules = State.update (State.UrlChanged [ "ledger"; "rules" ]) onBookings
             let back, toBookings = State.update (State.UrlChanged [ "ledger" ]) onRules
-            Expect.equal onRules.CurrentPage LedgerRules "Tab Regeln"
+            Expect.equal onRules.CurrentPage LedgerRules "Seite Regeln"
             Expect.equal back.Ledger ledger "Kassenbuch unverändert"
             Expect.isEmpty (dispatched toBookings |> List.filter (function State.LedgerMsg _ -> true | _ -> false)) "kein Neuladen"
             Expect.contains (dispatched toRules) (State.RulesMsg LoadRules) "Regeln laden"
-            Expect.contains (dispatched toBookings) (State.RulesMsg RulesTabLeft) "Formular zu"
+            Expect.contains (dispatched toBookings) (State.RulesMsg RulesLeft) "Formular zu"
         }
         test "Ohne geladene Liste lädt der Wechsel zu Buchungen das Kassenbuch" {
             let _, cmd = State.update (State.UrlChanged [ "ledger" ]) (rootModel LedgerRules)
@@ -768,15 +768,15 @@ let rootTests =
             Expect.isTrue (RemoteData.isFailure noSettings.Rules.Categories) "ohne Settings ein Fehler"
             Expect.contains (dispatched cmd) (State.SettingsMsg Components.Settings.Types.LoadSettings) "Settings neu"
         }
-        // categorization-t6j00 (R3): eine gelöschte Regel meldet der Root nicht mehr, die Zeile steht im Tab.
-        test "Eine gelöschte Regel meldet der Root nicht, die Zeile „gelöscht“ steht im Tab" {
+        // categorization-t6j00 (R3): eine gelöschte Regel meldet der Root nicht mehr, die Zeile steht in der Liste.
+        test "Eine gelöschte Regel meldet der Root nicht, die Zeile „gelöscht“ steht in der Liste" {
             let model = { rootModel LedgerRules with Rules = steps [ RuleChosen r2.Id; DeleteRequested ] shown }
             let after, cmd = State.update (State.RulesMsg (RuleDeleted (r2, 1, Ok ()))) model
             Expect.isEmpty (dispatched cmd) "keine Meldung"
             Expect.isNone after.Feedback "Meldungsplatz leer"
-            Expect.equal (after.Rules.Removed |> Option.map (fun r -> r.Phase)) (Some Removed) "Zeile im Tab"
+            Expect.equal (after.Rules.Removed |> Option.map (fun r -> r.Phase)) (Some Removed) "Zeile in der Liste"
         }
-        test "Eine Meldung des Tabs geht als Aktion und Detail an den Meldungsplatz" {
+        test "Eine Meldung der Regeln geht als Aktion und Detail an den Meldungsplatz" {
             let model = { rootModel Page.Ledger with Rules = fromEntryForm }
             let saving, _ = State.update (State.RulesMsg (CreateRequested InSheet)) model
             let created = { rule 9 true with Name = "Rewe" }
@@ -789,7 +789,7 @@ let rootTests =
         }
     ]
 
-// ledger-hg5m5: das Formular aus einer Buchung. Es ist das Formular des Tabs, vorbelegt aus der Buchung, und führt nach
+// ledger-hg5m5: das Formular aus einer Buchung. Es ist das Formular der Seite, vorbelegt aus der Buchung, und führt nach
 // Anlegen oder Abbrechen zur Buchung zurück.
 [<Tests>]
 let entryFormTests =
@@ -837,12 +837,12 @@ let entryFormTests =
             Expect.isNone closed.Panel "zu"
             Expect.isEmpty cmd "kein Aufruf"
         }
-        test "Das Formular folgt seiner Buchung: eine andere oder keine schließt es, das Formular des Tabs bleibt" {
+        test "Das Formular folgt seiner Buchung: eine andere oder keine schließt es, das Formular der Seite bleibt" {
             Expect.equal (followEntry (Some entryId) fromEntry) fromEntry "dieselbe Buchung"
             Expect.isNone (followEntry (Some (Guid.NewGuid())) fromEntry).Panel "andere Buchung"
             Expect.isNone (followEntry None fromEntry).Panel "keine"
-            let inTab = step (RuleChosen r1.Id) shown
-            Expect.equal (followEntry None inTab) inTab "Tab unberührt"
+            let onPage = step (RuleChosen r1.Id) shown
+            Expect.equal (followEntry None onPage) onPage "Formular der Seite unberührt"
         }
         test "Der Root öffnet das Formular aus dem Kassenbuch und lädt die Kategorien" {
             let model = rootModel Page.Ledger
@@ -913,14 +913,14 @@ let entryFormTests =
             sameCard afterClose "abgebrochen"
         }
         // Review-Fund ledger-hg5m5: die Bedingung stand als Logik im View (`content`).
-        test "Der Tab Regeln zeigt ein Formular aus einer Buchung nicht, sein eigenes Formular schon" {
-            Expect.isNone (forTab fromEntry).Panel "aus der Buchung"
-            let inTab = step (RuleChosen r1.Id) shown
-            Expect.equal (forTab inTab) inTab "Formular des Tabs"
+        test "Die Seite Regeln zeigt ein Formular aus einer Buchung nicht, ihr eigenes Formular schon" {
+            Expect.isNone (forPage fromEntry).Panel "aus der Buchung"
+            let onPage = step (RuleChosen r1.Id) shown
+            Expect.equal (forPage onPage) onPage "Formular der Seite"
         }
     ]
 
-// categorization-enp54 (Bug): seit dem Umbau auf den Tab „Regeln“ (categorization-n3sxw, ledger-hg5m5) prüfte das
+// categorization-enp54 (Bug): seit dem Umbau der Regeln (categorization-n3sxw, ledger-hg5m5) prüfte das
 // Formular aus einer Buchung das Muster nicht mehr gegen diese Buchung, Roman sah erst beim nächsten Import, ob die
 // Regel greift. Jetzt steht unter dem Feld „Muster“ eine eigene Zeile mit dem Urteil, Payee und Memo getrennt.
 /// Führt `update` mit einem Ersatz für `testRuleOnEntry` aus, lässt das Cmd ablaufen und gibt die Argumente der Aufrufe
@@ -1075,7 +1075,7 @@ let entryCheckTests =
                          (CheckingEntry ({ Pattern = "miete"; PatternType = Contains; TargetField = Payee; Payee = ""; Memo = "Miete" }, None))
                          "nur Memo"
         }
-        test "Im Tab Regeln erscheint die Zeile nicht" {
+        test "Auf der Seite Regeln erscheint die Zeile nicht" {
             for opening in [ NewRuleRequested; RuleChosen r1.Id ] do
                 let typed = steps [ opening; PatternEntered "rewe"; TargetFieldChosen Memo ] shown
                 Expect.equal (checkOf typed) NoEntryCheck $"%A{opening}"

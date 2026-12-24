@@ -393,7 +393,7 @@ let firstItemListSkeleton (rowCount: int) =
         ]
     ]
 
-/// Platzhalter einer Karte mit Listenzeilen (Tab „Regeln“ am Handy, categorization-n3sxw): Karte mit Rand, je Zeile
+/// Platzhalter einer Karte mit Listenzeilen (Regeln am Handy, categorization-n3sxw): Karte mit Rand, je Zeile
 /// links die Nummer, daneben `lineCount` Textzeilen (die erste in der Größe von `ListRoles.primary`, die übrigen 12 px),
 /// rechts zwei Pfeilflächen übereinander. So hoch wie die echte Zeile, damit beim Laden nichts springt.
 let cardListSkeleton (rowCount: int) (lineCount: int) =

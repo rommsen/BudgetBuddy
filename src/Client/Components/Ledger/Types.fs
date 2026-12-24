@@ -2206,9 +2206,9 @@ type Model = {
     /// auf eine andere Buchung zeigt sie zu, `closeDetail` und `showDetail` setzen `None`.
     HistoryOpenFor: Guid option
 
-    /// Der Scrollstand der Buchungen beim Wechsel zum Tab „Regeln“ (categorization-n3sxw). Der Tab „Buchungen“
-    /// baut sich beim Zurückwechseln neu auf und setzt ihn wieder. Er gilt nur für den Weg Regeln → Buchungen:
-    /// verlässt Roman die Regeln zu einem anderen Ziel, wird er verworfen.
+    /// Der Scrollstand der Buchungen beim Wechsel zur Unterseite „Regeln“ oder zum Tab „Positionen“
+    /// (categorization-n3sxw). Die Buchungen bauen sich beim Zurückwechseln neu auf und setzen ihn wieder. Verlässt
+    /// Roman die Regeln zu einem anderen Ziel, wird er verworfen.
     BookingsScroll: float option
 
     // ============================================
@@ -3347,8 +3347,8 @@ type Msg =
     /// „Historie (n)“ im Detail auf- oder zuklappen (ledger-zfj78).
     | ToggleHistory
 
-    // Tab „Regeln“ (categorization-n3sxw)
-    /// Der Tab „Regeln“ wurde aus den Buchungen heraus gewählt: merkt deren Scrollstand.
+    // Weg zu „Regeln“ oder „Positionen“ und zurück (categorization-n3sxw)
+    /// „Regeln“ oder „Positionen“ wurde aus den Buchungen heraus gewählt: merkt deren Scrollstand.
     | BookingsScrollRemembered of float
     /// Der gemerkte Scrollstand ist gesetzt oder hinfällig (Regeln zu einem anderen Ziel verlassen).
     | BookingsScrollDropped

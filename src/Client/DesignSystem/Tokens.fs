@@ -202,7 +202,7 @@ module ListRoles =
     /// (2 px). Zwei getrennte Schatten-Klassen überschreiben sich, dann verschwände die gelbe Kante (ledger-cnaz3).
     let statusEdgeWithAnchor = "shadow-[inset_3px_0_0_0_var(--color-attention),inset_5px_0_0_0_var(--color-accent)]"
     /// Die Zeile, deren Detail im Panel oder Sheet offen ist: Grund und Kante wie die gewählte Buchung
-    /// (`selectableRowClassName` mit Anker im Kassenbuch). Tab „Regeln“ (categorization-n3sxw), Budget-Liste und Targets
+    /// (`selectableRowClassName` mit Anker im Kassenbuch). Regeln (categorization-n3sxw), Budget-Liste und Targets
     /// prüfen (budgeting-wnkgj). Ohne Hover-Fläche: die gewählte Zeile sieht beim Darüberfahren gleich aus.
     let selectedRow = $"{selectedFill} {selectedEdge}"
     /// Gruppenkopf der Budget-Liste (budgeting-c9z7h, Skizze „Auge führen“): eigene Fläche `bg-hover`, Linie 1 px

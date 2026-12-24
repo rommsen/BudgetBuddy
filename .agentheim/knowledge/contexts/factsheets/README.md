@@ -121,7 +121,7 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   und ins Kassenbuch (factsheets-zpdet). Jeder Sprung legt einen Eintrag im Browser-Verlauf an und kommt auf einen
   Stapel (`State.Linking`); über dem Kopf der Zielseite steht dann „‹ Budget“ oder „‹ Steckbriefe“
   (`PageHeader.backButtonNamed`). Der Knopf führt auf die Seite, die er nennt, auch nach einem Umweg (factsheets-rrdhb): liegt
-  sie im Verlauf direkt davor, mit einem Schritt zurück, nach Umwegen (Tab „Regeln“, „Kategorien verwalten“) mit einem neuen
+  sie im Verlauf direkt davor, mit einem Schritt zurück, nach Umwegen („Regeln“ im Kassenbuch, „Kategorien verwalten“) mit einem neuen
   Eintrag. Dafür führt die App die Seiten vor und hinter dem aktuellen Eintrag mit (`HistoryTrail`, `trailAfter`); ist die
   Stelle nach Browser-Zurück oder Vorwärts nicht eindeutig, nimmt der Knopf den neuen Eintrag. Zurück-Geste und
   Browser-Zurück gehen einen Schritt im Verlauf; unter 1024 px schließt die Zurück-Geste zuerst ein offenes Sheet (design-system-b4k7r). Wer so oder mit dem Knopf vom Ziel an den Ausgangspunkt kommt, nimmt

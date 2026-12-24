@@ -129,7 +129,7 @@ let ledgerCategoriesAwaitSettingsTests =
             Expect.isFalse m.Ledger.CategoriesAwaitSettings "Warten beendet"
         }
 
-        test "Der Tab Regeln lädt seine Kategorien mit gelesenen Settings über getCategories" {
+        test "Die Seite Regeln lädt ihre Kategorien mit gelesenen Settings über getCategories" {
             let calls = ref 0
             let ports : UpdatePorts =
                 { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [] })

@@ -1,14 +1,14 @@
 // scripts/regeln-tab.test.mjs
 //
-// categorization-n3sxw: der Tab „Regeln“ im Kassenbuch. Hier steht nur, was der Browser misst: der Fokus beim Tipp auf
-// einen Umschalter, der Scrollstand der Buchungen beim
-// Wechsel der Tabs und drei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
+// categorization-n3sxw, categorization-eap1c: die Unterseite „Regeln“ des Kassenbuchs. Hier steht nur, was der Browser misst: der Fokus beim Tipp auf
+// einen Umschalter, der Scrollstand der Buchungen nach
+// „Regeln“ und zurück und drei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
 // echten DOM auftreten: Klick und Enter auf einem Prioritätspfeil, Leertaste auf der Zeile, Mausdruck auf den Auslöser
 // des Kategorie-Popovers. Liste, Formular, Muster-Test, Löschen mit Rückgängig und Tasten im Modell prüfen die
 // .NET-Tests (`src/Tests/RulesListTests.fs`), Trefferflächen, Picker im Sheet und die Zeile „gelöscht“ am Platz der
 // Layout-Sweep (Zustände `regeln`, `regeln-panel`, `regeln-sheet-picker`, `regeln-geloescht`). Eine Regel über das
 // Formular anlegen trägt `[flow:regel-aus-buchung]` (regel-aus-buchung.test.mjs); den eigenen Flow „Regel anlegen“ auf
-// dem Tab gibt es seit infrastructure-b2d9t nicht mehr.
+// der Seite gibt es seit infrastructure-b2d9t nicht mehr.
 //
 // Ausführen: npm run test:scripts -- scripts/regeln-tab.test.mjs
 
@@ -73,7 +73,7 @@ async function openLedger(width, height, touch) {
   return { context, page, reordered };
 }
 
-const tab = (page, name) => page.getByRole("tab", { name, exact: true });
+const rulesButton = (page) => page.getByRole("button", { name: "Regeln", exact: true });
 const sheet = (page) => page.locator(".bottom-sheet.active");
 
 // ADR 0005 Punkt 2: am Handy schließt ein Tipp auf einen Umschalter die Tastatur nicht (`Segment.KeepsFocus`), der
@@ -81,7 +81,7 @@ const sheet = (page) => page.locator(".bottom-sheet.active");
 test("[fokus] Am Handy bleibt der Fokus im Feld beim Tipp auf Wenn und Suchen in und beim Wechsel zwischen Name, Muster und Muster testen", async () => {
   const { context, page } = await openLedger(412, 915, true);
   try {
-    await tab(page, "Regeln").tap();
+    await rulesButton(page).tap();
     await page.locator('[data-testid="rule-new-block"] button').tap();
     const form = sheet(page).locator('[data-testid="rule-form"]');
     await form.waitFor();
@@ -100,21 +100,27 @@ test("[fokus] Am Handy bleibt der Fokus im Feld beim Tipp auf Wenn und Suchen in
   }
 });
 
-// GIVEN gescrollte Buchungen WHEN Roman per Tab zu „Regeln“ und per Tab zurück zu „Buchungen“ wechselt THEN steht der
-// Scrollstand wie vorher. Die Klicks laufen per Skript, sonst rollte Playwright den Tab erst ins Bild.
+// GIVEN gescrollte Buchungen WHEN Roman „Regeln“ und dann „Zurück“ (oder Browser-Zurück) wählt THEN steht der Scrollstand
+// wie vorher. Der Klick läuft per Skript, sonst rollte Playwright den Knopf erst ins Bild.
 test("[scroll] Nach Regeln und zurück stehen die Buchungen am selben Scrollstand", async () => {
   const { context, page } = await openLedger(1440, 900, false);
   try {
     await page.evaluate(() => window.scrollTo({ top: 700, behavior: "instant" }));
     await page.waitForFunction(() => window.scrollY === 700);
     const before = await page.evaluate(() => window.scrollY);
-    const clickTab = (name) => page.evaluate((n) => [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === n).click(), name);
-    await clickTab("Regeln");
-    await page.locator('[data-testid="rules-table"]').waitFor();
-    await clickTab("Buchungen");
-    await page.getByText("Bauhaus", { exact: true }).locator("visible=true").first().waitFor();
-    const after = await page.evaluate(() => window.scrollY);
-    assert.ok(Math.abs(after - before) <= 1, `vorher ${before}, nachher ${after}`);
+    const ways = {
+      Zurück: () => page.getByRole("button", { name: "Zurück zum Kassenbuch", exact: true }).click(),
+      "Browser-Zurück": () => page.goBack(),
+    };
+    for (const [way, goBack] of Object.entries(ways)) {
+      await page.evaluate(() => document.querySelector('[data-testid="ledger-rules-button"]').click());
+      await page.locator('[data-testid="rules-table"]').waitFor();
+      await goBack();
+      await page.getByText("Bauhaus", { exact: true }).locator("visible=true").first().waitFor();
+      await settle(page);
+      const after = await page.evaluate(() => window.scrollY);
+      assert.ok(Math.abs(after - before) <= 1, `${way}: vorher ${before}, nachher ${after}`);
+    }
   } finally {
     await context.close();
   }
@@ -131,7 +137,7 @@ const afterNext = (page, type) =>
 test("[tastatur] Am PC verschiebt Enter auf einem Prioritätspfeil die Regel, weder die Taste noch ein Klick auf den gesperrten Pfeil öffnen sie", async () => {
   const { context, page, reordered } = await openLedger(1440, 900, false);
   try {
-    await tab(page, "Regeln").click();
+    await rulesButton(page).click();
     const row = (name) => page.locator('[data-testid="rule-row"]:visible').filter({ hasText: name }).first();
     await row("Regel eins").waitFor();
 
@@ -157,7 +163,7 @@ test("[tastatur] Enter und Leertaste auf einer Regelzeile öffnen die Regel, am 
     for (const key of ["Enter", "Space"]) {
       const { context, page } = await openLedger(width, height, touch);
       try {
-        await page.evaluate(() => [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === "Regeln").click());
+        await rulesButton(page).click();
         const trigger = page.getByRole("button", { name: "Regel bearbeiten: Regel eins" }).locator("visible=true");
         await trigger.waitFor();
         await trigger.focus();
@@ -178,7 +184,7 @@ test("[tastatur] Enter und Leertaste auf einer Regelzeile öffnen die Regel, am 
 test("[tastatur] Am PC schließt ein Mausklick auf den Auslöser das offene Kategorie-Popover der Regel", async () => {
   const { context, page } = await openLedger(1440, 900, false);
   try {
-    await tab(page, "Regeln").click();
+    await rulesButton(page).click();
     await page.locator('[data-testid="rule-row"]:visible').filter({ hasText: "Regel eins" }).first().click();
     const trigger = page.locator('[data-testid="rule-category"]:visible');
     await trigger.waitFor();

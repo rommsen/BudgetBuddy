@@ -1,4 +1,4 @@
-/// Der Tab „Regeln“ im Kassenbuch (categorization-n3sxw, ADR 0087 Punkte 9 und 16): die Regeln nach Priorität,
+/// Die Seite „Regeln“ unter dem Kassenbuch (categorization-n3sxw, ADR 0087 Punkte 9 und 16): die Regeln nach Priorität,
 /// eine Regel öffnet am PC im Panel, am Handy im Sheet. Regeln sind Zustand, keine Ereignisse (ADR 0083).
 module Components.Rules.Types
 
@@ -97,7 +97,7 @@ type EntryCheckRequest = {
 
 /// Die Zeile „Greift auf diese Buchung“ unter dem Feld „Muster“, nur im Formular aus einer Buchung (categorization-enp54).
 type EntryCheck =
-    /// Keine Zeile: Formular aus dem Tab, Buchung ohne Payee und Memo oder kein Muster.
+    /// Keine Zeile: Formular der Seite, Buchung ohne Payee und Memo oder kein Muster.
     | NoEntryCheck
     /// Die Prüfung läuft. `previous`: das letzte Urteil (greift oder greift nicht), es bleibt gedämpft stehen, bis die
     /// Antwort kommt; ohne eines steht „Wird geprüft…“.
@@ -125,10 +125,10 @@ type Shell =
     | InPanel
     | InSheet
 
-/// Woher das offene Formular kommt: aus dem Tab „Regeln“ oder aus einer Buchung im Kassenbuch (ledger-hg5m5).
+/// Woher das offene Formular kommt: von der Seite „Regeln“ oder aus einer Buchung im Kassenbuch (ledger-hg5m5).
 /// Aus einer Buchung steht es dort, wo die Buchung steht (Detail oder Durchgehen), und führt zu ihr zurück.
 type PanelOrigin =
-    | FromRulesTab
+    | FromRulesPage
     | FromEntry of entryId: Guid
 
 /// Das offene Formular, am PC im Panel, am Handy im Sheet.
@@ -137,7 +137,7 @@ type Panel = {
     Draft: RuleDraft
     Save: SaveState
     Test: PatternTest
-    /// Payee und Memo der Buchung, aus der das Formular kommt. `None` im Tab und bei einer Buchung ohne beides.
+    /// Payee und Memo der Buchung, aus der das Formular kommt. `None` auf der Seite und bei einer Buchung ohne beides.
     Entry: EntryText option
     /// Das Urteil des Musters über diese Buchung (categorization-enp54).
     EntryCheck: EntryCheck
@@ -187,7 +187,7 @@ type RemovedPhase =
     | RestoreFailed of reason: string
 
 /// Die gelöschte Regel hinterlässt an ihrer Stelle eine Zeile „„Name“ gelöscht“ mit „Rückgängig“, bis zur nächsten
-/// Aktion auf dem Tab. `Position` ist ihre Stelle in der Liste, an die `restoreRule` sie zurückbringt.
+/// Aktion auf der Seite. `Position` ist ihre Stelle in der Liste, an die `restoreRule` sie zurückbringt.
 type RemovedRule = { Rule: Rule; Position: int; Phase: RemovedPhase }
 
 /// Ein Fehler an einer Regel, rot unter ihr bis zur nächsten Aktion (etwa „Nicht gelöscht: …“). Steht die Regel nicht
@@ -199,7 +199,7 @@ type Model = {
     /// Zählt jedes Laden und jede Änderung an der Liste. Eine Ladeantwort mit älterer Version ist überholt und
     /// ersetzt die Liste nicht (Befund `State.fs:52` aus categorization-krscs).
     LoadVersion: int
-    /// Die Kategorien für die Auswahl. Sie liest der Root bei jedem Betreten des Tabs und bei jedem „Regel anlegen“ an
+    /// Die Kategorien für die Auswahl. Sie liest der Root bei jedem Betreten der Seite und bei jedem „Regel anlegen“ an
     /// einer Buchung neu (budgeting-rfa0h); ein vorhandener Stand bleibt bis zur Antwort stehen.
     Categories: RemoteData<YnabCategory list>
     /// Nummer des zuletzt gestarteten Abrufs der Kategorien. Nur dessen Antwort zählt, eine ältere fällt weg.
@@ -239,8 +239,8 @@ type Msg =
     | MoveRequested of RuleId * MoveDirection
     /// Scheitert das Speichern, lädt die Liste neu: der Server kennt die gültige Reihenfolge.
     | RulesReordered of Result<unit, string>
-    /// Der Tab „Regeln“ ist verlassen: ein offenes Formular schließt.
-    | RulesTabLeft
+    /// Die Seite „Regeln“ ist verlassen: ein offenes Formular schließt.
+    | RulesLeft
 
     // Formular
     | NameEntered of string
@@ -272,7 +272,7 @@ type Msg =
     | RestoreRequested
     | RuleRestored of Rule * Result<Rule list, RulesError>
 
-/// Was der Regel-Tab der Seite meldet. Alles, was man in der Liste sieht, meldet der Tab dort selbst (Regel R3,
+/// Was die Regeln dem Root melden. Alles, was man in der Liste sieht, meldet die Seite dort selbst (Regel R3,
 /// ADR 0098); an die Seite geht nur, was keinen Ort in der Liste hat (eine Regel aus einer Buchung, eine neue Regel
 /// mit geschlossenem Formular).
 type ExternalMsg =

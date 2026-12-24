@@ -51,8 +51,8 @@ let routingTests =
             let covered = routes |> List.map (fst >> caseName) |> Set.ofList
             Expect.equal covered all "jede Seite hat eine Route"
 
-        // categorization-n3sxw: ein altes Lesezeichen auf die Regelseite führt in den Tab, nicht ins Leere.
-        testCase "Der alte Pfad der Regelseite führt in den Tab Regeln" <| fun () ->
+        // categorization-n3sxw: ein altes Lesezeichen auf die Regelseite führt auf die Unterseite, nicht ins Leere.
+        testCase "Der alte Pfad der Regelseite öffnet die Unterseite Regeln" <| fun () ->
             Expect.equal (Routing.parseUrl [ "rules" ]) LedgerRules "alter Pfad"
             Expect.equal (placeOf (Routing.parseUrl [ "rules" ])) (Some LedgerPlace) "Kassenbuch markiert"
 
@@ -107,7 +107,7 @@ let backTargetTests =
                   Overview, None
                   Ledger, None
                   LedgerEntry entryId, None
-                  LedgerRules, None
+                  LedgerRules, Some (Ledger, "Zurück zum Kassenbuch")
                   Budget, None
                   // Die Budget-Unterseiten führen ihr Zurück selbst (Browser-Schritt oder Budget-Seite).
                   BudgetHistory, None

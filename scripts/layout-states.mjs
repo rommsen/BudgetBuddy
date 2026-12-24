@@ -631,12 +631,12 @@ const openLedgerDetail = async (page, payee) => {
 };
 
 /// Invariante 15 für das Kassenbuch unter 1024 px (ledger-zqst5): `items` in der haftenden Zone, die Zone wie die
-/// Filterleiste am PC (gemeinsame Regel in `styles.css`), Kontowahl und Tabs scrollen weg.
+/// Filterleiste am PC (gemeinsame Regel in `styles.css`), die Kontowahl scrollt weg.
 const handyFilterStays = (items) => ({
   items: (page) => page.getByTestId("ledger-handy-filters").locator(items),
   focus: (page) => page.getByTestId("ledger-handy-filters").locator('input[placeholder="Suchen…"]'),
   under: (page) => page.locator("button").filter({ hasText: "Füllbuchung" }),
-  away: (page) => page.locator('[data-testid="ledger-account-field"], [data-testid="ledger-tabs"]').locator("visible=true"),
+  away: (page) => page.locator('[data-testid="ledger-account-field"]').locator("visible=true"),
   sameAs: "ledger-filter-bar",
 });
 
@@ -1966,7 +1966,7 @@ export const STATES = [
     },
   },
   // ledger-zqst5: am Handy mit langer Liste und dem Chip „Zu prüfen“ ans Ende gescrollt. Suche, Filter-Knopf und Chip
-  // haften oben mit Hintergrund, Kontowahl und Tabs sind weggescrollt, darunter bleibt die Liste bedienbar, auch mit
+  // haften oben mit Hintergrund, die Kontowahl ist weggescrollt, darunter bleibt die Liste bedienbar, auch mit
   // offener Tastatur in der Suche (Invariante 15, Styleguide §7.3). Vorher scrollte die Zone mit der Liste weg.
   {
     name: "kassenbuch-handy-gescrollt",
@@ -2624,7 +2624,7 @@ export const STATES = [
       }
     },
   },
-  // categorization-cgq35, categorization-n3sxw: der Tab Regeln im Kassenbuch, Prioritätspfeile am Handy, lange Namen.
+  // categorization-cgq35, categorization-n3sxw: die Regeln, Prioritätspfeile am Handy, lange Namen.
   // Bug design-system-ytgnc (Fix 26dc663e): die Regelkarte schneidet ihren Inhalt ab (`overflow-hidden`), das Leuchten
   // einer Zeile lag als Ring außen und war abgeschnitten. Seit dem Fix trägt die Karte `Feedback.flashInside`, die Zeile
   // leuchtet innen (`feedbackFlashInset`). Bis infrastructure-b2d9t prüfte das `[flow:regel-anlegen]`.

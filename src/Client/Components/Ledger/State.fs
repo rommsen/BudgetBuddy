@@ -180,6 +180,14 @@ let selectedIsSecurities (model: Model) : bool =
     | Some AllAccounts
     | None -> false
 
+/// Bietet der Kopf „Regeln“ an? Nicht bei einem Wertpapierkonto (categorization-eap1c). Solange die Art des gewählten
+/// Kontos offen ist (Konten laden oder kamen nicht), auch nicht: der Knopf stünde sonst kurz an einem Depot.
+let offersRules (model: Model) : bool =
+    match model.SelectedFilter, model.Accounts with
+    | Some (OneAccount _), Success _ -> not (selectedIsSecurities model)
+    | Some (OneAccount _), _ -> false
+    | (Some AllAccounts | None), _ -> true
+
 /// Die Konten, die „weicht ab“ tragen, aus den geladenen Konten und dem Bankvergleich des Modells, für die
 /// Übersicht im Panel. Ein Wertpapierkonto ist nie darin (`deviatingAccountIds`).
 let deviatingIds (model: Model) : Set<Guid> =

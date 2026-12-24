@@ -9,7 +9,7 @@ type RemoteData<'T> =
     | Success of 'T
     | Failure of string
 
-/// Das Regel-Formular aus einer Buchung (ledger-hg5m5) in Teilen. Es gehört zum Tab „Regeln“
+/// Das Regel-Formular aus einer Buchung (ledger-hg5m5) in Teilen. Es gehört zur Seite „Regeln“
 /// (`Components.Rules.View.entryForm` baut es), das Kassenbuch setzt es dorthin, wo die Buchung steht: Panel, Sheet
 /// oder Dialog. Der Typ steht hier, damit die Geschwister Regeln und Kassenbuch einander nicht importieren.
 type EntryRuleForm = {
@@ -184,7 +184,7 @@ let foregroundReloadDue (data: RemoteData<'a>) (loadedAt: System.DateTime option
 type Page =
     /// Die Übersicht, Einstieg der App unter `/` (design-system-k6kfw, ADR 0087 Punkt 9).
     | Overview
-    /// Das Kassenbuch mit dem Tab „Regeln“ (categorization-n3sxw, ADR 0087 Punkt 9), `#/ledger/rules`.
+    /// Die Regeln, eine Unterseite des Kassenbuchs (categorization-eap1c, ADR 0087 Nachtrag 2026-12-24), `#/ledger/rules`.
     | LedgerRules
     | Settings
     | Styleguide
@@ -220,8 +220,8 @@ let isLedgerPage (page: Page) : bool =
     | LedgerEntry _ -> true
     | _ -> false
 
-/// React-Schlüssel der Seite. Liste, Route einer Buchung und Tab „Regeln“ sind dieselbe Kassenbuch-Seite: ein
-/// eigener Schlüssel würde sie beim Wechsel neu aufbauen. Ebenso die beiden Tabs der Seite Reports (ledger-xk67j).
+/// React-Schlüssel der Seite. Liste, Route einer Buchung und die Unterseite „Regeln“ zählen als dieselbe Seite: Meldung
+/// und Zeile „gelöscht“ überstehen den Weg zu den Regeln und zurück. Ebenso die beiden Tabs der Seite Reports (ledger-xk67j).
 let pageKey (page: Page) : string =
     match page with
     | Ledger
@@ -241,7 +241,7 @@ type Place =
     | FactsheetsPlace
 
 /// Der Ort, unter dem eine Seite hängt und der in der Navigation markiert ist. Einstellungen und
-/// Styleguide hängen an keinem Ort, sie liegen hinter dem Zahnrad. Die Regeln sind ein Tab im Kassenbuch.
+/// Styleguide hängen an keinem Ort, sie liegen hinter dem Zahnrad. Die Regeln hängen unter dem Kassenbuch.
 let placeOf (page: Page) : Place option =
     match page with
     | Overview
@@ -299,14 +299,15 @@ let backLabel (page: Page) : string =
     | Settings -> "Zurück zu den Einstellungen"
     | Styleguide -> "Zurück zum Styleguide"
 
-/// Das Ziel von „Zurück“ einer Unterseite: der Styleguide zu den Einstellungen und die Einstellungen zur Seite davor (`settingsReturn`). Orte haben
-/// kein „Zurück“. Die Budget-Unterseiten führen ihr „Zurück“ selbst (ein Schritt im Verlauf oder das Budget).
+/// Das Ziel von „Zurück“ einer Unterseite: der Styleguide zu den Einstellungen, die Einstellungen zur Seite davor
+/// (`settingsReturn`) und die Regeln zum Kassenbuch. Orte haben kein „Zurück“. Die Budget-Unterseiten führen ihr „Zurück“ selbst (ein Schritt im Verlauf oder das Budget).
 let backTarget (page: Page) (settingsReturnPage: Page) : BackTarget option =
     let toPage target = Some { Target = target; Label = backLabel target }
     match page with
     | Styleguide -> toPage Settings
     | Settings -> toPage settingsReturnPage
-    | Overview | Review | Questions | Ledger | LedgerRules | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> None
+    | LedgerRules -> toPage Ledger
+    | Overview | Review | Questions | Ledger | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> None
 
 /// URL routing helpers for hash-based navigation
 module Routing =
@@ -322,7 +323,7 @@ module Routing =
     let parseUrl (segments: string list) : Page =
         match segments with
         | [] -> Overview
-        // Der alte Pfad der Regelseite führt in den Tab (Lesezeichen gehen nicht ins Leere).
+        // Der alte Pfad der Regeln führt auf die Seite „Regeln“ (Lesezeichen gehen nicht ins Leere).
         | ["rules"] -> LedgerRules
         | ["ledger"; "rules"] -> LedgerRules
         | ["settings"] -> Settings

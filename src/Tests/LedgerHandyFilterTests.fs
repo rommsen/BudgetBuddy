@@ -245,13 +245,6 @@ let handyFilterTests =
             Expect.equal (sortValueText { Field = SortByPayee; Direction = SortDesc }) "Payee, Z bis A" "„Z bis A“ bleibt groß"
         }
 
-        test "Kopf auf „Buchungen“: „Abrufen“ als Symbol, auf „Regeln“ nicht" {
-            let actions = Components.Ledger.View.headerActionsFor false 0
-            Expect.contains actions Components.Ledger.View.FetchIcon "Handy: „Abrufen“"
-            Expect.isFalse
-                (Components.Ledger.View.headerActionsFor true 0 |> List.contains Components.Ledger.View.FetchIcon)
-                "auf „Regeln“ kein „Abrufen“"
-        }
     ]
 
 // ledger-npqcb: Kategorie, Zeitraum und Sortieren ersetzen den Inhalt des Filter-Sheets. Welche Ansicht das Sheet

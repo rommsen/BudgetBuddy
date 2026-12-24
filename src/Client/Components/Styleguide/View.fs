@@ -117,7 +117,7 @@ let private colorSection =
                         prop.children [
                             Tabs.bar "farbrollen-tabs" "Beispiel Auswahl" [
                                 { Label = "Buchungen"; IsActive = true; OnClick = ignore }
-                                { Label = "Regeln"; IsActive = false; OnClick = ignore }
+                                { Label = "Positionen"; IsActive = false; OnClick = ignore }
                             ]
                         ]
                     ]
@@ -290,7 +290,7 @@ let private buttonSection =
                     Button.view { Button.defaultProps with Text = "Speichern"; Variant = Button.Primary; KeepsFocus = true }
                 ]
                 subTitle "Werkzeuge im Kopf: Symbol am Handy, Text ab md"
-                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, title trägt ihn für die Maus, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ und Monatserster im Kopf der Budget-Seite."
+                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, title trägt ihn für die Maus, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ und Monatserster im Kopf der Budget-Seite, „Regeln“ im Kopf des Kassenbuchs (categorization-eap1c)."
                 row [
                     Html.div [
                         prop.custom ("data-testid", "styleguide-head-tools")
@@ -299,6 +299,7 @@ let private buttonSection =
                             Button.headTool "styleguide-head-history" (Icons.clock Icons.Row) "Historie" "Historie" None ignore
                             Button.headTool "styleguide-head-categories" (Icons.tag Icons.Row) "Kategorien" "Kategorien verwalten" None ignore
                             Button.headTool "styleguide-head-month-start" (Icons.calendar Icons.Row) "Monatserster" "Monatserster" (Some true) ignore
+                            Button.headTool "styleguide-head-rules" (Icons.rules Icons.Row) "Regeln" "Regeln" None ignore
                         ]
                     ]
                 ]
@@ -1590,18 +1591,6 @@ let private pageHeaderSection =
             prop.children [
                 PageHeader.withSubtitle "Einstellungen" "Verbindungen und Präferenzen konfigurieren."
                 PageHeader.calm "Kassenbuch" (Some "Zuletzt gespiegelt vor 5 Minuten") []
-                note "SubtitleDesktopOnly: der Untertitel steht erst ab md (Tab Regeln im Kassenbuch). Am Handy fehlt die Zeile darunter."
-                Html.div [
-                    prop.custom ("data-ds-demo", "pageheader-subtitle-desktop-only")
-                    prop.children [
-                        PageHeader.view
-                            { PageHeader.defaultProps with
-                                Title = "Kassenbuch"
-                                Subtitle = Some "12 Regeln"
-                                SubtitleDesktopOnly = true
-                                TitleStyle = PageHeader.Calm }
-                    ]
-                ]
             ]
         ]
     ]

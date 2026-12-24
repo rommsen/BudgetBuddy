@@ -1,7 +1,6 @@
-/// Der Tab „Regeln“ im Kassenbuch (categorization-n3sxw, Prototyp Version 17 `rulesView()`): Hinweis, Liste nach
-/// Priorität mit Pfeilen, am PC Tabelle mit Panel rechts (ab 1024 px), am Handy Karte mit Sheet. Kopf und Tabs
-/// stellt das Kassenbuch (`Components.Ledger.View.view`), der Root reicht `subtitle`, `headerActions` und
-/// `content` hinein.
+/// Die Seite „Regeln“ `#/ledger/rules`, eine Unterseite des Kassenbuchs (categorization-eap1c, Liste und Formular aus
+/// categorization-n3sxw, Prototyp Version 17 `rulesView()`): Kopf mit „Zurück“, Hinweis, Liste nach Priorität mit
+/// Pfeilen, am PC Tabelle mit Panel rechts (ab 1024 px), am Handy Karte mit Sheet.
 module Components.Rules.View
 
 open Feliz
@@ -743,17 +742,17 @@ let private keyBar () =
     ]
 
 // ============================================
-// Teile für das Kassenbuch
+// Die Seite
 // ============================================
 
 /// Untertitel im Kopf, etwa „5 Regeln, 4 aktiv“.
-let subtitle (model: Model) : string option =
+let private subtitle (model: Model) : string option =
     match model.Rules with
     | RemoteData.Success rules when not rules.IsEmpty -> Some (summaryText rules)
     | _ -> None
 
 /// Die Hauptaktion im Kopf am PC: „+ Neue Regel“. Am Handy steht sie unter der Liste.
-let headerActions (dispatch: Msg -> unit) : ReactElement list =
+let private headerActions (dispatch: Msg -> unit) : ReactElement list =
     [ Button.view {
           Button.defaultProps with
               Text = "Neue Regel"
@@ -782,12 +781,12 @@ let private staleLoadNotice (reason: string) (dispatch: Msg -> unit) =
         ]
     ]
 
-/// Der Inhalt des Tabs: Hinweis, Liste, Panel bzw. Sheet, Tastatur.
-let content (model: Model) (dispatch: Msg -> unit) : ReactElement =
-    let model = forTab model
+/// Hinweis, Liste, Panel bzw. Sheet, Tastatur.
+let private content (model: Model) (dispatch: Msg -> unit) : ReactElement =
+    let model = forPage model
     let isPanel = Viewport.isInspectorPanelViewport ()
     Html.div [
-        prop.custom ("data-testid", "rules-tab")
+        prop.custom ("data-testid", "rules-page")
         prop.className "relative"
         prop.children [
             if isPanel then sidePanel model dispatch else sheet model dispatch
@@ -850,4 +849,15 @@ let content (model: Model) (dispatch: Msg -> unit) : ReactElement =
                 ]
             ]
         ]
+    ]
+
+/// Die ganze Seite. `back` ist „Zurück“ zum Kassenbuch, das Ziel rechnet der Root (`backTarget`). Ab 1024 px steht
+/// rechts das Panel: der Kopf endet wie die Liste links davon.
+let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) : ReactElement =
+    Primitives.Container.full [
+        Html.div [
+            prop.className Tokens.PanelWidths.headInset
+            prop.children [ PageHeader.top (Some back) "Regeln" (subtitle model) (headerActions dispatch) ]
+        ]
+        content model dispatch
     ]

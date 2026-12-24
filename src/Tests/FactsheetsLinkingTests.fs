@@ -287,9 +287,9 @@ type private Step =
     | JumpToFactsheets
     | JumpToBudget
     | JumpToLedger
-    /// Die Tabs des Kassenbuchs.
-    | RulesTab
-    | BookingsTab
+    /// „Regeln“ im Kopf des Kassenbuchs und von dort „Zurück“.
+    | OpenRules
+    | LeaveRules
     /// „Kategorien verwalten“ im Budget und von dort zurück zum Budget.
     | CategoryAdmin
     | LeaveCategoryAdmin
@@ -387,8 +387,8 @@ let private apply (step: Step) (sim: Sim) : Sim option =
     | JumpToFactsheets when page = Budget -> jump Factsheets (State.JumpFromInspector (OpenFactsheet household))
     | JumpToBudget when page = Factsheets -> jump Budget (State.FactsheetsMsg (ShowCategoryInBudget household))
     | JumpToLedger when page = Factsheets -> jump Ledger (State.FactsheetsMsg (ShowCategoryEntries household))
-    | RulesTab when page = Ledger -> Some (follow via [ State.NavigateTo LedgerRules ] sim)
-    | BookingsTab when page = LedgerRules -> Some (follow via [ State.NavigateTo Ledger ] sim)
+    | OpenRules when page = Ledger -> Some (follow via [ State.NavigateTo LedgerRules ] sim)
+    | LeaveRules when page = LedgerRules -> backTarget page Overview |> Option.map (fun back -> follow via [ State.NavigateTo back.Target ] sim)
     | CategoryAdmin when page = Budget -> Some (follow via [ State.NavigateTo BudgetCategories ] sim)
     | LeaveCategoryAdmin when page = BudgetCategories -> Some (follow via [ State.NavigateTo Budget ] sim)
     | BackButton when (shownButton sim).IsSome ->
@@ -415,7 +415,7 @@ let private walkAlong (steps: Step list) (sim: Sim) : Sim =
         sim
 
 let private jumpSteps =
-    [ JumpToFactsheets; JumpToBudget; JumpToLedger; RulesTab; BookingsTab; CategoryAdmin; LeaveCategoryAdmin; BackButton; BrowserBack
+    [ JumpToFactsheets; JumpToBudget; JumpToLedger; OpenRules; LeaveRules; CategoryAdmin; LeaveCategoryAdmin; BackButton; BrowserBack
       BrowserForward ]
 
 let private menuSteps = [ Menu Budget; Menu Factsheets; Menu Ledger; Account ]
@@ -472,7 +472,7 @@ let jumpStackTests =
         // oder „Kategorien verwalten“.
         testCase "Nach einem Umweg über „Regeln“ oder „Kategorien verwalten“ führt „‹ Steckbriefe“ zum gewählten Steckbrief" <| fun () ->
             let f = sheetOn household Insurance Running (Some "Lindwurm Versicherung")
-            for detour in [ [ JumpToLedger; RulesTab; BookingsTab ]; [ JumpToBudget; CategoryAdmin; LeaveCategoryAdmin ] ] do
+            for detour in [ [ JumpToLedger; OpenRules; LeaveRules ]; [ JumpToBudget; CategoryAdmin; LeaveCategoryAdmin ] ] do
                 let there = simAt (readingFactsheet f) |> walkAlong detour
                 Expect.equal (shownButton there) (Some "Steckbriefe") $"%A{detour}: der Knopf nennt die Steckbriefe"
                 let back = there |> walkAlong [ BackButton ]
@@ -483,11 +483,11 @@ let jumpStackTests =
                 Expect.equal entered.Sort ByDeadline $"%A{detour}: dieselbe Sortierung"
                 Expect.equal entered.Filter (OnlyKind Insurance) $"%A{detour}: derselbe Filter"
 
-        testCase "Budget, Steckbrief, Buchungen, „Regeln“, „Buchungen“, „‹ Steckbriefe“, „‹ Budget“ endet im Budget mit Monat, Kategorie und Tab" <| fun () ->
+        testCase "Budget, Steckbrief, Buchungen, „Regeln“, „Zurück“, „‹ Steckbriefe“, „‹ Budget“ endet im Budget mit Monat, Kategorie und Tab" <| fun () ->
             let start = { RootModelFixture.rootModel Budget with Budget = budgetOnCategory () }
             let back =
                 simAt start
-                |> walkAlong [ JumpToFactsheets; JumpToLedger; RulesTab; BookingsTab; BackButton; BackButton ]
+                |> walkAlong [ JumpToFactsheets; JumpToLedger; OpenRules; LeaveRules; BackButton; BackButton ]
             Expect.equal back.Model.CurrentPage Budget "im Budget"
             Expect.isEmpty back.Model.Linking.Jumps "beide Sprünge sind vom Stapel"
             let entered, _, _ = Components.Budget.State.update Components.Budget.Types.PageEntered back.Model.Budget

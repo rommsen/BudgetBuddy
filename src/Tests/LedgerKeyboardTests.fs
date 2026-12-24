@@ -226,7 +226,7 @@ let keyBindingTests =
         // Die Seiten stehen nie zugleich im DOM, ihre Tasten kollidieren nicht. `Modal` hängt über `PageKeys.OnDocument`
         // am Dokument, solange ein Dialog offen ist, und nimmt nur Esc, und nur, wenn niemand die Taste schon genommen
         // hat (design-system-m4e7q).
-        testCase "nur Kassenbuch, Tab Regeln, Budget-Seite und Modal hören auf Tasten am Dokument, kein anderes Kürzel kollidiert" <| fun () ->
+        testCase "nur Kassenbuch, Regeln, Budget-Seite und Modal hören auf Tasten am Dokument, kein anderes Kürzel kollidiert" <| fun () ->
             // Repo-weite Invariante ohne Verhaltenszugang (Doktrin Punkt 7): ein Dokument-Handler
             // in einer dritten Datei fängt dieselben Tasten ab. Gegenbeweis unten. Die Einbindung
             // in die Seite prüfen die [tastatur]-Tests in scripts/ledger-selection.test.mjs.
@@ -241,8 +241,8 @@ let keyBindingTests =
                 |> Array.filter (fun f -> listensToKeys (File.ReadAllText f))
                 |> Array.map (fun f -> Path.GetRelativePath(clientDir, f).Replace('\\', '/'))
                 |> Array.sort
-            // categorization-n3sxw: der Tab „Regeln“ hört nur, solange er offen ist; die Tasten der Buchungen hängen
-            // dann nicht im DOM (`Components.Ledger.View.view`, Zweig `BookingsTab`).
+            // categorization-n3sxw: die Seite „Regeln“ hört nur, solange sie offen ist; die Tasten der Buchungen hängen
+            // dann nicht im DOM.
             // design-system-gcpws: die Budget-Seite, Kategorien und Targets prüfen hängen über `PageKeys.OnDocument` am Dokument.
             // design-system-m4e7q: `Modal` merkt sich in der Capture-Phase nur, ob zuletzt ein Esc kam (Rücksprung auf den
             // Auslöser), und nimmt keine Taste.

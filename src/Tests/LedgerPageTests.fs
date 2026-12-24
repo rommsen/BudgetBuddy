@@ -3635,8 +3635,8 @@ let private staleAnswerTests =
             Expect.equal (update (TransferTargetsLoaded (0, Error "x")) { shown with TransferTargets = Loading }).TransferTargets (Failure "x") "ohne Stand gilt der Fehler"
     ]
 
-// Tab „Regeln“ im Kassenbuch (categorization-n3sxw): Scrollstand der Buchungen im Modell und der Kopf je Tab.
-let private rulesTabTests =
+// Weg zu den Regeln und zurück (categorization-n3sxw): Scrollstand der Buchungen im Modell.
+let private rulesPageTests =
     let ledgerSteps (msgs: State.Msg list) (root: State.Model) =
         msgs
         |> List.fold
@@ -3653,7 +3653,7 @@ let private rulesTabTests =
         let root = rootModel Types.Page.LedgerRules
         { root with Ledger = { root.Ledger with BookingsScroll = Some 420.0 } }
 
-    testList "Tab Regeln im Kassenbuch" [
+    testList "Regeln unter dem Kassenbuch" [
 
         test "Der Wechsel zu Regeln merkt den Scrollstand der Buchungen im Modell" {
             let updated, _, _ = Components.Ledger.State.update (BookingsScrollRemembered 420.0) (freshModel ())
@@ -3662,7 +3662,7 @@ let private rulesTabTests =
 
         test "Zurück zu Buchungen behält den Scrollstand bis zum Wiederherstellen" {
             let back = go [ "ledger" ] onRulesFromBookings
-            Expect.equal back.Ledger.BookingsScroll (Some 420.0) "der Tab Buchungen setzt ihn wieder"
+            Expect.equal back.Ledger.BookingsScroll (Some 420.0) "die Buchungen setzen ihn wieder"
             let restored, _, _ = Components.Ledger.State.update BookingsScrollDropped back.Ledger
             Expect.equal restored.BookingsScroll None "nach dem Setzen verbraucht"
         }
@@ -3673,14 +3673,6 @@ let private rulesTabTests =
             Expect.equal onOverview.Ledger.BookingsScroll None "verworfen beim Verlassen der Regeln"
             let back = go [ "ledger" ] onOverview
             Expect.equal back.Ledger.BookingsScroll None "kein Sprung auf den alten Stand"
-        }
-
-        test "Auf Buchungen steht „+ Buchung“, auf Regeln nicht" {
-            Expect.contains (Components.Ledger.View.headerActionsFor false 0) Components.Ledger.View.CaptureBooking "Buchungen"
-            Expect.isFalse
-                (Components.Ledger.View.headerActionsFor true 0 |> List.contains Components.Ledger.View.CaptureBooking)
-                "Regeln: Hauptaktion ist „+ Neue Regel“"
-            Expect.contains (Components.Ledger.View.headerActionsFor true 0) Components.Ledger.View.TabActions "„+ Neue Regel“"
         }
     ]
 
@@ -3779,7 +3771,7 @@ let ledgerPageTests =
           erstlaufTests
           visibilityTests
           routeTests
-          rulesTabTests
+          rulesPageTests
           staleAnswerTests
           orderTests
           isTransferTests ]

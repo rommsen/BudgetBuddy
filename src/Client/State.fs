@@ -405,21 +405,21 @@ let private urlChangedPageCmd (ledger: Components.Ledger.Types.Model) (current: 
     | LedgerEntry _, LedgerEntry target when ledger.DetailFor |> Option.exists (fun d -> d.Id = target) -> Cmd.none
     | LedgerEntry _, LedgerEntry _ -> pageLoadCmd page
     | LedgerEntry _, Ledger -> leave Components.Ledger.Types.LedgerList
-    // Der Tab „Regeln“: das Detail einer Buchung schließt, Konto und Filter bleiben.
+    // Die Unterseite „Regeln“: das Detail einer Buchung schließt, Konto und Filter bleiben.
     | LedgerEntry _, LedgerRules -> Cmd.batch [ leave Components.Ledger.Types.LedgerList; pageLoadCmd page ]
     // Zurück zu „Buchungen“: Konto, Filter, Auswahl und geladene Liste stehen noch da (categorization-n3sxw). Nur
-    // ohne geladene Liste (Direktaufruf des Tabs „Regeln“) lädt das Kassenbuch.
+    // ohne geladene Liste (Direktaufruf von „Regeln“) lädt das Kassenbuch.
     | LedgerRules, Ledger ->
         let loaded = RemoteData.isSuccess ledger.Accounts && RemoteData.isSuccess ledger.Entries
         Cmd.batch [
-            Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.RulesTabLeft)
+            Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.RulesLeft)
             if not loaded then pageLoadCmd page
         ]
     // Der gemerkte Scrollstand der Buchungen gilt nur für den Weg zurück zu „Buchungen“: über ein anderes Ziel ins
     // Kassenbuch stünde die Liste sonst auf einem alten Stand.
     | LedgerRules, target when target <> LedgerRules ->
         Cmd.batch [
-            Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.RulesTabLeft)
+            Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.RulesLeft)
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.BookingsScrollDropped)
             pageLoadCmd page
         ]
@@ -646,7 +646,7 @@ let init () : Model * Cmd<Msg> =
 // Update - Delegates to child components
 // ============================================
 
-/// Holt `SettingsLoaded` die Kategorien des Tabs „Regeln“ nach? Nur, wenn sie weder da sind noch laden: dann wartete
+/// Holt `SettingsLoaded` die Kategorien der Seite „Regeln“ nach? Nur, wenn sie weder da sind noch laden: dann wartete
 /// ihr `LoadCategories` auf die Einstellungen. Betreten und „Regel anlegen“ lesen unabhängig davon immer neu; kamen sie
 /// vor den Einstellungen, merkt sich das `CategoriesAwaitSettings`, und `SettingsLoaded` liest auch einen vorhandenen
 /// Stand nach.
@@ -735,7 +735,7 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
             if pageKey model.CurrentPage = pageKey Ledger then
                 // Im Hintergrund: Auswahl, Seiten und Scrollstand bleiben (ledger-ct3cx). `LoadBalances` lädt den
-                // Bankvergleich mit. Auch auf dem Tab „Regeln“: zurück auf „Buchungen“ lädt die Liste nicht neu
+                // Bankvergleich mit. Auch auf „Regeln“: zurück im Kassenbuch lädt die Liste nicht neu
                 // (ledger-etfe2).
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.RefreshEntries)
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBalances)
@@ -1055,7 +1055,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                     if model.Ledger.CategoriesAwaitSettings
                        || (isLedgerPage model.CurrentPage && model.Ledger.Categories = NotAsked) then
                         Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
-                    // Derselbe Fall beim Direktaufruf des Tabs „Regeln“: die Auswahl der Kategorie wartete sonst.
+                    // Derselbe Fall beim Direktaufruf von „Regeln“: die Auswahl der Kategorie wartete sonst.
                     // Wartet ein `LoadCategories` der Regeln ausdrücklich auf die Settings, startet es hier auch über
                     // einem vorhandenen Stand, sonst bliebe der alte Stand bis zum nächsten Betreten.
                     if model.Rules.CategoriesAwaitSettings
@@ -1105,7 +1105,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         match rulesMsg with
         | Components.Rules.Types.LoadCategories ->
             // Die Auswahl der Kategorie kommt aus BBs Kategorienliste, ohne YNAB und ohne Budget (ynab-sync-t62zr).
-            // Gelesen wird bei jedem Betreten des Tabs und bei jedem „Regel anlegen“, auch wenn schon Kategorien da
+            // Gelesen wird bei jedem Betreten der Seite „Regeln“ und bei jedem „Regel anlegen“, auch wenn schon Kategorien da
             // sind (budgeting-rfa0h): eine unter „Kategorien verwalten“ neu angelegte oder umbenannte Kategorie fehlte
             // sonst bis zum Neuladen der App. Ein vorhandener Stand bleibt bis zur Antwort stehen, ohne Ladezustand.
             // Jeder Start bekommt eine neue Nummer, die Antwort eines ersetzten Abrufs fällt weg.
@@ -1231,8 +1231,8 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Cmd.ofMsg (ShowToastWithAction (message, toastType, action))
             | Components.Ledger.Types.PostFeedback note -> Cmd.ofMsg (ShowFeedback (FeedbackSlot.ofNote (Guid.NewGuid()) note))
             | Components.Ledger.Types.LeaveReview -> Cmd.ofMsg (NavigateTo Overview)
-            // „Regel anlegen“ an einer Buchung (ledger-hg5m5): das Formular des Tabs „Regeln“, vorbelegt; die Auswahl
-            // der Kategorie braucht die Kategorien des Tabs.
+            // „Regel anlegen“ an einer Buchung (ledger-hg5m5): das Formular der Seite „Regeln“, vorbelegt; die Auswahl
+            // der Kategorie braucht die Kategorien dieser Seite.
             | Components.Ledger.Types.OpenRuleForEntry (entryId, payee, memo, categoryId) ->
                 Cmd.batch [
                     Cmd.ofMsg (RulesMsg (Components.Rules.Types.EntryRuleRequested (entryId, payee, memo, categoryId)))
@@ -1407,7 +1407,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | JumpBack ->
         match jumpBackOn model.CurrentPage model.Linking.Jumps with
-        // Nach einem Umweg (Tab „Regeln“, „Kategorien verwalten“) führte ein Schritt zurück auf den Umweg
+        // Nach einem Umweg („Regeln“, „Kategorien verwalten“) führte ein Schritt zurück auf den Umweg
         // (factsheets-rrdhb). `afterPageChange` nimmt den Sprung in beiden Fällen vom Stapel.
         | Some jump when List.tryHead model.Linking.Trail.Before <> Some jump.Origin -> model, Cmd.ofMsg (NavigateTo jump.Origin)
         | _ -> model, Cmd.navigateBack ()
@@ -1449,7 +1449,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | OpenLedgerAccount filter ->
         let ledgerMsg =
             if isLedgerPage model.CurrentPage then Components.Ledger.Types.SelectFilter filter
-            // Vom Tab „Regeln“ mit geladener Liste: wie im Kassenbuch, die Liste lädt mit dem neuen Konto.
+            // Von „Regeln“ mit geladener Liste: wie im Kassenbuch, die Liste lädt mit dem neuen Konto.
             elif model.CurrentPage = LedgerRules && RemoteData.isSuccess model.Ledger.Accounts then
                 Components.Ledger.Types.SelectFilter filter
             else Components.Ledger.Types.PresetFilter filter

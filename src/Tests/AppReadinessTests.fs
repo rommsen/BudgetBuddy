@@ -121,13 +121,13 @@ let appReadinessTests =
                             Categories = Success [] } }
             Expect.isTrue (State.isPageReady model) "Failure ist kein Ladezustand mehr"
 
-        testCase "Der Tab Regeln ist NICHT bereit, solange Rules noch lädt" <| fun () ->
+        testCase "Die Seite Regeln ist NICHT bereit, solange Rules noch lädt" <| fun () ->
             let model =
                 { baseModel LedgerRules with
                     Rules = { (baseModel LedgerRules).Rules with Rules = Loading } }
             Expect.isFalse (State.isPageReady model) "Rules lädt noch"
 
-        testCase "Der Tab Regeln ist bereit, sobald Rules geladen sind" <| fun () ->
+        testCase "Die Seite Regeln ist bereit, sobald Rules geladen sind" <| fun () ->
             let model =
                 { baseModel LedgerRules with
                     Rules = { (baseModel LedgerRules).Rules with Rules = Success [] } }

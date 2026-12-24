@@ -274,7 +274,7 @@ let deletedRowTests =
                 seen |> Seq.contains (State.LedgerMsg LedgerLeft)
             Expect.isTrue (leaves Page.Ledger Page.Overview) "Kassenbuch → Übersicht"
             Expect.isTrue (leaves (Page.LedgerEntry (idOf 1)) Page.Budget) "Buchung → Budget"
-            Expect.isFalse (leaves Page.Ledger Page.LedgerRules) "Regeln sind dieselbe Seite"
+            Expect.isFalse (leaves Page.Ledger Page.LedgerRules) "Regeln zählen als dieselbe Seite"
             Expect.isFalse (leaves Page.Ledger (Page.LedgerEntry (idOf 1))) "Buchung"
             Expect.isFalse (leaves Page.Overview Page.Ledger) "kommt"
     ]

@@ -142,7 +142,7 @@ let saveAutoFetchCmd (call: SyncSettings -> Async<SettingsResult<unit>>) (settin
 let autoFetchNote (failure: SaveFailure) : SettingsNote =
     saveFailureNote settingsErrorToString autoFetchAnswerMissingText failure
 
-/// So lange leuchtet eine Zeile (passend zu `feedbackFlash` in styles.css, wie im Tab Regeln).
+/// So lange leuchtet eine Zeile (passend zu `feedbackFlash` in styles.css, wie in den Regeln).
 let flashDurationMs = 700
 
 /// Die Zeile leuchtet; nach `flashDurationMs` nimmt `FlashEnded` die Klasse ab (auch ohne Bewegung nötig).

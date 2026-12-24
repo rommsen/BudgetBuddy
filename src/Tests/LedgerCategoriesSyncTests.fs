@@ -94,8 +94,8 @@ let ledgerCategoriesSyncTests =
         }
 
         // categorization-n3sxw: beim Direktaufruf von `#/ledger/rules` kamen die Settings nach dem eigenen
-        // `LoadCategories` des Tabs, die Auswahl der Kategorie wartete sonst für immer.
-        test "Auf dem Tab Regeln ohne Kategorien werden die Regel-Kategorien nachgeholt" {
+        // `LoadCategories` der Seite, die Auswahl der Kategorie wartete sonst für immer.
+        test "Auf der Seite Regeln ohne Kategorien werden die Regel-Kategorien nachgeholt" {
             let model = baseModel LedgerRules
             let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settingsWithBudget))) model
             Expect.contains (dispatched cmd) (RulesMsg Components.Rules.Types.LoadCategories) "nachgeholt"

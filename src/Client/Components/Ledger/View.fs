@@ -1324,7 +1324,7 @@ let amountEditMsg (model: Model) (entry: LedgerEntryView) : Msg option =
 
 /// Der Kopf des Details im Panel: Payee als Titel (oder „ohne Payee“ gedämpft), darunter „<Tag> · <Konto>“,
 /// rechts Schließen (ledger-zfj78). Im Sheet stellt `BottomSheet.view` Titel und Unterzeile.
-/// Die Beschriftung des Rückwegs oben im Detail-Panel des Tabs „Buchungen“ (ledger-dxxj7): „‹ Übersicht“ führt zur
+/// Die Beschriftung des Rückwegs oben im Detail-Panel der Buchungen (ledger-dxxj7): „‹ Übersicht“ führt zur
 /// Übersicht im Panel (ledger-rd7gb).
 let detailBackLabel = "Übersicht"
 
@@ -3260,7 +3260,7 @@ let private entryList
 
     | Success [] ->
         // Kein Filter, das Konto hat keine Buchungen: §7.12 wörtlich, „Abrufen“ ist derselbe Abruf wie im Kopf
-        // (`LedgerTabs.Fetch`, ADR 0093, ledger-rb3xw).
+        // (`LedgerHead.Fetch`, ADR 0093, ledger-rb3xw).
         Card.emptyState
             (Icons.banknotes Icons.XL Icons.Default)
             "Keine Buchungen"
@@ -6300,23 +6300,9 @@ let private positionsColumn
         ]
     ]
 
-/// Der Tab „Regeln“ (categorization-n3sxw): Untertitel, Knöpfe im Kopf und Inhalt kommen vom Regel-Tab, der Root
-/// reicht sie herein (das Kassenbuch kennt den Regel-Baustein nicht).
-type RulesTabParts = {
-    Subtitle: string option
-    Actions: ReactElement list
-    Content: ReactElement
-}
-
-/// Welcher Tab im Kassenbuch offen ist.
-type LedgerTab =
-    | BookingsTab
-    | RulesTab of RulesTabParts
-
-/// Die Tabs „Buchungen“ und „Regeln“ (ADR 0087 Punkt 9): der offene Tab und die beiden Wechsel (Routen).
-type LedgerTabs = {
-    Active: LedgerTab
-    ShowBookings: unit -> unit
+/// Was der Kopf des Kassenbuchs außerhalb der Seite auslöst oder von dort weiß.
+type LedgerHead = {
+    /// „Regeln“ (categorization-eap1c): öffnet die Unterseite.
     ShowRules: unit -> unit
     /// „Abrufen“ im Kopf (ledger-d9z3n): derselbe Abruf wie auf der Übersicht.
     Fetch: unit -> unit
@@ -6328,31 +6314,27 @@ type LedgerTabs = {
     StartReview: unit -> unit
 }
 
-/// Was im Kopf des Kassenbuchs steht, ohne Inhalt (categorization-n3sxw). Rein, damit die Zusicherungen unter .NET
-/// prüfbar sind: wo „+ Buchung“ steht.
+/// Was im Kopf des Kassenbuchs steht, ohne Inhalt. Rein, damit die Zusicherungen unter .NET prüfbar sind.
 type LedgerHeaderAction =
-    /// „Abrufen“ als Symbolknopf, auf „Buchungen“ unter 1024 px (ledger-d9z3n).
+    /// „Regeln“ (`Button.headTool`), auf jeder Breite (categorization-eap1c).
+    | RulesTool
+    /// „Abrufen“ als Symbolknopf unter 1024 px (ledger-d9z3n).
     | FetchIcon
-    /// „Abrufen“ mit Symbol und Text, auf „Buchungen“ ab 1024 px (ledger-cnaz3).
+    /// „Abrufen“ mit Symbol und Text ab 1024 px (ledger-cnaz3).
     | FetchButton
-    /// „n durchgehen“, auf „Buchungen“ ab 1024 px und nur bei n > 0 (ledger-cnaz3).
+    /// „n durchgehen“ ab 1024 px und nur bei n > 0 (ledger-cnaz3).
     | ReviewButton of count: int
     /// „+ Buchung“, ab 1024 px (darunter der FAB).
     | CaptureBooking
-    /// Die Aktionen des Tabs selbst, auf „Regeln“ die Hauptaktion „+ Neue Regel“.
-    | TabActions
 
-/// Die Kopf-Aktionen je Tab, in der Reihenfolge der Kopfzeile. Eine Hauptaktion je Ansicht: auf „Buchungen“
-/// „+ Buchung“, auf „Regeln“ „+ Neue Regel“ aus `TabActions`, dort gibt es kein „+ Buchung“. Auf „Buchungen“ am PC
-/// (ledger-cnaz3): „Abrufen“, „n durchgehen“ (nur bei n > 0) und „+ Buchung“; der Symbolknopf „Abrufen“ steht nur
-/// unter 1024 px.
-let headerActionsFor (onRules: bool) (reviewCount: int) : LedgerHeaderAction list =
-    if onRules then [ TabActions ]
-    else
-        [ FetchIcon
-          FetchButton
-          if reviewCount > 0 then ReviewButton reviewCount
-          CaptureBooking ]
+/// Die Kopf-Aktionen in der Reihenfolge der Kopfzeile. „Regeln“ steht nur mit `offersRules`
+/// (`Components.Ledger.State.offersRules`, nicht bei einem Wertpapierkonto), „n durchgehen“ nur bei n > 0.
+let headerActionsFor (offersRules: bool) (reviewCount: int) : LedgerHeaderAction list =
+    [ if offersRules then RulesTool
+      FetchIcon
+      FetchButton
+      if reviewCount > 0 then ReviewButton reviewCount
+      CaptureBooking ]
 
 /// Der Text von „n durchgehen“.
 let reviewButtonLabel (count: int) : string = $"{Money.formatCount count} durchgehen"
@@ -6430,42 +6412,28 @@ let private BookingsScrollRestore (scroll: float option) (dispatch: Msg -> unit)
         | None -> ())
     Html.none
 
-/// Die Tabs „Buchungen“, „Positionen“ (nur bei einem Wertpapierkonto, ledger-qj7tk) und „Regeln“. „Positionen“ ist kein
-/// eigener Ort: der Tab steht auf der Route des Kassenbuchs, das Modell merkt ihn (`PositionsShown`).
-let private tabsBar (tabs: LedgerTabs) (model: Model) (dispatch: Msg -> unit) =
-    let onRules = match tabs.Active with RulesTab _ -> true | BookingsTab -> false
-    let securities = Components.Ledger.State.selectedIsSecurities model
-    let onPositions = not onRules && Components.Ledger.State.positionsOpen model
-    let onBookings = not onRules && not onPositions
+/// Die Tabs „Buchungen“ und „Positionen“ eines Wertpapierkontos (ledger-qj7tk). „Positionen“ ist kein eigener Ort: der
+/// Tab steht auf der Route des Kassenbuchs, das Modell merkt ihn (`PositionsShown`).
+let private tabsBar (model: Model) (dispatch: Msg -> unit) =
+    let onPositions = Components.Ledger.State.positionsOpen model
     Html.div [
         prop.className "md:max-w-[320px] mb-3"
         prop.children [
             Tabs.bar "ledger-tabs" "Kassenbuch" [
                 ({ Label = "Buchungen"
-                   IsActive = onBookings
+                   IsActive = not onPositions
+                   OnClick = fun () -> dispatch ShowBookingsList } : Tabs.Tab)
+                ({ Label = "Positionen"
+                   IsActive = onPositions
                    OnClick =
                      fun () ->
-                         dispatch ShowBookingsList
-                         tabs.ShowBookings () } : Tabs.Tab)
-                if securities then
-                    ({ Label = "Positionen"
-                       IsActive = onPositions
-                       OnClick =
-                         fun () ->
-                             if onBookings then dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
-                             dispatch ShowPositions
-                             tabs.ShowBookings () } : Tabs.Tab)
-                ({ Label = "Regeln"
-                   IsActive = onRules
-                   OnClick =
-                     fun () ->
-                         if onBookings then dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
-                         tabs.ShowRules () } : Tabs.Tab)
+                         if not onPositions then dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
+                         dispatch ShowPositions } : Tabs.Tab)
             ]
         ]
     ]
 
-let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: EntryRuleFormSlot) (sheetNotice: Feedback.Message option) =
+let view (model: Model) (dispatch: Msg -> unit) (head: LedgerHead) (ruleForm: EntryRuleFormSlot) (sheetNotice: Feedback.Message option) =
     // Der Berliner Kalendertag einmal je Rendern der Seite, für die Unterzeile des Details (`detailSubtitleFor`).
     let today = Client.BerlinDate.today ()
     let accounts = model.Accounts |> RemoteData.toOption |> Option.map (fun a -> a.Accounts) |> Option.defaultValue []
@@ -6474,43 +6442,52 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
     let categories = model.Categories |> RemoteData.toOption |> Option.defaultValue []
 
     // Was wo im Kopf steht, legt `headerActionsFor` fest.
-    let headerActions (tabActions: ReactElement list) =
-        let onRules = match tabs.Active with RulesTab _ -> true | BookingsTab -> false
+    let headerActions =
         let reviewCount =
             headerReviewCount
                 (Components.Ledger.State.positionsOpen model)
                 (model.SelectedFilter = Some AllAccounts)
                 (match model.Entries with Success _ -> true | _ -> false)
                 model.NeedsReviewCount
-                tabs.OverviewReviewCount
-        headerActionsFor onRules reviewCount
-        |> List.collect (function
+                head.OverviewReviewCount
+        headerActionsFor (Components.Ledger.State.offersRules model) reviewCount
+        |> List.map (function
+            | RulesTool ->
+                // Niedriger als die Knöpfe daneben, steht darum auf ihrer Mitte.
+                Html.div [
+                    prop.className "flex self-center"
+                    prop.children [
+                        Button.headTool "ledger-rules-button" (Icons.rules Icons.Row) "Regeln" "Regeln" None (fun () ->
+                            dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
+                            head.ShowRules ())
+                    ]
+                ]
             // Symbolknöpfe wie auf der Übersicht (ledger-gy77x): ohne Rand, Symbol 22 px, der Name über `aria-label`.
             // Die Hülle blendet sie ab `lg` bzw. `xl` aus.
             | FetchIcon ->
-                [ Html.div [
+                Html.div [
                     prop.className "lg:hidden"
-                    prop.children [ PageHeader.iconButton "Abrufen" Icons.fetch tabs.Fetch ]
-                  ] ]
+                    prop.children [ PageHeader.iconButton "Abrufen" Icons.fetch head.Fetch ]
+                ]
             | FetchButton ->
-                [ Button.view {
+                Button.view {
                     Button.defaultProps with
                         Text = "Abrufen"
                         Icon = Some (Icons.fetch Icons.SM Icons.Default)
                         Variant = Button.Secondary
                         ClassName = Some "hidden lg:inline-flex"
-                        OnClick = tabs.Fetch
-                  } ]
+                        OnClick = head.Fetch
+                }
             | ReviewButton count ->
-                [ Button.view {
+                Button.view {
                     Button.defaultProps with
                         Text = reviewButtonLabel count
                         Variant = Button.Secondary
                         ClassName = Some "hidden lg:inline-flex"
-                        OnClick = tabs.StartReview
-                  } ]
+                        OnClick = head.StartReview
+                }
             | CaptureBooking ->
-                [ Button.view {
+                Button.view {
                     Button.defaultProps with
                         Text = captureOpenLabel
                         Icon = Some (Icons.plus Icons.SM Icons.Default)
@@ -6518,83 +6495,63 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                         AriaLabel = Some captureTitle
                         ClassName = Some "hidden lg:inline-flex"
                         OnClick = (fun () -> dispatch OpenCapture)
-                  } ]
-            | TabActions -> tabActions)
+                })
 
     // Ruhige Liste (ADR 0049 Punkt 9): schlanker Seitenkopf, Liste füllt die Breite.
     Html.div [
       prop.className "contents"
       prop.children [
        Primitives.Container.full [
-        match tabs.Active with
-        | RulesTab parts ->
-            // Ab 1024 px steht rechts das Panel: der Kopf endet wie die Liste links davon, „+ Neue Regel“ steht am
-            // rechten Rand der Listenspalte (Prototyp `rhead`). Der Untertitel nur am PC.
-            Html.div [
-                prop.className Tokens.PanelWidths.headInset
-                prop.children [
-                    PageHeader.view
-                        { PageHeader.defaultProps with
-                            Title = "Kassenbuch"
-                            Subtitle = parts.Subtitle
-                            SubtitleDesktopOnly = true
-                            Actions = headerActions parts.Actions
-                            TitleStyle = PageHeader.Calm }
-                ]
-            ]
-            tabsBar tabs model dispatch
-            parts.Content
-        | BookingsTab ->
-            // Unter dem Titel am PC Konto und Saldo (ledger-cnaz3, Abweichung (a)).
-            PageHeader.view
-                { PageHeader.defaultProps with
-                    Title = "Kassenbuch"
-                    SubtitleView =
-                        Some (
-                            ledgerHeaderLineView
-                                (ledgerHeaderLine accounts balances model.SelectedFilter)
-                                (Components.Ledger.State.selectedDepotView model |> Option.bind (depotHeaderExtra today))
-                                (handyFetchText today model.SyncHistory))
-                    Actions = headerActions []
-                    TitleStyle = PageHeader.Calm }
-            // Der Bankvergleich am PC zwischen Kopfzeile und Tabs (ledger-j7ke3, Skizze Board B); am Handy steht er
-            // unter dem Feld „Konto“ (`handyControls`). Ohne Vergleich fehlt das Element ganz.
-            bankComparisonSlot today model BesideHeader
-            tabsBar tabs model dispatch
+        // Unter dem Titel am PC Konto und Saldo (ledger-cnaz3, Abweichung (a)).
+        PageHeader.view
+            { PageHeader.defaultProps with
+                Title = "Kassenbuch"
+                SubtitleView =
+                    Some (
+                        ledgerHeaderLineView
+                            (ledgerHeaderLine accounts balances model.SelectedFilter)
+                            (Components.Ledger.State.selectedDepotView model |> Option.bind (depotHeaderExtra today))
+                            (handyFetchText today model.SyncHistory))
+                Actions = headerActions
+                TitleStyle = PageHeader.Calm }
+        // Der Bankvergleich am PC unter der Kopfzeile (ledger-j7ke3, Skizze Board B); am Handy steht er
+        // unter dem Feld „Konto“ (`handyControls`). Ohne Vergleich fehlt das Element ganz.
+        bankComparisonSlot today model BesideHeader
+        if Components.Ledger.State.selectedIsSecurities model then tabsBar model dispatch
 
-            match model.Accounts with
-            | Failure message ->
-                ErrorDisplay.cardWithTitle "Konten konnten nicht geladen werden" message (Some (fun () -> dispatch LoadAccounts))
-            | Loading -> Loading.centered "Kassenbuch wird geöffnet…"
-            | NotAsked | Success _ ->
-                // Unter 1024 px gibt es keine Konten-Spalte mehr (ledger-d9z3n): die Kontowahl steht als Feld
-                // in der Spalte, ab 1024 px in der Seitenleiste. Der Hinweis zu gescheiterten Ständen steht oben.
-                match balancesNoticeView dispatch balances model.BalancesRefreshError with
-                | Some card when not (List.isEmpty accounts) -> Html.div [ prop.className "pb-3"; prop.children [ card ] ]
-                | _ -> ()
-                if Components.Ledger.State.positionsOpen model then
-                    // Der Tab „Positionen“ eines Wertpapierkontos (ledger-qj7tk).
-                    Html.div [
-                        prop.className "flex flex-col"
-                        prop.children [ positionsColumn today dispatch model accounts balances ]
-                    ]
-                else
-                    Html.div [
-                        prop.className "flex flex-col"
-                        prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm sheetNotice tabs.Fetch ]
-                    ]
-                    BookingsScrollRestore model.BookingsScroll dispatch
-
-            captureQuestionView dispatch model
-
+        match model.Accounts with
+        | Failure message ->
+            ErrorDisplay.cardWithTitle "Konten konnten nicht geladen werden" message (Some (fun () -> dispatch LoadAccounts))
+        | Loading -> Loading.centered "Kassenbuch wird geöffnet…"
+        | NotAsked | Success _ ->
+            // Unter 1024 px gibt es keine Konten-Spalte mehr (ledger-d9z3n): die Kontowahl steht als Feld
+            // in der Spalte, ab 1024 px in der Seitenleiste. Der Hinweis zu gescheiterten Ständen steht oben.
+            match balancesNoticeView dispatch balances model.BalancesRefreshError with
+            | Some card when not (List.isEmpty accounts) -> Html.div [ prop.className "pb-3"; prop.children [ card ] ]
+            | _ -> ()
             if Components.Ledger.State.positionsOpen model then
-                positionKeys model dispatch
+                // Der Tab „Positionen“ eines Wertpapierkontos (ledger-qj7tk).
+                Html.div [
+                    prop.className "flex flex-col"
+                    prop.children [ positionsColumn today dispatch model accounts balances ]
+                ]
             else
-                KeyboardNavigation
-                    model.FocusedRow
-                    dispatch
-                    (ruleForm (not (Viewport.isInspectorPanelViewport ())))
-                    (fun panelViewport -> Components.Ledger.State.sheetOwnsEscape panelViewport tabs.FetchOpen model)
+                Html.div [
+                    prop.className "flex flex-col"
+                    prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm sheetNotice head.Fetch ]
+                ]
+                BookingsScrollRestore model.BookingsScroll dispatch
+
+        captureQuestionView dispatch model
+
+        if Components.Ledger.State.positionsOpen model then
+            positionKeys model dispatch
+        else
+            KeyboardNavigation
+                model.FocusedRow
+                dispatch
+                (ruleForm (not (Viewport.isInspectorPanelViewport ())))
+                (fun panelViewport -> Components.Ledger.State.sheetOwnsEscape panelViewport head.FetchOpen model)
        ]
       ]
     ]
