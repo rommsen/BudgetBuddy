@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 23:37 -- Review-Lauf: 212eedcc..e015b9af
+
+**Type:** Review / Review-Lauf
+**Bereich:** categorization-eap1c (212eedcc..06123cb5)
+**Agents:** review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 7, verworfen 3, Rückfrage 1 (Prüfliste), Ticket 0, Kann-Sammlung 0
+**Commits:** 3aed1388, ba94b8a7, e015b9af
+**Verworfen:** Browser-Zurück von „Regeln“ auf die Route einer Buchung verwirft den Scrollstand (bestand vorher, Kriterium meint die Liste); Browser-Vor auf „Regeln“ merkt keinen Scrollstand (seltener Weg, folgenlos); eigene Gegenprobe nur für Browser-Zurück (derselbe Zweig wie „Zurück“)
+**Verifikation:** VERIFY: PASS (dotnet 7570, node 591), Sweeps 64/64 auf e015b9af
+
+---
+
 ## 2026-12-24 22:14 -- Task verified and completed: categorization-eap1c - "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten"
 
 **Type:** Work / Task completion
