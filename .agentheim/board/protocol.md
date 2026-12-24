@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 13:12 -- Modeling / Promoted: ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-24 13:12 -- Modeling / Refined: ledger-t5qsd - Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung
 
 **Type:** Modeling / Refine
