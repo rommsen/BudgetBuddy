@@ -79,10 +79,12 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 30. `QuestionCounts` nur vom Server nehmen, das Mitzählen im Client samt `questionRunning` und `recountAfterReread` entfällt (rund 60 Zeilen, geschätzt). Der Zähler zählte schon einmal doppelt.
 31. `RunRefreshEntry`, `RunRereadQuestion` und `RunReviewRefresh` zu einem Weg zusammenlegen (rund 50 Zeilen, geschätzt, Risiko mittel).
 32. Übertragsziele aus `model.Accounts` filtern, `getTransferTargets` und `TransferTargetView` streichen (rund 120 Zeilen, geschätzt). Die Ziele stünden dann nach Name, außer `getLedgerAccounts` liefert die heutige Reihenfolge.
+33. Aufteilung mit Übertragszeile ändern und „Rückgängig“: BB legt die Gegenbuchung neu an, Frage und Prüfvermerk der alten fehlen, die Salden stimmen (`splitCounterpartEvents`). Beim ganzen Übertrag behebt es `ledger-w2gaw`.
+34. `NotificationWorker` liest die offenen Fragen einmal je Takt. Hängt der Push-Dienst bei einem Gerät, kann das nächste eine eben erledigte Frage gemeldet bekommen. Vorbild für das Nachlesen ist `LossStillCurrent`.
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
-- **Abgeglichene andere Seite eines alten Übertrags:** Löschen, Aufheben und Zielwechsel nehmen sie mit, obwohl BB sie an ihrem eigenen Konto sperrt. Nur Altbestand aus YNAB, „Rückgängig“ holt sie zurück. Sperren oder so lassen? Vorher in einer Sicherung zählen, ob es solche Paare gibt.
+- **Abgeglichene andere Seite eines alten Übertrags:** Löschen, Aufheben und Zielwechsel nehmen sie mit, obwohl BB sie an ihrem eigenen Konto sperrt. Bei einer Übertragszeile ändert auch das Bearbeiten der Aufteilung ihren Betrag oder ihr Konto (`planSplitCounterparts`). Nur Altbestand aus YNAB, „Rückgängig“ holt sie zurück. Sperren oder so lassen? Vorher in einer Sicherung zählen, ob es solche Paare gibt.
 - **Alte Überträge ohne bekannte andere Seite** lassen sich nicht löschen oder ändern. In derselben Sicherung zählen, bei null Treffern streichen.
 - **Alte YNAB-Rückschreib-Fehler** nur noch in der Historie zeigen (rund 300 Zeilen weniger, Nachtrag zu ADR 0119)?
 - **Trefferzahl und Summe der Liste** immer vom Server (rund 100 Zeilen weniger, die Zahlen stimmen dann eine Antwort später)?

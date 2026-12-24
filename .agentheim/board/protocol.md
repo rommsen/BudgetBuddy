@@ -5,11 +5,20 @@ Newest entries on top.
 
 ---
 
-## 2026-12-24 09:40 -- Modeling / Refined: ledger-k479r - Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt
+## 2026-12-24 09:41 -- Modeling / Refined: ledger-w2gaw - Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt
 
 **Type:** Modeling / Refine
 **BC:** ledger
 **Status after:** todo
+**Summary:** Zwei Wege mit Kriterien: Die Frage geht beim Ersetzen auf den Import über, und das Rückgängig eines aufgehobenen Übertrags holt die alte Gegenbuchung zurück. Zwei Befunde in die Kann-Sammlung ledger (Punkte 33 und 34), einer in deren Fragen an Roman.
+
+---
+
+## 2026-12-24 09:40 -- Modeling / Refined: ledger-k479r - Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
 **Summary:** Sechs sichtbare Fehler mit Kriterien, drei Umbauten in die Kann-Sammlung ledger abgetrennt (Punkte 30 bis 32), Abhängigkeit von ledger-qbt3r.
 
 ---
