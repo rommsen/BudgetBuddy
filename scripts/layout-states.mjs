@@ -1867,16 +1867,25 @@ export const STATES = [
   // „<Konto> weicht ab“ trägt, die nur dort stehen.
   // ledger-dxxj7: bei 1440 px steht die kurze Tastenleiste samt „Alle Kürzel“ in einer Zeile (`oneRow`); bei 1288 px darf
   // sie umbrechen, „Alle Kürzel“ bleibt am Ende im Bild.
+  // categorization-eap1c: bei 1024 px ist der Kopf am engsten („Regeln“, „Abrufen“, „n durchgehen“ und „+ Buchung“ neben
+  // der Kontozeile); der Zustand wählt dort das Konto mit dem langen Namen.
   {
     name: "kassenbuch",
     route: "/ledger",
-    widths: [NARROW_WIDTH, HANDY_WIDTH, 1288, PC_WIDTH],
+    widths: [NARROW_WIDTH, HANDY_WIDTH, 1024, 1288, PC_WIDTH],
     mock: mockLedger,
     oneRow: (page, { width }) => (width === PC_WIDTH ? page.locator('[data-testid="ledger-keys-short"]:visible > *') : null),
     open: async (page) => {
       const width = page.viewportSize().width;
       if (width === NARROW_WIDTH || width === 1288) await openAllAccounts(page);
       else await openLedger(page);
+      if (width === 1024) {
+        const loaded = page.waitForResponse("**/api/LedgerApi/getLedgerEntriesPage");
+        await page.locator("aside").getByText(/^Gemeinschaftskonto/).filter({ visible: true }).first().click();
+        await loaded;
+        await page.getByTestId("ledger-header-line").filter({ hasText: "Gemeinschaftskonto" }).waitFor();
+        await page.getByTestId("ledger-rules-button").filter({ visible: true }).waitFor();
+      }
       if (width >= 1024) await page.getByTestId("overview-fetch").filter({ visible: true }).waitFor();
       else await page.getByTestId("ledger-header-handy").filter({ visible: true }).waitFor();
       // Bei 1288 px misst der Sweep erst, wenn auch der Knopf zu den Gelöschten und eine Zeile „<Konto> weicht ab“ stehen:
