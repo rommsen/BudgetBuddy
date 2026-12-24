@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 09:41 -- Modeling / Promoted: ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-24 09:41 -- Modeling / Refined: ledger-w2gaw - Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt
 
 **Type:** Modeling / Refine
