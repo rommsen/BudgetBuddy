@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-24 nachmittags. Zuletzt deployt am 2026-12-24 14:30 auf Romans Auftrag (Stand 30f0e207, über
+Zuletzt aktualisiert: 2026-12-24 nachts. Zuletzt deployt am 2026-12-24 14:30 auf Romans Auftrag (Stand 30f0e207, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): ledger-qbt3r, ledger-w2gaw, ledger-k479r
 und ledger-t5qsd samt Review-Fixes. Messzeilen gesichert (33 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261224-1426.log`),
 alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version,
@@ -60,14 +60,19 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-24 nachts (Regeln als eigene Seite, noch nicht deployt):** Auftrag Roman. categorization-eap1c (Regeln raus aus den Tabs des
+  Kassenbuchs) erfasst und gebaut (06123cb5): „Regeln“ ist ein Knopf im Kopf des Kassenbuchs und öffnet eine Unterseite mit „Zurück“, bei
+  einem Wertpapierkonto fehlt er, Tabs gibt es nur noch dort. ADR 0087 Punkt 9 (Orte) per Nachtrag geändert. Review-Lauf mit drei
+  Fix-Commits (3aed1388, ba94b8a7, e015b9af), darunter ein älterer Fehler: Der gemerkte Scrollstand überlebte einen Kontowechsel. Endstand
+  e015b9af: VERIFY: PASS (dotnet 7570, node 591), Sweeps 64/64. Prüfliste: Gruppe 90 mit zwei Punkten.
+  **Nächster Schritt:** Roman sieht Gruppe 89 und 90 der Prüfliste durch und entscheidet über den Deploy. Im Backlog liegen nur die
+  Kann-Sammlungen und banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB
+  sichern.
 - **2026-12-24 nachmittags (eine Eingabe zur Zeit, deployt um 14:30):** Auftrag Roman. ledger-t5qsd (Betrag, Payee oder Aufteilen
   öffnen verwirft ein offenes Memo) verfeinert und gebaut (350618a4): Solange an einer Buchung eine Eingabe offen ist, öffnet keine
   zweite, die Felder nennen den Grund im Tooltip. Review-Lauf mit drei Fix-Commits (900e4cc0, 19869375, c375f82e), darunter ein vierter
   Weg, auf dem das Memo verloren ging („Rückgängig“ unter dem wieder geöffneten Feld). Endstand c375f82e: VERIFY: PASS (dotnet 7569,
   node 591), Sweeps 64/64. Prüfliste: Gruppe 89 um zwei Punkte ergänzt.
-  **Nächster Schritt:** Roman sieht Gruppe 89 der Prüfliste durch. Im Backlog liegen nur die
-  Kann-Sammlungen und banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB
-  sichern.
 - **2026-12-24 (Bestandsreview ledger gebaut, deployt um 14:30):** Auftrag Roman. Bestandsreview ledger mit 45 Befunden in sieben Gruppen
   (`.agentheim/knowledge/reviews/2026-12-24-ledger.md`), daraus drei Tasks in zwei Wellen, alles auf `main`: ledger-qbt3r (eine offene
   Eingabe hält die Karte fest, ein Tipp auf eine Nachricht lässt die Seite stehen, 1d313cb6), ledger-w2gaw (die Frage geht auf den Import
