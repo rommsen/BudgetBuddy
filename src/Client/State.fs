@@ -1281,7 +1281,6 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             let budgetStand = Components.Ledger.State.changesBudgetStand ledgerMsg
             match ledgerMsg with
             | Components.Ledger.Types.CaptureSubmitted _
-            | Components.Ledger.Types.CapturedDiscarded (_, Ok ())
             | Components.Ledger.Types.QuestionAnswered _
             | Components.Ledger.Types.QuestionUndone _
             | Components.Ledger.Types.QuestionBatchDone _

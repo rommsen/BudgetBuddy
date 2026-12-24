@@ -1196,6 +1196,9 @@ let answerResultTests =
                 Expect.equal (suggestionsOf without, asked msgs) ([], []) $"{name}: ohne Payee leer"
             let _, msgs, _ = run (PayeeSet (idOf cardB, Ok (changed (Some "Aldi")))) suggested
             Expect.isEmpty (asked msgs) "eine andere Buchung lädt nichts"
+            let elsewhere = { cardA with Payee = Some "Aldi" }
+            let reread, msgs, _ = run (ReviewEntryRefreshed (idOf cardA, suggested.DetailFor, Ok (Some elsewhere))) suggested
+            Expect.equal (suggestionsOf reread, asked msgs) ([], [ idOf cardA, "Aldi" ]) "neu gelesen, an einem anderen Gerät geändert"
 
         testCase "scheitert das Lesen des Treffers, bleibt der Schnappschuss aus dem Ereignis" <| fun () ->
             let model = reviewing [ dupD; cardA ]

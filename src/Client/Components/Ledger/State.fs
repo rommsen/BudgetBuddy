@@ -2619,10 +2619,15 @@ let private applyEntryReread (entryId: Guid) (basis: LedgerEntryView option) (fr
 let private recountAfterReread (before: Model) (after: Model) : Cmd<Msg> =
     if before.QuestionCounts <> after.QuestionCounts then Cmd.ofMsg RunRefreshTotals else Cmd.none
 
-/// Läuft ein Befehl zur Rückfrage, einzeln oder für eine Auswahl? Ein Zähler vom Server kennt sein Ergebnis dann vielleicht
-/// schon, und die Antwort des Befehls zählte es noch einmal.
-let private questionRunning (model: Model) : bool =
-    model.BatchRunning = Some QuestionBatchRun || model.QuestionRows |> Map.exists (fun _ row -> row = QuestionSending)
+/// Läuft ein Befehl, dessen Antwort einen Zähler selbst fortschreibt: zur Rückfrage oder zum Prüfvermerk, einzeln, für eine
+/// Auswahl oder „Passt, weiter“? Ein Zähler vom Server kennt sein Ergebnis dann vielleicht schon, und die Antwort des Befehls
+/// zählte es noch einmal.
+let private countedCommandRunning (model: Model) : bool =
+    model.BatchRunning = Some QuestionBatchRun
+    || model.BatchRunning = Some ReviewMarkBatchRun
+    || model.QuestionRows |> Map.exists (fun _ row -> row = QuestionSending)
+    || model.ReviewMarkRows |> Map.exists (fun _ row -> row = ReviewMarkSending)
+    || model.Review |> Option.exists (fun review -> review.Confirming.IsSome)
 
 let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
@@ -3068,9 +3073,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NeedsReviewCount = entryPage.NeedsReviewCount
             QuestionCounts = entryPage.QuestionCounts
             WithoutCategoryCount = entryPage.WithoutCategoryCount
-            // Die geladenen Zeilen bleiben, die Zähler sind neu: läuft gerade ein Befehl zur Rückfrage, lesen sie danach noch
-            // einmal (`questionRunning`).
-            TotalsPending = model.TotalsPending || questionRunning model
+            // Die geladenen Zeilen bleiben, die Zähler sind neu: läuft gerade ein Befehl, der sie fortschreibt, lesen sie danach noch
+            // einmal (`countedCommandRunning`).
+            TotalsPending = model.TotalsPending || countedCommandRunning model
             ListActivity = afterPage model.ListActivity },
         // Ein Nachladen, das auf diese Seite gewartet hat, holt jetzt den ganzen Ausschnitt (ledger-ct3cx).
         refreshAfterPage model,
@@ -5133,10 +5138,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Nur die Antwort der zuletzt gestarteten Abfrage derselben Liste, und nur, wenn seitdem keine Einzeländerung
     // Treffer oder Summe fortgeschrieben hat (ledger-mmh7k). Auch ohne veraltete Reihenfolge: nach einer
     // Sammelaktion auf nicht geladenen Buchungen holt der Client die Summe still neu.
-    // Antwortet sie, während ein Befehl zur Rückfrage läuft, gilt sie nicht (`questionRunning`): die Abfrage bleibt offen,
+    // Antwortet sie, während ein Befehl zu Rückfrage oder Prüfvermerk läuft, gilt sie nicht (`countedCommandRunning`): die Abfrage bleibt offen,
     // und `update` startet sie nach dem Befehl neu.
     | TotalsRefreshed (generation, totals, _)
-        when generation = model.EntriesGeneration && totals = model.TotalsGeneration && questionRunning model ->
+        when generation = model.EntriesGeneration && totals = model.TotalsGeneration && countedCommandRunning model ->
         model, Cmd.none, NoOp
 
     | TotalsRefreshed (generation, totals, Ok page) when generation = model.EntriesGeneration && totals = model.TotalsGeneration ->
@@ -6328,14 +6333,15 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Hat eine Nachricht Trefferzahl, Summe oder die Zähler der Rückfragen lokal fortgeschrieben, ist jede vorher gestartete
     // Summenabfrage veraltet (ledger-mmh7k, Muster `CategoriesGeneration`). Die Antwort selbst zählt nicht. Ist eine Abfrage noch
     // offen, startet sie neu: sie lief gerade für Anteile, die lokal fehlen, und ihre Antwort gilt sonst nie.
-    // Endet ein Befehl zur Rückfrage, gilt dasselbe: eine Antwort während seines Laufs zählte nicht (`questionRunning`).
+    // Endet ein Befehl zu Rückfrage oder Prüfvermerk, gilt dasselbe: eine Antwort während seines Laufs zählte nicht (`countedCommandRunning`).
     let model', cmd =
         match msg with
         | TotalsRefreshed _ -> model', cmd
         | _ when model'.TotalCount <> model.TotalCount
                  || model'.TotalAmount <> model.TotalAmount
                  || model'.QuestionCounts <> model.QuestionCounts
-                 || (model'.TotalsPending && questionRunning model && not (questionRunning model')) ->
+                 || model'.NeedsReviewCount <> model.NeedsReviewCount
+                 || (model'.TotalsPending && countedCommandRunning model && not (countedCommandRunning model')) ->
             let staled = { model' with TotalsGeneration = model'.TotalsGeneration + 1 }
             staled, (if staled.TotalsPending then Cmd.batch [ cmd; Cmd.ofMsg RunRefreshTotals ] else cmd)
         | _ -> model', cmd

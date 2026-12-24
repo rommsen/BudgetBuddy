@@ -134,6 +134,8 @@ type private ReviewStand =
 type private MonthStand =
     | MonthReadAgain
     | MonthStays
+    /// Nur die Übersicht lädt neu: Rückfragen seit ledger-g6jy5, der Monat bleibt.
+    | OnlyOverview
 
 /// Jede Antwort auf einen ändernden Befehl mit ihren Folgen. Eine neue Nachricht mit `Result` fehlt hier oder in
 /// `readAnswers` und macht den Test unten rot.
@@ -165,10 +167,10 @@ let private changeAnswers : (string * Msg * Follow * ReviewStand * MonthStand) l
       "Kategorie für die Auswahl Rückgängig", CategoryBatchRestored [ Some home, Ok categoryBatch ], EntryOnly, CountStays, MonthReadAgain
       "Payee", PayeeSet (id, Ok payeeOutcome), NoMoney, CountStays, MonthStays
       "Payee Rückgängig", PayeeRestored (id, Ok payeeOutcome), NoMoney, CountStays, MonthStays
-      "Rückfrage", QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id)), NoMoney, CountStays, MonthStays
-      "Rückfrage Rückgängig", QuestionUndone (undoLenaAsked id, Ok (questionOutcome id (Some (toLena id)) None)), NoMoney, CountStays, MonthStays
-      "Rückfrage für die Auswahl", QuestionBatchDone (BatchAsk lenaUser, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, MonthStays
-      "Rückfrage für die Auswahl Rückgängig", QuestionBatchUndone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, MonthStays
+      "Rückfrage", QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id)), NoMoney, CountStays, OnlyOverview
+      "Rückfrage Rückgängig", QuestionUndone (undoLenaAsked id, Ok (questionOutcome id (Some (toLena id)) None)), NoMoney, CountStays, OnlyOverview
+      "Rückfrage für die Auswahl", QuestionBatchDone (BatchAsk lenaUser, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, OnlyOverview
+      "Rückfrage für die Auswahl Rückgängig", QuestionBatchUndone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, OnlyOverview
       "Geprüft", ReviewMarkSet (id, Reviewed, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Geprüft per Wisch", SwipeReviewedDone (id, None, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Geprüft Rückgängig", ReviewMarkRestored (id, markState, Ok markOutcome), NoMoney, CountsAgain, MonthStays
@@ -740,18 +742,21 @@ let lateAnswerTests =
         // alten Betrag; auf der Übersicht blieb „Zu tun“ alt.
         for name, answer, _, review, month in changeAnswers do
             testCase $"Budget und Übersicht nach der späten Antwort: {name}" <| fun () ->
-                let expected = match month with MonthReadAgain -> 1 | MonthStays -> 0
+                let monthReads, overviewReads = match month with MonthReadAgain -> 1, 1 | OnlyOverview -> 0, 1 | MonthStays -> 0, 0
                 let onBudget = sentBy (ledgerMsg answer) (rootOn Budget)
-                Expect.equal (timesSent quietMonth onBudget) expected "der Monat liest still neu"
+                Expect.equal (timesSent quietMonth onBudget) monthReads "der Monat liest still neu"
                 Expect.equal (timesSent overviewReload onBudget) 0 "die Übersicht steht nicht da"
                 Expect.equal (timesSent countsNeeded onBudget) (match review with CountsAgain -> 1 | CountStays -> 0) "die Zahl der Seitenleiste"
                 let onOverview = sentBy (ledgerMsg answer) (rootOn Overview)
-                // Die Rückfragen laden die Übersicht seit ledger-g6jy5 neu.
-                let question = name.StartsWith "Rückfrage"
-                Expect.equal (timesSent overviewReload onOverview) (if question then 1 else expected) "die Übersicht lädt neu"
+                Expect.equal (timesSent overviewReload onOverview) overviewReads "die Übersicht lädt neu"
                 Expect.isLessThanOrEqual (timesSent overviewReload onOverview + timesSent countsNeeded onOverview) 1 "nur einmal"
                 Expect.equal (timesSent quietMonth onOverview) 0 "das Budget steht nicht da"
                 Expect.equal (sentBy (ledgerMsg answer) (rootOn Ledger) |> timesSent quietMonth) 0 "im Kassenbuch nicht"
+
+        testCase "Gelingt „Rückgängig“ einer Sammelaktion nur zum Teil, laden Budget und Übersicht trotzdem nach" <| fun () ->
+            let partly = CategoryBatchRestored [ Some home, Ok categoryBatch; None, Error "weg" ]
+            Expect.equal (sentBy (ledgerMsg partly) (rootOn Budget) |> timesSent quietMonth) 1 "der Monat"
+            Expect.equal (sentBy (ledgerMsg partly) (rootOn Overview) |> timesSent overviewReload) 1 "die Übersicht"
 
         testCase "Ohne Änderung und nach einem Fehler lädt nichts nach" <| fun () ->
             let id = row.Id
@@ -810,6 +815,8 @@ let withoutCategoryCountTests =
               "Rückgängig nimmt sie weg", row, EntryCategoryRestored (row.Id, None, Ok plain)
               "Rückgängig bringt sie zurück", bareRow, EntryCategoryRestored (row.Id, Some home, Ok fromNone)
               "Sammelaktion setzt", bareRow, CategoryBatchDone (toHome, Ok (batch None))
+              "Sammelaktion, nur eine war ohne Kategorie", bareRow,
+              CategoryBatchDone (toHome, Ok { categoryBatch with Changed = [ { EntryId = other.Id; Previous = Some food }; { EntryId = row.Id; Previous = None } ] })
               "Sammelaktion nimmt weg", row, CategoryBatchDone (None, Ok (batch (Some food)))
               "Sammelaktion Rückgängig", row, CategoryBatchRestored [ None, Ok (batch (Some food)) ]
               "Sammelaktion Rückgängig zurück", bareRow, CategoryBatchRestored [ Some home, Ok (batch None) ] ] do
@@ -843,6 +850,26 @@ let withoutCategoryCountTests =
             let walking = { reviewing [ bareRow; other ] with WithoutCategoryCount = 5 }
             let after, _ = countedAfter (EntryCategorySet (row.Id, toHome, Ok fromNone)) 4 walking
             Expect.equal (step ReviewLeft after).WithoutCategoryCount 4 "die Zahl des Servers"
+
+        // Bug (Review zu ledger-k479r): Kategorie setzen startet die Summenabfrage, „Geprüft“ gleich danach zieht selbst eins ab.
+        // Eine Antwort von vor „Geprüft“ setzte die Zahl wieder hoch, eine von danach zog die Buchung doppelt ab.
+        for name, start, finish in
+            [ "im Detail", StartSetReviewMark (row.Id, Reviewed), ReviewMarkSet (row.Id, Reviewed, Ok markOutcome)
+              "per Wisch", StartSwipeReviewed row.Id, SwipeReviewedDone (row.Id, None, Ok markOutcome)
+              "im Durchgehen", ReviewConfirm, ReviewConfirmed (row.Id, Ok markOutcome) ] do
+            testCase $"„Zu prüfen“ stimmt, wenn „Geprüft“ {name} die Summenabfrage nach der Kategorie überholt" <| fun () ->
+                let open' = [ { row with NeedsReview = true }; { other with NeedsReview = true } ]
+                let model =
+                    { (if start = ReviewConfirm then reviewing open' else ledger ()) with Entries = Success open'; NeedsReviewCount = 2 }
+                let page count = { pageOf [] with TotalCount = model.TotalCount; TotalAmount = model.TotalAmount; NeedsReviewCount = count }
+                let started, totals = Components.Ledger.State.startTotalsRefresh model
+                let marking = step start started
+                let marked, asked = run finish marking
+                Expect.equal marked.NeedsReviewCount 1 "die Antwort auf „Geprüft“ zieht ab"
+                Expect.equal (asked |> List.filter ((=) RunRefreshTotals) |> List.length) 1 "die Abfrage startet neu"
+                Expect.equal (step (totals (Ok (page 2))) marked).NeedsReviewCount 1 "eine Antwort von vor „Geprüft“ gilt nicht"
+                let early = step (totals (Ok (page 1))) marking
+                Expect.equal (step finish early).NeedsReviewCount 1 "eine Antwort während „Geprüft“ zählt nicht doppelt"
     ]
 
 let private november = "2026-11-01"
