@@ -240,6 +240,9 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
                                 prop.className "sheet-pinned"
                                 prop.children input.Pinned
                             ]
+                        // Der Platz bleibt im Baum: sonst baute React den Inhalt neu auf, sobald hier etwas erscheint, und ein
+                        // Feld darin verlöre den Fokus.
+                        else Html.none
 
                         // Scrollable body
                         Html.div [
@@ -296,10 +299,15 @@ let viewWithBack (onBack: (unit -> unit) option) (props: BottomSheetProps) (chil
 let viewBelowLg (testId: string) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
     BottomSheetInternal { plain props children with TestId = Some testId; BelowLgOnly = true }
 
-/// Wie `view`, `bodyRef` zeigt auf den scrollenden Inhalt (`.sheet-body`). Für ein Sheet, das seinen Inhalt wechselt
+/// Wie `view`, `pinned` steht fest zwischen Kopf und scrollendem Inhalt (`.sheet-pinned`): eine Meldung bleibt sichtbar, auch
+/// wenn der Inhalt gescrollt ist (§7.13 Platz 2, „Seite nicht gewechselt“ über Payee und Memo der Karte).
+let viewPinned (pinned: ReactElement list) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
+    BottomSheetInternal { plain props children with Pinned = pinned }
+
+/// Wie `viewPinned`, `bodyRef` zeigt auf den scrollenden Inhalt (`.sheet-body`). Für ein Sheet, das seinen Inhalt wechselt
 /// und bei der Rückkehr die Stelle wieder setzt (Detail-Sheet im Kassenbuch, ledger-hme9k).
-let viewWithBody (bodyRef: IRefValue<Browser.Types.HTMLElement option>) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { plain props children with BodyRef = Some bodyRef }
+let viewWithBody (bodyRef: IRefValue<Browser.Types.HTMLElement option>) (pinned: ReactElement list) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
+    BottomSheetInternal { plain props children with BodyRef = Some bodyRef; Pinned = pinned }
 
 type private HeldContent = {
     Overline: string option

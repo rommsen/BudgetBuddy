@@ -1053,6 +1053,37 @@ let openInputTests =
                 for gone in [ None; Some { cardA with NeedsReview = false; Removal = Some RemovedDeleted } ] do
                     Expect.equal (cardId (reread gone)) (Some (idOf cardC)) $"{name}: an einer gelöschten Buchung hält nichts"
 
+        // Bug (Review zu ledger-qbt3r): Nach dem Speichern las BB die schon geprüfte Karte neu und schaltete von selbst weiter.
+        // Ein Klick auf „Passt, weiter“ kurz danach prüfte die nächste, ungesehene Buchung.
+        testCase "nach dem Speichern des Memos wechselt die schon geprüfte Karte erst mit „Passt, weiter“" <| fun () ->
+            let checked' =
+                reviewing [ cardA; cardC ]
+                |> step ReviewConfirm
+                |> step ReviewShowDetails
+                |> step (StartMemoEdit (idOf cardA))
+                |> step (MemoEditChanged "Entwurf")
+                |> step (reviewed (idOf cardA))
+                |> step CancelMemoEdit
+            let stored = { cardA with NeedsReview = false; Memo = Some "Entwurf" }
+            let reread = step (ReviewEntryRefreshed (idOf cardA, checked'.DetailFor, Ok (Some stored))) checked'
+            Expect.equal (cardId reread, (reviewCardOf reread).Value.Memo) (Some (idOf cardA), Some "Entwurf") "die Karte bleibt mit neuem Stand"
+            let next, msgs, _ = run ReviewConfirm reread
+            Expect.equal (cardId next) (Some (idOf cardC)) "„Passt, weiter“ führt weiter"
+            Expect.isFalse (msgs |> hasMsg (function RunReviewConfirm _ -> true | _ -> false)) "ohne Aufruf"
+
+        testCase "an einer zurückgehaltenen Buchung hält eine offene Eingabe die Karte beim Neulesen nicht" <| fun () ->
+            let editing = reviewing [ cardA; cardC ] |> step (OpenPayeeEdit (idOf cardA))
+            let held = { cardA with NeedsReview = false; PossibleDuplicate = dupD.PossibleDuplicate }
+            let reread = step (ReviewEntryRefreshed (idOf cardA, editing.DetailFor, Ok (Some held))) editing
+            Expect.equal (cardId reread) (Some (idOf cardC)) "weiter zur nächsten Karte"
+
+        testCase "„Aufteilen“ auf der Karte nennt am PC die offene Eingabe, eine eigene Sperre bleibt" <| fun () ->
+            let held = Components.Ledger.View.reviewSplitLinkHeld
+            Expect.equal (held (Some "Grund") SplitLinkFree) (SplitLinkLocked "Grund") "gesperrt mit Grund"
+            Expect.equal (held None SplitLinkFree) SplitLinkFree "ohne Eingabe frei"
+            Expect.equal (held (Some "Grund") (SplitLinkLocked "eigene")) (SplitLinkLocked "eigene") "eigene Sperre"
+            Expect.equal (held (Some "Grund") SplitLinkHidden) SplitLinkHidden "fehlt weiter"
+
         testCase "die späte Antwort auf „Rückgängig“ nach dem Verwerfen holt die Karte bei offener Eingabe nicht zurück" <| fun () ->
             let restoring =
                 reviewing [ dupD; cardA ]

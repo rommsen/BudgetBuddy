@@ -247,6 +247,7 @@ let walkTests =
                 for msg in [ ReviewConfirm; ReviewSkip; ReviewAsk ] do
                     let held, msgs, _ = run msg model
                     Expect.equal (held, msgs) (model, []) $"{name}: {msg}"
+                Expect.isTrue (reviewCardHeld model a.Id && reviewAskHeld model a) $"{name}: Knöpfe gedämpft"
 
         // ledger-xh9mz: am PC steht das Detail neben der Karte mit „Erledigt, weiter“, am Handy verdeckt das Sheet sie.
         testCase "neben der Karte fehlt im Detail Erledigt und Geprüft bleibt Rahmenknopf, im Sheet steht Erledigt" <| fun () ->

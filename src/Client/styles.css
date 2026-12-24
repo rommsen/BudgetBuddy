@@ -1632,10 +1632,11 @@ body:has(.jump-back) .list-panel {
 
 /* --- Durchgehen am Handy ohne Scrollen (ledger-s2cg3) ---
    Die Seite ist so hoch wie der sichtbare Bereich, abzüglich des oberen Abstands aus `Navigation.pageContentFlush`
-   (Safe Area oben plus 0,5 rem) und mit der Safe Area unten. Die Karte nimmt den Rest. */
+   (Safe Area oben plus 0,5 rem) und mit der Safe Area unten. Die Karte nimmt den Rest. Steht die Meldungsleiste am unteren
+   Rand (`dockAt`), endet die Seite darüber, sonst läge die Leiste über „Passt, weiter“. */
 .review-page-fit {
-  height: calc(100vh - env(safe-area-inset-top) - 0.5rem);
-  height: calc(100dvh - env(safe-area-inset-top) - 0.5rem);
+  height: calc(100vh - env(safe-area-inset-top) - 0.5rem - var(--feedback-bar-height, 0px));
+  height: calc(100dvh - env(safe-area-inset-top) - 0.5rem - var(--feedback-bar-height, 0px));
   padding-bottom: env(safe-area-inset-bottom);
 }
 

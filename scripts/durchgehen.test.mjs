@@ -192,6 +192,34 @@ test("[layout] Am Handy scrollt das Durchgehen nicht, langer Inhalt scrollt in d
   } finally {
     await context.close();
   }
+
+  // Bug (Review zu ledger-qbt3r): Die Meldungsleiste am unteren Rand lag über der Fußzeile und dem Hauptknopf.
+  const lena = await browser.newContext({ viewport: { width: 412, height: 844 }, hasTouch: true, isMobile: true });
+  const asked = await lena.newPage();
+  asked.setDefaultTimeout(20000);
+  try {
+    await unmocked(asked);
+    await mockQuestions(asked, QUESTION_CARDS.slice(0, 1));
+    await asked.goto(`http://127.0.0.1:${port}/#/fragen`, { waitUntil: "load" });
+    await asked.locator('[data-testid="questions-suggestions"]').waitFor();
+    await asked.locator('[data-testid="questions-memo"]').tap();
+    const sheet = asked.locator(".bottom-sheet.active").first();
+    await sheet.locator("textarea").waitFor();
+    await tapNotification(asked, "#/");
+    await sheet.getByRole("button", { name: "Ansehen" }).waitFor();
+    await sheet.getByRole("button", { name: "Abbrechen" }).tap();
+    await asked.locator(".bottom-sheet.active").first().waitFor({ state: "detached" });
+    await settle(asked, { where: "Meldungsleiste unter der Karte @ 412 px" });
+    const edge = await asked.evaluate(() => ({
+      bar: document.querySelector('[data-testid="feedback-bar"]').getBoundingClientRect().top,
+      foot: document.querySelector('[data-testid="questions-foot"]').getBoundingClientRect().bottom,
+      over: document.scrollingElement.scrollHeight - innerHeight,
+    }));
+    assert.ok(edge.foot <= edge.bar + 1, `die Leiste (ab ${edge.bar} px) deckt die Fußzeile (bis ${edge.foot} px)`);
+    assert.ok(edge.over <= 0, `die Seite scrollt um ${edge.over} px`);
+  } finally {
+    await lena.close();
+  }
 });
 
 test("[tastatur] Am PC passen Enter, S, K, L, Z und Esc; Esc schließt erst den Picker, dann die Ansicht, Z holt die letzte Karte zurück", async () => {

@@ -2304,16 +2304,16 @@ let private detailPanelView (today: DateTime) (dispatch: Msg -> unit) (model: Mo
         ]
 
 /// „Seite nicht gewechselt“ im offenen Sheet der Buchung (§7.13 Platz 2, ledger-qbt3r): die Leiste liegt verdeckt darunter.
-/// Ohne Meldung bleibt der Platz im Baum, sonst baute React beim Erscheinen das Feld daneben neu auf und nähme ihm den Fokus.
-let private sheetNoticeLine (inFooter: bool) (notice: Feedback.Message option) : ReactElement =
-    match notice with
-    | Some message ->
-        Html.div [ prop.className (if inFooter then "" else "pb-2"); prop.custom ("data-testid", "entry-sheet-notice"); prop.children [ Feedback.sheetLineSilentWrapping message ] ]
-    | None -> Html.none
+let private sheetNoticeLine (message: Feedback.Message) : ReactElement =
+    Html.div [ prop.custom ("data-testid", "entry-sheet-notice"); prop.children [ Feedback.sheetLineSilentWrapping message ] ]
+
+/// Ohne Fuß steht sie fest unter dem Kopf des Sheets, auch über einer gescrollten Auswahl.
+let private pinnedNotice (notice: Feedback.Message option) : ReactElement list =
+    notice |> Option.map sheetNoticeLine |> Option.toList
 
 /// Dieselbe Zeile über dem Hauptknopf im Fuß des Sheets („Betrag“, „Aufteilen“).
 let private footerWithNotice (notice: Feedback.Message option) (footer: ReactElement) : ReactElement list =
-    [ Html.div [ prop.className "flex w-full flex-col gap-2"; prop.children [ sheetNoticeLine true notice; footer ] ] ]
+    [ Html.div [ prop.className "flex w-full flex-col gap-2"; prop.children [ (match notice with Some message -> sheetNoticeLine message | None -> Html.none); footer ] ] ]
 
 /// Das Detail als BottomSheet (Handy, Kompaktliste, zu schmales Fenster für das Panel).
 /// Das Sheet bringt den Kopf mit: der Payee als Titel, „<Tag> · <Konto>“ darunter und Schließen
@@ -2376,6 +2376,7 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
     )
     BottomSheet.viewWithBody
         body
+        (pinnedNotice (if open' && not noticeInFooter then notice else None))
         { IsOpen = open' && entry.IsSome
           OnClose =
             (fun () ->
@@ -2419,9 +2420,7 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
              | _ -> None) }
         // Der Inhalt steht nur im DOM, solange das Sheet offen ist: ein geschlossenes Sheet bliebe
         // sonst als verstecktes Doppel neben dem Panel stehen.
-        [ // Ohne Fuß steht die Meldung oben im Inhalt, über dem Hauptknopf.
-          sheetNoticeLine false (if open' && not noticeInFooter then notice else None)
-          match rule, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit with
+        [ match rule, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit with
           | Some form, Some _, _, _, _, _, _ -> yield! form.Body
           | _, Some _, _, _, Some picker, _, _ when open' -> CategoryPicker.sheetContent picker
           | _, Some entry, _, _, _, Some edit, _ when open' ->
@@ -6736,6 +6735,12 @@ let reviewHeldTitle (model: Model) : string option =
     elif model.PayeeEdit.IsSome then Some "Erst den Payee speichern oder abbrechen"
     else None
 
+/// „Aufteilen“ auf der Karte, solange eine Eingabe offen ist: gesperrt mit ihrem Grund, `ReviewOpenSplit` täte nichts. Rein.
+let reviewSplitLinkHeld (heldBy: string option) (link: ReviewSplitLink) : ReviewSplitLink =
+    match link, heldBy with
+    | SplitLinkFree, Some reason -> SplitLinkLocked reason
+    | link, _ -> link
+
 /// Führt `action` aus; steht die Bühne (Handy), fliegt die Karte vorher hinaus.
 let private leaveThen (slot: ReviewLeaveSlot) (kind: ReviewCard.SwipeLeave option) (action: unit -> unit) =
     match kind, slot.current with
@@ -6853,7 +6858,9 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     let fieldNote = review.FieldNote |> Option.filter (fun n -> n.EntryId = entry.Id)
     let flashing = fieldNote |> Option.exists (fun n -> n.Flashing)
     // Der Link „Aufteilen“ unter dem Feld (ledger-cyd1t); ein Tipp auf „Aufgeteilt“ tut dasselbe, wenn er frei ist.
-    let splitLink = reviewSplitLink (accountOnBudget model.Accounts) entry
+    // Am PC steht die offene Eingabe im Panel daneben, dann ist er gesperrt und nennt den Grund; am Handy deckt ihn das Sheet.
+    let cardLink = reviewSplitLink (accountOnBudget model.Accounts) entry
+    let splitLink = reviewSplitLinkHeld (if desk then heldTitle else None) cardLink
     let openSplit () = dispatch ReviewOpenSplit
     let field =
         match reviewCategoryValue model entry with
@@ -7037,7 +7044,11 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
         // Der Grund der Sperre steht als Text da, nicht nur im `title` (ledger-dn4vy, wie im Detail).
         match askReason with
         | Some reason -> ReviewCard.meta ids reason
-        | None -> ()
+        | None ->
+            // Der Grund der offenen Eingabe ebenso, außer er steht schon am Link „Aufteilen“ oder am Handy das Sheet davor.
+            match heldTitle with
+            | Some reason when desk && (cardLink <> SplitLinkFree || reviewCategoryValue model entry = ReviewSplit) -> ReviewCard.meta ids reason
+            | _ -> ()
         let primary =
             Button.view
                 { Button.defaultProps with
@@ -7129,14 +7140,14 @@ let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
         if desk then
             payeeDialog dispatch model entry
         else
-            BottomSheet.view
+            BottomSheet.viewPinned
+                (pinnedNotice sheetNotice)
                 { IsOpen = payeeEdit.IsSome
                   OnClose = fun () -> dispatch CancelPayeeEdit
                   Title = "Payee"
                   Subtitle = Some (payeeLabel entry)
                   Footer = None }
-                [ sheetNoticeLine false sheetNotice
-                  match payeeEdit with
+                [ match payeeEdit with
                   | Some edit -> PayeePicker.view (payeePickerProps dispatch model entry edit (Viewport.isFinePointer ()))
                   | None -> () ]
         if isQuestionWalk model then
@@ -7154,13 +7165,14 @@ let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                         Subtitle = Some (payeeLabel entry) }
                     [ Modal.body editor ]
             else
-                BottomSheet.view
+                BottomSheet.viewPinned
+                    (pinnedNotice sheetNotice)
                     { IsOpen = memoEdit.IsSome
                       OnClose = fun () -> dispatch CancelMemoEdit
                       Title = "Memo"
                       Subtitle = Some (payeeLabel entry)
                       Footer = None }
-                    (sheetNoticeLine false sheetNotice :: editor)
+                    editor
     ]
 
 /// Das Ende von „Fragen an dich“ (ledger-g6jy5), gebaut wie `reviewEnd`. Solange die letzte Antwort fehlt, sagt es noch

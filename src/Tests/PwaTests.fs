@@ -458,6 +458,12 @@ let tapTests =
             let shown = (State.shownFeedback ended).Value
             Expect.equal (shown.Action, shown.Detail, shown.Act) ("Seite nicht gewechselt", None, kept.Feedback.Value.Act) "ohne Eingabe"
 
+        testCase "eine andere Meldung behält ihren Grund ohne offene Eingabe und gehört nicht ins Sheet der Buchung" <| fun () ->
+            let failed = FeedbackSlot.message (Guid.NewGuid ()) FeedbackError "Nicht geprüft" (Some "Datenbankfehler")
+            let model = { modelOn Types.Page.Review with Feedback = Some failed }
+            Expect.equal (State.shownFeedback model) (Some failed) "Grund bleibt"
+            Expect.isFalse (FeedbackSlot.belongsInEntrySheet failed) "nur in der Leiste"
+
         testCase "„Neue Buchung“, eine Eingabe auf einer verlassenen Seite und eine Nachricht zur gezeigten Seite melden nichts" <| fun () ->
             let memo m = { m with MemoEdit = Some { MemoEntryId = Guid.NewGuid (); MemoDraft = "Entwurf" } }
             let capture = modelOn Types.Page.Ledger |> withCapture (fun c -> { c with Form = { c.Form with AmountText = "5" } })

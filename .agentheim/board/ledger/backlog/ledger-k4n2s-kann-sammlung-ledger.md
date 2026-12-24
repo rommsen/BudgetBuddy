@@ -74,13 +74,15 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 26. G5, Worte und Tasten: offene Split-Zeile heißt im Detail „kein Ziel“ statt „ohne Kategorie“, die Duplikat-Karte nennt am PC vier Tasten ohne Wirkung, „L Lena“ auch beim Zurücknehmen, fünf Schreibweisen für das Ziel eines Übertrags, „2 Split-Zeilen“ neben „Aufgeteilt“.
 27. G6, Tests: Bobs Drosselung und Obergrenze an `liveDeps` ohne Test, `withChangedEntries` ohne Test für das gescheiterte Lesen, doppelte Fälle aus der Zeit mit YNAB streichen.
 28. G7, Vereinfachen: `YnabError`-Fälle, `ByUser` und `PresetNeedsReview` ohne Erzeuger, Quick-Add-Konto auf zwei Wegen, Prüfvermerk und Rückfrage in vier fast gleichen Abläufen, `Loadable<'T>` statt acht Zählern, dazu drei Kleinigkeiten.
-29. G4, Rückmeldung: Im Durchgehen am Handy liegt die Meldungsleiste über der Fußzeile und je nach Höhe über „Passt, weiter“ (`.review-page-fit`), ein gescheiterter Prüfvermerk steht gelb statt rot und nach einem Wisch doppelt, dazu vier kleinere Punkte zu Fehlertexten und „Erneut versuchen“.
+29. G4, Rückmeldung: Ein gescheiterter Prüfvermerk steht gelb statt rot und nach einem Wisch doppelt, dazu vier kleinere Punkte zu Fehlertexten und „Erneut versuchen“.
 30. `QuestionCounts` nur vom Server nehmen, das Mitzählen im Client samt `questionRunning` und `recountAfterReread` entfällt (rund 60 Zeilen, geschätzt). Der Zähler zählte schon einmal doppelt.
 31. `RunRefreshEntry`, `RunRereadQuestion` und `RunReviewRefresh` zu einem Weg zusammenlegen (rund 50 Zeilen, geschätzt, Risiko mittel).
 32. Übertragsziele aus `model.Accounts` filtern, `getTransferTargets` und `TransferTargetView` streichen (rund 120 Zeilen, geschätzt). Die Ziele stünden dann nach Name, außer `getLedgerAccounts` liefert die heutige Reihenfolge.
 33. Aufteilung mit Übertragszeile ändern und „Rückgängig“: BB legt die Gegenbuchung neu an, Frage und Prüfvermerk der alten fehlen, die Salden stimmen (`splitCounterpartEvents`). Beim ganzen Übertrag behebt es `ledger-w2gaw`.
 34. `NotificationWorker` liest die offenen Fragen einmal je Takt. Hängt der Push-Dienst bei einem Gerät, kann das nächste eine eben erledigte Frage gemeldet bekommen. Vorbild für das Nachlesen ist `LossStillCurrent`.
 35. Die Historie einer zurückgeholten Gegenbuchung sagt auch nach erneutem Setzen des Übertrags „die andere Seite des Übertrags ist wiederhergestellt“, obwohl der Übertrag neu gesetzt wurde (Verifier ledger-w2gaw).
+36. „Rückgängig“ und „Erneut“ in der Zeile der letzten Aktion tun bei offener Eingabe nichts und sehen trotzdem frei aus (`reviewLastMessage`, Review ledger-qbt3r).
+37. Kurz nach einem Deploy kann „Neue Version verfügbar.“ die Meldung „Seite nicht gewechselt“ ersetzen, „Ansehen“ ist dann weg (`applyPwaDecision`, Review ledger-qbt3r).
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.

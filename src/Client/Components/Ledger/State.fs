@@ -5628,8 +5628,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // geprüft: sie wird nicht übersprungen und behält ihren Stand, bis die Antwort ihn setzt. Bei „Fragen an dich“ gilt
         // dasselbe für einen Befehl zur Frage. Unter offenen „Details“ geht dort auch eine erledigte Karte nicht weiter, das
         // Schließen liest sie neu. Eine offene Eingabe auf der Karte hält sie in beiden Schlangen ebenso.
+        // Stand die Karte schon geprüft da (die Eingabe hielt sie), wechselt erst „Passt, weiter“ oder „Später“: sonst träfe
+        // ein Klick kurz nach dem Speichern die nächste Buchung.
         let kind = model.Review |> Option.map (fun r -> r.Kind) |> Option.defaultValue ReviewWalk
         let staysUnderDetails = kind = QuestionWalk && detailShows model entryId
+        let stoodReviewed = kind = ReviewWalk && basis |> Option.exists (fun shown -> not shown.NeedsReview)
         if rowBusy ReviewMarkLock model entryId || (kind = QuestionWalk && rowBusy QuestionLock model entryId) then
             model, Cmd.none, NoOp
         else
@@ -5637,6 +5640,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | Some entry when
                 staysUnderDetails
                 || editingHoldsCard model entry
+                || (stoodReviewed && entry.Removal.IsNone)
                 || not (reviewSkipsEntry kind model.Users (Some entry)) ->
                 // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
                 match basis with
@@ -6117,8 +6121,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | RetryDiscard entryId -> onCard entryId ReviewDiscard model
             // Die Antwort ging verloren, die Buchung ist inzwischen neu gelesen: geht der Befehl an ihr nicht mehr, sagt die
             // Zeile, ob sein Ziel schon erreicht ist, statt still zu bleiben (Review zu ledger-p2hd0).
-            // Bei „Fragen an dich“ ist die Karte dann schon weg, ihr Stand steht in der Sitzung. Hält eine offene Eingabe den
-            // Befehl auf, bleibt die Zeile.
+            // Bei „Fragen an dich“ ist die Karte dann schon weg, ihr Stand steht in der Sitzung. Geht der Befehl gerade
+            // nicht hinaus (offene Eingabe), bleibt die Zeile.
             | RetryQuestion (entryId, command) ->
                 let walked =
                     match model.Review with
@@ -6129,9 +6133,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     let outcome =
                         if questionReached entry command then LastDone else LastFailed questionChangedReason
                     setReviewLast (Some (reviewLastFor model entryId (LastQuestion command) outcome None)) model, Cmd.none, NoOp
-                | _ when reviewCardOf model |> Option.exists (fun card -> card.Id = entryId && questionCommandHeld command card model) ->
-                    model, Cmd.none, NoOp
-                | _ -> onCard entryId (ReviewQuestion command) (setReviewLast None model)
+                | _ -> onCard entryId (ReviewQuestion command) model
             | RetryPayee (entryId, payee) when (model.PayeeRows |> Map.tryFind entryId) <> Some PayeeSending ->
                 let marked = model |> setReviewLast None |> awaitReview (AwaitPayee (entryId, payee))
                 { marked with PayeeRows = marked.PayeeRows |> Map.add entryId PayeeSending },
