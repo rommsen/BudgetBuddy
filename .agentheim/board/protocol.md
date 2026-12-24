@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 08:42 -- Bestandsreview: ledger
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 4, mittel 18, niedrig 23
+**Gruppen:** 7
+**Bericht:** .agentheim/knowledge/reviews/2026-12-24-ledger.md
+**Tasks:** offen
+
+---
+
 ## 2026-12-23 23:20 -- Work session ended
 
 **Type:** Work / Session end

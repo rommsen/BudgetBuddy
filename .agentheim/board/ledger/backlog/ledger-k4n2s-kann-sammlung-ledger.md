@@ -70,6 +70,12 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 24. Am PC schließt Esc im Kassenbuch den Dialog „Abrufen“ nicht, weil die Seite die Taste nimmt (`KeyboardNavigation`). × und „Schließen“ gehen. Unter 1024 px ist es mit design-system-b4k7r behoben, `sheetOwnsEscape` müsste dafür „Abrufen“ auch ab 1024 px nennen (Conductor design-system-b4k7r, im Browser nachgestellt).
 
+**Aus dem Bestandsreview vom 2026-12-24** (Fundstellen in `.agentheim/knowledge/reviews/2026-12-24-ledger.md`)
+
+26. G5, Worte und Tasten: offene Split-Zeile heißt im Detail „kein Ziel“ statt „ohne Kategorie“, die Duplikat-Karte nennt am PC vier Tasten ohne Wirkung, „L Lena“ auch beim Zurücknehmen, fünf Schreibweisen für das Ziel eines Übertrags, „2 Split-Zeilen“ neben „Aufgeteilt“.
+27. G6, Tests: Bobs Drosselung und Obergrenze an `liveDeps` ohne Test, `withChangedEntries` ohne Test für das gescheiterte Lesen, doppelte Fälle aus der Zeit mit YNAB streichen.
+28. G7, Vereinfachen: `YnabError`-Fälle, `ByUser` und `PresetNeedsReview` ohne Erzeuger, Quick-Add-Konto auf zwei Wegen, Prüfvermerk und Rückfrage in vier fast gleichen Abläufen, `Loadable<'T>` statt acht Zählern, dazu drei Kleinigkeiten.
+
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
 - **Abgeglichene andere Seite eines alten Übertrags:** Löschen, Aufheben und Zielwechsel nehmen sie mit, obwohl BB sie an ihrem eigenen Konto sperrt. Nur Altbestand aus YNAB, „Rückgängig“ holt sie zurück. Sperren oder so lassen? Vorher in einer Sicherung zählen, ob es solche Paare gibt.
