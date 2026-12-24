@@ -15,13 +15,14 @@ prior_art: []
 ---
 
 ## Why
-BB tauscht Gegenbuchungen aus, die Rückfrage hängt aber an der einzelnen Buchung. Vor dem Bau muss Roman entscheiden, was mit einer
-offenen Frage geschieht: mit auf den Import übertragen oder sichtbar beenden.
+BB tauscht Gegenbuchungen aus, die Rückfrage hängt aber an der einzelnen Buchung. Eine offene Frage geht
+dabei heute ohne Hinweis verloren.
 
 ## What
 Befunde der Gruppe G3 aus dem Bestandsreview vom 2026-12-24, Bericht: `.agentheim/knowledge/reviews/2026-12-24-ledger.md`.
 
-Offene Entscheidung für Roman, vor dem Bau: Geht eine offene Frage mit auf den Import über, oder endet sie sichtbar?
+Entschieden (Roman, 2026-12-24): Ersetzt der Abruf eine Gegenbuchung mit offener Frage, geht die Frage auf den Import über.
+
 - src/Server/Ledger/Domain.fs:1730 | ledger-README „Rückfrage“ und „Import ersetzt Gegenbuchung“, ADR 0122, test-doctrine Punkt 4 | mittel | Beim Ersetzen durch den Import die offene Frage im selben Anhängen auf den Import übertragen oder ihr Ende sichtbar machen, mit Test in `LedgerCounterpartTakeoverTests.fs`.
   Roman fragt Lena zu einer Gegenbuchung, der nächste Abruf ersetzt sie: Die Frage verschwindet bei Lena ohne Ereignis und ohne Hinweis, eine noch nicht gesendete Nachricht entfällt. Von zwei Agents gemeldet. Ein Frage-Ereignis am Import muss vor `EntryTookOverTransferCounterpartOnImport` stehen, sonst sperrt es das Rückgängig.
 - src/Server/Ledger/CommandHandlers.fs:1358 | ledger-README „Rückfrage“ und „Andere Seite nachführen“ | mittel | Beim erneuten Setzen desselben Ziels die eben weggenommene Gegenbuchung zurückholen (`TransferCounterpartRestoredInBb`), statt eine neue anzulegen.
