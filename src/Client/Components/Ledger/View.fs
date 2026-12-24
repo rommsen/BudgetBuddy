@@ -1591,7 +1591,9 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                     (if arrowMsg.IsSome then Some onArrow else None)
                     "detail-category"
                     "Kategorie"
-                    (Detail.valueText (detailCategoryColor model entry) (detailCategoryText model entry))
+                    (Detail.valueText
+                        (if heldBy.IsSome then Tokens.Colors.textMuted else detailCategoryColor model entry)
+                        (detailCategoryText model entry))
                     (Some (
                         React.Fragment [
                             // „alle zeigen“ setzt wie zuvor der Trichter den Kategorie-Filter (ADR 0053, ledger-zfj78).
@@ -1908,8 +1910,6 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
     let textColor = if muted then Tokens.Colors.textMuted else Tokens.Colors.textPrimary
     let payeeOpenMsg = payeeEditMsg model entry
     let payeeHeldBy = payeeHeldTitle model entry
-    // „ohne Payee“ ist schon gedämpft; neben einer offenen Eingabe dämpft die Zeile, zweimal wäre es kaum lesbar.
-    let payeeMuted = muted || (payeeMissing entry && payeeHeldBy.IsNone)
 
     [ detailAmountRow dispatch model entry
 
@@ -1965,7 +1965,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                           "detail-payee"
                           "Payee"
                           (Detail.valueText
-                              (if payeeMuted then Tokens.Colors.textMuted else Tokens.Colors.textPrimary)
+                              (if muted || payeeMissing entry || payeeHeldBy.IsSome then Tokens.Colors.textMuted else Tokens.Colors.textPrimary)
                               (payeeLabel entry))
                           (Some (
                               React.Fragment [

@@ -3683,7 +3683,7 @@ let private DetailDemo () =
                 None
                 "styleguide-detail-payee-held"
                 "Payee"
-                (Detail.valueText Tokens.Colors.textPrimary "REWE Mitte")
+                (Detail.valueText Tokens.Colors.textMuted "REWE Mitte")
                 (Some (
                     React.Fragment [
                         Detail.showAllLink "Buchungen von REWE Mitte zeigen" ignore

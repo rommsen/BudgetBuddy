@@ -880,8 +880,8 @@ let notice (props: NoticeProps) : ReactElement =
 
 /// Eine Feldzeile: Bezeichnung links, Wert rechts, optional ein Knopf dahinter
 /// (Filter-Knopf, ab v2 der Pfeil des Kategorie-Pickers). `testId` benennt die Zeile. `heldBy`: daneben ist eine andere
-/// Eingabe offen (ledger-t5qsd), der Wert ist gedämpft, die Zeile nennt den Grund als `title` und wirkt nicht; was
-/// dahinter steht („alle zeigen“, Pfeil), sperrt der Aufrufer selbst.
+/// Eingabe offen (ledger-t5qsd), die Zeile nennt den Grund als `title` und wirkt nicht. Den Wert gibt der Aufrufer dann in
+/// `text-muted` (lesbar, keine Deckkraft), und was dahinter steht („alle zeigen“, Pfeil), sperrt er selbst.
 let fieldRowHeld
     (heldBy: string option)
     (onClick: (unit -> unit) option)
@@ -911,8 +911,7 @@ let fieldRowHeld
             Html.div [
                 prop.className "flex min-w-0 flex-1 items-center justify-end gap-1 text-right"
                 prop.children [
-                    if heldBy.IsSome then Html.div [ prop.className "flex min-w-0 opacity-40"; prop.children [ value ] ]
-                    else value
+                    value
                     match trailing with
                     | Some button -> button
                     | None -> ()
