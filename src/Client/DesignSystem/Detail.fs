@@ -894,7 +894,7 @@ let fieldRowHeld
         prop.custom ("data-testid", testId)
         prop.className (
             $"flex min-h-14 items-center gap-3 px-4 detail-inset detail-line py-2 border-b {Borders.subtle}"
-            + (if onClick.IsSome && heldBy.IsNone then " cursor-pointer" else "")
+            + (if heldBy.IsSome then " cursor-not-allowed" elif onClick.IsSome then " cursor-pointer" else "")
         )
         match heldBy with
         | Some reason -> prop.title reason

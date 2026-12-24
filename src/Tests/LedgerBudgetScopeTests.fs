@@ -256,7 +256,9 @@ let clientTests =
                 let entry = { entryOn giro with Origin = ImportedFromIng }
                 // Neben einer offenen Auswahl öffnet keine zweite (ledger-t5qsd): die vorige schließt zuerst.
                 let closed, _ = send CancelPayeeEdit model
-                send (OpenPayeeEdit entry.Id) { closed with Entries = Success [ entry ]; DetailFor = Some entry }
+                let after, sent = send (OpenPayeeEdit entry.Id) { closed with Entries = Success [ entry ]; DetailFor = Some entry }
+                Expect.isTrue after.PayeeEdit.IsSome "die Auswahl ist offen"
+                after, sent
             let all = shown AllAccounts
             Expect.equal (payeeChoicesScope all) OnlyBudgetAccounts "nur im Budget"
             let first, sent = opened all

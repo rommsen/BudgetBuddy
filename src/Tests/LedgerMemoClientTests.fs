@@ -483,6 +483,7 @@ let secondInputTests =
                     let editing = free |> steps (open' :: typing)
                     Expect.equal (inputHeldTitle editing) (Some reason) $"{name}: Grund"
                     Expect.equal (hints editing) [ Some reason; Some reason; Some reason ] $"{name}: Payee, Aufteilen, Memo"
+                    Expect.equal (Components.Ledger.View.payeeHeldTitle editing entry) (Some reason) $"{name}: Payee-Zeile"
                     Expect.isNone (Components.Ledger.View.amountEditMsg editing entry) $"{name}: Betrag"
                     Expect.isNone (Components.Ledger.View.payeeEditMsg editing entry) $"{name}: Payee"
                     Expect.isNone (Components.Ledger.View.memoActionMsg editing entry) $"{name}: Memo"
@@ -497,6 +498,7 @@ let secondInputTests =
             let memoOpen entry = modelWith [ entry ] |> steps memoTyped
             let transfer = { entryOf 1 with IsTransfer = true; SplitLockReason = Some "Übertrag" }
             Expect.equal (Components.Ledger.View.payeeLockHint (memoOpen transfer) transfer) (Some payeeTransferReason) "Payee eines Übertrags"
+            Expect.isNone (Components.Ledger.View.payeeHeldTitle (memoOpen transfer) transfer) "Payee-Zeile eines Übertrags"
             Expect.equal (Components.Ledger.View.splitActionLockHint (memoOpen transfer) transfer) (Some "Übertrag") "Aufteilen eines Übertrags"
             let reconciled = { splitOf 1 with Reconciled = true; SplitLockReason = Some "Abgeglichen" }
             Expect.equal (Components.Ledger.View.splitActionLockHint (memoOpen reconciled) reconciled) (Some "Abgeglichen") "Ändern, abgeglichen"

@@ -4299,12 +4299,12 @@ let private reviewCardSection =
                 ReviewCard.card false [] [
                     ReviewCard.askedBy "demo-questions-from" "Roman fragt dich" "heute 20:14"
                     ReviewCard.payee "review" "Buchladen am Markt" false "" None
-                    ReviewCard.optionalField "demo-questions-memo" "Memo" None "Notiz hinzufügen" false (Some ignore)
+                    ReviewCard.optionalField None "demo-questions-memo" "Memo" None "Notiz hinzufügen" false (Some ignore)
                 ]
                 // Dieselbe Karte neben einer offenen Eingabe (ledger-t5qsd): Payee und Memo wirken nicht.
                 ReviewCard.card false [] [
                     ReviewCard.payeeHeld (Some "Erst das Memo speichern oder abbrechen") "review" "Buchladen am Markt" false "Payee ändern" (Some ignore)
-                    ReviewCard.optionalFieldHeld (Some "Erst das Memo speichern oder abbrechen") "demo-questions-memo-held" "Memo" None "Notiz hinzufügen" false (Some ignore)
+                    ReviewCard.optionalField (Some "Erst das Memo speichern oder abbrechen") "demo-questions-memo-held" "Memo" None "Notiz hinzufügen" false (Some ignore)
                 ]
                 ReviewCard.foot "review" (ReviewCard.FootHint "Wischen: rechts „Passt“, links „Später“")
                 ReviewCard.foot "review" (ReviewCard.FootNeed "Erst Kategorie wählen")

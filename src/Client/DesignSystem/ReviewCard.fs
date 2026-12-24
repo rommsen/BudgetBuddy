@@ -162,13 +162,9 @@ and fieldIn (state: FieldState) (testId: string) (label: string) (value: string 
     fieldWith Colors.attention state None testId label value placeholder isOpen onClick
 
 /// Ein Feld, das leer bleiben darf („Memo“ bei „Fragen an dich“, Skizze ledger-g6jy5): der Platzhalter steht in
-/// `text-secondary` statt in Gelb.
-and optionalField (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
-    optionalFieldHeld None testId label value placeholder isOpen onClick
-
-/// `optionalField`, solange an der Buchung eine Eingabe offen ist (`heldBy`, ledger-t5qsd): ein Knopf mit `aria-disabled`,
-/// Fokus und Maße bleiben, der Pfeil ist gedämpft, ein Tipp wirkt nicht, der Grund steht als `title`.
-and optionalFieldHeld (heldBy: string option) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
+/// `text-secondary` statt in Gelb. `heldBy`: an der Buchung ist eine Eingabe offen (ledger-t5qsd), der Knopf bleibt mit
+/// `aria-disabled` stehen (Fokus und Maße bleiben), der Pfeil ist gedämpft, ein Tipp wirkt nicht, der Grund steht als `title`.
+and optionalField (heldBy: string option) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =
     fieldWith Colors.textSecondary FieldRest heldBy testId label value placeholder isOpen onClick
 
 and private fieldWith (placeholderTone: string) (state: FieldState) (heldBy: string option) (testId: string) (label: string) (value: string option) (placeholder: string) (isOpen: bool) (onClick: (unit -> unit) option) : ReactElement =

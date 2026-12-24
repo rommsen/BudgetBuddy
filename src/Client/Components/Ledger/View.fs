@@ -1291,6 +1291,11 @@ let deleteFailureText (reason: string) : string = $"Nicht gelöscht: {reason}"
 let payeeLockHint (model: Model) (entry: LedgerEntryView) : string option =
     payeeLockFor entry |> Option.orElse (inputHeldTitle model)
 
+/// Der Grund an der Payee-Zeile und am Payee der Karte bei offener Eingabe. `None` bei einer eigenen Sperre: die nennt nur
+/// der Pfeil (`payeeLockHint`). Rein.
+let payeeHeldTitle (model: Model) (entry: LedgerEntryView) : string option =
+    if (payeeLockFor entry).IsSome then None else inputHeldTitle model
+
 /// Der Grund an „Aufteilen“ bzw. „Ändern“, in derselben Reihenfolge wie `payeeLockHint`. Rein.
 let splitActionLockHint (model: Model) (entry: LedgerEntryView) : string option =
     splitLockReason entry |> Option.orElse (inputHeldTitle model)
@@ -1902,6 +1907,9 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
     let muted = detailReadOnly entry
     let textColor = if muted then Tokens.Colors.textMuted else Tokens.Colors.textPrimary
     let payeeOpenMsg = payeeEditMsg model entry
+    let payeeHeldBy = payeeHeldTitle model entry
+    // „ohne Payee“ ist schon gedämpft; neben einer offenen Eingabe dämpft die Zeile, zweimal wäre es kaum lesbar.
+    let payeeMuted = muted || (payeeMissing entry && payeeHeldBy.IsNone)
 
     [ detailAmountRow dispatch model entry
 
@@ -1952,12 +1960,12 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                   prop.className (if noteFlashing model entry AtPayee then Feedback.flash else "")
                   prop.children [
                       Detail.fieldRowHeld
-                          (if (payeeLockFor entry).IsSome then None else inputHeldTitle model)
+                          payeeHeldBy
                           (payeeOpenMsg |> Option.map (fun msg -> fun () -> dispatch msg))
                           "detail-payee"
                           "Payee"
                           (Detail.valueText
-                              (if muted || payeeMissing entry then Tokens.Colors.textMuted else Tokens.Colors.textPrimary)
+                              (if payeeMuted then Tokens.Colors.textMuted else Tokens.Colors.textPrimary)
                               (payeeLabel entry))
                           (Some (
                               React.Fragment [
@@ -6900,7 +6908,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                 | _ -> ()
             ReviewCard.meta ids (reviewMetaText today (reviewAccountName model entry.AccountId) entry)
             ReviewCard.payeeHeld
-                (if (payeeLockFor entry).IsSome then None else heldTitle)
+                (payeeHeldTitle model entry)
                 ids
                 (payeeLabel entry)
                 (payeeMissing entry)
@@ -6957,7 +6965,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             match memoTextOf entry with
             // Bei „Fragen an dich“ ist das Memo ein Feld der Karte (Skizze ledger-g6jy5); gesperrt ohne Pfeil.
             | memo when questions ->
-                ReviewCard.optionalFieldHeld
+                ReviewCard.optionalField
                     heldTitle
                     "questions-memo"
                     "Memo"

@@ -261,6 +261,10 @@ let viewTests =
                 Expect.equal (detailCategoryColor outside entry) Client.DesignSystem.Tokens.Colors.textMuted $"{label}: Farbe"
                 Expect.isNone (categoryArrowMsg outside entry) $"{label}: kein Klick"
                 Expect.isNone (splitActionMsg (accountOnBudget outside.Accounts) entry) $"{label}: kein Aufteilen"
+                // Dort öffnet das Feld auch bei einer aufgeteilten Buchung nichts, also nennt es keinen Grund (ledger-t5qsd).
+                let memoOpen, _, _ = Screen.run (StartMemoEdit entry.Id) outside
+                Expect.isTrue memoOpen.MemoEdit.IsSome $"{label}: Memo offen"
+                Expect.isNone (categoryHeldTitle memoOpen entry) $"{label}: kein Grund"
             let inside = Screen.detail true Screen.valuation
             Expect.equal (detailCategoryText inside Screen.valuation) "ohne Kategorie" "im Budget: Text"
             Expect.equal (detailCategoryColor inside Screen.valuation) Client.DesignSystem.Tokens.Colors.attention "im Budget: Gelb"
