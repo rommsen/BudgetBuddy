@@ -441,6 +441,22 @@ let headerTests =
             for accounts in [ NotAsked; Loading; Failure "weg" ] do
                 Expect.isFalse (actions accounts (Some (OneAccount depot)) false |> List.contains RulesTool) $"Art des Kontos offen: %A{accounts}"
 
+        // Fehler (Review categorization-eap1c): beim Öffnen des Kassenbuchs ist noch nichts gewählt, die gemerkte Sicht löst
+        // erst `AccountsLoaded` auf. „Regeln“ stand bis dahin an einem gemerkten Depot.
+        testCase "Beim Öffnen gilt für „Regeln“ die gemerkte Sicht, an einem gemerkten Depot blitzt der Knopf nicht auf" <| fun () ->
+            let depot = Guid.Parse "0195e900-0000-7000-8000-000000000003"
+            let loaded =
+                Success
+                    { Accounts = [ { Id = depot; Name = "Depot"; YnabAccountId = None; Closed = false; Kind = LedgerSecuritiesAccount; OnBudget = true } ]
+                      DefaultAccountId = None }
+            let offers accounts remembered =
+                Components.Ledger.State.offersRules
+                    { modelWith (rows 1) with Accounts = accounts; SelectedFilter = None; RememberedFilter = remembered }
+            for accounts in [ NotAsked; Loading; Failure "weg"; loaded ] do
+                Expect.isFalse (offers accounts (Some (OneAccount depot))) $"gemerktes Depot: %A{accounts}"
+                Expect.isTrue (offers accounts (Some AllAccounts)) $"gemerkt „Alle im Budget“: %A{accounts}"
+            Expect.isFalse (offers Loading None) "ohne gemerkte Sicht ist das Standardkonto offen"
+
         testCase "die Zahl kommt in „Alle Konten“ aus dem Kassenbuch, sonst von der Übersicht" <| fun () ->
             Expect.equal (headerReviewCount false true true 3 7) 3 "Alle Konten, geladen"
             Expect.equal (headerReviewCount false true false 3 7) 7 "Alle Konten, lädt noch"

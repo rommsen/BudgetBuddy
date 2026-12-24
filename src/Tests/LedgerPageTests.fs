@@ -3674,6 +3674,13 @@ let private rulesPageTests =
             let back = go [ "ledger" ] onOverview
             Expect.equal back.Ledger.BookingsScroll None "kein Sprung auf den alten Stand"
         }
+
+        // Fehler (Review categorization-eap1c): Buchungen → „Regeln“ oder „Positionen“ → anderes Konto setzte die Liste des
+        // neuen Kontos auf den Scrollstand des alten.
+        test "Ein Kontowechsel verwirft den gemerkten Scrollstand" {
+            let updated, _, _ = Components.Ledger.State.update (SelectFilter AllAccounts) onRulesFromBookings.Ledger
+            Expect.equal updated.BookingsScroll None "der Stand gehört zum alten Konto"
+        }
     ]
 
 // ============================================
