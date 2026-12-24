@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-07
 supersedes: []
 superseded_by: []
-related_tasks: [design-system-dak16, design-system-bcdqy, infrastructure-nx14s, infrastructure-jc1y1, design-system-y63wj, design-system-f7pe3]
+related_tasks: [design-system-dak16, design-system-bcdqy, infrastructure-nx14s, infrastructure-jc1y1, design-system-y63wj, design-system-f7pe3, categorization-eap1c]
 related_adrs: [0049, 0075, 0077, 0082, 0086]
 related_research: [farbschema-neon-dark-2026-11-07, seitenlayout-liste-detail-2026-11-07]
 ---
@@ -114,3 +114,8 @@ Grün heißt zusätzlich „Geld da“: Verfügbar in der Budget-Liste und Eing�
 ## Nachtrag
 
 **Nachtrag 2026-12-23 (ledger-p2hd0, ADR 0122):** Punkt 8 gilt nicht mehr so. Eine Rückfrage geht an einen beliebigen Nutzer, das Flag-Symbol trägt das feste Token `--color-question`. Die Einstellung `lena_flag_color` gibt es nicht mehr.
+
+## Nachtrag 2026-12-24: Regeln als Unterseite des Kassenbuchs (Roman, categorization-eap1c)
+Punkt 9 geändert: Regeln sind kein Tab im Kassenbuch mehr. Sie werden eine Unterseite mit „Zurück“, erreichbar über einen Knopf im
+Kopf des Kassenbuchs wie „Kategorien“ im Budget. Tabs im Kassenbuch zeigen nur Ansichten des gewählten Kontos („Buchungen“,
+„Positionen“), Regeln gelten für alle Konten. Bei einem Wertpapierkonto fehlt der Knopf. Gebaut mit categorization-eap1c.
