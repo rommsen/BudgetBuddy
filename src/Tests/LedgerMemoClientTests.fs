@@ -382,11 +382,12 @@ let detailFeinschliffTests =
 let private steps (msgs: Msg list) (model: Model) : Model =
     msgs |> List.fold (fun m msg -> let next, _, _ = run msg m in next) model
 
-/// Die vier Eingaben an der Buchung 1: Name, öffnende Nachricht, Tippen, Abbrechen, Grund am gesperrten Feld.
+/// Die vier Eingaben an der Buchung 1: Name, öffnende Nachricht, Tippen, Abbrechen, Grund am gesperrten Feld. Der Entwurf
+/// der Payee-Auswahl steht nicht im Modell, dort steht der Fehler einer abgelehnten Eingabe.
 let private inputs : (string * Msg * Msg list * Msg * string) list =
     [ "Memo", StartMemoEdit (idOf 1), [ MemoEditChanged "Entwurf" ], CancelMemoEdit, "Erst das Memo speichern oder abbrechen"
       "Betrag", OpenAmountEdit (idOf 1), [ AmountDraftChanged "12,50" ], CancelAmountEdit, "Erst den Betrag speichern oder abbrechen"
-      "Payee", OpenPayeeEdit (idOf 1), [], CancelPayeeEdit, "Erst den Payee speichern oder abbrechen"
+      "Payee", OpenPayeeEdit (idOf 1), [ StartSavePayee (idOf 1, Some "  ") ], CancelPayeeEdit, "Erst den Payee speichern oder abbrechen"
       "Aufteilung", OpenSplitEditor (idOf 1), [ AddSplitLine ], CloseSplitEditor, "Erst die Aufteilung speichern oder abbrechen" ]
 
 /// Welche Eingaben offen sind, in der Reihenfolge von `inputs`.
@@ -432,6 +433,24 @@ let secondInputTests =
             let after, msgs, _ = run (StartMemoEdit (idOf 1)) typed
             Expect.equal (after, msgs) (typed, []) "nichts geschieht"
 
+        // Bug (Review zu ledger-t5qsd): die Bestätigung mit „Rückgängig“ steht unter dem wieder geöffneten Memo. Die Antwort auf
+        // die Rücknahme schloss das Feld und verwarf den Entwurf.
+        testCase "„Rückgängig“ neben dem wieder geöffneten Memo nimmt das alte Memo zurück und lässt den Entwurf stehen" <| fun () ->
+            let typed = modelWith [ withMemo 1 "neu" ] |> steps memoTyped
+            let restoring, msgs, _ = run (StartUndoMemo (idOf 1, Some "alt")) typed
+            Expect.equal msgs [ RunUndoMemo (idOf 1, Some "alt") ] "die Rücknahme geht hinaus"
+            let restored = restoring |> steps [ MemoRestored (idOf 1, Ok (outcome (Some "neu") (Some "alt"))) ]
+            Expect.equal (rowOf 1 restored).Memo (Some "alt") "zurückgenommen"
+            Expect.equal (restored.MemoEdit |> Option.map (fun e -> e.MemoDraft)) (Some "Entwurf") "Entwurf"
+
+        testCase "„Rückgängig“ neben dem wieder geöffneten Betrag lässt den Entwurf stehen" <| fun () ->
+            let typed = modelWith [ entryOf 1 ] |> steps [ OpenAmountEdit (idOf 1); AmountDraftChanged "12,50" ]
+            let back : AmountOutcome =
+                { PreviousAmount = eur -10m; CurrentAmount = eur -8m; AmountChange = AmountChanged; CounterpartEntryId = None }
+            let restored = typed |> steps [ StartUndoAmount (idOf 1, -8m); AmountRestored (idOf 1, Ok back) ]
+            Expect.equal (rowOf 1 restored).Amount (eur -8m) "zurückgenommen"
+            Expect.equal (restored.AmountEdit |> Option.map (fun e -> e.AmountDraft)) (Some "12,50") "Entwurf"
+
         testCase "jede offene Eingabe hält jede öffnende Nachricht auf, nach dem Abbrechen öffnen alle wieder" <| fun () ->
             for index, (name, open', typing, cancel, _) in List.indexed inputs do
                 let editing = modelWith [ withMemo 1 "Lampe" ] |> steps (open' :: typing)
@@ -450,7 +469,7 @@ let secondInputTests =
             for index, (name, open', _, _, _) in List.indexed inputs do
                 Expect.equal (openOnes (steps [ open' ] saved)) (List.init 4 ((=) index)) name
 
-        testCase "die gesperrten Felder nennen die offene Eingabe, ihre Knöpfe schicken nichts" <| fun () ->
+        testCase "die gesperrten Felder nennen die offene Eingabe, Betrag, Payee, Memo und Kategorie schicken nichts" <| fun () ->
             for entry in [ entryOf 1; splitOf 1 ] do
                 let isSplit = not (List.isEmpty entry.Splits)
                 let free = modelWith [ entry ]

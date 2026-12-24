@@ -4069,7 +4069,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | MemoRestored (entryId, Ok outcome) ->
         // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail entfällt
         // er (ledger-enjex).
-        let model' = applyMemoResult entryId outcome model
+        // Ein wieder geöffnetes Memo bleibt mit seinem Entwurf stehen (Review zu ledger-t5qsd).
+        let model' = { applyMemoResult entryId outcome model with MemoEdit = model.MemoEdit }
         let changed = outcome.MemoChange = MemoChanged
         restoredAtField
             (detailNoteRoute model entryId)
@@ -4216,7 +4217,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | AmountRestored (entryId, Ok outcome) ->
         // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail entfällt
         // er (ledger-enjex).
-        let model' = applyAmountResult entryId outcome model
+        // Ein wieder geöffneter Betrag bleibt mit seinem Entwurf stehen (Review zu ledger-t5qsd).
+        let model' = { applyAmountResult entryId outcome model with AmountEdit = model.AmountEdit }
         let changed = outcome.AmountChange = AmountChanged
         restoredAtField
             (detailNoteRoute model entryId)
