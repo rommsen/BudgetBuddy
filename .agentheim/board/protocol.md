@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 11:07 -- Review-Lauf: 58eb9fed..6b22fa0c
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-w2gaw, ledger-qbt3r (58eb9fed..1d313cb6)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 9, verworfen 1, Rückfrage 0, Ticket 1, Kann-Sammlung 2
+**Commits:** ed1862df, 6b22fa0c
+**Verworfen:** Memo-Nachführung beim Zurückholen der Gegenbuchung streichen (eine Änderung am Memo käme sonst nicht mehr an der Gegenbuchung an)
+**Verifikation:** VERIFY: PASS (dotnet 7498, node 591), Sweeps 64/64
+
+---
+
 ## 2026-12-24 10:37 -- Task verified and completed: ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren"
 
 **Type:** Work / Task completion
