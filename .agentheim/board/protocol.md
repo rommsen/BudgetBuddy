@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 11:57 -- Review-Lauf: ae4dcc73..5e522240
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-k479r (ae4dcc73..c9297243)
+**Agents:** review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 6, verworfen 1, Rückfrage 1 (Prüfliste), Ticket 0, Kann-Sammlung 2
+**Commits:** 5e522240
+**Verworfen:** Einen der zwei Merker für schon gezeigte Fragen streichen (eine an einem anderen Gerät wieder geöffnete Frage käme nicht mehr in die offene Schlange)
+**Verifikation:** VERIFY: PASS (dotnet 7557, node 591), Sweeps 64/64
+
+---
+
 ## 2026-12-24 11:37 -- Task verified and completed: ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
 
 **Type:** Work / Task completion
