@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 13:12 -- Modeling / Refined: ledger-t5qsd - Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Kriterien festgelegt: Solange eine Eingabe offen ist, öffnet keine zweite, der Knopf nennt den Grund. Zwei weitere Wege am Code gefunden (Aufteilen verdeckt das Memo, Memo-Feld der Karte setzt den Entwurf zurück).
+
+---
+
 ## 2026-12-24 11:58 -- Work session ended
 
 **Type:** Work / Session end
