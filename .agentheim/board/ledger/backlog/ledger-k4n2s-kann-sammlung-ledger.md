@@ -75,6 +75,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 26. G5, Worte und Tasten: offene Split-Zeile heißt im Detail „kein Ziel“ statt „ohne Kategorie“, die Duplikat-Karte nennt am PC vier Tasten ohne Wirkung, „L Lena“ auch beim Zurücknehmen, fünf Schreibweisen für das Ziel eines Übertrags, „2 Split-Zeilen“ neben „Aufgeteilt“.
 27. G6, Tests: Bobs Drosselung und Obergrenze an `liveDeps` ohne Test, `withChangedEntries` ohne Test für das gescheiterte Lesen, doppelte Fälle aus der Zeit mit YNAB streichen.
 28. G7, Vereinfachen: `YnabError`-Fälle, `ByUser` und `PresetNeedsReview` ohne Erzeuger, Quick-Add-Konto auf zwei Wegen, Prüfvermerk und Rückfrage in vier fast gleichen Abläufen, `Loadable<'T>` statt acht Zählern, dazu drei Kleinigkeiten.
+29. G4, Rückmeldung: Im Durchgehen am Handy liegt die Meldungsleiste über der Fußzeile und je nach Höhe über „Passt, weiter“ (`.review-page-fit`), ein gescheiterter Prüfvermerk steht gelb statt rot und nach einem Wisch doppelt, dazu vier kleinere Punkte zu Fehlertexten und „Erneut versuchen“.
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
