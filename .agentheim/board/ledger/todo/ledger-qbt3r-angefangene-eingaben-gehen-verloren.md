@@ -1,7 +1,7 @@
 ---
 id: ledger-qbt3r
 title: "Angefangene Eingaben gehen ohne Meldung verloren"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-24

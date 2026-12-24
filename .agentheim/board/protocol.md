@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 09:35 -- Modeling / Promoted: ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-24 09:35 -- Modeling / Refined: ledger-qbt3r - Angefangene Eingaben gehen ohne Meldung verloren
 
 **Type:** Modeling / Refine
