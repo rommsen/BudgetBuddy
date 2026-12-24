@@ -30,7 +30,6 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 5. „Betrag“ am PC: Der Dialog öffnet ohne Fokus im Feld (`amountFormBody`), „Neue Buchung“ setzt ihn.
 6. Ladefehler ohne „Erneut versuchen“: Kontoliste in „Neue Buchung“ und Ziele eines Übertrags im `CategoryPicker` (`accountsFailedText`).
 7. Der Betragsfilter „Betrag von/bis“ schüttelt beim Tippen (`amountField`, `State = Input.Error`).
-8. „Aufteilen“ im Detail prüft nicht, ob „Passt“ der Karte läuft: Die Antwort schließt den eben geöffneten Editor (`OpenSplitEditor`). Mit dem Fix die Ausnahme `not confirming` in `LedgerReviewSplitClientTests` streichen.
 
 **Depot**
 9. Ein Übertrag aus dem Wertpapierkonto, zu dem nie Stücke wegfallen (etwa eine Ausschüttung), hält ein Konto im Budget beim Kurseffekt, bis sich die Stückzahl passend ändert (`Ledger.Depot.valuationAmount`, ADR 0117). Das kann „Zu verteilen“ verschieben. Angehen, sobald es vorkommt.

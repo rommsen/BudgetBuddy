@@ -484,12 +484,10 @@ let sequenceTests =
                           yield $"Antwort {i} Ok", p.Ok, Some i
                           yield $"Antwort {i} Fehler", p.Error, Some i ]
                 // „Aufteilen“ im Detail und „Details schließen“ gibt es nur, solange das Detail steht. „Aufteilen“ im Detail
-                // bleibt außen vor, solange „Passt“ läuft: `OpenSplitEditor` prüft das heute nicht, und die Antwort führt
-                // dann mit offenem Editor zur nächsten Karte (bekannte Lücke aus ledger-cyd1t, Kann-Sammlung ledger).
-                let confirming = pending |> List.exists (fun p -> match p.Ok with ReviewConfirmed _ -> true | _ -> false)
+                // geht auch, solange „Passt“ läuft: die Antwort lässt die Karte dann stehen (ledger-qbt3r).
                 let offered (m: Msg) =
                     if m = CloseDetail then detailShown model
-                    elif m = OpenSplitEditor card then detailShown model && not confirming
+                    elif m = OpenSplitEditor card then detailShown model
                     else true
                 let shownUi = [ for n, m in ui do if offered m then yield n, m, None ]
                 for name, msg, answered in shownUi @ answers do

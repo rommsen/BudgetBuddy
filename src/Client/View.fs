@@ -98,14 +98,15 @@ let private toastItem (feedback: FeedbackMessage option) : Toast.ToastItem optio
           Exiting = m.ToastExiting
           Action = m.Act |> Option.map (fun a -> { Label = a.Label }) })
 
+let private toFeedbackMessage (dispatch: Msg -> unit) (m: FeedbackMessage) : Feedback.Message =
+    { Tone = toFeedbackTone m.Tone
+      Action = m.Action
+      Detail = m.Detail
+      Act = m.Act |> Option.map (fun a -> { Label = a.Label; OnClick = fun () -> dispatch (FeedbackActClicked m.Id) }) }
+
 /// Die Meldung in der Leiste unter 1024 px: ohne ✕ und ohne Zeitlimit.
 let private barMessage (model: Model) (dispatch: Msg -> unit) : Feedback.Message option =
-    model.Feedback
-    |> Option.map (fun m ->
-        { Tone = toFeedbackTone m.Tone
-          Action = m.Action
-          Detail = m.Detail
-          Act = m.Act |> Option.map (fun a -> { Label = a.Label; OnClick = fun () -> dispatch (FeedbackActClicked m.Id) }) })
+    shownFeedback model |> Option.map (toFeedbackMessage dispatch)
 
 /// „+ Buchung“ in der Leiste: im Kassenbuch bis 1023 px (nicht bei offenem Formular, nicht im Auswahl-Modus), auf
 /// der Übersicht bis 767 px (ab 768 px trägt der Kopf „Buchung“), ruhig wie bisher, nicht bei offenem Erfassen.
@@ -254,6 +255,9 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
     // wo die Buchung steht.
     let entryRuleForm : Components.Ledger.View.EntryRuleFormSlot =
         Components.Rules.View.entryForm model.Rules (RulesMsg >> dispatch)
+    // Dieselbe Meldung wie in der Leiste, für das offene Sheet der Buchung: es deckt die Leiste (ledger-qbt3r).
+    let sheetNotice =
+        shownFeedback model |> Option.filter FeedbackSlot.belongsInEntrySheet |> Option.map (toFeedbackMessage dispatch)
     // Der Kopf der Seite Reports: jeder Tab ist eine Route (ledger-xk67j).
     let reportsHead (page: Page) = Components.Reports.Head.view page (NavigateTo >> dispatch)
     let pageShell =
@@ -323,6 +327,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                     (LedgerMsg >> dispatch)
                                     (fun () -> dispatch (NavigateTo Overview))
                                     entryRuleForm
+                                    sheetNotice
                             | Ledger
                             | LedgerEntry _ ->
                                 Components.Ledger.View.view
@@ -330,6 +335,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                     (LedgerMsg >> dispatch)
                                     (ledgerTabs Components.Ledger.View.BookingsTab)
                                     entryRuleForm
+                                    sheetNotice
                             | LedgerRules ->
                                 let rulesDispatch = RulesMsg >> dispatch
                                 Components.Ledger.View.view
@@ -342,6 +348,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                               Content = Components.Rules.View.content model.Rules rulesDispatch }
                                     ))
                                     Components.Ledger.View.noEntryRuleForm
+                                    None
                             | Budget ->
                                 Components.Budget.View.view
                                     (match model.Overview.Pins with
@@ -410,7 +417,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                 // Seitenhülle mit der Eintrittsanimation), ab 1024 px höchstens ein Toast. Getrennt per CSS.
                 feedbackBar model dispatch
                 Toast.single
-                    (toastItem model.Feedback)
+                    (toastItem (shownFeedback model))
                     (fun id -> dispatch (StartDismissToast id))
                     (fun id -> dispatch (FeedbackActClicked id))
             ]

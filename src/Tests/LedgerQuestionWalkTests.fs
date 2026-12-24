@@ -233,14 +233,20 @@ let walkTests =
             Expect.equal (failed.MemoEdit |> Option.map (fun e -> e.MemoDraft), external) (Some "Geschenk", NoOp) "Entwurf, kein Toast"
             Expect.equal (failed.MemoRows |> Map.tryFind a.Id) (Some (MemoCommandFailed "Grund")) "Grund im Feld"
 
-        testCase "eine laufende Kategorie und der offene Split-Editor halten Erledigt, Später und die Rückfrage fest" <| fun () ->
+        // Bug (Bestandsreview 2026-12-24, ledger-qbt3r): bei offenem Memo, Betrag oder Payee wechselten „Später“ und die Rückfrage
+        // die Karte und verwarfen den Entwurf.
+        testCase "eine laufende Kategorie und jede offene Eingabe halten Erledigt, Später und die Rückfrage fest" <| fun () ->
             let sending = walking [ a; b ] |> step (StartSetEntryCategory (a.Id, None))
+            let memo = walking [ a; b ] |> step (StartMemoEdit a.Id) |> step (MemoEditChanged "Geschenk")
+            let amount = walking [ a; b ] |> step ReviewShowDetails |> step (OpenAmountEdit a.Id)
+            let payee = walking [ a; b ] |> step (OpenPayeeEdit a.Id)
             let splitting = walking [ a; b ] |> step ReviewOpenSplit
             Expect.isSome splitting.SplitEditor "Editor offen"
-            for name, model in [ "Kategorie", sending; "Aufteilen", splitting ] do
+            Expect.isSome amount.AmountEdit "Betrag offen"
+            for name, model in [ "Kategorie", sending; "Aufteilen", splitting; "Memo", memo; "Betrag", amount; "Payee", payee ] do
                 for msg in [ ReviewConfirm; ReviewSkip; ReviewAsk ] do
                     let held, msgs, _ = run msg model
-                    Expect.equal (cardId held, msgs) (Some a.Id, []) $"{name}: {msg}"
+                    Expect.equal (held, msgs) (model, []) $"{name}: {msg}"
 
         // ledger-xh9mz: am PC steht das Detail neben der Karte mit „Erledigt, weiter“, am Handy verdeckt das Sheet sie.
         testCase "neben der Karte fehlt im Detail Erledigt und Geprüft bleibt Rahmenknopf, im Sheet steht Erledigt" <| fun () ->

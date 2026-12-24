@@ -305,7 +305,7 @@ let bar (placement: BarPlacement) (message: Message option) (add: Add option) : 
             ]
         ]
 
-/// Der Kern von `sheetLine`, `sheetLineWrapping` und `sheetLineSlot`. `wraps`: auch die Erfolgszeile bricht um,
+/// Der Kern von `sheetLine`, `sheetLineWrapping`, `sheetLineSilentWrapping` und `sheetLineSlot`. `wraps`: auch die Erfolgszeile bricht um,
 /// statt gekürzt zu werden. `live`: die Zeile ist selbst die Live-Region (Fehler `role="alert"`, sonst `aria-live`);
 /// ohne trägt der Platz sie (`sheetLineSlot`), und die Zeile wird nicht doppelt angesagt.
 let private sheetLineLockable (wraps: bool) (live: bool) (actLocked: bool) (message: Message) : ReactElement =
@@ -345,13 +345,16 @@ let private sheetLineLockable (wraps: bool) (live: bool) (actLocked: bool) (mess
             prop.children [
                 markSpan message.Tone
                 if wraps then
+                    // Aktion und Grund in einem Text, sonst stünden sie umbrochen als zwei schmale Spalten nebeneinander.
                     Html.span [
-                        prop.className $"min-w-0 flex-1 break-words {FontWeights.semibold} {actionColor message.Tone}"
-                        prop.text message.Action
+                        prop.className $"min-w-0 flex-1 break-words {actionColor message.Tone}"
+                        prop.children [
+                            Html.span [ prop.className FontWeights.semibold; prop.text message.Action ]
+                            match message.Detail with
+                            | Some detail -> Html.span [ prop.className Colors.textSecondary; prop.text $" · {detail}" ]
+                            | None -> Html.none
+                        ]
                     ]
-                    match message.Detail with
-                    | Some detail -> Html.span [ prop.className $"min-w-0 break-words {Colors.textSecondary}"; prop.text detail ]
-                    | None -> Html.none
                 else
                     Html.span (Truncate.textProps $"flex-1 {FontWeights.semibold} {actionColor message.Tone}" message.Action)
                     match message.Detail with
@@ -376,6 +379,10 @@ let sheetLineSilent (message: Message) : ReactElement = sheetLineLockable false 
 /// budgeting-q8m4z, Skizze: „✓ 182,90 € aus 3 Kategorien zurückgenommen“ steht ganz da). Fehler und Warnung wie
 /// `sheetLine`.
 let sheetLineWrapping (message: Message) : ReactElement = sheetLineLockable true true false message
+
+/// Wie `sheetLineWrapping`, aber ohne Ansage wie `sheetLineSilent`: die Meldung steht zugleich in der Leiste unter dem Sheet
+/// („Seite nicht gewechselt · Eine Eingabe ist noch offen.“ mit „Ansehen“ im Sheet der Buchung, ledger-qbt3r).
+let sheetLineSilentWrapping (message: Message) : ReactElement = sheetLineLockable true false false message
 
 /// Der feste Platz der Zeile über den Knöpfen eines Dialogs (Vorschau Targets anwenden, budgeting-z3we7): immer
 /// gerendert, mindestens 48 px hoch am Handy und 40 px ab md, damit die Knöpfe nicht springen, wenn eine Meldung kommt

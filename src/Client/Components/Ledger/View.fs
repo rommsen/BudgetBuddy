@@ -2303,6 +2303,18 @@ let private detailPanelView (today: DateTime) (dispatch: Msg -> unit) (model: Mo
             payeeDialog dispatch model entry
         ]
 
+/// „Seite nicht gewechselt“ im offenen Sheet der Buchung (§7.13 Platz 2, ledger-qbt3r): die Leiste liegt verdeckt darunter.
+/// Ohne Meldung bleibt der Platz im Baum, sonst baute React beim Erscheinen das Feld daneben neu auf und nähme ihm den Fokus.
+let private sheetNoticeLine (inFooter: bool) (notice: Feedback.Message option) : ReactElement =
+    match notice with
+    | Some message ->
+        Html.div [ prop.className (if inFooter then "" else "pb-2"); prop.custom ("data-testid", "entry-sheet-notice"); prop.children [ Feedback.sheetLineSilentWrapping message ] ]
+    | None -> Html.none
+
+/// Dieselbe Zeile über dem Hauptknopf im Fuß des Sheets („Betrag“, „Aufteilen“).
+let private footerWithNotice (notice: Feedback.Message option) (footer: ReactElement) : ReactElement list =
+    [ Html.div [ prop.className "flex w-full flex-col gap-2"; prop.children [ sheetNoticeLine true notice; footer ] ] ]
+
 /// Das Detail als BottomSheet (Handy, Kompaktliste, zu schmales Fenster für das Panel).
 /// Das Sheet bringt den Kopf mit: der Payee als Titel, „<Tag> · <Konto>“ darunter und Schließen
 /// (ledger-zfj78); der Betrag steht als erste Zeile im Inhalt. Mit offenem Editor heißt es "Aufteilen" mit Payee und Datum als Unterzeile, der
@@ -2311,7 +2323,7 @@ let private detailPanelView (today: DateTime) (dispatch: Msg -> unit) (model: Mo
 /// zweites Sheet, nichts fährt beim Wechsel ein oder aus, die Abdunklung bleibt (ledger-hme9k). Beim Wechsel weg vom
 /// Detail merkt sich das Sheet die Scrollposition und setzt sie bei der Rückkehr wieder (§7.10).
 [<ReactComponent>]
-let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Model, ruleForm: EntryRuleFormSlot, open': bool) : ReactElement =
+let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Model, ruleForm: EntryRuleFormSlot, notice: Feedback.Message option, open': bool) : ReactElement =
     let body = React.useRef<Browser.Types.HTMLElement option> None
     // Die Stelle im Detail, mit der Buchung, zu der sie gehört.
     let saved = React.useRef<(Guid * float) option> None
@@ -2342,6 +2354,7 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
             | None -> None)
     let showsDetail =
         open' && entry.IsSome && rule.IsNone && categoryPicker.IsNone && payeeEdit.IsNone && amountEdit.IsNone && memoEdit.IsNone && editor.IsNone
+    let noticeInFooter = rule.IsNone && categoryPicker.IsNone && (amountEdit.IsSome || editor.IsSome)
     let entryId = entry |> Option.map (fun e -> e.Id)
     React.useLayoutEffect (
         (fun () ->
@@ -2399,14 +2412,16 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
              | _ when categoryPicker.IsSome -> None
              | _ when payeeEdit.IsSome -> None
              | _ when memoEdit.IsSome -> None
-             | _, Some e, Some _, _ -> Some [ amountFooter dispatch model e ]
+             | _, Some e, Some _, _ -> Some (footerWithNotice notice (amountFooter dispatch model e))
              | _, _, None, Some ed ->
                  let saving = isSavingSplit model ed
-                 Some [ SplitUi.sheetFooter ed.SaveError (SplitLogic.canSave ed) saving (fun () -> dispatch StartSaveSplits) ]
+                 Some (footerWithNotice notice (SplitUi.sheetFooter ed.SaveError (SplitLogic.canSave ed) saving (fun () -> dispatch StartSaveSplits)))
              | _ -> None) }
         // Der Inhalt steht nur im DOM, solange das Sheet offen ist: ein geschlossenes Sheet bliebe
         // sonst als verstecktes Doppel neben dem Panel stehen.
-        [ match rule, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit with
+        [ // Ohne Fuß steht die Meldung oben im Inhalt, über dem Hauptknopf.
+          sheetNoticeLine false (if open' && not noticeInFooter then notice else None)
+          match rule, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit with
           | Some form, Some _, _, _, _, _, _ -> yield! form.Body
           | _, Some _, _, _, Some picker, _, _ when open' -> CategoryPicker.sheetContent picker
           | _, Some entry, _, _, _, Some edit, _ when open' ->
@@ -2424,8 +2439,8 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
           | _ -> () ]
 
 /// Das Detail-Sheet am Handy; `ruleForm` füllt es mit dem Regel-Formular, solange es offen ist (ledger-hg5m5).
-let private detailSheetView (today: DateTime) (dispatch: Msg -> unit) (model: Model) (ruleForm: EntryRuleFormSlot) (open': bool) : ReactElement =
-    DetailBottomSheet (today, dispatch, model, ruleForm, open')
+let private detailSheetView (today: DateTime) (dispatch: Msg -> unit) (model: Model) (ruleForm: EntryRuleFormSlot) (notice: Feedback.Message option) (open': bool) : ReactElement =
+    DetailBottomSheet (today, dispatch, model, ruleForm, notice, open')
 
 /// Die Hülle des Regel-Formulars am Handy: ein Sheet, Schließen führt zur Buchung zurück (§7.15). Immer gerendert
 /// (`viewHeld`): mit `None` fährt es aus und hält dabei Titel, Inhalt und Fuß (§6, §7.10).
@@ -5545,6 +5560,7 @@ let private FilterBarColumn
     (balances: RemoteData<LedgerAccountBalanceView list>)
     (isAllAccounts: bool)
     (ruleForm: EntryRuleFormSlot)
+    (sheetNotice: Feedback.Message option)
     (fetch: unit -> unit)
     =
     let barHeight, setBarHeight = React.useState 0.0
@@ -5612,7 +5628,7 @@ let private FilterBarColumn
         prop.style [ style.custom ("--ledger-filter-bar-height", sprintf "%.0fpx" barHeight) ]
         prop.children [
             // Das Sheet portalt nach `document.body`; es steht hier, weil die Form hier bekannt ist.
-            detailSheetView today dispatch model ruleForm (model.DetailFor.IsSome && detailForm = DetailSheet)
+            detailSheetView today dispatch model ruleForm sheetNotice (model.DetailFor.IsSome && detailForm = DetailSheet)
             captureSheetView dispatch model model.Capture (detailForm = DetailSheet)
             if panelShown then
                 match panelContentFor model, model.Capture, detailEntryOf model with
@@ -6418,7 +6434,7 @@ let private tabsBar (tabs: LedgerTabs) (model: Model) (dispatch: Msg -> unit) =
         ]
     ]
 
-let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: EntryRuleFormSlot) =
+let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: EntryRuleFormSlot) (sheetNotice: Feedback.Message option) =
     // Der Berliner Kalendertag einmal je Rendern der Seite, für die Unterzeile des Details (`detailSubtitleFor`).
     let today = Client.BerlinDate.today ()
     let accounts = model.Accounts |> RemoteData.toOption |> Option.map (fun a -> a.Accounts) |> Option.defaultValue []
@@ -6534,7 +6550,7 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                 else
                     Html.div [
                         prop.className "flex flex-col"
-                        prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm tabs.Fetch ]
+                        prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm sheetNotice tabs.Fetch ]
                     ]
                     BookingsScrollRestore model.BookingsScroll dispatch
 
@@ -6704,15 +6720,21 @@ let reviewLeaveOf (model: Model) (action: ReviewKeyAction) : ReviewCard.SwipeLea
     | KeyAsk, Some card when isQuestionWalk model ->
         if reviewCardHeld model card.Id || questionBusy model card.Id || not (entryAsksMe model.Users card) then None
         else Some ReviewCard.LeaveQuiet
-    | KeyAsk, Some card when reviewCardKindOf card = NormalCard ->
+    | KeyAsk, Some card when reviewCardKindOf card = NormalCard && not (reviewAskHeld model card) ->
         let ask = questionActionFor model.Users card
         match ask.Target, ask.DisabledReason with
         | TargetAsk (AskOne _), None -> Some ReviewCard.LeaveQuiet
         | _ -> None
     | _ -> None
 
-/// Der Grund an „Später“ und „Passt, weiter“, solange der Split-Editor offen ist (ledger-cyd1t).
-let reviewSplitOpenTitle = "Erst die Aufteilung speichern oder abbrechen"
+/// Der Grund an den Knöpfen, die die Karte wechseln, solange an ihr eine Eingabe offen ist (ledger-cyd1t, ledger-qbt3r).
+/// Höchstens eine ist offen. Rein.
+let reviewHeldTitle (model: Model) : string option =
+    if model.SplitEditor.IsSome then Some "Erst die Aufteilung speichern oder abbrechen"
+    elif model.MemoEdit.IsSome then Some "Erst das Memo speichern oder abbrechen"
+    elif model.AmountEdit.IsSome then Some "Erst den Betrag speichern oder abbrechen"
+    elif model.PayeeEdit.IsSome then Some "Erst den Payee speichern oder abbrechen"
+    else None
 
 /// Führt `action` aus; steht die Bühne (Handy), fliegt die Karte vorher hinaus.
 let private leaveThen (slot: ReviewLeaveSlot) (kind: ReviewCard.SwipeLeave option) (action: unit -> unit) =
@@ -6820,12 +6842,13 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
         | _ when questions -> ask.Label, questionGoneReason model.Users (questionBusy model entry.Id) entry, true
         | _ -> ask.Label, ask.DisabledReason, false
     let askLeave = reviewLeaveOf model KeyAsk
-    // Der offene Split-Editor (am PC im Panel daneben) oder eine laufende Kategorie hält die Karte fest (ledger-cyd1t).
+    // Eine offene Eingabe (am PC im Panel daneben) oder eine laufende Kategorie hält die Karte fest.
     let held = reviewCardHeld model entry.Id
+    let askHeld = reviewAskHeld model entry
     // „Passt, weiter“ bzw. „Erledigt, weiter“ läuft.
     let finishing = review.Confirming = Some entry.Id
-    // Am PC steht der Editor im Panel neben der Karte: die gedämpften Knöpfe nennen den Grund per `title`.
-    let heldTitle = if model.SplitEditor.IsSome then Some reviewSplitOpenTitle else None
+    // Am PC steht die Eingabe im Panel neben der Karte: die gedämpften Knöpfe nennen den Grund per `title`.
+    let heldTitle = reviewHeldTitle model
     // Die Bestätigung am Feld nach Kategorie oder Übertrag auf der Karte (ledger-mf2bg).
     let fieldNote = review.FieldNote |> Option.filter (fun n -> n.EntryId = entry.Id)
     let flashing = fieldNote |> Option.exists (fun n -> n.Flashing)
@@ -6990,8 +7013,8 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                         FullWidth = true
                         Icon = Some (Icons.flag Icons.SM Icons.Question)
                         MenuOpen = (if questions then None else askMenuOpenAt model AskMenuOnCard ask.Target)
-                        IsDisabled = askReason.IsSome || noQuestion || (questions && (held || finishing))
-                        Title = askReason |> Option.orElse (if questions then heldTitle else None)
+                        IsDisabled = askReason.IsSome || noQuestion || askHeld || (questions && finishing)
+                        Title = askReason |> Option.orElse (if askHeld then heldTitle else None)
                         IsBusy = questionBusy model entry.Id && not finishing
                         // „<Name> fragen“ fliegt nach links ohne Fläche, „Fragen“ (Auswahl) und „Frage zurücknehmen“ lassen die
                         // Karte stehen.
@@ -7100,7 +7123,7 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
 
 /// Payee der Karte, bei „Fragen an dich“ auch das Memo (ledger-g6jy5): am Handy ein Sheet, am PC ein Dialog. Das Memo ist
 /// derselbe Editor wie in „Details“.
-let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) (desk: bool) =
+let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) (sheetNotice: Feedback.Message option) (desk: bool) =
     let payeeEdit = payeeEditOf model entry
     React.Fragment [
         if desk then
@@ -7112,7 +7135,8 @@ let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                   Title = "Payee"
                   Subtitle = Some (payeeLabel entry)
                   Footer = None }
-                [ match payeeEdit with
+                [ sheetNoticeLine false sheetNotice
+                  match payeeEdit with
                   | Some edit -> PayeePicker.view (payeePickerProps dispatch model entry edit (Viewport.isFinePointer ()))
                   | None -> () ]
         if isQuestionWalk model then
@@ -7136,7 +7160,7 @@ let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                       Title = "Memo"
                       Subtitle = Some (payeeLabel entry)
                       Footer = None }
-                    editor
+                    (sheetNoticeLine false sheetNotice :: editor)
     ]
 
 /// Das Ende von „Fragen an dich“ (ledger-g6jy5), gebaut wie `reviewEnd`. Solange die letzte Antwort fehlt, sagt es noch
@@ -7181,7 +7205,7 @@ let private reviewEnd (review: ReviewSession) (count: int) (onBack: unit -> unit
 /// Karte und Knöpfe; am PC als Spalte von höchstens 620 px mit Tastenleiste. „Fragen an dich“ (ledger-g6jy5) ist dieselbe
 /// Seite mit eigener Schlange (`ReviewSession.Kind`), dort füllt die Karte auch am PC den Platz.
 [<ReactComponent>]
-let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ruleForm: EntryRuleFormSlot) =
+let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ruleForm: EntryRuleFormSlot) (sheetNotice: Feedback.Message option) =
     let desk = Viewport.isInspectorPanelViewport ()
     let today = Client.BerlinDate.today ()
     // Das Regel-Formular aus der Buchung (ledger-hg5m5): mit Detail ersetzt es dessen Inhalt, sonst steht es über der
@@ -7220,7 +7244,7 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                       | None -> ReviewNormalCard dispatch model review entry desk leave
                       // Mit offenem Detail öffnet der Payee dort (Inhalt des Sheets, am PC ein Dialog), keine zweite
                       // Ebene darüber (ledger-hme9k). Das Memo bearbeitet nur „Details“ (ledger-wg42w).
-                      if reviewEditorPlace review = ReviewEditorPlace.OverCard then reviewEditors dispatch model entry desk
+                      if reviewEditorPlace review = ReviewEditorPlace.OverCard then reviewEditors dispatch model entry sheetNotice desk
                   // Ohne Karte steht die Endansicht: `update` zeigt nach jedem Schritt eine Karte oder überspringt
                   // eine Buchung ohne Stand bis hinter die letzte (`showReviewCardAt`).
                   | None -> if questions then questionEnd model review count onBack else reviewEnd review count onBack ]
@@ -7233,7 +7257,7 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                 | None -> Html.none
             | _ when desk -> Html.none
             // Am Handy steht das Detail-Sheet immer im DOM und fährt über `IsOpen` ein und aus (§6, §7.10).
-            | _ -> detailSheetView today dispatch model ruleForm (reviewDetailSheetOpen card review)
+            | _ -> detailSheetView today dispatch model ruleForm sheetNotice (reviewDetailSheetOpen card review)
         // Am Handy steht das Regel-Sheet über der Karte immer im DOM und fährt über `IsOpen` ein und aus; mit offenem
         // Detail ersetzt das Formular dessen Inhalt (`detailSheetView`).
         let ruleSheetOverCard =

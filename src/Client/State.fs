@@ -95,7 +95,10 @@ type Msg =
     | VisibilityChanged of now: DateTime * today: DateTime
 
     /// Tipp auf eine Nachricht bei offener App (ledger-fkbqw): der Service Worker nennt die Route, etwa `#/fragen`.
+    /// Ist auf der gezeigten Seite eine Eingabe offen, wechselt erst „Ansehen“ an der Meldung (`LeaveInputTo`, ledger-qbt3r).
     | NotificationTapped of route: string
+    /// „Ansehen“ an der Meldung „Seite nicht gewechselt“: verwirft die offene Eingabe und wechselt.
+    | LeaveInputTo of Page
 
     // Installierte PWA übernimmt einen neuen Deploy (infrastructure-bnbdc, ADR 0057).
     // Die PWA kam in den Vordergrund; Parameter: `Date.now()` in ms.
@@ -213,6 +216,7 @@ let toastActionMsg (kind: ToastActionKind) : Msg =
     | RetryLoadMoreEntries -> LedgerMsg Components.Ledger.Types.LoadMoreEntries
     | RetryRefreshEntries -> LedgerMsg Components.Ledger.Types.RefreshEntries
     | ShowFetchResult -> FetchMsg Components.Fetch.Types.ResultShown
+    | LeaveInputFor page -> LeaveInputTo page
 
 /// Wird der PWA-Hinweis aus dem Platz genommen (ersetzt, Seitenwechsel, ✕ am PC, Klick), steht er wieder nicht da:
 /// das nächste saubere Zurückholen kann ihn (oder das Neuladen) erneut auslösen (`Pwa.decide`).
@@ -501,6 +505,20 @@ let hideBottomNav (model: Model) : bool =
     (isLedgerPage model.CurrentPage && model.Ledger.SelectionMode)
     || model.CurrentPage = Review
     || model.CurrentPage = Questions
+
+/// Zeigt die Seite eine offene Eingabe an einer Buchung (Memo, Betrag, Payee, Aufteilung)? Nur Kassenbuch, Durchgehen und
+/// „Fragen an dich“ zeigen sie, im Modell kann sie auch hinter einer anderen Seite stehen (ledger-qbt3r).
+let entryInputShown (model: Model) : bool =
+    (isLedgerPage model.CurrentPage || model.CurrentPage = Review || model.CurrentPage = Questions)
+    && Components.Ledger.Types.entryInputOpen model.Ledger
+
+/// Die Meldung, wie sie dasteht. „Seite nicht gewechselt“ behält „Ansehen“, bis eine andere Meldung kommt, den Grund „Eine
+/// Eingabe ist noch offen.“ aber nur, solange es stimmt (ledger-qbt3r).
+let shownFeedback (model: Model) : FeedbackMessage option =
+    model.Feedback
+    |> Option.map (fun message ->
+        if FeedbackSlot.belongsInEntrySheet message && not (entryInputShown model) then { message with Detail = None }
+        else message)
 
 /// Läuft gerade eine Eingabe, die ein Neuladen verlieren würde (infrastructure-bnbdc,
 /// ADR 0057)? Reiner Schnappschuss des Modells. Nicht erfasst ist ein Textfeld mit Fokus,
@@ -913,13 +931,21 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         | Settings -> model, Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
         | _ -> model, Cmd.none
 
-    // Die normale Navigation: eine angefangene Eingabe bleibt wie bei jedem Seitenwechsel. Steht „Fragen an dich“ schon da,
-    // kommen die neuen Fragen hinten dazu, Karte und Eingabe bleiben.
+    // Ohne offene Eingabe die normale Navigation, „Neue Buchung“ bleibt dabei wie bei jedem Seitenwechsel. Eine offene Eingabe
+    // an der Buchung (Memo, Betrag, Payee, Aufteilung) ginge verloren: BB bleibt auf der Seite, und erst „Ansehen“ an der
+    // Meldung wechselt (ledger-qbt3r). Steht „Fragen an dich“ schon da, kommen die neuen Fragen hinten dazu, Karte und Eingabe
+    // bleiben.
     | NotificationTapped route ->
         let page = route.TrimStart('#', '/').Split '/' |> List.ofArray |> Routing.parseUrl
-        if page <> model.CurrentPage then model, Cmd.ofMsg (NavigateTo page)
+        if page <> model.CurrentPage then
+            if entryInputShown model then postFeedback (FeedbackSlot.pageKept (Guid.NewGuid ()) page) model
+            else model, Cmd.ofMsg (NavigateTo page)
         elif page = Questions then model, Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.NewQuestionsNeeded)
         else model, Cmd.none
+
+    // Das Kassenbuch behielte den Entwurf sonst über den Seitenwechsel.
+    | LeaveInputTo page ->
+        { model with Ledger = Components.Ledger.Types.dropEntryInput model.Ledger }, Cmd.ofMsg (NavigateTo page)
 
     // Installierte PWA übernimmt einen neuen Deploy (ADR 0057). Geprüft wird höchstens
     // alle fünf Minuten; wartet schon ein Worker, wird zusätzlich `decide` ausgewertet,

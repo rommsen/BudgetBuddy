@@ -2188,16 +2188,11 @@ let private advanceReview (model: Model) : Model * Cmd<Msg> =
         showReviewCardAt (review.Index + 1) { model with Review = Some { review with Snapshots = snapshots } }
     | None -> model, Cmd.none
 
-/// Steht auf der gezeigten Karte eine Eingabe offen (Memo, Betrag, Payee, Split-Editor)? Ein Kartenwechsel
-/// schlösse sie samt Entwurf. Rein.
-let private reviewCardEditing (model: Model) : bool =
-    model.MemoEdit.IsSome || model.AmountEdit.IsSome || model.PayeeEdit.IsSome || model.SplitEditor.IsSome
-
-/// Hält eine offene Eingabe die Karte „Fragen an dich“ fest, obwohl ihre Frage nicht mehr an den Nutzer geht (ledger-g6jy5)?
-/// Der Hauptknopf geht danach nur weiter. An einer gelöschten oder zurückgehaltenen Buchung ist nichts mehr zu speichern,
-/// sie hält nicht. Rein.
-let private editingHoldsQuestionCard (model: Model) (entry: LedgerEntryView) : bool =
-    isQuestionWalk model && entry.Removal.IsNone && entry.PossibleDuplicate.IsNone && reviewCardEditing model
+/// Hält eine offene Eingabe die Karte fest, obwohl sie erledigt ist: ihre Frage geht nicht mehr an den Nutzer (ledger-g6jy5)
+/// oder die Buchung ist geprüft (ledger-qbt3r)? Der Hauptknopf geht danach nur weiter. An einer gelöschten oder
+/// zurückgehaltenen Buchung ist nichts mehr zu speichern, sie hält nicht. Rein.
+let private editingHoldsCard (model: Model) (entry: LedgerEntryView) : bool =
+    entry.Removal.IsNone && entry.PossibleDuplicate.IsNone && entryInputOpen model
 
 /// Hängt neue Fragen hinten an die Schlange, ohne die gezeigte Karte und ihre Eingaben anzufassen. Eine schon durchgegangene
 /// Buchung kommt nur mit einer neuen Frage noch einmal dran. `None`: nichts Neues; `atEnd`: es stand die Endansicht da. Rein.
@@ -2228,12 +2223,12 @@ let private addNewQuestions (entries: LedgerEntryView list) (model: Model) : (Mo
     | _ -> None
 
 /// Holt die Karte einer Buchung zurück, die schon hinter der gezeigten liegt („Rückgängig“ nach „fragen“
-/// oder Verwerfen). Liegt sie nicht in der Schlange, bleibt alles.
+/// oder Verwerfen). Liegt sie nicht in der Schlange oder ist auf der gezeigten Karte eine Eingabe offen, bleibt alles.
 let private returnToReviewCard (entryId: Guid) (model: Model) : Model * Cmd<Msg> =
     match model.Review, reviewQueueOf model with
     | Some review, Some ids ->
         match ids |> List.tryFindIndex (fun id -> id = entryId) with
-        | Some index when index <> review.Index || (reviewCardOf model).IsNone ->
+        | Some index when (index <> review.Index || (reviewCardOf model).IsNone) && not (entryInputOpen model) ->
             let snapshots =
                 match reviewCardOf model with
                 | Some card -> review.Snapshots |> Map.add card.Id card
@@ -2242,10 +2237,20 @@ let private returnToReviewCard (entryId: Guid) (model: Model) : Model * Cmd<Msg>
         | _ -> model, Cmd.none
     | _ -> model, Cmd.none
 
+/// Hält etwas diesen Befehl zur Rückfrage an der gezeigten Karte auf? Bei „Fragen an dich“ geht die Karte mit jedem weiter,
+/// beim Durchgehen nur mit „fragen“; „Erledigt“ und „Frage zurücknehmen“ lassen sie dort stehen. Rein.
+let private questionCommandHeld (command: QuestionCommand) (card: LedgerEntryView) (model: Model) : bool =
+    if isQuestionWalk model then reviewCardHeld model card.Id
+    else
+        match command with
+        | AskUser _ -> entryInputOpen model
+        | WithdrawQuestion _
+        | ResolveQuestion _ -> false
+
 /// Ist ein Rückgängig der Zeile gerade gesperrt? Eine offene Eingabe auf der gezeigten Karte hält sie fest, und ein
 /// laufender Aufruf derselben Sperrgruppe lässt keinen zweiten zu.
 let private reviewUndoBlocked (undo: ReviewUndo) (model: Model) : bool =
-    reviewCardEditing model
+    entryInputOpen model
     || (match undo with
         | UndoSkipped _ -> false
         | UndoConfirmed (entryId, _) -> rowBusy ReviewMarkLock model entryId
@@ -2471,7 +2476,7 @@ let private noteQuestionStand (entryId: Guid) (question: OpenQuestionView option
 /// Buchung ist gemerkt, und die gezeigte Karte geht weiter, wenn ihre Frage nicht mehr an den Nutzer geht. Nach einem
 /// gescheiterten Befehl entscheidet erst das Neulesen (`QuestionReread`), nach „Erledigt“ in offenen „Details“ erst das
 /// Schließen; „Erledigt, weiter“ auf der Karte (`Confirming`) geht auch mit offenem Detail daneben weiter. Eine offene
-/// Eingabe hält die Karte immer fest (`editingHoldsQuestionCard`), sonst ginge ihr Entwurf verloren. Ein
+/// Eingabe hält die Karte immer fest (`editingHoldsCard`), sonst ginge ihr Entwurf verloren. Ein
 /// überholtes Neulesen (die Frage der Buchung ist nicht mehr die von seinem Start) zählt nicht.
 let private settleQuestionWalk (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     let leaveIfAnswered (fromCard: bool) (entryId: Guid) (model: Model) =
@@ -2480,7 +2485,7 @@ let private settleQuestionWalk (msg: Msg) (model: Model) : Model * Cmd<Msg> =
                          && (fromCard || not (detailShows model entryId))
                          && not (rowBusy QuestionLock model entryId)
                          && not (entryAsksMe model.Users card)
-                         && not (editingHoldsQuestionCard model card) ->
+                         && not (editingHoldsCard model card) ->
             advanceReview model
         | _ -> model, Cmd.none
     match model.Review with
@@ -3809,8 +3814,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Von der Karte aus, die nach „fragen“ schon weiter ist: der Fehler holt sie zurück (ledger-nc708), außer auf der
         // gezeigten Karte steht eine Eingabe offen, der Sprung schlösse sie samt Entwurf. Die Zeile nennt den Grund.
         | Some (_, settled) ->
-            let returned, showCmd =
-                if reviewCardEditing settled then settled, Cmd.none else returnToReviewCard entryId settled
+            let returned, showCmd = returnToReviewCard entryId settled
             let failed = { returned with QuestionRows = returned.QuestionRows |> Map.add entryId (QuestionFailed failure) }
             // Eine Ablehnung bliebe beim zweiten Mal dieselbe: „Erneut“ steht nur nach verlorener Antwort da.
             let retry =
@@ -5623,7 +5627,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Läuft für die Karte ein Prüfvermerk (die Rücknahme nach „Passt“, ledger-pz5wv), meldet der Server sie noch als
         // geprüft: sie wird nicht übersprungen und behält ihren Stand, bis die Antwort ihn setzt. Bei „Fragen an dich“ gilt
         // dasselbe für einen Befehl zur Frage. Unter offenen „Details“ geht dort auch eine erledigte Karte nicht weiter, das
-        // Schließen liest sie neu. Eine offene Eingabe auf der Karte hält sie ebenso.
+        // Schließen liest sie neu. Eine offene Eingabe auf der Karte hält sie in beiden Schlangen ebenso.
         let kind = model.Review |> Option.map (fun r -> r.Kind) |> Option.defaultValue ReviewWalk
         let staysUnderDetails = kind = QuestionWalk && detailShows model entryId
         if rowBusy ReviewMarkLock model entryId || (kind = QuestionWalk && rowBusy QuestionLock model entryId) then
@@ -5632,7 +5636,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             match fresh with
             | Some entry when
                 staysUnderDetails
-                || editingHoldsQuestionCard model entry
+                || editingHoldsCard model entry
                 || not (reviewSkipsEntry kind model.Users (Some entry)) ->
                 // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
                 match basis with
@@ -5697,11 +5701,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | ReviewConfirm ->
         // „Passt, weiter“ teilt die Sperre mit dem Prüfvermerk aus „Details“ (ledger-smv1s) und wartet auf
-        // eine laufende Kategorie-Änderung der Karte. Der offene Split-Editor hält die Karte fest (`reviewCardHeld`, ledger-cyd1t).
+        // eine laufende Kategorie-Änderung der Karte. Eine offene Eingabe hält die Karte fest (`reviewCardHeld`). An einer schon
+        // geprüften Karte, die nur wegen einer Eingabe noch dasteht, geht es ohne Aufruf weiter (ledger-qbt3r). Scheiterte die
+        // Rücknahme von „Passt“, steht der Stand am Server nicht fest: dann geht der Aufruf hinaus.
         match model.Review, reviewCardOf model with
         | Some review, Some card when review.Confirming.IsNone && not (reviewCardHeld model card.Id) ->
             whenRowIdle ReviewMarkLock card.Id model (fun () ->
-                if reviewCardKindOf card = NormalCard && reviewHasTarget (accountOnBudget model.Accounts) card then
+                if reviewCardKindOf card = NormalCard && not card.NeedsReview && not (model.ReviewMarkRows.ContainsKey card.Id) then
+                    let model', cmd = advanceReview model
+                    model', cmd, NoOp
+                elif reviewCardKindOf card = NormalCard && reviewHasTarget (accountOnBudget model.Accounts) card then
                     editReview (fun r -> { r with Confirming = Some card.Id; Last = None }) model,
                     Cmd.ofMsg (RunReviewConfirm card.Id),
                     NoOp
@@ -5726,11 +5735,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // die Zeile nichts mehr.
         let line = reviewLastFor listed entryId LastConfirmed LastDone (Some (LastUndo (UndoConfirmed (entryId, outcome.Previous))))
         let listed = setReviewLast (Some line) listed
-        if isReviewCard released entryId then
+        // Begann vor der Antwort eine Eingabe auf der Karte oder speichert sie gerade (Aufteilung, Kategorie), bleibt die Karte
+        // stehen, sonst gingen Entwurf oder Antwort verloren (ledger-qbt3r).
+        match reviewCardOf listed with
+        | Some card when card.Id = entryId && not (editingHoldsCard listed card) && not (rowBusy CategoryLock listed entryId) ->
             let model', cmd = advanceReview listed
             model', cmd, NoOp
-        else
-            listed, Cmd.none, NoOp
+        | _ -> listed, Cmd.none, NoOp
 
     // Die Karte bleibt stehen (federt zurück), die Zeile nennt rot den Grund mit „Erneut“ (ledger-pz5wv).
     | ReviewConfirmed (entryId, Error message) ->
@@ -5744,8 +5755,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | ReviewSkip ->
         match reviewCardOf model with
-        // Der offene Split-Editor oder ein laufender Aufruf der Gruppe Kategorie hält die Karte fest: ein Kartenwechsel
-        // verwürfe die Aufteilung im Entwurf bzw. ihre Antwort im Detail (`reviewCardHeld`, ledger-cyd1t).
+        // Eine offene Eingabe oder ein laufender Aufruf der Gruppe Kategorie hält die Karte fest: ein Kartenwechsel
+        // verwürfe den Entwurf bzw. die Antwort im Detail (`reviewCardHeld`, ledger-cyd1t, ledger-qbt3r).
         | Some card when reviewCardHeld model card.Id -> model, Cmd.none, NoOp
         | Some card ->
             let line = reviewLastFor model card.Id LastSkipped LastDone (Some (LastUndo (UndoSkipped card.Id)))
@@ -5755,6 +5766,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | ReviewAsk ->
         match reviewCardOf model with
+        | Some card when reviewAskHeld model card -> model, Cmd.none, NoOp
         | Some card when isQuestionWalk model ->
             match card.OpenQuestion with
             | Some question when asksMe model.Users question -> updateCore (ReviewQuestion (askBackCommand question)) model
@@ -5771,8 +5783,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ReviewQuestion command ->
         let questionWalk = isQuestionWalk model
         match reviewCardOf model with
-        // Wie „Passt“ und „Später“: der offene Split-Editor oder eine laufende Kategorie hält die Karte fest.
-        | Some card when questionWalk && reviewCardHeld model card.Id -> model, Cmd.none, NoOp
+        | Some card when questionCommandHeld command card model -> model, Cmd.none, NoOp
         | Some card when reviewCardKindOf card = NormalCard && not (rowBusy QuestionLock model card.Id) ->
             let sent, sentCmd, external = updateCore (StartQuestion (card.Id, command)) model
             if not (rowBusy QuestionLock sent card.Id) then
@@ -5910,9 +5921,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let follow = afterBookingChange EntriesMoved entryId released
         match takeAwait ((=) (AwaitUndo (UndoDiscarded entryId))) released with
         // „Rückgängig“ aus der Zeile (ledger-pz5wv): die Karte steht sichtbar wieder da, kein Toast.
+        // Hält eine offene Eingabe die gezeigte Karte fest, kommt sie nicht zurück, und die Zeile sagt, was geschah.
         | Some (_, settled) ->
             let model', cmd = returnToReviewCard entryId settled
-            markReturn (UndoDiscarded entryId) entryId model', Cmd.batch [ cmd; follow ], NoOp
+            let shown =
+                if isReviewCard model' entryId then markReturn (UndoDiscarded entryId) entryId model'
+                else setReviewLast (Some (reviewLastFor model' entryId LastUndone LastDone None)) model'
+            shown, Cmd.batch [ cmd; follow ], NoOp
         | None ->
             match released.Review with
             | Some _ ->
@@ -5996,7 +6011,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             review.Confirming.IsNone
             && reviewSplitLink (accountOnBudget model.Accounts) card = SplitLinkFree
             && model.CategoryPickerFor.IsNone
-            && not (reviewCardEditing model)
+            && not (entryInputOpen model)
             && not (rowBusy CategoryLock model card.Id) ->
             // `ReviewShowDetails` meldet immer `NoOp` nach außen; nach außen geht nur das External des Editors.
             let shown, showCmd, _ = if review.DetailShown then model, Cmd.none, NoOp else updateCore ReviewShowDetails model
@@ -6056,7 +6071,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Buchung nicht die gezeigte Karte, kommt sie zuerst zurück (außer eine Eingabe auf der Karte hält sie fest).
         | Some { EntryId = entryId; Act = Some (LastFieldUndo kind) }, _ ->
             match detailNoteUndoMsg kind with
-            | Some undoMsg when not (reviewCardEditing model && not (isReviewCard model entryId)) ->
+            | Some undoMsg when not (entryInputOpen model && not (isReviewCard model entryId)) ->
                 let returned, showCmd = returnToReviewCard entryId (setReviewLast None model)
                 let sent, cmd, external = updateCore undoMsg returned
                 sent, Cmd.batch [ showCmd; cmd ], external
@@ -6090,7 +6105,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match model.Review |> Option.bind (fun r -> r.Last) with
         | Some { Act = Some (LastRetry retry) } ->
             let onCard (entryId: Guid) (msg: Msg) (start: Model) =
-                if reviewCardEditing model && not (isReviewCard model entryId) then
+                if entryInputOpen model && not (isReviewCard model entryId) then
                     model, Cmd.none, NoOp
                 else
                     let returned, showCmd = returnToReviewCard entryId start
@@ -6102,7 +6117,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | RetryDiscard entryId -> onCard entryId ReviewDiscard model
             // Die Antwort ging verloren, die Buchung ist inzwischen neu gelesen: geht der Befehl an ihr nicht mehr, sagt die
             // Zeile, ob sein Ziel schon erreicht ist, statt still zu bleiben (Review zu ledger-p2hd0).
-            // Bei „Fragen an dich“ ist die Karte dann schon weg, ihr Stand steht in der Sitzung.
+            // Bei „Fragen an dich“ ist die Karte dann schon weg, ihr Stand steht in der Sitzung. Hält eine offene Eingabe den
+            // Befehl auf, bleibt die Zeile.
             | RetryQuestion (entryId, command) ->
                 let walked =
                     match model.Review with
@@ -6113,6 +6129,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     let outcome =
                         if questionReached entry command then LastDone else LastFailed questionChangedReason
                     setReviewLast (Some (reviewLastFor model entryId (LastQuestion command) outcome None)) model, Cmd.none, NoOp
+                | _ when reviewCardOf model |> Option.exists (fun card -> card.Id = entryId && questionCommandHeld command card model) ->
+                    model, Cmd.none, NoOp
                 | _ -> onCard entryId (ReviewQuestion command) (setReviewLast None model)
             | RetryPayee (entryId, payee) when (model.PayeeRows |> Map.tryFind entryId) <> Some PayeeSending ->
                 let marked = model |> setReviewLast None |> awaitReview (AwaitPayee (entryId, payee))

@@ -1152,6 +1152,13 @@ const checkQuestionsPage = async (page, { mobile }) => {
   await page.setViewportSize(full);
 };
 
+/// Der Tipp auf eine Nachricht, wie ihn der Service Worker an die offene App meldet (`Pwa.onOpenPage`, ledger-qbt3r).
+export const tapNotification = (page, target) =>
+  page.evaluate(
+    (route) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "bb-open-page", target: route } })),
+    target,
+  );
+
 const reviewOpen = (testId) => async (page) => page.locator(`[data-testid="${testId}"]`).first().waitFor();
 /// Das Durchgehen mit offenen „Details“ (ledger-hme9k): am Handy das Detail-Sheet, am PC das Panel neben der Karte.
 const openReviewDetails = async (page) => {
@@ -2797,7 +2804,7 @@ export const STATES = [
       await mockReview(page, [REVIEW_QUEUE.plain]);
       await page.route("**/api/LedgerApi/setEntrySplits", (r) => json(r, { Error: "Datenbankfehler" }));
     },
-    open: async (page) => {
+    open: async (page, { mobile }) => {
       await page.locator('[data-testid="review-split"]').first().click();
       await page.locator('[data-testid="split-summary"]').filter({ visible: true }).first().waitFor();
       const editor = (testId) => page.locator(`[data-testid="${testId}"]`).filter({ visible: true }).first();
@@ -2838,6 +2845,12 @@ export const STATES = [
       if ((await editor("split-amount-0").locator("input").getAttribute("aria-invalid")) !== null)
         throw new Error("Leerer Zeilenbetrag gilt als ungültig");
       await field.blur();
+      // ledger-qbt3r: am Handy steht „Seite nicht gewechselt“ mit „Ansehen“ im Fuß des Sheets über „Speichern“ (die Leiste liegt
+      // verdeckt darunter). Am PC ist es der Toast, der nach 5 s geht und hier nicht gemessen wird.
+      if (mobile) {
+        await tapNotification(page, "#/fragen");
+        await page.locator('.bottom-sheet.active [data-testid="entry-sheet-notice"]').getByRole("button", { name: "Ansehen" }).waitFor();
+      }
     },
     primary: (page) => page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").first(),
     // ledger-split-editor, design-system-j6dnj (bis infrastructure-s4w7k im Zustand `kassenbuch-aufteilen`, derselbe

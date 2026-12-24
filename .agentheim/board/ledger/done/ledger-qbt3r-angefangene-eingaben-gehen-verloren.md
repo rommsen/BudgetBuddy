@@ -1,7 +1,7 @@
 ---
 id: ledger-qbt3r
 title: "Angefangene Eingaben gehen ohne Meldung verloren"
-status: doing
+status: done
 type: bug
 context: ledger
 created: 2026-12-24
@@ -71,3 +71,32 @@ Quelle: Bestandsreview vom 2026-12-24, G1, `.agentheim/knowledge/reviews/2026-12
 - „Ansehen“ braucht einen neuen Fall in `ToastActionKind` (`src/Client/Types.fs`), Vorbild `ShowFetchResult`.
 - Kann-Sammlung ledger Punkt 8 („Passt“ läuft, „Aufteilen“ öffnet den Editor, die Antwort schließt ihn) ist mit dem Kriterium zu `ReviewConfirmed` erledigt: Punkt dort streichen, ebenso die Ausnahme `not confirming` in `LedgerReviewSplitClientTests`.
 - Nicht Teil der Task: Wechsel über die Navigation oder „Zurück“ mit offener Eingabe. Das löst der Nutzer selbst aus.
+
+## Outcome
+
+**Karte.** Eine offene Eingabe an der Karte (`entryInputOpen` in `src/Client/Components/Ledger/Types.fs`: Memo, Betrag, Payee, Split-Editor, auch ohne Änderung) sperrt „Passt, weiter“, „Später“ und „<Name> fragen“ für Klick, Wisch, Taste und Nachricht (`reviewCardHeld`, `reviewAskHeld`, `questionCommandHeld`). Die Knöpfe sind gedämpft, der `title` nennt den Grund (`reviewHeldTitle` in `View.fs`). „Erledigt“ und „Frage zurücknehmen“ bleiben im Durchgehen frei. Bei „Fragen an dich“ gilt dieselbe Sperre.
+
+**Späte Antworten.** Nach `ReviewConfirmed (_, Ok _)` und beim Neulesen einer inzwischen geprüften Karte bleibt sie mit offener Eingabe stehen (`editingHoldsCard`), nicht bei gelöschter oder zurückgehaltener Buchung. Danach führen „Passt, weiter“ (ohne zweiten Aufruf) und „Später“ weiter, auch wenn die geprüfte Karte keine Kategorie hat.
+
+**Tipp auf eine Nachricht.** `NotificationTapped` in `src/Client/State.fs` prüft `entryInputShown` und setzt sonst die neutrale Meldung `FeedbackSlot.pageKept`. „Ansehen“ ist `ToastActionKind.LeaveInputFor of Page`, die Wurzel macht daraus `LeaveInputTo`: Entwurf verwerfen, dann `NavigateTo`. Ein weiteres Ziel ist ein weiterer Wert bzw. ein weiterer Fall in `toastActionMsg`. Im Handy-Sheet steht die Zeile über dem Hauptknopf (`Feedback.sheetLineSilentWrapping`, neue Variante, in Galerie und Styleguide §5 und §7.13 eingetragen), auch in den Sheets Payee und Memo direkt über der Karte.
+
+**Beim Umsetzen entschieden**
+- Kommt die Antwort auf „Passt“, während die Aufteilung oder Kategorie der Karte noch gespeichert wird, bleibt die Karte ebenfalls stehen. Ohne das war die Aufzählung in `LedgerReviewSplitClientTests` ohne die Ausnahme `not confirming` rot (Details, Passt, Aufteilen, Speichern, Detail schließen, Antwort).
+- Die Antwort auf „Rückgängig“ nach dem Verwerfen holt die Duplikat-Karte bei offener Eingabe nicht zurück, die Zeile sagt dann „Rückgängig“ mit dem Payee.
+- Scheiterte die Rücknahme von „Passt“, schickt „Passt, weiter“ den Aufruf wie bisher, weil der Stand am Server offen ist.
+- „Erneut“ nach einer verlorenen Frage tut bei offener Eingabe auf derselben Karte nichts, die Zeile bleibt.
+- Endet die Eingabe, bevor „Ansehen“ getippt ist, bleibt die Meldung mit „Ansehen“, aber ohne den Grund (`shownFeedback`), weil er nicht mehr stimmt.
+
+**Bekannt, nicht geändert.** Am Handy liegt die Leiste im Durchgehen nach dem Schließen des Sheets über der unteren Kante von „Passt, weiter“ (Bild `handy-meldung-leiste-nach-schliessen.png`). Das ist der Befund aus G4 (`.review-page-fit` zieht `--feedback-bar-height` nicht ab), den Roman in die Kann-Sammlung gelegt hat. Mit dieser Meldung kommt er häufiger vor. Am PC geht der Toast nach 5 s wie jeder andere (§7.13), danach ist „Ansehen“ dort weg.
+
+**Tests.** Vor dem Fix rot, mit Kommentar zum Bug: `openInputTests` und `lenaWalkTests` in `src/Tests/LedgerReviewClientTests.fs`, `tapTests` in `src/Tests/PwaTests.fs`. `lenaEvents` beschreibt das neue Verhalten, die Aufzählung bleibt. In `LedgerReviewSplitClientTests` ist die Ausnahme `not confirming` weg. `LedgerQuestionWalkTests` prüft die Sperre bei „Fragen an dich“ für alle vier Eingaben. Browser: der bestehende `[fokus]`-Test in `scripts/durchgehen.test.mjs` prüft zusätzlich, dass das Memo den Fokus behält, wenn die Meldung erscheint. Der Sweep-Zustand `durchgehen-aufteilen-editor` enthält die Meldung am Handy (kein neuer Zustand). Der volle Sweep lief nicht, nur das Öffnen dieses Zustands bei 412 und 1440 px.
+
+**Gate:** `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qbt3r.gate.log` (`VERIFY: PASS`).
+
+**Bilder** in `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qbt3r-shots/`: `pc-durchgehen-memo-offen.png` (gesperrte Knöpfe), `pc-meldung-ansehen.png`, `pc-aufteilen-meldung.png`, `pc-payee-meldung.png`, `handy-durchgehen-memo-offen.png` (am Handy verdeckt das Sheet die gesperrten Knöpfe), `handy-meldung-ansehen.png`, `handy-meldung-im-detail.png`, `handy-meldung-leiste-nach-schliessen.png`, `handy-aufteilen-meldung.png`, `handy-payee-meldung.png`, `handy-kassenbuch-betrag-meldung.png`.
+
+**Doku für den Conductor**
+- ADR 0124 Punkt 12, neue Fassung wörtlich: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qbt3r.adr-0124-nachtrag.md`.
+- Weitere README-Deltas: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qbt3r.delta-infrastructure.iter-1.json` und `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qbt3r.delta-banking-import.iter-1.json`. Das ledger-Delta liegt zusätzlich als `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-qbt3r.delta-ledger.iter-1.json`. Alle drei sind durch `check:readme-delta`, wegen Prüfung 9 (`editingHoldsQuestionCard` in der ledger-README) brauchen infrastructure und banking-import `--also ledger=<ledger-Delta>`, solange das ledger-Delta nicht angewendet ist.
+- Ganz nachgelesen: WartendeVerwerfen passt, EntryHeldAsPossibleDuplicate passt.
+- Kann-Sammlung ledger Punkt 8 ist erledigt und kann dort gestrichen werden.

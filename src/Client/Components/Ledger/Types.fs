@@ -2522,9 +2522,10 @@ let isQuestionWalk (model: Model) : bool = model.Review |> Option.exists (fun r 
 /// einzige gefüllte Knopf. Am Handy verdeckt das Sheet die Karte.
 let detailBesideQuestionCard (model: Model) : bool = isQuestionWalk model && model.DetailForm = DetailPanel
 
-/// Ist der Hauptknopf der Karte frei? „Erledigt“ braucht keine Kategorie, „Passt“ schon (`reviewHasTarget`). Rein.
+/// Ist der Hauptknopf der Karte frei? „Erledigt“ braucht keine Kategorie, „Passt“ schon (`reviewHasTarget`), außer die Karte
+/// ist schon geprüft und stand nur wegen einer offenen Eingabe noch da: dann geht es nur weiter (ledger-qbt3r). Rein.
 let reviewCanFinish (model: Model) (entry: LedgerEntryView) : bool =
-    isQuestionWalk model || reviewHasTarget (accountOnBudget model.Accounts) entry
+    isQuestionWalk model || not entry.NeedsReview || reviewHasTarget (accountOnBudget model.Accounts) entry
 
 /// Wie viele Fragen der Schlange noch offen sind, nach dem letzten bekannten Stand jeder Buchung, für die Endansicht.
 /// `None`, solange zu einer Buchung der Schlange ein Befehl läuft: dann ist es noch nicht entschieden. Nach einem
@@ -2546,11 +2547,29 @@ let questionsStillOpen (model: Model) : int option =
 let isReviewCard (model: Model) (entryId: Guid) : bool =
     reviewCardOf model |> Option.exists (fun e -> e.Id = entryId)
 
-/// Hält etwas die Karte dieser Buchung fest, sodass „Später“ und „Passt“ nichts tun? Der offene Split-Editor (am PC im
-/// Panel daneben) oder ein laufender Aufruf der Gruppe Kategorie zur Buchung: ein Kartenwechsel verwürfe die Aufteilung
-/// im Entwurf bzw. ihre Antwort im Detail (ledger-cyd1t). Rein.
+/// Ist an der Buchung eine Eingabe offen: Memo, Betrag, Payee oder der Split-Editor, auch ohne Änderung? Ein Karten- oder
+/// Seitenwechsel schlösse sie samt Entwurf (ledger-qbt3r). Rein.
+let entryInputOpen (model: Model) : bool =
+    model.MemoEdit.IsSome || model.AmountEdit.IsSome || model.PayeeEdit.IsSome || model.SplitEditor.IsSome
+
+/// Verwirft jede offene Eingabe an der Buchung („Ansehen“ an der Meldung „Seite nicht gewechselt“). Rein.
+let dropEntryInput (model: Model) : Model =
+    { model with MemoEdit = None; AmountEdit = None; PayeeEdit = None; SplitEditor = None }
+
+/// Hält etwas die Karte dieser Buchung fest, sodass „Später“ und „Passt“ nichts tun? Eine offene Eingabe (am PC im Panel
+/// daneben, ledger-qbt3r) oder ein laufender Aufruf der Gruppe Kategorie zur Buchung: ein Kartenwechsel verwürfe den Entwurf
+/// bzw. die Antwort im Detail (ledger-cyd1t). Rein.
 let reviewCardHeld (model: Model) (entryId: Guid) : bool =
-    model.SplitEditor.IsSome || (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
+    entryInputOpen model || (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
+
+/// Hält etwas „<Name> fragen“ an dieser Karte fest? Beim Durchgehen nur eine offene Eingabe, und „Frage zurücknehmen“ bleibt
+/// frei, weil die Karte dabei stehen bleibt; bei „Fragen an dich“ alles, was die Karte festhält. Rein.
+let reviewAskHeld (model: Model) (entry: LedgerEntryView) : bool =
+    if isQuestionWalk model then reviewCardHeld model entry.Id
+    else
+        match (questionActionFor model.Users entry).Target with
+        | TargetAsk _ -> entryInputOpen model
+        | TargetWithdraw _ -> false
 
 /// Steht „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ laufend da (ledger-xbgv2)? Solange ein Aufruf der
 /// Gruppe Kategorie zur Buchung läuft, auch die Rücknahme selbst, schickt ein Tipp nichts. Rein.

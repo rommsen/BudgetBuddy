@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 10:37 -- Task verified and completed: ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren"
+
+**Type:** Work / Task completion
+**Task:** ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren"
+**Summary:** Eine offene Eingabe (Memo, Betrag, Payee, Aufteilung) hält die Karte im Durchgehen und bei „Fragen an dich“ fest, und ein Tipp auf eine Nachricht lässt die Seite mit „Ansehen“ stehen
+**Duration:** ca. 34m
+**Verification:** PASS (iteration 1)
+**Files changed:** 15
+**Tests added:** 14
+**ADRs written:** none (0124 Punkt 12 neu gefasst)
+
+---
+
 ## 2026-12-24 10:20 -- Task verified and completed: ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
 
 **Type:** Work / Task completion

@@ -77,6 +77,8 @@ let private step (msg: Msg) (model: Model) : Model =
     let model', _, _ = run msg model
     model'
 
+let private hasMsg (pick: Msg -> bool) (msgs: Msg list) = msgs |> List.exists pick
+
 /// Das Durchgehen mit geladener Schlange, wie `ReviewOpened` und die Antwort es hinterlassen.
 let private reviewing (queue: LedgerEntryView list) : Model =
     let model, _ = Components.Ledger.State.init ()
@@ -943,9 +945,141 @@ let lenaFailureTests =
             Expect.equal (cardId (asked |> step ok)) (Some (idOf lenaB)) "B bleibt"
     ]
 
+// ============================================
+// Eine offene Eingabe hält die Karte fest (ledger-qbt3r)
+// ============================================
+
+/// Die vier offenen Eingaben an der Karte: Name, öffnen, abbrechen.
+let private openInputs (entryId: Guid) : (string * (Model -> Model) * Msg) list =
+    [ "Memo", (step ReviewShowDetails >> step (StartMemoEdit entryId) >> step (MemoEditChanged "Entwurf")), CancelMemoEdit
+      "Betrag", (step ReviewShowDetails >> step (OpenAmountEdit entryId) >> step (AmountDraftChanged "12,50")), CancelAmountEdit
+      "Payee", step (OpenPayeeEdit entryId), CancelPayeeEdit
+      "Aufteilung", step ReviewOpenSplit, CloseSplitEditor ]
+
+/// Karte, Eingabe mit Entwurf und Zeile der letzten Aktion.
+let private cardAndDraft (model: Model) =
+    cardId model, (model.MemoEdit, model.AmountEdit, model.PayeeEdit, model.SplitEditor), lineOf model
+
+[<Tests>]
+let openInputTests =
+    testList "Durchgehen: eine offene Eingabe hält die Karte fest (ledger-qbt3r)" [
+
+        // Bug (Bestandsreview 2026-12-24): am PC mit offenen „Details“ wechselten „Passt, weiter“, „Später“ und „Lena
+        // fragen“ die Karte und verwarfen den Entwurf in Memo, Betrag oder Payee ohne Meldung.
+        for name, openInput, cancel in openInputs (idOf cardA) do
+            testCase $"mit offener Eingabe {name} tun „Passt, weiter“, „Später“ und „fragen“ nichts, nach dem Abbrechen gehen sie weiter" <| fun () ->
+                let editing = reviewing [ cardA; cardC ] |> openInput
+                for msg in
+                    [ ReviewConfirm; ReviewSkip; ReviewAsk; ReviewQuestion (AskUser lenaUser)
+                      ReviewSwiped (200.0, 0.0); ReviewSwiped (-200.0, 0.0) ] do
+                    let after, msgs, external = run msg editing
+                    Expect.equal after editing $"{msg}: Karte, Feld und Entwurf bleiben"
+                    Expect.equal (msgs, external) ([], NoOp) $"{msg}: kein Aufruf"
+                let freed = step cancel editing
+                Expect.equal (cardId (step ReviewSkip freed)) (Some (idOf cardC)) "Später"
+                Expect.equal (cardId (step ReviewAsk freed)) (Some (idOf cardC)) "Lena fragen"
+                Expect.contains (run ReviewConfirm freed |> fun (_, msgs, _) -> msgs) (RunReviewConfirm (idOf cardA)) "Passt"
+
+        testCase "die gesperrten Knöpfe nennen die offene Eingabe, „fragen“ fliegt nicht hinaus" <| fun () ->
+            let titles =
+                [ "Memo", "Erst das Memo speichern oder abbrechen"
+                  "Betrag", "Erst den Betrag speichern oder abbrechen"
+                  "Payee", "Erst den Payee speichern oder abbrechen"
+                  "Aufteilung", "Erst die Aufteilung speichern oder abbrechen" ]
+            for (name, openInput, cancel), (_, title) in List.zip (openInputs (idOf cardA)) titles do
+                let editing = reviewing [ cardA; cardC ] |> openInput
+                let card = (reviewCardOf editing).Value
+                Expect.equal (Components.Ledger.View.reviewHeldTitle editing) (Some title) name
+                Expect.isTrue (reviewCardHeld editing card.Id && reviewAskHeld editing card) $"{name}: gesperrt"
+                Expect.isNone (Components.Ledger.View.reviewLeaveOf editing KeyAsk) $"{name}: fliegt nicht"
+                Expect.isFalse (reviewAskHeld editing { card with OpenQuestion = Some (toLena card.Id) }) $"{name}: „Frage zurücknehmen“ frei"
+                let freed = step cancel editing
+                Expect.isNone (Components.Ledger.View.reviewHeldTitle freed) $"{name}: danach kein Grund"
+                Expect.isFalse (reviewCardHeld freed card.Id || reviewAskHeld freed card) $"{name}: danach frei"
+
+        testCase "mit mehreren anderen Nutzern öffnet „fragen“ bei offener Eingabe auch die Auswahl nicht" <| fun () ->
+            let editing = { reviewing [ cardA; cardC ] with Users = withLenaAndMax } |> step (OpenPayeeEdit (idOf cardA))
+            Expect.equal (step ReviewAsk editing) editing "keine Auswahl"
+            Expect.isSome (editing |> step CancelPayeeEdit |> step ReviewAsk).AskMenu "ohne Eingabe schon"
+
+        testCase "„Erledigt“ und „Frage zurücknehmen“ bleiben bei offener Eingabe frei, Karte und Entwurf bleiben" <| fun () ->
+            for question, command, send in
+                [ toMe (idOf cardA), ResolveQuestion (toMe (idOf cardA)).QuestionId, None
+                  toLena (idOf cardA), WithdrawQuestion (toLena (idOf cardA)).QuestionId, Some ReviewAsk ] do
+                let editing =
+                    reviewing [ { cardA with OpenQuestion = Some question }; cardC ]
+                    |> step ReviewShowDetails
+                    |> step (StartMemoEdit (idOf cardA))
+                    |> step (MemoEditChanged "Entwurf")
+                for msg in ReviewQuestion command :: Option.toList send do
+                    let after, msgs, _ = run msg editing
+                    Expect.contains msgs (RunQuestion (idOf cardA, command)) $"{msg}: geht hinaus"
+                    Expect.equal (cardId after, after.MemoEdit) (Some (idOf cardA), editing.MemoEdit) $"{msg}: Karte und Entwurf"
+
+        // Bug (Bestandsreview 2026-12-24): die Antwort auf „Passt, weiter“ und ein Neulesen schalteten weiter, während im
+        // Panel schon ein Memo entstand. „Aufteilen“ im Detail öffnet auch, solange „Passt“ läuft.
+        testCase "beginnt eine Eingabe, während „Passt“ läuft, bleibt die Karte mit der Antwort stehen und ist geprüft" <| fun () ->
+            let inputs =
+                [ for name, openInput, cancel in openInputs (idOf cardA) do
+                      name, (if name = "Aufteilung" then step ReviewShowDetails >> step (OpenSplitEditor (idOf cardA)) else openInput), cancel ]
+            for name, openInput, cancel in inputs do
+                let editing = reviewing [ cardA; cardC ] |> step ReviewConfirm |> openInput
+                let answered = step (reviewed (idOf cardA)) editing
+                let card, draft, line = cardAndDraft answered
+                let _, before, _ = cardAndDraft editing
+                Expect.equal (card, draft) (Some (idOf cardA), before) $"{name}: Karte und Entwurf"
+                Expect.equal line (Some (FeedbackOk, "Passt", "Payee v6s7c 2", Some "Rückgängig")) $"{name}: Zeile"
+                Expect.isFalse (reviewCardOf answered).Value.NeedsReview $"{name}: geprüft"
+                let freed = step cancel answered
+                let next, msgs, _ = run ReviewConfirm freed
+                Expect.equal (cardId next) (Some (idOf cardC)) $"{name}: „Passt, weiter“ führt weiter"
+                Expect.isFalse (msgs |> hasMsg (function RunReviewConfirm _ -> true | _ -> false)) $"{name}: ohne zweiten Aufruf"
+                Expect.equal (cardId (step ReviewSkip freed)) (Some (idOf cardC)) $"{name}: „Später“ auch"
+
+        testCase "eine inzwischen geprüfte Karte bleibt beim Neulesen mit offener Eingabe stehen, danach geht es weiter" <| fun () ->
+            for name, openInput, cancel in openInputs (idOf cardA) do
+                let editing = reviewing [ cardA; cardC ] |> openInput
+                let reread fresh = step (ReviewEntryRefreshed (idOf cardA, editing.DetailFor, Ok fresh)) editing
+                let _, before, _ = cardAndDraft editing
+                // Anderswo geprüft und ohne Kategorie: „Passt, weiter“ darf nicht an „Erst Kategorie wählen“ hängen.
+                for fresh in [ { cardA with NeedsReview = false }; { withoutCategory cardA with NeedsReview = false } ] do
+                    let held = reread (Some fresh)
+                    let card, draft, _ = cardAndDraft held
+                    Expect.equal (card, draft) (Some (idOf cardA), before) $"{name}: Karte und Entwurf"
+                    let freed = step cancel held
+                    Expect.isTrue (reviewCanFinish freed (reviewCardOf freed).Value) $"{name}: Knopf frei"
+                    Expect.equal (cardId (step ReviewConfirm freed)) (Some (idOf cardC)) $"{name}: „Passt, weiter“"
+                    Expect.equal (cardId (step ReviewSkip freed)) (Some (idOf cardC)) $"{name}: „Später“"
+                for gone in [ None; Some { cardA with NeedsReview = false; Removal = Some RemovedDeleted } ] do
+                    Expect.equal (cardId (reread gone)) (Some (idOf cardC)) $"{name}: an einer gelöschten Buchung hält nichts"
+
+        testCase "die späte Antwort auf „Rückgängig“ nach dem Verwerfen holt die Karte bei offener Eingabe nicht zurück" <| fun () ->
+            let restoring =
+                reviewing [ dupD; cardA ]
+                |> step ReviewDiscard
+                |> step (ReviewDiscarded (idOf dupD, Ok ()))
+                |> step ReviewUndoLast
+            let editing = restoring |> step (OpenPayeeEdit (idOf cardA))
+            let answered, _, external = run (DiscardedDuplicateRestored (idOf dupD, Ok ())) editing
+            Expect.equal (cardId answered, answered.PayeeEdit) (Some (idOf cardA), editing.PayeeEdit) "Karte und Eingabe"
+            Expect.equal external NoOp "kein Toast"
+            Expect.equal (lineOf answered) (Some (FeedbackOk, "Rückgängig", "Payee v6s7c 1", None)) "die Zeile sagt es"
+            Expect.equal (cardId (step (DiscardedDuplicateRestored (idOf dupD, Ok ())) restoring)) (Some (idOf dupD)) "ohne Eingabe kommt sie zurück"
+
+        testCase "„Erneut“ einer verlorenen Frage bleibt stehen, solange auf derselben Karte eine Eingabe offen ist" <| fun () ->
+            let editing =
+                reviewing [ cardA; cardC ]
+                |> step ReviewAsk
+                |> step (QuestionAnswered (idOf cardA, AskUser lenaUser, Error QuestionAnswerLost))
+                |> step (OpenPayeeEdit (idOf cardA))
+            Expect.equal (cardId editing) (Some (idOf cardA)) "A ist zurück"
+            let after, msgs, _ = run ReviewRetryLast editing
+            Expect.equal (after, msgs) (editing, []) "Zeile und Eingabe bleiben"
+    ]
+
 /// Was das Orakel zu „Lena im Durchgehen“ weiß: Stelle, ob „Lena fragen“ für A läuft, ob „Passt“ für B läuft,
-/// ob auf B das Memo mit Entwurf offen steht.
-type private LenaWalk = { At: int; LenaSent: bool; ConfirmSent: bool; MemoOpen: bool }
+/// ob die gezeigte Karte B schon geprüft ist, ob auf B das Memo mit Entwurf offen steht.
+type private LenaWalk = { At: int; LenaSent: bool; ConfirmSent: bool; Confirmed: bool; MemoOpen: bool }
 
 let private lenaCurrent (w: LenaWalk) = if w.At < lenaIds.Length then Some lenaIds.[w.At] else None
 
@@ -955,14 +1089,22 @@ let private lenaEvents (w: LenaWalk) : (string * Msg list * LenaWalk) list =
           if id = idOf lenaA && not w.LenaSent then
               "Lena A", [ ReviewAsk ], { w with At = w.At + 1; LenaSent = true }
           if id = idOf lenaB && not w.ConfirmSent then
-              "Passt B", [ ReviewConfirm ], { w with ConfirmSent = true }
+              // Mit offenem Memo tut „Passt“ nichts; an der schon geprüften Karte B geht es ohne Aufruf weiter.
+              "Passt B", [ ReviewConfirm ],
+              (if w.MemoOpen then w
+               elif w.Confirmed then { w with At = w.At + 1 }
+               else { w with ConfirmSent = true })
           if id = idOf lenaB && not w.MemoOpen then
               "Memo B", [ ReviewShowDetails; StartMemoEdit (idOf lenaB); MemoEditChanged "Entwurf" ], { w with MemoOpen = true }
-          "Später", [ ReviewSkip ], { w with At = w.At + 1; MemoOpen = false }
+          // Ein offenes Memo hält die Karte auch gegen „Später“ und die „Passt“-Antwort fest (ledger-qbt3r).
+          "Später", [ ReviewSkip ], (if w.MemoOpen then w else { w with At = w.At + 1 })
       | None -> ()
       if w.ConfirmSent then
           let after = { w with ConfirmSent = false }
-          "Passt-Antwort B", [ reviewed (idOf lenaB) ], (if lenaCurrent w = Some (idOf lenaB) then { after with At = w.At + 1; MemoOpen = false } else after)
+          "Passt-Antwort B", [ reviewed (idOf lenaB) ],
+          (if lenaCurrent w <> Some (idOf lenaB) then after
+           elif w.MemoOpen then { after with Confirmed = true }
+           else { after with At = w.At + 1; Confirmed = true })
       if w.LenaSent then
           // Ein offenes Memo hält die Karte fest (Review a3f7eb1d..982bdf79).
           "Lena-Fehler A", [ lenaFailed (idOf lenaA) ], (if w.MemoOpen then { w with LenaSent = false } else { w with LenaSent = false; At = 0 }) ]
@@ -985,7 +1127,7 @@ let lenaWalkTests =
                     if name = "Lena-Fehler A" && w.MemoOpen then heldByMemo <- heldByMemo + 1
                     let model' = msgs |> List.fold (fun m msg -> step msg m) model
                     walk (depth - 1) (name :: path) model' w'
-        walk 6 [] (reviewing [ lenaA; lenaB ]) { At = 0; LenaSent = false; ConfirmSent = false; MemoOpen = false }
+        walk 6 [] (reviewing [ lenaA; lenaB ]) { At = 0; LenaSent = false; ConfirmSent = false; Confirmed = false; MemoOpen = false }
         Expect.isGreaterThan visited 100 "die Aufzählung läuft wirklich"
         Expect.isGreaterThan fromEnd 0 "der Fehler kommt auch in der Endansicht an"
         Expect.isGreaterThan heldByMemo 0 "der Fehler kommt auch bei offenem Memo auf B an"
@@ -1018,7 +1160,6 @@ let answerResultTests =
 
 let private reviewMark (approved: bool) : ReviewMarkState = { IsApproved = approved; ClearedState = ReviewUncleared }
 let private lenaSet (entryId: Guid) : Msg = QuestionAnswered (entryId, AskUser lenaUser, Ok (lenaAsked entryId))
-let private hasMsg (pick: Msg -> bool) (msgs: Msg list) = msgs |> List.exists pick
 
 [<Tests>]
 let lastLineTests =

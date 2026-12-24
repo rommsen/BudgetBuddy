@@ -7,7 +7,7 @@ date: 2026-12-23
 supersedes: [0123]
 superseded_by: []
 amends: [0071]
-related_tasks: [ledger-fkbqw, ledger-g47hp, banking-import-r9tfx, infrastructure-jsys4]
+related_tasks: [ledger-fkbqw, ledger-g47hp, banking-import-r9tfx, infrastructure-jsys4, ledger-qbt3r]
 related_adrs: [0010, 0057, 0071, 0083, 0121, 0122, 0123]
 related_research: []
 ---
@@ -51,8 +51,12 @@ Client nennt.
     Anfragen an beliebige Adressen im Tailnet zu schicken. Endpoint, `p256dh` und `auth` stehen nie in Log oder Fehlertext.
 11. **Der Service Worker bleibt von Workbox erzeugt.** `push-sw.js` kommt über `importScripts` dazu, ohne `fetch`-Listener und nicht im
     Precache. Beide Dateien gehen mit `Cache-Control: no-cache` hinaus.
-12. **Ein Tipp** holt die offene App nach vorn und bittet sie um die Seite; sie bestätigt und navigiert selbst, damit eine
-    angefangene Eingabe bleibt. Ohne Bestätigung navigiert der Worker ihr Fenster, ohne offene App öffnet er eines.
+12. **Ein Tipp** holt die offene App nach vorn und bittet sie um die Seite; sie bestätigt und navigiert selbst. Ist auf
+    Kassenbuch, Durchgehen oder „Fragen an dich“ eine Eingabe an einer Buchung offen (Memo, Betrag, Payee oder Aufteilung) und
+    führt die Nachricht auf eine andere Seite, bestätigt die App ebenso, bleibt aber auf der Seite und zeigt „Seite nicht
+    gewechselt“ mit „Ansehen“. Erst „Ansehen“ wechselt und verwirft den Entwurf (Entscheidung Roman 2026-12-24, ledger-qbt3r).
+    Bis dahin wechselte sie sofort, und der Entwurf ging verloren. Eine angefangene „Neue Buchung“ bleibt beim Seitenwechsel
+    erhalten und hält ihn nicht auf. Ohne Bestätigung navigiert der Worker ihr Fenster, ohne offene App öffnet er eines.
 13. **„An“ steht nur da, wenn der Browser ein Abo hat und der Server genau dieses bestätigt.** Der Browser merkt sich Endpoint und
     Nutzer. Hat er das Abo ersetzt oder verworfen oder gehört das Gerät jemand anderem, zieht der nächste Start der App es nach.
     Einen Handler für `pushsubscriptionchange` gibt es nicht. Kennt nur der Server das Abo nicht mehr, steht „Abo verloren“ da: Ein

@@ -414,4 +414,58 @@ let tapTests =
                 let next, cmd = tapped model
                 Expect.equal (messagesOf cmd) [ State.LedgerMsg Components.Ledger.Types.NewQuestionsNeeded ] "nur nachladen"
                 Expect.equal next.CurrentPage Types.Page.Questions "Seite bleibt"
+
+        // Bug (Bestandsreview 2026-12-24, ledger-qbt3r): der Tipp wechselte sofort die Seite, das schloss das Detail und
+        // verwarf den Entwurf in Memo, Betrag, Payee oder Aufteilung ohne Meldung.
+        testCase "mit offener Eingabe bleibt die Seite, eine neutrale Meldung mit „Ansehen“ wechselt und verwirft den Entwurf" <| fun () ->
+            let entry = QuestionFixture.questionEntry 1
+            let inputs : (string * (Components.Ledger.Types.Model -> Components.Ledger.Types.Model)) list =
+                [ "Memo", fun m -> { m with MemoEdit = Some { MemoEntryId = entry.Id; MemoDraft = "Entwurf" } }
+                  "Betrag", fun m -> { m with AmountEdit = Some (amountEditFor entry) }
+                  "Payee", fun m -> { m with PayeeEdit = Some { PayeeEntryId = entry.Id; PayeeFieldError = None } }
+                  "Aufteilung", fun m -> { m with SplitEditor = Some (Components.Ledger.SplitEditor.startState entry) } ]
+            let bank = Server.Notifications.bankLossTarget
+            let taps =
+                [ Types.Page.Ledger, "#/fragen", Types.Page.Questions
+                  Types.Page.LedgerEntry entry.Id, "#/fragen", Types.Page.Questions
+                  Types.Page.Review, "#/fragen", Types.Page.Questions
+                  Types.Page.Ledger, bank, Types.Page.Overview
+                  Types.Page.Review, bank, Types.Page.Overview
+                  Types.Page.Questions, bank, Types.Page.Overview ]
+            for input, openInput in inputs do
+                for page, route, target in taps do
+                    let name = $"{input}, {page} nach {route}"
+                    let editing = modelOn page |> withLedger (fun m -> openInput { m with DetailFor = Some entry })
+                    let stayed, cmd = State.update (State.NotificationTapped route) editing
+                    Expect.isFalse (messagesOf cmd |> List.exists (function State.NavigateTo _ -> true | _ -> false)) $"{name}: kein Wechsel"
+                    Expect.equal stayed.Ledger editing.Ledger $"{name}: der Entwurf bleibt"
+                    let message = stayed.Feedback.Value
+                    Expect.equal (message.Tone, message.Action, message.Detail) (FeedbackInfo, "Seite nicht gewechselt", Some "Eine Eingabe ist noch offen.") name
+                    Expect.equal (message.Act |> Option.map (fun act -> act.Label)) (Some "Ansehen") $"{name}: Knopf"
+                    let clicked, cmd = State.update (State.FeedbackActClicked message.Id) stayed
+                    let left, cmd = messagesOf cmd |> List.exactlyOne |> fun msg -> State.update msg clicked
+                    Expect.equal (messagesOf cmd) [ State.NavigateTo target ] $"{name}: „Ansehen“ wechselt"
+                    let ledger = left.Ledger
+                    Expect.isTrue
+                        (ledger.MemoEdit.IsNone && ledger.AmountEdit.IsNone && ledger.PayeeEdit.IsNone && ledger.SplitEditor.IsNone)
+                        $"{name}: der Entwurf ist verworfen"
+
+        testCase "endet die Eingabe, bleibt „Ansehen“ ohne den Grund, der nicht mehr stimmt" <| fun () ->
+            let editing = modelOn Types.Page.Review |> withLedger (fun m -> { m with MemoEdit = Some { MemoEntryId = Guid.NewGuid (); MemoDraft = "Entwurf" } })
+            let kept, _ = tapped editing
+            Expect.equal (State.shownFeedback kept) kept.Feedback "mit Eingabe steht der Grund da"
+            let ended = kept |> withLedger (fun m -> { m with MemoEdit = None })
+            let shown = (State.shownFeedback ended).Value
+            Expect.equal (shown.Action, shown.Detail, shown.Act) ("Seite nicht gewechselt", None, kept.Feedback.Value.Act) "ohne Eingabe"
+
+        testCase "„Neue Buchung“, eine Eingabe auf einer verlassenen Seite und eine Nachricht zur gezeigten Seite melden nichts" <| fun () ->
+            let memo m = { m with MemoEdit = Some { MemoEntryId = Guid.NewGuid (); MemoDraft = "Entwurf" } }
+            let capture = modelOn Types.Page.Ledger |> withCapture (fun c -> { c with Form = { c.Form with AmountText = "5" } })
+            for name, model in [ "Neue Buchung", capture; "verlassen", modelOn Types.Page.Budget |> withLedger memo ] do
+                let next, cmd = tapped model
+                Expect.equal (messagesOf cmd) [ State.NavigateTo Types.Page.Questions ] $"{name}: wechselt sofort"
+                Expect.isNone next.Feedback $"{name}: keine Meldung"
+            let next, cmd = tapped (modelOn Types.Page.Questions |> withLedger memo)
+            Expect.equal (messagesOf cmd) [ State.LedgerMsg Components.Ledger.Types.NewQuestionsNeeded ] "Fragen an dich lädt nach"
+            Expect.isNone next.Feedback "keine Meldung"
     ]

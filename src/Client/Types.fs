@@ -439,6 +439,9 @@ type ToastActionKind =
     /// „Ansehen“ nach einem Abruf, bei dem eine Bank nicht abgerufen wurde (banking-import-kxjj1): öffnet das Sheet
     /// „Abrufen“ mit dem Ergebnis, ohne neuen Abruf.
     | ShowFetchResult
+    /// „Ansehen“, wenn BB beim Tipp auf eine Nachricht wegen einer offenen Eingabe auf der Seite blieb (ledger-qbt3r): zur
+    /// Seite der Nachricht, der Entwurf ist verworfen.
+    | LeaveInputFor of Page
 
 /// Die optionale Aktion eines Toasts: Beschriftung und was der Klick auslöst.
 type ToastAction = {
@@ -607,6 +610,18 @@ module FeedbackSlot =
                 | None -> incoming
             | _ -> incoming
         | _ -> incoming
+
+    /// BB blieb beim Tipp auf eine Nachricht auf der Seite, weil dort eine Eingabe offen ist (ledger-qbt3r). Neutral: nichts
+    /// ist gescheitert.
+    let pageKept (id: Guid) (target: Page) : FeedbackMessage =
+        { message id FeedbackInfo "Seite nicht gewechselt" (Some "Eine Eingabe ist noch offen.") with
+            Act = Some { Label = "Ansehen"; Kind = LeaveInputFor target } }
+
+    /// Gehört die Meldung an den Platz im offenen Sheet der Buchung (§7.13 Platz 2)? Dort liegt die Leiste verdeckt.
+    let belongsInEntrySheet (message: FeedbackMessage) : bool =
+        match message.Act with
+        | Some { Kind = LeaveInputFor _ } -> true
+        | _ -> false
 
     /// Ist die Meldung der Hinweis „Neue Version verfügbar.“ der PWA (ADR 0057)?
     let isUpdateNotice (message: FeedbackMessage) : bool =

@@ -2085,6 +2085,9 @@ let private FeedbackDemo () =
                         prop.className "space-y-2"
                         prop.children [
                             Feedback.sheetLine (msg Feedback.Tone.Ok "50,00 € nach Reise" None (Some undo))
+                            // Beim Tipp auf eine Nachricht mit offener Eingabe im Sheet der Buchung, ohne eigene Ansage (ledger-qbt3r).
+                            Feedback.sheetLineSilentWrapping
+                                (msg Feedback.Tone.Info "Seite nicht gewechselt" (Some "Eine Eingabe ist noch offen.") (Some { Label = "Ansehen"; OnClick = ignore }))
                             Feedback.sheetLine (msg Feedback.Tone.Warning Components.Budget.Moves.moveBlockedText None None)
                             Feedback.sheetLine
                                 (msg

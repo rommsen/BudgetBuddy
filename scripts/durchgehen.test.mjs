@@ -21,7 +21,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
-import { mockQuestions, mockReview, REVIEW_QUEUE, stateNamed } from "./layout-states.mjs";
+import { mockQuestions, mockReview, REVIEW_QUEUE, stateNamed, tapNotification } from "./layout-states.mjs";
 import { settle } from "./layout-invariants.mjs";
 import { LENA_ID, rememberUser } from "./user-fixture.mjs";
 
@@ -369,7 +369,7 @@ test("[flow:fragen-an-dich] Am Handy Fragen an dich öffnen, ein Memo schreiben 
 
 // Bei 412 px schließt die Tastatur, sobald das Feld den Fokus verliert. Das Memo ist ein eigenes Sheet: solange es offen ist,
 // hält es den Fokus, auch während „Speichern“ läuft und nach einer Ablehnung.
-test("[fokus] Am Handy behält das Memo der Karte beim Speichern und nach einer Ablehnung den Fokus", async () => {
+test("[fokus] Am Handy behält das Memo der Karte den Fokus, wenn eine Meldung erscheint, beim Speichern und nach einer Ablehnung", async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -390,6 +390,11 @@ test("[fokus] Am Handy behält das Memo der Karte beim Speichern und nach einer 
     await field.tap();
     await field.fill("Für Oma");
     const focused = () => page.evaluate(() => document.activeElement?.matches(".bottom-sheet.active textarea") ?? false);
+    // ledger-qbt3r: der Tipp auf eine Nachricht mitten im Memo meldet sich im Sheet, das Feld behält Fokus und Entwurf.
+    await tapNotification(page, "#/");
+    await sheet.getByRole("button", { name: "Ansehen" }).waitFor();
+    assert.ok(await focused(), "Fokus bleibt, wenn die Meldung erscheint");
+    assert.equal(await field.inputValue(), "Für Oma", "der Entwurf bleibt neben der Meldung");
     await sheet.getByRole("button", { name: "Speichern" }).tap();
     await sheet.locator('[aria-busy="true"]').waitFor();
     assert.ok(await focused(), "Fokus bleibt, solange das Speichern läuft");
