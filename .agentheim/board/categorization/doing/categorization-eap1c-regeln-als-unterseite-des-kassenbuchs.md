@@ -1,7 +1,7 @@
 ---
 id: categorization-eap1c
 title: "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten"
-status: todo
+status: doing
 type: feature
 context: categorization
 created: 2026-12-24

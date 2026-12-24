@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 21:46 -- Batch started: [categorization-eap1c]
+
+**Type:** Work / Batch start
+**Tasks:** categorization-eap1c - "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten"
+**Parallel:** scoped, Roman nannte categorization-eap1c (1 Worker), keine weitere Task bereit
+
+---
+
 ## 2026-12-24 20:07 -- Modeling / Captured: categorization-eap1c - "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten"
 
 **Type:** Modeling / Capture
