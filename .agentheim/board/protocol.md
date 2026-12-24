@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 09:35 -- Modeling / Refined: ledger-qbt3r - Angefangene Eingaben gehen ohne Meldung verloren
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Roman hat entschieden: Eine offene Eingabe sperrt den Kartenwechsel mit Grund, und ein Tipp auf eine Web-Push-Nachricht lässt die Seite stehen und bietet „Ansehen“ an. Kriterien, ADRs und Vorarbeiten ergänzt.
+
+---
+
 ## 2026-12-24 09:06 -- Capture / Captured: ledger-w2gaw - "Rückfrage und Prüfstand an einer Gegenbuchung, die BB ersetzt oder neu anlegt"
 
 **Type:** Capture
