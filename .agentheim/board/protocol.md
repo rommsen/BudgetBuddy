@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 09:06 -- Capture / Captured: ledger-k479r - "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Die Zahl „Ohne Kategorie“, die Übertragsziele, Übersicht, Budget und die Schlange im Durchgehen laden nicht nach jeder Änderung nach.
+
+---
+
 ## 2026-12-24 09:06 -- Capture / Captured: ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren"
 
 **Type:** Capture
