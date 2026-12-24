@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-24 nachts. Zuletzt deployt am 2026-12-23 23:50 auf Romans Auftrag (Stand ecf7ac60, über `scripts/deploy.sh`,
+Zuletzt aktualisiert: 2026-12-24 mittags. Zuletzt deployt am 2026-12-23 23:50 auf Romans Auftrag (Stand ecf7ac60, über `scripts/deploy.sh`,
 Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-backlog-leer` nach
 `/home/roman/budgetbuddy-backups/20261223-234048-vor-backlog-leer.db`): die zehn Tasks aus „2026-12-23 spät abends“ samt Review-Fixes.
 Messzeilen gesichert (19 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261223-2346.log`), alle Container healthy, Egress des
@@ -55,6 +55,15 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-24 (Bestandsreview ledger gebaut, noch nicht deployt):** Auftrag Roman. Bestandsreview ledger mit 45 Befunden in sieben Gruppen
+  (`.agentheim/knowledge/reviews/2026-12-24-ledger.md`), daraus drei Tasks in zwei Wellen, alles auf `main`: ledger-qbt3r (eine offene
+  Eingabe hält die Karte fest, ein Tipp auf eine Nachricht lässt die Seite stehen, 1d313cb6), ledger-w2gaw (die Frage geht auf den Import
+  über, der eine Gegenbuchung ersetzt, 20ce8126) und ledger-k479r (Zahlen, Übertragsziele und Schlangen ziehen nach einer Änderung nach,
+  c9297243). Nach jeder Welle ein Review-Lauf mit Fixes (ed1862df, 6b22fa0c, 5e522240). Endstand 5e522240: VERIFY: PASS (dotnet 7557,
+  node 591), Sweeps 64/64. Prüfliste: Gruppe 89 mit sechs Punkten, davon eine offene Frage („Ansehen“ oder „Neu laden“).
+  **Nächster Schritt:** Deploy auf Romans Auftrag. Danach ledger-t5qsd verfeinern (Betrag oder Payee öffnen verwirft ein offenes Memo). Im
+  Backlog liegen sonst nur die Kann-Sammlungen und banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand:
+  Export und Notizen aus YNAB sichern.
 - **2026-12-23 spät abends (Backlog leer gebaut, deployt um 23:50):** Auftrag Roman, fünf Wellen, alles auf `main`:
   infrastructure-h9xj7 (Prüfung 9 im README-Gate), budgeting-nv1td (Ablehnung geht beim Seitenwechsel nicht mehr verloren),
   infrastructure-wk8wp (deutsche Fehlertexte, Abbruch im Budget gelb), infrastructure-pdp2v (toter Code nach YNAB entfernt),
