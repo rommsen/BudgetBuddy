@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 14:10 -- Review-Lauf: 5ec04089..c375f82e
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-t5qsd (5ec04089..350618a4)
+**Agents:** review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 10, verworfen 6, Rückfrage 1 (Prüfliste), Ticket 0, Kann-Sammlung 0
+**Commits:** 900e4cc0, 19869375, c375f82e
+**Verworfen:** Klicksperre nur beim Aufrufer (die übrigen Bausteine sichern sich auch selbst ab, keine Zeile weniger); „Aufgeteilt“ auf der Karte ohne Knopf (bestand vorher, Grund steht darunter); StartMemoEdit ohne Prüfung der gezeigten Buchung (sehr kleines Fenster, keine dauerhafte Sperre); splitActionMsg ohne Sperre (folgenlos, Baustein und update sperren); Tests zum Speichern von Betrag, Payee und Aufteilung (ältere Tests decken es); genauere Prüfung im Karten-Test nach dem Abbrechen (die Tabelle in LedgerMemoClientTests prüft es)
+**Aus den Sweeps:** erster Lauf 63 von 64, gedämpfter Payee mit 3,34:1 Kontrast, behoben in c375f82e
+**Verifikation:** VERIFY: PASS (dotnet 7569, node 591), Sweeps 64/64 auf c375f82e
+
+---
+
 ## 2026-12-24 13:35 -- Task verified and completed: ledger-t5qsd - "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung"
 
 **Type:** Work / Task completion
