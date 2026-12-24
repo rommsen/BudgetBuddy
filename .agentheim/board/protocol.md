@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-24 09:40 -- Modeling / Refined: ledger-k479r - Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Sechs sichtbare Fehler mit Kriterien, drei Umbauten in die Kann-Sammlung ledger abgetrennt (Punkte 30 bis 32), Abhängigkeit von ledger-qbt3r.
+
+---
+
 ## 2026-12-24 09:35 -- Modeling / Promoted: ledger-qbt3r - "Angefangene Eingaben gehen ohne Meldung verloren"
 
 **Type:** Modeling / Promote

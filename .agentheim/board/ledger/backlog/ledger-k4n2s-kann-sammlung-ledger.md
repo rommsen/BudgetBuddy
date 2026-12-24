@@ -76,6 +76,9 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 27. G6, Tests: Bobs Drosselung und Obergrenze an `liveDeps` ohne Test, `withChangedEntries` ohne Test für das gescheiterte Lesen, doppelte Fälle aus der Zeit mit YNAB streichen.
 28. G7, Vereinfachen: `YnabError`-Fälle, `ByUser` und `PresetNeedsReview` ohne Erzeuger, Quick-Add-Konto auf zwei Wegen, Prüfvermerk und Rückfrage in vier fast gleichen Abläufen, `Loadable<'T>` statt acht Zählern, dazu drei Kleinigkeiten.
 29. G4, Rückmeldung: Im Durchgehen am Handy liegt die Meldungsleiste über der Fußzeile und je nach Höhe über „Passt, weiter“ (`.review-page-fit`), ein gescheiterter Prüfvermerk steht gelb statt rot und nach einem Wisch doppelt, dazu vier kleinere Punkte zu Fehlertexten und „Erneut versuchen“.
+30. `QuestionCounts` nur vom Server nehmen, das Mitzählen im Client samt `questionRunning` und `recountAfterReread` entfällt (rund 60 Zeilen, geschätzt). Der Zähler zählte schon einmal doppelt.
+31. `RunRefreshEntry`, `RunRereadQuestion` und `RunReviewRefresh` zu einem Weg zusammenlegen (rund 50 Zeilen, geschätzt, Risiko mittel).
+32. Übertragsziele aus `model.Accounts` filtern, `getTransferTargets` und `TransferTargetView` streichen (rund 120 Zeilen, geschätzt). Die Ziele stünden dann nach Name, außer `getLedgerAccounts` liefert die heutige Reihenfolge.
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
