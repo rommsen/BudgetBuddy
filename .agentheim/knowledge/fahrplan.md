@@ -2351,6 +2351,20 @@ jede Arbeit bremst.
 - Weitere Reports (Roman, 2026-12-04): die Aufteilung der Ausgaben als Anteile (YNABs „Spending Breakdown“) nutzt er
   selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) ist da
   (`ledger-xk67j`, erledigt 2026-12-22, ADR 0117), der Immobilienkredit später. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
+- Report „Veränderung“ (Roman, 2026-12-26): wofür mehr und weniger ausgegeben wurde als in denselben Monaten davor, mit
+  Ursache. Als `budgeting-cjv3s` (Lesesicht) und `budgeting-s0shb` (Seite) im Backlog, nächster Schritt ist die Skizze.
+- Ideen für weitere Reports (Roman, 2026-12-26), nur festgehalten, kein Ticket:
+  - Feste Kosten: was das Leben je Monat fest kostet, Jahresbeiträge als Zwölftel, daneben der bewegliche Rest und wie viele
+    Monate das Geld im Budget die festen Kosten deckt. Offen: was als fest gilt (Vorschlag: Kategorien mit laufendem
+    Steckbrief, dazu eine Handauswahl).
+  - Verträge im Preisverlauf: Jahreskosten je Steckbrief seit Beginn, letzte Erhöhung und nächster Kündigungstermin. Sauber nur,
+    wo eine Kategorie genau einem Vertrag entspricht.
+  - Gespart oder Kursgewinn: die Veränderung des Vermögens getrennt nach Einzahlungen und Kursbewegung. Braucht einige Monate
+    Depotbestände.
+  - Wo das Budget nicht hält: welche Kategorien Roman regelmäßig durch Verschieben auffüllt und welche das Geld hergeben.
+    Braucht einige Monate Bewegungen in BB. „Targets prüfen“ vergleicht nur Target und Ausgaben.
+  - Das Jahr als Muster: Kategorie × Kalendermonat über alle Jahre, welche Monate immer teuer sind. Nur Rückblick, Prognosen
+    bleiben Nicht-Ziel der Vision.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
   Die erwartete Einnahme braucht Betrag und Datum (Kindergeld am 15.). YNABs „Expected Income“ ist nach den Quellen
   nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen vermutlich nicht.

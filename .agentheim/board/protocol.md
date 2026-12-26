@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-26 14:16 -- Modeling / Captured: budgeting-s0shb - "Report „Veränderung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Dritter Report „Veränderung“ auf der Seite Reports. Nächster Schritt ist die Skizze. Fünf weitere Report-Ideen stehen im Fahrplan unter „Danach, bei Bedarf“.
+
+---
+
+## 2026-12-26 14:16 -- Modeling / Captured: budgeting-cjv3s - "Lesesicht „Veränderung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Lesesicht für den Report „Veränderung“: Ausgaben je Kategorie gegen dieselben Monate davor, Differenz und Ursache. Mit Roman verfeinert (freier Zeitraum, beide Richtungen, Einzelkäufe benennen), bleibt bis zur Skizze im Backlog.
+
+---
+
 ## 2026-12-24 23:37 -- Work session ended
 
 **Type:** Work / Session end
