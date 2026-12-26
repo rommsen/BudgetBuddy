@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-25. Zuletzt deployt am 2026-12-25 00:01 auf Romans Auftrag (Stand 0744aaa2, über
+Zuletzt aktualisiert: 2026-12-26. Zuletzt deployt am 2026-12-25 00:01 auf Romans Auftrag (Stand 0744aaa2, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, nur Client geändert): categorization-eap1c samt Review-Fixes.
 Messzeilen gesichert (5 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261224-2358.log`), alle Container healthy, Egress des
 Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, nicht nach GitHub gepusht. Davor am 2026-12-24 14:30 auf Romans Auftrag (Stand 30f0e207, über
@@ -63,6 +63,14 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-26 (Report „Ausgabenentwicklung“, nicht deployt):** Auftrag Roman. Aus sechs Report-Ideen eine gewählt, skizziert und gebaut:
+  budgeting-cjv3s (Lesesicht: Vergleich und Ursachen je Kategorie, f6256392) und budgeting-s0shb (Seite, dritter Tab der Reports,
+  9ec139f3), beide PASS im ersten Anlauf. ADR 0115 (Reports in der Navigation) per Nachtrag geändert. Zwei Review-Läufe mit drei
+  Fix-Commits (bdb7b02f, f98e7ca3, 3813807a), darunter „neu“ und „weggefallen“ bei Kategorien mit nur einer Erstattung. Sweeps 64/64 auf
+  50355ec8. **Offen:** Das Gate auf dem Endstand ist rot, nur wegen `scripts/nachrichten.test.mjs` (7 von 595): Am Mac war niemand
+  grafisch angemeldet, ohne Anmeldung zeigt Chromium keine Benachrichtigungen; auf bc3e6cbd, vorher grün, scheitern sie dann auch.
+  Prüfliste: Gruppe 91 mit fünf Punkten, davon zwei Fragen.
+  **Nächster Schritt:** Am Mac anmelden, `BB_VERIFY_FULL=1 ./verify.sh` wiederholen, dann Review-Lauf und Session-Ende protokollieren.
 - **2026-12-24 nachts (Regeln als eigene Seite, deployt am 25.12. um 00:01):** Auftrag Roman. categorization-eap1c (Regeln raus aus den Tabs des
   Kassenbuchs) erfasst und gebaut (06123cb5): „Regeln“ ist ein Knopf im Kopf des Kassenbuchs und öffnet eine Unterseite mit „Zurück“, bei
   einem Wertpapierkonto fehlt er, Tabs gibt es nur noch dort. ADR 0087 Punkt 9 (Orte) per Nachtrag geändert. Review-Lauf mit drei
