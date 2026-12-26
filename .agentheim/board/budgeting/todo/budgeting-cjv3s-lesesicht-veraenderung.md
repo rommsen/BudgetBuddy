@@ -1,7 +1,7 @@
 ---
 id: budgeting-cjv3s
-title: "Lesesicht „Veränderung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
-status: backlog
+title: "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-26
@@ -61,7 +61,8 @@ der Ausgaben ohne Erstattungen, geteilt durch ihre Anzahl.
       `getIncomeExpenseReport`. Test gegen dieselben Buchungen, mit Split, Erstattung, gelöschter Buchung und Übertrag über die
       Budget-Grenze.
 - [ ] Die Differenzen aller Zeilen ergeben zusammen die Differenz der Summen. Property-Test.
-- [ ] Die drei Teile der Zerlegung ergeben D. Property-Test.
+- [ ] Greift Regel 5, trägt die Zeile die drei Teile der Zerlegung in Euro, auf Cent gerundet und so, dass sie zusammen D
+      ergeben. Property-Test.
 - [ ] Vergleichszeitraum: Tests für 1, 12, 13, 24 und 25 Monate und über einen Jahreswechsel.
 - [ ] Jede Regel der Ursache hat einen Test, dazu ihre Grenzen: genau die Hälfte und 1 Cent darunter, 5 und 6 Ausgaben,
       genau ein Drittel, Jahresbeitrag in beiden Zeiträumen, Abnahme durch einen großen Kauf im Vergleichszeitraum, D = 0.
@@ -75,8 +76,7 @@ der Ausgaben ohne Erstattungen, geteilt durch ihre Anzahl.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Noch nicht bereit für `todo/`: Die Skizze zu budgeting-s0shb legt fest, was das Panel zeigt, und damit den Vertrag. Nach Romans
-  Freigabe die Felder abgleichen, dann promoten.
+- Vorlage der Seite: `design/skizzen/budgeting-s0shb/`. Alles, was Liste und Panel dort zeigen, kommt aus dieser Antwort.
 - Bausteine: `Ledger.QueryHandlers.getMonthlyActivityByCategory` liefert nur Monatssummen. Für Anzahl und Ø fehlen Anteile je
   Buchung; das Vorbild ist `getPayeeSharesByMonth`, geladen über `loadCategoriesEntries` und `loadBudgetCategoryEntries`.
   Gruppen und Reihenfolge aus `reportGroupsOf`.

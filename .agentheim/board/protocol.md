@@ -5,6 +5,23 @@ Newest entries on top.
 
 ---
 
+## 2026-12-26 15:59 -- Modeling / Promoted: budgeting-cjv3s - "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-26 15:59 -- Modeling / Refined: budgeting-cjv3s, budgeting-s0shb - Report „Ausgabenentwicklung“
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** budgeting-cjv3s todo, budgeting-s0shb backlog (wartet auf budgeting-cjv3s)
+**Summary:** Skizze gebaut und mit Roman entschieden: Name „Ausgabenentwicklung“, drei Tabs, kein Kategorienfilter, mehr ausgegeben gelb, weniger grün. Kriterien je sichtbarem Element ergänzt, Lesesicht liefert die Teile der Zerlegung in Euro.
+
+---
+
 ## 2026-12-26 14:16 -- Modeling / Captured: budgeting-s0shb - "Report „Veränderung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
 
 **Type:** Modeling / Capture

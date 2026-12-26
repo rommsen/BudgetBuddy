@@ -2351,8 +2351,9 @@ jede Arbeit bremst.
 - Weitere Reports (Roman, 2026-12-04): die Aufteilung der Ausgaben als Anteile (YNABs „Spending Breakdown“) nutzt er
   selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) ist da
   (`ledger-xk67j`, erledigt 2026-12-22, ADR 0117), der Immobilienkredit später. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
-- Report „Veränderung“ (Roman, 2026-12-26): wofür mehr und weniger ausgegeben wurde als in denselben Monaten davor, mit
-  Ursache. Als `budgeting-cjv3s` (Lesesicht) und `budgeting-s0shb` (Seite) im Backlog, nächster Schritt ist die Skizze.
+- Report „Ausgabenentwicklung“ (Roman, 2026-12-26): wofür mehr und weniger ausgegeben wurde als in denselben Monaten davor, mit
+  Ursache. Als `budgeting-cjv3s` (Lesesicht) und `budgeting-s0shb` (Seite) verfeinert, die Lesesicht in
+  `todo/`, die Seite im Backlog, bis die Lesesicht fertig ist. Skizze unter `design/skizzen/budgeting-s0shb/`.
 - Ideen für weitere Reports (Roman, 2026-12-26), nur festgehalten, kein Ticket:
   - Feste Kosten: was das Leben je Monat fest kostet, Jahresbeiträge als Zwölftel, daneben der bewegliche Rest und wie viele
     Monate das Geld im Budget die festen Kosten deckt. Offen: was als fest gilt (Vorschlag: Kategorien mit laufendem
