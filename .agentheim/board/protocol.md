@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-26 16:01 -- Batch started: [budgeting-cjv3s]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-cjv3s - "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
+**Parallel:** scoped — Auftrag Roman „Bau“: erst budgeting-cjv3s, nach dem Review-Lauf budgeting-s0shb
+
+---
+
 ## 2026-12-26 15:59 -- Modeling / Promoted: budgeting-cjv3s - "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
 
 **Type:** Modeling / Promote

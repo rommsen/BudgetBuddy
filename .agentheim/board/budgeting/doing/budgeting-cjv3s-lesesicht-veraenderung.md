@@ -1,7 +1,7 @@
 ---
 id: budgeting-cjv3s
 title: "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-26
