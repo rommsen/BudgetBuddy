@@ -26,10 +26,9 @@ let private periodMenu (model: Model) (dispatch: Msg -> unit) : PeriodMenu.Props
       OnClose = fun () -> dispatch CloseMenu }
 
 let private periodRow (desktop: bool) (model: Model) (dispatch: Msg -> unit) : ReactElement =
-    let first, last = rangeOf model
     PeriodMenu.row
         { Desktop = desktop
-          Span = spanText first last
+          Span = rangeText (rangeOf model)
           Menu = periodMenu model dispatch
           CanEarlier = canShiftEarlier model
           CanLater = canShiftLater model
@@ -54,7 +53,7 @@ let private barClass (section: TrendSection) : string =
 
 /// Die Karte „Ausgaben insgesamt“: die Differenz bleibt neutral.
 let private totalCard (model: Model) (report: SpendingTrendReport) : ReactElement =
-    let span side = let first, last = sideRange model side in spanText first last
+    let span side = rangeText (sideRange model side)
     Html.section [
         prop.custom ("data-testid", "change-total")
         prop.ariaLabel "Ausgaben insgesamt"
@@ -128,7 +127,7 @@ let private listRow (section: TrendSection) (largest: decimal) (selected: string
                         prop.className "hidden h-2.5 md:block"
                         prop.children [
                             Html.span [
-                                prop.className $"block h-2.5 rounded-[3px] {barClass section}"
+                                prop.className $"block h-2.5 min-w-0.5 rounded-[3px] {barClass section}"
                                 prop.style [ style.width (length.percent (barWidth largest (abs row.Difference.Amount))) ]
                             ]
                         ]
@@ -183,10 +182,17 @@ let private sectionCard (testId: string) (title: string) (section: TrendSection)
 // Einzelheiten einer Kategorie
 // ============================================
 
+/// „davor“ oder „jetzt“ vor einem Betrag, nur für den Screenreader: er liest die Spaltenköpfe nicht mit.
+let private spokenSide (now: bool) : ReactElement =
+    Html.span [ prop.className "sr-only"; prop.text (if now then "jetzt " else "davor ") ]
+
 let private compareTable (row: SpendingTrendRow) : ReactElement =
     let cell (now: bool) (text: string) =
         let tone = if now then Colors.textPrimary else Colors.textMuted
-        Html.span [ prop.className $"text-right {Fonts.mono} tabular-nums whitespace-nowrap {tone}"; prop.text text ]
+        Html.span [
+            prop.className $"text-right {Fonts.mono} tabular-nums whitespace-nowrap {tone}"
+            prop.children [ spokenSide now; Html.text text ]
+        ]
     Html.div [
         prop.custom ("data-testid", "change-compare")
         prop.className "flex flex-col"
@@ -238,21 +244,18 @@ let private largeBookingBlock (row: SpendingTrendRow) (dispatch: Msg -> unit) : 
     match largeBooking row with
     | None -> Html.none
     | Some booking ->
-        let payee = booking.Payee |> Option.defaultValue NoPayeeText
-        let amount = moneyText booking.Amount
-        let day = entryDateText booking.Date + string booking.Date.Year
         Html.div [
             prop.className "flex flex-col gap-1"
             prop.children [
-                Html.span [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text "Die große Buchung" ]
-                Report.drillEntryFluid
+                Html.span [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text booking.Heading ]
+                Report.drillEntry
                     "change-single"
                     { Key = string booking.EntryId
-                      Date = entryDateText booking.Date
-                      Payee = payee
-                      Amount = amount
+                      Date = booking.Day
+                      Payee = booking.Payee
+                      Amount = booking.Amount
                       Tone = Money.Outgoing
-                      Label = $"{payee}, {amount}, {day}, im Kassenbuch öffnen"
+                      Label = booking.Label
                       OnClick = fun () -> dispatch (OpenBooking booking.EntryId) }
             ]
         ]
@@ -272,7 +275,10 @@ let private monthsBlock (report: SpendingTrendReport) (row: SpendingTrendRow) : 
         Html.span [ prop.className $"block h-1.5 rounded-[3px] {barTone now}"; prop.style [ style.width (length.percent width) ] ]
     let amount (now: bool) (text: string) =
         let tone = if now then Colors.textPrimary else Colors.textMuted
-        Html.span [ prop.className $"text-right {Fonts.mono} tabular-nums whitespace-nowrap {tone}"; prop.text text ]
+        Html.span [
+            prop.className $"text-right {Fonts.mono} tabular-nums whitespace-nowrap {tone}"
+            prop.children [ spokenSide now; Html.text text ]
+        ]
     Html.div [
         prop.custom ("data-testid", "change-months")
         prop.className "flex flex-col gap-1"
@@ -330,8 +336,8 @@ let private detail (model: Model) (report: SpendingTrendReport) (row: SpendingTr
       Html.div [
           prop.className "flex flex-col"
           prop.children [
-              Report.ledgerLinkFluid "change-ledger-now" (ledgerText model SideNow) (fun () -> dispatch (ShowInLedger SideNow))
-              Report.ledgerLinkFluid "change-ledger-before" (ledgerText model SideBefore) (fun () -> dispatch (ShowInLedger SideBefore))
+              Report.ledgerLink "change-ledger-now" (ledgerText model SideNow) (fun () -> dispatch (ShowInLedger SideNow))
+              Report.ledgerLink "change-ledger-before" (ledgerText model SideBefore) (fun () -> dispatch (ShowInLedger SideBefore))
           ]
       ] ]
 
@@ -381,7 +387,7 @@ let private skeleton () : ReactElement =
         prop.ariaBusy true
         prop.className "flex flex-col gap-4"
         prop.children [
-            block "h-[176px] rounded-xl md:h-[122px]"
+            block "h-[190px] rounded-xl md:h-[122px]"
             block "-mx-4 h-[560px] md:mx-0 md:rounded-xl"
         ]
     ]

@@ -155,7 +155,8 @@ let shifted (direction: int) (model: Model) : Period =
 // Texte des Kopfs und leere Zustände
 // ============================================
 
-let private rangeText (first: MonthIndex, last: MonthIndex) : string = spanText first last
+/// Ein Zeitraum aus zwei Monaten als Text (`spanText`).
+let rangeText (first: MonthIndex, last: MonthIndex) : string = spanText first last
 
 /// Der Satz unter dem Zeitraum: „Dez 2025 – Nov 2026 gegen Dez 2024 – Nov 2025. Dezember läuft und zählt nicht mit.“ Beginnt
 /// das Kassenbuch mitten im Vergleichszeitraum, dazu „Buchungen gibt es erst ab Mär 2025.“
@@ -180,7 +181,7 @@ let emptyText (model: Model) (report: SpendingTrendReport) : EmptyText option =
     | Some start when start > snd before ->
         Some
             { Title = "Noch nichts zu vergleichen"
-              Reason = $"BBs erste Buchung ist vom {shortMonthYear start}. Für {rangeText before} gibt es keine Buchungen." }
+              Reason = $"Buchungen gibt es erst ab {shortMonthYear start}, für {rangeText before} keine." }
     | _ when report.Rows.IsEmpty ->
         Some { Title = "Keine Ausgaben"; Reason = $"Weder für {rangeText range} noch für {rangeText before} gibt es Ausgaben." }
     | _ -> None
@@ -194,8 +195,8 @@ let private euro (amount: decimal) : Money = { Amount = amount; Currency = "EUR"
 /// Die Differenz aller Ausgaben, jetzt minus davor.
 let totalDifference (report: SpendingTrendReport) : Money = euro (report.SumNow.Amount - report.SumBefore.Amount)
 
-/// „11,6 % mehr als im Zeitraum davor“, kaufmännisch auf eine Stelle. Liegt die Summe davor nicht über 0, gibt es keinen
-/// Anteil und keine Zeile.
+/// „11,6 % mehr als im Zeitraum davor“, kaufmännisch auf eine Stelle; rundet eine Differenz auf 0,0 %, steht „fast so viel“.
+/// Liegt die Summe davor nicht über 0, gibt es keinen Anteil und keine Zeile.
 let percentText (report: SpendingTrendReport) : string option =
     let before = report.SumBefore.Amount
     let difference = (totalDifference report).Amount
@@ -204,7 +205,8 @@ let percentText (report: SpendingTrendReport) : string option =
     else
         let tenths = int (roundHalfUp (abs difference * 1000m / before))
         let direction = if difference > 0m then "mehr" else "weniger"
-        Some (Money.formatCount (tenths / 10) + "," + string (tenths % 10) + " % " + direction + " als im Zeitraum davor")
+        if tenths = 0 then Some "fast so viel wie im Zeitraum davor"
+        else Some (Money.formatCount (tenths / 10) + "," + string (tenths % 10) + " % " + direction + " als im Zeitraum davor")
 
 // ============================================
 // Abschnitte und Zeilen
@@ -290,13 +292,16 @@ let private driverFigures (category: ComparedCategory) (driver: SpendingDriver) 
     | ByRefunds -> Some $"{moneyText category.BookingsNow.Refunded} statt {moneyText category.BookingsBefore.Refunded}"
 
 /// Die Ursache einer Zeile in Worten, `None` bei „Ohne Kategorie“. Ein Teil allein nennt seine Zahlen, mehrere stehen mit
-/// „und“ nebeneinander, der größte zuerst.
+/// „und“ nebeneinander, der größte zuerst. Eine Kategorie, die nur in einem der Zeiträume Erstattungen und keine Ausgaben
+/// hat, steht mit umgekehrter Richtung da und heißt nicht „neu“ oder „weggefallen“.
 let causeText (row: SpendingTrendRow) : string option =
     let more = sectionOf row = MoreSpent
     row.Category
     |> Option.map (fun category ->
         match category.Cause with
-        | NewCategory -> "neu, davor keine Buchung"
+        | NewCategory when more -> "neu, davor keine Buchung"
+        | NewCategory -> "nur Erstattungen, davor keine Buchung"
+        | EndedCategory when more -> "davor nur Erstattungen, jetzt keine Buchung"
         | EndedCategory -> "weggefallen, jetzt keine Buchung"
         | MainlyOneBooking booking when more -> $"vor allem eine Buchung: {moneyText booking.Amount}"
         | MainlyOneBooking booking -> $"davor eine große Buchung: {moneyText booking.Amount}"
@@ -311,9 +316,9 @@ let causeText (row: SpendingTrendRow) : string option =
             | [ first; second ] -> $"{driverText more first} und {driverText more second}"
             | first :: rest -> driverText more first + ", " + (rest |> List.map (driverText more) |> String.concat " und "))
 
-/// Was der Screenreader an einer Zeile liest: „Lebensmittel, +1.466,21 €, mehr je Buchung und öfter“.
+/// Was der Screenreader an einer Zeile liest: „Lebensmittel, Alltag, +1.466,21 €, mehr je Buchung und öfter“.
 let rowLabel (row: SpendingTrendRow) : string =
-    [ Some row.Name; Some (changeText row.Difference); causeText row ] |> List.choose id |> String.concat ", "
+    [ Some row.Name; row.Category |> Option.map (fun c -> c.Group); Some (changeText row.Difference); causeText row ] |> List.choose id |> String.concat ", "
 
 // ============================================
 // Einzelheiten einer Zeile
@@ -362,10 +367,22 @@ let causeParts (row: SpendingTrendRow) : (string * string) list =
             (if driver = ByCount then $"{text} gebucht" else text), changeText part)
     | _ -> []
 
-/// Die Buchung, die den Unterschied vor allem ausmacht, für „Die große Buchung“.
-let largeBooking (row: SpendingTrendRow) : DominantBooking option =
+/// „Die große Buchung“: die Buchung, die den Unterschied vor allem ausmacht. Die Überschrift nennt Monat und Jahr, weil sie
+/// aus beiden Zeiträumen stammen kann. `Label` liest der Screenreader.
+type LargeBooking = { EntryId: Guid; Heading: string; Day: string; Payee: string; Amount: string; Label: string }
+
+let largeBooking (row: SpendingTrendRow) : LargeBooking option =
     match row.Category with
-    | Some { Cause = MainlyOneBooking booking } -> Some booking
+    | Some { Cause = MainlyOneBooking booking } ->
+        let payee = booking.Payee |> Option.defaultValue NoPayeeText
+        let amount, day = moneyText booking.Amount, entryDateText booking.Date
+        Some
+            { EntryId = booking.EntryId
+              Heading = $"Die große Buchung, {monthLabel (monthKeyOf (monthIndexOfDay booking.Date))}"
+              Day = day
+              Payee = payee
+              Amount = amount
+              Label = $"{payee}, {amount}, {day}{booking.Date.Year}, im Kassenbuch öffnen" }
     | _ -> None
 
 /// Ein Monat in „Je Monat“: Name, Jahr (nur über zwölf Monate, am ersten und an jedem Januar), beide Beträge und die Längen

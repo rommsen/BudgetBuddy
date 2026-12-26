@@ -3435,8 +3435,8 @@ let private ReportDemo () =
                             prop.children [
                                 Report.drillHead "Alltag · November 2026" "Essen auswärts" ignore
                                 Report.drillAmount "312,40 €" (Some ("171,78 € über Ø 140,62 €", true))
-                                Report.drillEntries false entries
-                                Report.ledgerLink false "Im Kassenbuch zeigen →" ignore
+                                Report.drillEntries entries
+                                Report.ledgerLink "report-drill-ledger" "Im Kassenbuch zeigen →" ignore
                             ]
                         ]
                         Html.div [
@@ -3449,8 +3449,8 @@ let private ReportDemo () =
                                     month "dez" "Dez · läuft" true "31,00" 10.0 false false
                                 ]
                                 Report.monthEntriesHead "November · 6 Buchungen" (Some ("171,78 € über Ø", true))
-                                Report.drillEntries true entries
-                                Report.ledgerLink true "Alle 6 im Kassenbuch zeigen →" ignore
+                                Report.drillEntries entries
+                                Report.ledgerLink "report-drill-ledger" "Alle 6 im Kassenbuch zeigen →" ignore
                             ]
                         ]
                     ]
@@ -3467,7 +3467,7 @@ let private ReportDemo () =
                         Report.trendHead "Wohnen" "Haushaltsgeräte" ignore
                         Report.trendAmount "demo-trend-more" Report.SpentMore "+748,16 €" "mehr als davor"
                         Report.trendAmount "demo-trend-less" Report.SpentLess "-492,22 €" "weniger als davor"
-                        Report.drillEntryFluid
+                        Report.drillEntry
                             "demo-trend-entry"
                             { Key = "1"
                               Date = "14.06."
@@ -3476,9 +3476,10 @@ let private ReportDemo () =
                               Tone = Money.Outgoing
                               Label = "Elektro Beispiel, 649,00 €"
                               OnClick = ignore }
-                        Report.ledgerLinkFluid "demo-trend-ledger" "Dez 2025 – Nov 2026 im Kassenbuch zeigen →" ignore
+                        Report.ledgerLink "demo-trend-ledger" "Dez 2025 – Nov 2026 im Kassenbuch zeigen →" ignore
                     ]
                 ]
+                Card.emptyStatePlain "demo-trend-empty" "Noch nichts zu vergleichen" "Buchungen gibt es erst ab Jan 2026, für Dez 2024 – Nov 2025 keine."
             ]
         ]
     ]

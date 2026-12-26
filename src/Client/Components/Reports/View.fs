@@ -118,7 +118,7 @@ let private entriesBlock (incomeCategory: System.Guid option) (shell: DrillShape
     | Loading -> Loading.txListSkeleton 3
     | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch (RetryDrill incomeCategory)))
     | Success { Lines = [] } -> Card.noEntriesInMonth "report-drill-empty" Card.NoEntriesInline
-    | Success entries -> Report.drillEntries (shell = DrillSheet) (entryLines dispatch (shownEntries shell entries.Lines))
+    | Success entries -> Report.drillEntries (entryLines dispatch (shownEntries shell entries.Lines))
 
 /// Das Panel am PC (Board B): Kopf, Betrag mit Satz zum Ø, die Buchungen, „Im Kassenbuch zeigen →“. Nicht modal: die
 /// Tabelle daneben bleibt bedienbar.
@@ -132,7 +132,7 @@ let private drillPanel (incomeCategory: System.Guid option) (report: IncomeExpen
                 Report.drillAmount (euroText amount) (deviationText true amount row.Figures.Average (isOutlierIn row drill.Month))
                 entriesBlock incomeCategory DrillPanel drill dispatch
                 if canShowInLedger drill then
-                    Report.ledgerLink false PanelLedgerText (fun () -> dispatch ShowDrillInLedger)
+                    Report.ledgerLink "report-drill-ledger" PanelLedgerText (fun () -> dispatch ShowDrillInLedger)
             ]
         ]
     ]
@@ -170,7 +170,7 @@ let private drillSheetBody (incomeCategory: System.Guid option) (model: Model) (
                 (deviationText false amount row.Figures.Average (isOutlierIn row drill.Month))
             entriesBlock incomeCategory DrillSheet drill dispatch
             if canShowInLedger drill then
-                Report.ledgerLink true (sheetLedgerText count) (fun () -> dispatch ShowDrillInLedger)
+                Report.ledgerLink "report-drill-ledger" (sheetLedgerText count) (fun () -> dispatch ShowDrillInLedger)
         ]
     ]
 

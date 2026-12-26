@@ -353,7 +353,7 @@ let emptyStatePlain (testId: string) (title: string) (description: string) : Rea
         prop.className "rounded-xl bg-surface-card border border-border-default border-dashed p-8 md:p-12 text-center"
         prop.children [
             Html.h2 [ prop.className "text-lg font-semibold text-text-secondary mb-2"; prop.text title ]
-            Html.p [ prop.className "text-sm text-text-muted/70 mb-4 max-w-sm mx-auto"; prop.text description ]
+            Html.p [ prop.className "text-sm text-text-muted mb-4 max-w-sm mx-auto"; prop.text description ]
         ]
     ]
 

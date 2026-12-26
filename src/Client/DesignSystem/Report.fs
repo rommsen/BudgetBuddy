@@ -684,46 +684,39 @@ let drillEntryAmountClass (tone: Money.EntryTone) : string =
     | Money.Incoming -> $"font-mono tabular-nums whitespace-nowrap font-semibold {Colors.successSoft}"
     | _ -> $"font-mono tabular-nums whitespace-nowrap font-medium {Colors.textPrimary}"
 
-/// Die Buchungen eines Betrags: Raster aus Datum (52 px, Mono, gedämpft), Payee (gekürzt) und Betrag (Mono), Linie
-/// unten. Am PC 40 px hoch in 13 px, am Handy (`touch`) 48 px in 14 px (Trefferfläche §4).
-let drillEntries (touch: bool) (lines: DrillEntryLine list) : ReactElement =
-    Html.ul [
-        prop.custom ("data-testid", "report-drill-entries")
-        prop.className "flex flex-col"
+/// Eine Buchung als Knopf: Raster aus Datum (52 px, Mono, gedämpft), Payee (gekürzt) und Betrag (Mono), Linie unten. Im
+/// Sheet 48 px in 14 px (Trefferfläche §4), ab `xl` im Panel 40 px in 13 px.
+let drillEntry (testId: string) (line: DrillEntryLine) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel line.Label
+        prop.className
+            $"grid h-12 w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border-subtle text-left {FontSizes.compactFromXl} cursor-pointer touch-manipulation hover:bg-surface-hover xl:h-10"
+        prop.onClick (fun _ -> line.OnClick ())
         prop.children [
-            for line in lines do
-                Html.li [
-                    prop.key line.Key
-                    prop.children [
-                        Html.button [
-                            prop.type' "button"
-                            prop.custom ("data-testid", "report-drill-entry")
-                            prop.ariaLabel line.Label
-                            prop.className (
-                                "grid w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border-subtle text-left cursor-pointer touch-manipulation hover:bg-surface-hover "
-                                + (if touch then $"h-12 {FontSizes.sm}" else $"h-10 {FontSizes.compact}")
-                            )
-                            prop.onClick (fun _ -> line.OnClick ())
-                            prop.children [
-                                Html.span [ prop.className "font-mono text-xs text-text-muted"; prop.text line.Date ]
-                                Html.span [ prop.className "truncate text-text-primary"; prop.title line.Payee; prop.text line.Payee ]
-                                Html.span [ prop.className (drillEntryAmountClass line.Tone); prop.text line.Amount ]
-                            ]
-                        ]
-                    ]
-                ]
+            Html.span [ prop.className "font-mono text-xs text-text-muted"; prop.text line.Date ]
+            Html.span [ prop.className "truncate text-text-primary"; prop.title line.Payee; prop.text line.Payee ]
+            Html.span [ prop.className (drillEntryAmountClass line.Tone); prop.text line.Amount ]
         ]
     ]
 
-/// Der Weg ins Kassenbuch („Im Kassenbuch zeigen →“): Text im Akzent ohne Rahmen. Am Handy (`touch`) 48 px hoch in 14 px.
-let ledgerLink (touch: bool) (text: string) (onClick: unit -> unit) : ReactElement =
+/// Die Buchungen eines Betrags untereinander, je Zeile `drillEntry`.
+let drillEntries (lines: DrillEntryLine list) : ReactElement =
+    Html.ul [
+        prop.custom ("data-testid", "report-drill-entries")
+        prop.className "flex flex-col"
+        prop.children [ for line in lines -> Html.li [ prop.key line.Key; prop.children [ drillEntry "report-drill-entry" line ] ] ]
+    ]
+
+/// Der Weg ins Kassenbuch („Im Kassenbuch zeigen →“): Text im Akzent ohne Rahmen, im Sheet 48 px in 14 px, ab `xl` im Panel
+/// 32 px in 13 px.
+let ledgerLink (testId: string) (text: string) (onClick: unit -> unit) : ReactElement =
     Html.button [
         prop.type' "button"
-        prop.custom ("data-testid", "report-drill-ledger")
-        prop.className (
-            "self-start inline-flex items-center text-left text-accent cursor-pointer touch-manipulation hover:underline "
-            + (if touch then $"min-h-12 {FontSizes.sm}" else $"min-h-8 {FontSizes.compact}")
-        )
+        prop.custom ("data-testid", testId)
+        prop.className
+            $"inline-flex min-h-12 items-center self-start text-left {FontSizes.compactFromXl} text-accent cursor-pointer touch-manipulation hover:underline xl:min-h-8"
         prop.onClick (fun _ -> onClick ())
         prop.text text
     ]
@@ -785,7 +778,8 @@ let trendHead (overline: string) (title: string) (onClose: unit -> unit) : React
         ]
     ]
 
-/// Mehr ausgegeben (gelb) oder weniger (grün), Farben aus `TrendTones`.
+/// Mehr ausgegeben (gelb) oder weniger (grün), Farben aus `TrendTones`. Ein Typ statt einer durchgereichten Klasse, damit
+/// der Klassen-Wächter sie auflösen kann.
 type TrendTone =
     | SpentMore
     | SpentLess
@@ -807,33 +801,6 @@ let trendAmount (testId: string) (tone: TrendTone) (amount: string) (text: strin
             ]
             Html.span [ prop.className "min-w-0 text-right text-xs text-text-muted"; prop.text text ]
         ]
-    ]
-
-/// Eine einzelne Buchung wie in `drillEntries`: im Sheet 48 px in 14 px, ab `xl` im Panel 40 px in 13 px.
-let drillEntryFluid (testId: string) (line: DrillEntryLine) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", testId)
-        prop.ariaLabel line.Label
-        prop.className
-            $"grid h-12 w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border-subtle text-left {FontSizes.compactFromXl} cursor-pointer touch-manipulation hover:bg-surface-hover xl:h-10"
-        prop.onClick (fun _ -> line.OnClick ())
-        prop.children [
-            Html.span [ prop.className "font-mono text-xs text-text-muted"; prop.text line.Date ]
-            Html.span [ prop.className "truncate text-text-primary"; prop.title line.Payee; prop.text line.Payee ]
-            Html.span [ prop.className (drillEntryAmountClass line.Tone); prop.text line.Amount ]
-        ]
-    ]
-
-/// `ledgerLink` für Sheet und Panel in einer Klassenliste: 48 px in 14 px, ab `xl` 32 px in 13 px.
-let ledgerLinkFluid (testId: string) (text: string) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", testId)
-        prop.className
-            $"inline-flex min-h-12 items-center self-start text-left {FontSizes.compactFromXl} text-accent cursor-pointer touch-manipulation hover:underline xl:min-h-8"
-        prop.onClick (fun _ -> onClick ())
-        prop.text text
     ]
 
 /// Ein Monat im Sheet einer Zeile: Name („Nov“, „Dez · läuft“), Balken (`Width` in Prozent des größten Monats) und

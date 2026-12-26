@@ -79,6 +79,8 @@ let periodTests =
             Expect.equal (trendPresets january) [ LastThree; LastSix; LastTwelve; LastYear ] "Januar"
             Expect.equal (trendPresets december) [ LastThree; LastSix; LastTwelve; ThisYear; LastYear ] "Dezember"
             Expect.equal (trendPresets (m 2027 2)) (trendPresets december) "ab Februar wieder da"
+            let hints = (trendOptions january None (Preset LastTwelve)).Presets
+            Expect.contains hints (LastYear, "2026") "das Menü nennt dasselbe Jahr, das es lädt"
         }
 
         test "Das Menü nennt je Vorgabe den Zeitraum und unten, womit verglichen wird" {
@@ -133,6 +135,7 @@ let periodTests =
 
         test "„Von“ und „Bis“ reichen bis zum letzten vollen Monat und höchstens 60 Monate" {
             Expect.equal (rangeOf (update (ChooseTo december) entered)) (m 2025 12, m 2026 11) "nicht der laufende"
+            Expect.equal (rangeOf (update (ChooseFrom december) entered)) (m 2026 11, m 2026 11) "auch „Von“ nicht"
             Expect.equal (rangeOf (update (ChooseFrom (m 2020 1)) entered)) (m 2020 1, m 2024 12) "Bis gekürzt auf 60 Monate"
             let long = { entered with Period = Custom (m 2018 1, m 2018 3) }
             Expect.equal (rangeOf (update (ChooseTo (m 2026 11)) long)) (m 2021 12, m 2026 11) "Von gekürzt auf 60 Monate"
@@ -165,7 +168,7 @@ let headTests =
                 (emptyText entered (answer (Some "2026-01-01")))
                 (Some
                     { Title = "Noch nichts zu vergleichen"
-                      Reason = "BBs erste Buchung ist vom Jan 2026. Für Dez 2024 – Nov 2025 gibt es keine Buchungen." })
+                      Reason = "Buchungen gibt es erst ab Jan 2026, für Dez 2024 – Nov 2025 keine." })
                 "ohne Vergleich"
             Expect.isSome (emptyText entered (answer (Some "2025-12-01"))) "der Monat nach dem Vergleichszeitraum"
             Expect.isNone (emptyText entered (answer (Some "2025-11-01"))) "ein Monat mit Buchungen reicht"
@@ -178,6 +181,8 @@ let headTests =
             Expect.equal (percent 21564.46m 24062.70m) (Some "11,6 % mehr als im Zeitraum davor") "mehr"
             Expect.equal (percent 200m 150m) (Some "25,0 % weniger als im Zeitraum davor") "weniger"
             Expect.equal (percent 1000m 1000.5m) (Some "0,1 % mehr als im Zeitraum davor") "kaufmännisch gerundet"
+            Expect.equal (percent 20000m 20005m) (Some "fast so viel wie im Zeitraum davor") "0,0 % steht nie da"
+            Expect.equal (percent 20000m 19995m) (Some "fast so viel wie im Zeitraum davor") "auch bei weniger"
             Expect.equal (percent 1m 13m) (Some "1.200,0 % mehr als im Zeitraum davor") "Tausenderpunkt"
             Expect.equal (percent 10m 10m) (Some "so viel wie im Zeitraum davor") "gleich viel"
             Expect.isNone (percent 0m 10m) "davor nichts"
@@ -197,6 +202,7 @@ let listTests =
             Expect.equal (sum MoreSpent, sum LessSpent) (43m, -22m) "Summen"
             Expect.equal (sum MoreSpent + sum LessSpent) (totalDifference answer).Amount "Differenz oben"
             Expect.equal (largestDifference answer) 30m "ein Maßstab für beide"
+            Expect.equal (largestDifference (report [ plainRow "A" 10m 15m; plainRow "E" 90m 30m ])) 60m "auch wenn die Abnahme am größten ist"
         }
 
         test "Ein Abschnitt zeigt zuerst zehn Zeilen, der Knopf nennt den Rest" {
@@ -220,6 +226,8 @@ let causeTests =
     let cases =
         [ "neu", row 0m 756m (bookings 0 0m 0m) (bookings 12 63m 0m) NewCategory, "neu, davor keine Buchung"
           "weggefallen", row 480m 0m (bookings 10 48m 0m) (bookings 0 0m 0m) EndedCategory, "weggefallen, jetzt keine Buchung"
+          "jetzt nur eine Erstattung, davor nichts", row 0m -20m (bookings 0 0m 0m) (bookings 0 0m 20m) NewCategory, "nur Erstattungen, davor keine Buchung"
+          "davor nur eine Erstattung, jetzt nichts", row -20m 0m (bookings 0 0m 20m) (bookings 0 0m 0m) EndedCategory, "davor nur Erstattungen, jetzt keine Buchung"
           "eine große Buchung jetzt", row 214m 962m (bookings 7 30m 0m) (bookings 9 106m 0m) (MainlyOneBooking large), "vor allem eine Buchung: 649,00 €"
           "eine große Buchung davor", row 962m 214m (bookings 9 106m 0m) (bookings 7 30m 0m) (MainlyOneBooking large), "davor eine große Buchung: 649,00 €"
           "wenige: beides anders", row 284m 490m (bookings 2 141.98m 0m) (bookings 3 163.28m 0m) few, "3 statt 2 Buchungen, Ø 163,28 € statt 141,98 €"
@@ -241,10 +249,10 @@ let causeTests =
         for name, line, expected in cases do
             test $"{name}: „{expected}“" { Expect.equal (causeText line) (Some expected) name }
 
-        test "„Ohne Kategorie“ hat keine Ursache, der Screenreader liest Name, Differenz und Ursache" {
+        test "„Ohne Kategorie“ hat keine Ursache, der Screenreader liest Name, Gruppe, Differenz und Ursache" {
             Expect.isNone (causeText (uncategorized 42.1m 76.8m)) "keine Ursache"
             Expect.equal (rowLabel (uncategorized 42.1m 76.8m)) "Ohne Kategorie, +34,70 €" "ohne"
-            Expect.equal (rowLabel (row 480m 0m (bookings 10 48m 0m) (bookings 0 0m 0m) EndedCategory)) "Lebensmittel, -480,00 €, weggefallen, jetzt keine Buchung" "mit"
+            Expect.equal (rowLabel (row 480m 0m (bookings 10 48m 0m) (bookings 0 0m 0m) EndedCategory)) "Lebensmittel, Alltag, -480,00 €, weggefallen, jetzt keine Buchung" "mit"
         }
     ]
 
@@ -273,7 +281,21 @@ let detailTests =
         }
 
         test "„Die große Buchung“ gibt es nur, wenn eine Buchung den Unterschied ausmacht" {
-            Expect.equal (largeBooking (row 1m 900m (bookings 1 1m 0m) (bookings 1 900m 0m) (MainlyOneBooking large))) (Some large) "da"
+            let bookingOf booking = largeBooking (row 1m 900m (bookings 1 1m 0m) (bookings 1 900m 0m) (MainlyOneBooking booking))
+            Expect.equal
+                (bookingOf large)
+                (Some
+                    { EntryId = bookingId
+                      Heading = "Die große Buchung, Juni 2026"
+                      Day = "14.06."
+                      Payee = "Elektro Beispiel"
+                      Amount = "649,00 €"
+                      Label = "Elektro Beispiel, 649,00 €, 14.06.2026, im Kassenbuch öffnen" })
+                "Überschrift mit Jahr, Zeile und Vorlesetext"
+            Expect.equal
+                (bookingOf { large with Payee = None } |> Option.map (fun b -> b.Payee, b.Label))
+                (Some ("ohne Payee", "ohne Payee, 649,00 €, 14.06.2026, im Kassenbuch öffnen"))
+                "ohne Payee"
             Expect.isNone (largeBooking (row 0m 900m (bookings 0 0m 0m) (bookings 1 900m 0m) NewCategory)) "neu"
             Expect.isNone (largeBooking (uncategorized 0m 900m)) "„Ohne Kategorie“"
         }
@@ -286,6 +308,12 @@ let detailTests =
             Expect.equal (lines |> List.map (fun l -> l.Label, l.Before, l.Now)) [ "Dez", "1.200,00", "300,00"; "Jan", "-230,12", "600,00" ] "Beträge"
             Expect.equal (lines |> List.map (fun l -> l.BeforeWidth, l.NowWidth)) [ 100.0, 25.0; 0.0, 50.0 ] "Balken"
             Expect.isTrue (lines |> List.forall (fun l -> l.Year.IsNone)) "bis zwölf Monate ohne Jahr"
+        }
+
+        test "Bei genau zwölf Monaten steht kein Jahr" {
+            let months = [ for i in m 2025 12 .. m 2026 11 -> monthKeyOf i ]
+            let line = uncategorized 0m 1m
+            Expect.isTrue (monthLines { report [ line ] with MonthsNow = months } line |> List.forall (fun l -> l.Year.IsNone)) "die Vorbelegung"
         }
 
         test "Über zwölf Monate steht das Jahr am ersten Monat und an jedem Januar" {
@@ -341,6 +369,40 @@ let stateTests =
             Expect.equal same.Selected selected.Selected "die Wahl bleibt"
         }
 
+        test "In jeder Reihenfolge zählt nur die Antwort auf die zuletzt gestellte Anfrage" {
+            // Jede Folge von drei Schritten aus Betreten, Zeitraumwechsel und „Erneut laden“, danach die Antworten aller
+            // Anfragen, die letzte zuerst oder zuletzt, die alten gelungen oder gescheitert.
+            let steps =
+                [ "Betreten", (fun _ -> Entered today)
+                  "Zeitraum", (fun (model: Model) -> ChoosePreset (if model.Period = Preset LastThree then LastSix else LastThree))
+                  "Erneut laden", (fun _ -> RetryLoad) ]
+            let current = report [ uncategorized 1m 2m ]
+            for a in steps do
+                for b in steps do
+                    for c in steps do
+                        let final, loads =
+                            [ a; b; c ]
+                            |> List.fold
+                                (fun (model, loads) (_, message) ->
+                                    let next = update (message model) model
+                                    next, next.Load :: loads)
+                                (entered, [ entered.Load ])
+                        let label = [ a; b; c ] |> List.map fst |> String.concat ", "
+                        Expect.equal (List.distinct loads) loads $"{label}: jede Anfrage hat ihre eigene Nummer"
+                        for late in [ Ok answer; Error "veraltet" ] do
+                            let old = loads.Tail |> List.map (fun load -> Loaded (load, late))
+                            let latest = Loaded (final.Load, Ok current)
+                            for order in [ latest :: old; old @ [ latest ] ] do
+                                let shown = order |> List.fold (fun model message -> update message model) final
+                                Expect.equal shown.Report (Success current) label
+        }
+
+        test "Die Seite ist bereit, sobald der Report nicht mehr lädt" {
+            Expect.isFalse (State.isPageReady (root entered)) "lädt"
+            Expect.isTrue (State.isPageReady (root loaded)) "geladen"
+            Expect.isTrue (State.isPageReady (root { entered with Report = Failure "x" })) "Fehler ist auch fertig"
+        }
+
         test "„Frei“ behält die Monate ohne neue Anfrage" {
             let custom, none = step ChooseCustom loaded
             Expect.isEmpty none "keine Anfrage"
@@ -368,7 +430,10 @@ let stateTests =
             Expect.equal (selectedRow opened) (Some food) "die Zeile"
             Expect.isFalse opened.MenuOpen "das Menü schließt"
             Expect.equal (selectedRow (update (SelectRow "ohne-kategorie") opened)) (Some (uncategorized 9m 1m)) "„Ohne Kategorie“"
-            Expect.isNone (selectedRow (update CloseDetail opened)) "× schließt"
+            let closed, focus = step CloseDetail opened
+            Expect.isNone (selectedRow closed) "× schließt"
+            Expect.isNonEmpty focus "der Fokus geht zurück auf die Zeile"
+            Expect.isEmpty (step CloseDetail closed |> snd) "ohne Wahl kein Fokus"
         }
 
         test "Esc schließt zuerst das Menü, dann die Einzelheiten, und nennt den Auslöser für den Fokus" {
