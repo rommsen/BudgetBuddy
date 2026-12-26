@@ -1204,18 +1204,30 @@ let private shareCategoryIds (entry: Entry) : Guid list =
     | [] -> entry.Category |> Option.map (fun c -> let (YnabCategoryId id) = c.CategoryId in id) |> Option.toList
     | _ -> splitCategoryIds entry
 
-/// `monthlyActivity` für mehrere Kategorien in einem Durchgang über die Buchungen (ledger-agmkp): je Buchung nur die
-/// Anteile ihrer eigenen Kategorien, unabhängig von der Zahl der angefragten. Eine Kategorie ohne Anteil fehlt in der Map.
-let monthlyActivityByCategory (categoryIds: Guid list) (entries: Entry list) : Map<Guid, (DateTime * Money) list> =
+/// Die Anteile je Kategorie und Buchung (budgeting-cjv3s, Report „Ausgabenentwicklung“), in einem Durchgang über die
+/// Buchungen: je Buchung nur ihre eigenen Kategorien, unabhängig von der Zahl der angefragten, je Kategorie ein Anteil wie in `monthlyActivity`, mehrere Split-Zeilen derselben Kategorie sind
+/// einer. Eine Kategorie ohne Anteil fehlt in der Map. Rein.
+let entrySharesByCategory (categoryIds: Guid list) (entries: Entry list) : Map<Guid, CategoryEntryShare list> =
     let requested = Set.ofList categoryIds
     entries
     |> List.collect (fun entry ->
         shareCategoryIds entry
         |> List.filter (fun id -> Set.contains id requested)
-        |> List.choose (fun id -> monthlyShare (YnabCategoryId id) entry |> Option.map (fun share -> id, share)))
+        |> List.choose (fun id ->
+            monthlyShare (YnabCategoryId id) entry
+            |> Option.map (fun (_, amount) ->
+                let share: CategoryEntryShare = { EntryId = entry.Id; Day = entry.Date; Payee = entry.Payee; Amount = amount }
+                id, share)))
     |> List.groupBy fst
-    |> List.map (fun (id, shares) -> id, shares |> List.map snd |> sumByMonth)
+    |> List.map (fun (id, shares) -> id, shares |> List.map snd)
     |> Map.ofList
+
+/// `monthlyActivity` für mehrere Kategorien in einem Durchgang über die Buchungen (ledger-agmkp): die Anteile aus
+/// `entrySharesByCategory`, je Monat summiert. Eine Kategorie ohne Anteil fehlt in der Map.
+let monthlyActivityByCategory (categoryIds: Guid list) (entries: Entry list) : Map<Guid, (DateTime * Money) list> =
+    entrySharesByCategory categoryIds entries
+    |> Map.map (fun _ shares ->
+        shares |> List.map (fun share -> DateTime(share.Day.Year, share.Day.Month, 1), share.Amount) |> sumByMonth)
 
 /// Die Netto-Aktivität einer Kategorie in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage
 /// vom ersten bis zum letzten Tag des letzten Monats. Gelöschte Buchungen fehlen schon beim Laden, Buchungen auf einem
@@ -1274,24 +1286,6 @@ let getPayeeSharesByMonth (categoryId: Guid) (firstDays: DateTime list) : Async<
             let! _, entries = loadBudgetCategoryEntries loaded
             return payeeShares (YnabCategoryId categoryId) entries
     }
-
-/// Die Anteile je Kategorie und Buchung (budgeting-cjv3s, Report „Ausgabenentwicklung“), in einem Durchgang über die
-/// Buchungen: je Buchung und Kategorie ein Anteil wie in `monthlyActivity`, mehrere Split-Zeilen derselben Kategorie sind
-/// einer. Eine Kategorie ohne Anteil fehlt in der Map. Rein.
-let entrySharesByCategory (categoryIds: Guid list) (entries: Entry list) : Map<Guid, CategoryEntryShare list> =
-    let requested = Set.ofList categoryIds
-    entries
-    |> List.collect (fun entry ->
-        shareCategoryIds entry
-        |> List.filter (fun id -> Set.contains id requested)
-        |> List.choose (fun id ->
-            monthlyShare (YnabCategoryId id) entry
-            |> Option.map (fun (_, amount) ->
-                let share: CategoryEntryShare = { EntryId = entry.Id; Day = entry.Date; Payee = entry.Payee; Amount = amount }
-                id, share)))
-    |> List.groupBy fst
-    |> List.map (fun (id, shares) -> id, shares |> List.map snd)
-    |> Map.ofList
 
 /// `entrySharesByCategory` für alle Buchungen vom Monat `first` bis zum Monat `last`, beide einschließlich, in einer
 /// Abfrage für alle Kategorien. Buchungen und Budget-Grenze wie in `getMonthlyActivityByCategory`.
@@ -1352,8 +1346,9 @@ let private loadUncategorizedWithBoundary (first: DateTime) (last: DateTime) : A
         return boundary, entries
     }
 
-/// `getUncategorizedByMonthWith` gegen das Kassenbuch. Aufrufer sind die Bezugssummen eines Ankers und die Kette ab dem
-/// Anker (budgeting-f9m2x, budgeting-j5v7a, `Api.liveLedgerInputPort`).
+/// `getUncategorizedByMonthWith` gegen das Kassenbuch. Gelesen für die Bezugssummen eines Ankers, die Kette ab dem Anker
+/// (budgeting-f9m2x, budgeting-j5v7a, `Api.liveLedgerInputPort`) und die Reports (`liveIncomeExpensePort`,
+/// `liveSpendingTrendPort`).
 let getUncategorizedByMonth (firstDays: DateTime list) : Async<(DateTime * Money) list> =
     getUncategorizedByMonthWith loadUncategorizedWithBoundary firstDays
 

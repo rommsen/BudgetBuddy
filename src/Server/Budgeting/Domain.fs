@@ -1345,6 +1345,9 @@ let OutlierFactor = 1.5m
 /// ... und mindestens um diesen Betrag (€).
 let OutlierMinimumGap = 50m
 
+/// Die Zahl der Monate von `first` bis `last` (Monatserste), beide einschließlich.
+let monthCount (first: DateTime) (last: DateTime) : int = (last.Year - first.Year) * 12 + last.Month - first.Month + 1
+
 /// Die Monatsersten von `first` bis `last`, beide einschließlich, aufsteigend.
 let reportMonthFirsts (first: DateTime) (last: DateTime) : DateTime list =
     let start = DateTime(first.Year, first.Month, 1)
@@ -1366,6 +1369,9 @@ let private isFullMonth (m: ReportMonth) : bool = m.Kind = PastMonth
 
 let private euro (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
+/// Auf Cent gerundet, Hälften weg von 0.
+let private roundToCents (amount: decimal) : decimal = Math.Round(amount, 2, MidpointRounding.AwayFromZero)
+
 /// Die Zahlen einer Zeile aus ihren Beträgen je Monat (in der Folge von `months`): Summe über alle Monate, Durchschnitt
 /// über die vollen (nur die vergangenen, Monate ohne Buchung mit 0), auf Cent gerundet, Hälften weg von 0. Ohne
 /// vollen Monat kein Durchschnitt.
@@ -1376,7 +1382,7 @@ let reportFigures (months: ReportMonth list) (amounts: decimal list) : ReportFig
       Average =
         match full with
         | [] -> None
-        | values -> Some (euro (Math.Round(List.sum values / decimal (List.length values), 2, MidpointRounding.AwayFromZero))) }
+        | values -> Some (euro (roundToCents (List.sum values / decimal (List.length values)))) }
 
 /// Ist der Betrag eines vollen Monats ein Ausreißer gegen den Durchschnitt `average`? Mindestens das 1,5-Fache und
 /// mindestens 50 € darüber, nur bei Durchschnitt über 0.
@@ -1487,8 +1493,7 @@ let MinExpensesForBreakdown = 6
 /// Um so viele Jahre liegt der Vergleichszeitraum zurück: so wenige, dass er sich mit `first` bis `last` (Monatserste) nicht
 /// überschneidet. Bis 12 Monate eines, 13 bis 24 Monate zwei.
 let comparisonYears (first: DateTime) (last: DateTime) : int =
-    let months = (last.Year - first.Year) * 12 + last.Month - first.Month + 1
-    (months + 11) / 12
+    (monthCount first last + 11) / 12
 
 /// Erster und letzter Monat des Vergleichszeitraums: dieselben Kalendermonate, um `comparisonYears` zurück.
 let comparisonPeriod (first: DateTime) (last: DateTime) : DateTime * DateTime =
@@ -1506,8 +1511,6 @@ let private refundsOf (shares: Ledger.Domain.CategoryEntryShare list) : decimal 
 /// Die Ausgaben abzüglich der Erstattungen.
 let private netExpenses (shares: Ledger.Domain.CategoryEntryShare list) : decimal =
     -(shares |> List.sumBy (fun s -> s.Amount.Amount))
-
-let private roundToCents (amount: decimal) : decimal = Math.Round(amount, 2, MidpointRounding.AwayFromZero)
 
 /// Die Buchung, die die Differenz vor allem ausmacht: die größte Ausgabe des Zeitraums mit den höheren Ausgaben, wenn sie
 /// mindestens die Hälfte der Differenz trägt und der andere Zeitraum keine Ausgabe von mindestens der Hälfte ihres Betrags

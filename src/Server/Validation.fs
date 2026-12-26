@@ -395,8 +395,6 @@ let private validateReportMonths
     : Result<DateTime * DateTime, string list> =
     let first = tryParseMonthKey firstMonth
     let last = tryParseMonthKey lastMonth
-    /// Die Zahl der Monate von `f` bis `l`, beide eingeschlossen.
-    let monthSpan (f: DateTime) (l: DateTime) = (l.Year - f.Year) * 12 + l.Month - f.Month + 1
     let errors =
         [ if first.IsNone then
               monthKeyError firstMonth
@@ -404,8 +402,8 @@ let private validateReportMonths
               monthKeyError lastMonth
           match first, last with
           | Some f, Some l when f > l -> $"Der erste Monat {firstMonth} liegt nach dem letzten {lastMonth}."
-          | Some f, Some l when monthSpan f l > maxMonths ->
-              $"Der Zeitraum umfasst {monthSpan f l} Monate, höchstens {maxMonths} sind möglich."
+          | Some f, Some l when Server.Budgeting.Domain.monthCount f l > maxMonths ->
+              $"Der Zeitraum umfasst {Server.Budgeting.Domain.monthCount f l} Monate, höchstens {maxMonths} sind möglich."
           | _ -> ()
           match last |> Option.bind lastMonthRefusal with
           | Some reason -> $"Der letzte Monat {lastMonth} {reason}"
