@@ -209,6 +209,8 @@ type Page =
     | Reports
     /// Die Reports mit dem Tab „Vermögen“ (ledger-xk67j, ADR 0115 Nachtrag 2026-12-22).
     | ReportsWealth
+    /// Die Reports mit dem Tab „Ausgabenentwicklung“ (budgeting-s0shb, ADR 0115 Nachtrag 2026-12-26).
+    | ReportsTrend
     /// Die Steckbriefe, fünfter Ort „Steckbrief“ (factsheets-rxszj, ADR 0116).
     | Factsheets
 
@@ -221,14 +223,15 @@ let isLedgerPage (page: Page) : bool =
     | _ -> false
 
 /// React-Schlüssel der Seite. Liste, Route einer Buchung und die Unterseite „Regeln“ zählen als dieselbe Seite: Meldung
-/// und Zeile „gelöscht“ überstehen den Weg zu den Regeln und zurück. Ebenso die beiden Tabs der Seite Reports (ledger-xk67j).
+/// und Zeile „gelöscht“ überstehen den Weg zu den Regeln und zurück. Ebenso die Tabs der Seite Reports (ledger-xk67j).
 let pageKey (page: Page) : string =
     match page with
     | Ledger
     | LedgerEntry _
     | LedgerRules -> "Ledger"
     | Reports
-    | ReportsWealth -> "Reports"
+    | ReportsWealth
+    | ReportsTrend -> "Reports"
     | _ -> page.ToString()
 
 /// Die Orte der Navigation (Styleguide §7.4, ADR 0087 Punkt 9): Übersicht, Kassenbuch, Budget, Reports
@@ -255,7 +258,8 @@ let placeOf (page: Page) : Place option =
     | BudgetTargetCheck
     | BudgetCategories -> Some BudgetPlace
     | Reports
-    | ReportsWealth -> Some ReportsPlace
+    | ReportsWealth
+    | ReportsTrend -> Some ReportsPlace
     | Factsheets -> Some FactsheetsPlace
     | Settings
     | Styleguide -> None
@@ -294,7 +298,8 @@ let backLabel (page: Page) : string =
     | BudgetTargetCheck -> "Zurück zu Targets prüfen"
     | BudgetCategories -> "Zurück zu den Kategorien"
     | Reports
-    | ReportsWealth -> "Zurück zu den Reports"
+    | ReportsWealth
+    | ReportsTrend -> "Zurück zu den Reports"
     | Factsheets -> "Zurück zu den Steckbriefen"
     | Settings -> "Zurück zu den Einstellungen"
     | Styleguide -> "Zurück zum Styleguide"
@@ -307,7 +312,7 @@ let backTarget (page: Page) (settingsReturnPage: Page) : BackTarget option =
     | Styleguide -> toPage Settings
     | Settings -> toPage settingsReturnPage
     | LedgerRules -> toPage Ledger
-    | Overview | Review | Questions | Ledger | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> None
+    | Overview | Review | Questions | Ledger | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | ReportsTrend | Factsheets -> None
 
 /// URL routing helpers for hash-based navigation
 module Routing =
@@ -341,6 +346,7 @@ module Routing =
         | ["fragen"] -> Questions
         | ["reports"] -> Reports
         | ["reports"; "vermoegen"] -> ReportsWealth
+        | ["reports"; "ausgabenentwicklung"] -> ReportsTrend
         | ["steckbriefe"] -> Factsheets
         // Ein unbekannter Pfad landet auf der Übersicht.
         | _ -> Overview
@@ -362,6 +368,7 @@ module Routing =
         | Questions -> ["fragen"]
         | Reports -> ["reports"]
         | ReportsWealth -> ["reports"; "vermoegen"]
+        | ReportsTrend -> ["reports"; "ausgabenentwicklung"]
         | Factsheets -> ["steckbriefe"]
 
     /// Öffnet der Pfad "Neue Buchung" auf der Übersicht? Nur der alte Pfad von Quick Add (ledger-ea70s).

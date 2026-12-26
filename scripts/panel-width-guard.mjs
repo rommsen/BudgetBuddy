@@ -26,6 +26,11 @@ export const EXCEPTIONS = [
     cls: "md:w-[340px]",
     reason: "die zwei Kacheln „Im Budget“ und „Außerhalb“ neben der Summe in der Karte, wie die freigegebene Skizze (ledger-xk67j)",
   },
+  {
+    file: "DesignSystem/Report.fs",
+    cls: "md:w-[320px]",
+    reason: "die zwei Kacheln „Davor“ und „Jetzt“ neben der Summe in der Karte (`figureTilesBeside`), wie die freigegebene Skizze (budgeting-s0shb)",
+  },
 ];
 
 // Eine Klasse beginnt am Anfang, nach Leerzeichen, Anführungszeichen, `{`, `(` oder `$"`; davor stehen höchstens

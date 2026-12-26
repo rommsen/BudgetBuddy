@@ -70,6 +70,8 @@ type Model = {
     Reports: Components.Reports.Types.Model
     // Der Report „Vermögen“ (ledger-xk67j).
     Wealth: Components.Reports.WealthTypes.Model
+    // Der Report „Ausgabenentwicklung“ (budgeting-s0shb).
+    Trend: Components.Reports.TrendTypes.Model
 
     // Die Steckbriefe (factsheets-rxszj).
     Factsheets: Components.Factsheets.Types.Model
@@ -132,6 +134,7 @@ type Msg =
     | OverviewMsg of Components.Overview.Types.Msg
     | ReportsMsg of Components.Reports.Types.Msg
     | WealthMsg of Components.Reports.WealthTypes.Msg
+    | TrendMsg of Components.Reports.TrendTypes.Msg
     | FactsheetsMsg of Components.Factsheets.Types.Msg
 
     // Übergänge aus Übersicht und Seitenleiste (design-system-k6kfw)
@@ -330,6 +333,9 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
     | ReportsWealth ->
         // Bei jedem Betreten von vorn: „Letzte 12 Monate“, der letzte Stichtag (ledger-xk67j).
         Cmd.map WealthMsg (Cmd.ofMsg (Components.Reports.WealthTypes.Entered (Client.BerlinDate.today ())))
+    | ReportsTrend ->
+        // Bei jedem Betreten von vorn: die letzten 12 vollen Monate, keine Kategorie gewählt (budgeting-s0shb).
+        Cmd.map TrendMsg (Cmd.ofMsg (Components.Reports.TrendTypes.Entered (Client.BerlinDate.today ())))
     | Factsheets ->
         // Bei jedem Betreten von vorn mit dem Berliner Tag: Lesemodell und Personen (factsheets-rxszj).
         Cmd.map FactsheetsMsg (Cmd.ofMsg (Components.Factsheets.Types.Entered (Client.BerlinDate.today ())))
@@ -492,6 +498,7 @@ let isPageReady (model: Model) : bool =
     | BudgetCategories -> notLoading model.Budget.CategoryAdmin.Groups
     | Reports -> notLoading model.Reports.Report
     | ReportsWealth -> notLoading model.Wealth.Wealth
+    | ReportsTrend -> notLoading model.Trend.Report
     | Factsheets -> notLoading model.Factsheets.Overview
     | Review
     | Questions ->
@@ -607,6 +614,7 @@ let init () : Model * Cmd<Msg> =
         Overview = { Components.Overview.Types.init with Me = users.Me; UsersLoad = users.Load }
         Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
         Wealth = Components.Reports.WealthTypes.initAt (Client.BerlinDate.today ())
+        Trend = Components.Reports.TrendTypes.initAt (Client.BerlinDate.today ())
         Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
         SettingsReturn = Overview
         Linking = noLinking
@@ -1382,6 +1390,21 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | WealthMsg wealthMsg ->
         let wealth', cmd = Components.Reports.WealthState.update wealthMsg model.Wealth
         { model with Wealth = wealth' }, Cmd.map WealthMsg cmd
+
+    // „… im Kassenbuch zeigen“ im Report „Ausgabenentwicklung“: das Kassenbuch in „Alle im Budget“ mit genau der Kategorie
+    // (oder dem Chip „Ohne Kategorie“) und dem Zeitraum. Ein neuer Eintrag im Verlauf: Zurück führt auf den Report.
+    | TrendMsg (Components.Reports.TrendTypes.ShowInLedger side) ->
+        match Components.Reports.TrendTypes.ledgerFilters model.Trend side with
+        | Some filters ->
+            let model', cmd = updateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters filters)) model
+            model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
+        | None -> model, Cmd.none
+
+    | TrendMsg (Components.Reports.TrendTypes.OpenBooking entryId) -> model, Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
+
+    | TrendMsg trendMsg ->
+        let trend', cmd = Components.Reports.TrendState.update trendMsg model.Trend
+        { model with Trend = trend' }, Cmd.map TrendMsg cmd
 
     | OpenPinnedCategory categoryId ->
         let model', cmd =

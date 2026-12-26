@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-26 17:25 -- Task verified and completed: budgeting-s0shb - "Report „Ausgabenentwicklung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
+
+**Type:** Work / Task completion
+**Task:** budgeting-s0shb - "Report „Ausgabenentwicklung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
+**Summary:** Report Ausgabenentwicklung auf der Seite Reports, wofür mehr und weniger ausgegeben wurde, mit Ursache und Sprung zu den Buchungen
+**Duration:** rund 45m (Worker 36m, Skizze berichtigt, Verifier)
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 60
+**Tests added:** 58
+**ADRs written:** none (Nachtrag zu ADR 0115)
+
+---
+
 ## 2026-12-26 16:43 -- Batch started: [budgeting-s0shb]
 
 **Type:** Work / Batch start

@@ -124,17 +124,25 @@ let canShiftLater (current: MonthIndex) (firstBooking: MonthIndex option) (perio
     let _, last = periodRange current firstBooking period
     last < current
 
-/// „Von“ unter „Frei“: der neue erste Monat. Liegt „Bis“ davor, rückt es auf „Von“; mehr als 120 Monate kürzt „Bis“.
-let withFrom (current: MonthIndex) (firstBooking: MonthIndex option) (period: Period) (from: MonthIndex) : Period =
-    let _, last = periodRange current firstBooking period
-    let from = min from current
-    Custom (from, last |> max from |> min (from + MaxMonths - 1))
+/// „Von“ unter „Frei“ für den Zeitraum `first` bis `last`: der neue erste Monat, höchstens `latest`. Liegt „Bis“ davor,
+/// rückt es auf „Von“; mehr als `maxMonths` Monate kürzt „Bis“.
+let withFromUpTo (maxMonths: int) (latest: MonthIndex) (_, last: MonthIndex) (from: MonthIndex) : Period =
+    let from = min from latest
+    Custom (from, last |> max from |> min (from + maxMonths - 1))
 
-/// „Bis“ unter „Frei“: der neue letzte Monat. Liegt „Von“ danach, rückt es auf „Bis“; mehr als 120 Monate kürzt „Von“.
+/// „Bis“ unter „Frei“ für den Zeitraum `first` bis `last`: der neue letzte Monat, höchstens `latest`. Liegt „Von“ danach,
+/// rückt es auf „Bis“; mehr als `maxMonths` Monate kürzt „Von“.
+let withToUpTo (maxMonths: int) (latest: MonthIndex) (first: MonthIndex, _) (until: MonthIndex) : Period =
+    let until = min until latest
+    Custom (first |> min until |> max (until - maxMonths + 1), until)
+
+/// „Von“ in „Einnahmen und Ausgaben“ und „Vermögen“: bis zum laufenden Monat, höchstens 120 Monate.
+let withFrom (current: MonthIndex) (firstBooking: MonthIndex option) (period: Period) (from: MonthIndex) : Period =
+    withFromUpTo MaxMonths current (periodRange current firstBooking period) from
+
+/// „Bis“ in „Einnahmen und Ausgaben“ und „Vermögen“: bis zum laufenden Monat, höchstens 120 Monate.
 let withTo (current: MonthIndex) (firstBooking: MonthIndex option) (period: Period) (until: MonthIndex) : Period =
-    let first, _ = periodRange current firstBooking period
-    let until = min until current
-    Custom (first |> min until |> max (until - MaxMonths + 1), until)
+    withToUpTo MaxMonths current (periodRange current firstBooking period) until
 
 /// Die Monate der Auswahl „Von“ und „Bis“, ältester zuerst: ab der ersten Buchung (oder dem Beginn des Zeitraums, wenn
 /// der früher liegt, mindestens zwölf Monate zurück) bis zum laufenden Monat, höchstens 120.
@@ -146,6 +154,22 @@ let monthChoices (current: MonthIndex) (firstBooking: MonthIndex option) (period
         |> List.min
         |> max (current - MaxMonths + 1)
     [ start..current ]
+
+/// Was das Zeitraum-Menü (`PeriodMenu`) anbietet: die Vorgaben mit ihrem Zeitraum rechts, „Von“ und „Bis“ des gewählten
+/// Zeitraums, die Monate zur Wahl und ein Satz ganz unten.
+type PeriodOptions = {
+    Presets: (PeriodPreset * string) list
+    Range: MonthIndex * MonthIndex
+    Choices: MonthIndex list
+    Note: string option
+}
+
+/// Das Menü von „Einnahmen und Ausgaben“ und „Vermögen“: alle Vorgaben, Monate bis zum laufenden, ohne Satz.
+let periodOptionsOf (current: MonthIndex) (firstBooking: MonthIndex option) (period: Period) : PeriodOptions =
+    { Presets = presets |> List.map (fun preset -> preset, presetHint current firstBooking preset)
+      Range = periodRange current firstBooking period
+      Choices = monthChoices current firstBooking period
+      Note = None }
 
 /// Die Anfrage an den Report.
 let queryOf (current: MonthIndex) (firstBooking: MonthIndex option) (period: Period) : IncomeExpenseQuery =
@@ -404,6 +428,14 @@ let amountText (net: bool) (amount: decimal) : string =
     elif amount < 0m then $"−{text}"
     elif net then $"+{text}"
     else text
+
+/// Ein Betrag wie überall: „48.224,12 €“, im Minus „-12,00 €“ (Reports „Vermögen“ und „Ausgabenentwicklung“).
+let moneyText (money: Money) : string =
+    Client.DesignSystem.Money.formatAmountText false true money.Amount money.Currency
+
+/// Eine Veränderung mit Vorzeichen: „+4.073,45 €“, „-12,00 €“, ohne Veränderung „0,00 €“.
+let changeText (money: Money) : string =
+    Client.DesignSystem.Money.formatAmountText (money.Amount <> 0m) true money.Amount money.Currency
 
 // ============================================
 // Tabelle
@@ -794,14 +826,17 @@ let drillRequest (drill: Drill) : Result<DrillRequest, string> =
                   Sort = LedgerSort.defaultSort }
         )
 
+/// Leere Filter fürs Kassenbuch mit dem Zeitraum vom ersten Tag von `first` bis zum letzten von `last`.
+let monthFilters (first: MonthIndex) (last: MonthIndex) : Components.Ledger.Types.Filters =
+    { Components.Ledger.Types.noFilters with
+        DateRange =
+            Some ({ Quick = None; From = Some (fst (monthDays first)); To = Some (snd (monthDays last)) } : Components.Ledger.Types.DateRangeFilter) }
+
 /// Die Filter für „Im Kassenbuch zeigen“: Kategorie und Zeitraum des Monats; ein Payee „Inflow: Ready to Assign“ mit
 /// der Suche nach seinem Namen („ohne Payee“ ohne Suche, nach einem leeren Payee kann sie nicht filtern); „Ohne
 /// Kategorie“ der Chip. Alle übrigen Filter leer. `None` für einen Payee ohne bekannte Kategorie der Einnahmen.
 let ledgerFilters (drill: Drill) : Components.Ledger.Types.Filters option =
-    let first, last = monthDays drill.Month
-    let dated =
-        { Components.Ledger.Types.noFilters with
-            DateRange = Some ({ Quick = None; From = Some first; To = Some last } : Components.Ledger.Types.DateRangeFilter) }
+    let dated = monthFilters drill.Month drill.Month
     match drill.Subject with
     | CategorySubject id -> Some { dated with CategoryIds = Set.singleton id }
     | PayeeSubject payee ->

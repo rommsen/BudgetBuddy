@@ -259,7 +259,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
     let reportsHead (page: Page) = Components.Reports.Head.view page (NavigateTo >> dispatch)
     let pageShell =
         match model.CurrentPage with
-        | Overview | Ledger | LedgerEntry _ | LedgerRules | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> Navigation.pageContentFull
+        | Overview | Ledger | LedgerEntry _ | LedgerRules | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | ReportsTrend | Factsheets -> Navigation.pageContentFull
         // Das Durchgehen blendet die Leiste unten aus und passt am Handy ohne Scrollen (ledger-s2cg3).
         | Review | Questions -> Navigation.pageContentFlush
         | _ -> Navigation.pageContent
@@ -355,6 +355,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                 Components.Reports.View.view (reportsHead Reports) incomeCategory model.Reports (ReportsMsg >> dispatch)
                             | ReportsWealth ->
                                 Components.Reports.WealthView.view (reportsHead ReportsWealth) model.Wealth (WealthMsg >> dispatch)
+                            | ReportsTrend -> Components.Reports.TrendView.view (reportsHead ReportsTrend) model.Trend (TrendMsg >> dispatch)
                             | Factsheets -> Components.Factsheets.View.view model.Factsheets (FactsheetsMsg >> dispatch)
                             | BudgetHistory ->
                                 Components.Budget.HistoryView.view

@@ -130,6 +130,8 @@ module FontSizes =
     let overviewBalanceHeight = "h-[34px]"  // Höhe einer Zeile von `overviewBalance`: der Platzhalter des Stands beim Laden (`Detail.overviewBalancePlaceholder`)
     let reportSection = "text-[15px]"     // 15 px: Kopf eines Abschnitts („Einnahmen“, „Ausgaben“) in der Tabelle eines Reports, Display-Schrift (Skizze budgeting-jjy6p)
     let compactFromMd = "text-sm md:text-[13px]" // 14 px am Handy, 13 px ab md: Knöpfe im Kopf eines Reports (Skizze budgeting-jjy6p)
+    let compactFromXl = "text-sm xl:text-[13px]" // 14 px im Sheet, 13 px ab xl im Panel: Buchung und Sprung ins Kassenbuch im Report „Ausgabenentwicklung“ (Skizze budgeting-s0shb)
+    let rowFigure = "text-[15px] md:text-[13px]" // 15 px am Handy, 13 px ab md: Differenz einer Zeile im Report „Ausgabenentwicklung“, Mono (Skizze budgeting-s0shb)
     let drillAmount = "text-[22px]"      // 22 px: Betrag einer Zelle groß im Panel eines Reports, Mono (Skizze budgeting-rp097, Board B)
     let fieldFigure = "text-[17px]"      // 17 px: Stand im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Feld „Konto“ am Handy), Mono 600 (Skizze „Kassenbuch am Handy“, ledger-gssdy), Betrag einer Kachel der Übersicht im Panel (`Detail.overviewTile`, ledger-rd7gb)
     let fieldName = "text-[15px]"        // 15 px: Wert im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Kontoname im Feld „Konto“, ledger-gssdy)
@@ -519,6 +521,16 @@ module WealthTones =
     let budget = "bg-wealth-budget"
     /// Außerhalb des Budgets, darüber.
     let outside = "bg-wealth-outside"
+
+/// Die Farben des Reports „Ausgabenentwicklung“ (budgeting-s0shb, Roman 2026-12-26): mehr ausgegeben gelb, weniger
+/// ausgegeben grün, in Balken und Beträgen; je Monat der Zeitraum davor im Ton der Report-Balken, der jetzige heller.
+module TrendTones =
+    let moreBar = "bg-attention"
+    let moreText = "text-attention-soft"
+    let lessBar = "bg-success-soft"
+    let lessText = "text-success-soft"
+    let monthBefore = "bg-report-bar"
+    let monthNow = "bg-text-secondary"
 
 // ============================================
 // Common Utility Combinations

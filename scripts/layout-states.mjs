@@ -18,6 +18,7 @@ import { HANDY_WIDTH, measure, PC_WIDTH, settle } from "./layout-invariants.mjs"
 import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
 import { mockWealth } from "./wealth-fixture.mjs";
+import { LONG_TREND_CATEGORY, mockTrend } from "./trend-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
@@ -1653,10 +1654,13 @@ export const STATES = [
   },
   // ledger-xk67j: der Report „Vermögen“, zweiter Tab der Seite Reports. Am Handy ein früherer Monat gewählt („Heute
   // zeigen“ neben dem Namen), am PC heute. Neu ohne Wegfall: Karte mit Balken und Kontenliste zeigt kein Zustand.
+  // budgeting-s0shb: erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES`): bei 390, 1024 und 1280 px wechselt er auf den
+  // dritten Tab „Ausgabenentwicklung“. 390 px zeigt die ganze Liste, 1024 px das Sheet mit den Einzelheiten einer Kategorie
+  // mit langem Namen, 1280 px dieselben im Panel neben der Liste.
   {
     name: "reports-vermoegen",
     route: "/reports/vermoegen",
-    widths: [HANDY_WIDTH, PC_WIDTH],
+    widths: [390, HANDY_WIDTH, 1024, 1280, PC_WIDTH],
     // Zwölf Balken teilen sich am Handy die Breite (25 px je Knopf bei 218 px Höhe), „Heute zeigen“ steht 16 px hoch in
     // seiner Zeile und ragt nur mit `::before` darüber hinaus. Beides wie die freigegebene Skizze, Kann-Sammlung ledger.
     exceptions: [
@@ -1667,10 +1671,21 @@ export const STATES = [
       await mockApp(page);
       await mockDepot(page);
       await mockWealth(page);
+      await mockTrend(page, { long: true });
     },
-    open: async (page, { mobile }) => {
+    open: async (page, { mobile, width }) => {
       await page.getByTestId("wealth-card").waitFor();
-      if (mobile) {
+      if ([390, 1024, 1280].includes(width)) {
+        await page.getByRole("tab", { name: "Ausgabenentwicklung" }).click();
+        await page.getByTestId("change-total").waitFor();
+        if (mobile) {
+          await page.getByTestId("change-more-more").click();
+          await page.getByTestId("change-more-more").waitFor({ state: "detached" });
+          return;
+        }
+        await page.getByTestId("change-row").filter({ hasText: LONG_TREND_CATEGORY }).click();
+        await page.locator('.bottom-sheet.active [data-testid="change-single"], [data-testid="change-panel"] [data-testid="change-single"]').waitFor();
+      } else if (mobile) {
         await page.getByTestId("wealth-month").nth(4).click();
         await page.getByTestId("wealth-today").waitFor();
       }

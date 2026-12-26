@@ -728,22 +728,112 @@ let ledgerLink (touch: bool) (text: string) (onClick: unit -> unit) : ReactEleme
         prop.text text
     ]
 
+let private figureTile (label: string) (title: string) (value: string) : ReactElement =
+    Html.div [
+        prop.key label
+        prop.className $"flex min-w-0 flex-col gap-0.5 {Radius.tile} border border-border-subtle bg-surface-app px-3 py-2.5"
+        prop.children [
+            Html.span [ prop.className "truncate text-xs text-text-muted"; prop.title title; prop.text label ]
+            Html.span [ prop.className $"font-mono {FontSizes.resultTitle} font-semibold tabular-nums whitespace-nowrap text-text-primary"; prop.text value ]
+        ]
+    ]
+
 /// Zwei Kacheln nebeneinander (Board D): oben klein die Bezeichnung („Ø 5 volle Monate“), darunter der Wert in Mono.
 let figureTiles (tiles: (string * string) list) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "report-drill-tiles")
         prop.className "grid grid-cols-2 gap-2.5"
+        prop.children [ for label, value in tiles -> figureTile label label value ]
+    ]
+
+/// `figureTiles` neben der Summe einer Karte (Report „Ausgabenentwicklung“, budgeting-s0shb): am Handy volle Breite, ab `md`
+/// 320 px. Je Kachel Bezeichnung, `title` und Wert.
+let figureTilesBeside (testId: string) (tiles: (string * string * string) list) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className "grid grid-cols-2 gap-2.5 md:w-[320px] md:shrink-0"
+        prop.children [ for label, title, value in tiles -> figureTile label title value ]
+    ]
+
+// Einzelheiten einer Kategorie im Report „Ausgabenentwicklung“ (budgeting-s0shb): derselbe Inhalt im Panel ab 1280 px und
+// im Sheet darunter, deshalb je eine Klassenliste mit `xl:`.
+
+/// `drillHead` mit kompaktem ×: oben klein die Gruppe, darunter der Name.
+let trendHead (overline: string) (title: string) (onClose: unit -> unit) : ReactElement =
+    Html.div [
+        prop.className "flex items-start justify-between gap-3"
         prop.children [
-            for label, value in tiles do
-                Html.div [
-                    prop.key label
-                    prop.className $"flex min-w-0 flex-col gap-0.5 {Radius.tile} border border-border-subtle bg-surface-app px-3 py-2.5"
-                    prop.children [
-                        Html.span [ prop.className "truncate text-xs text-text-muted"; prop.text label ]
-                        Html.span [ prop.className $"font-mono {FontSizes.resultTitle} font-semibold tabular-nums whitespace-nowrap text-text-primary"; prop.text value ]
+            Html.div [
+                prop.className "flex min-w-0 flex-col gap-1"
+                prop.children [
+                    Html.span [ prop.className "truncate text-xs text-text-muted"; prop.text overline ]
+                    Html.h2 [
+                        prop.title title
+                        prop.className $"truncate {Fonts.display} {FontSizes.resultTitle} font-semibold text-text-primary"
+                        prop.text title
                     ]
                 ]
+            ]
+            Html.button [
+                prop.type' "button"
+                prop.ariaLabel "Schließen"
+                prop.title "Schließen"
+                prop.className "-mr-2 -mt-1 flex-shrink-0 rounded-lg p-2 text-text-secondary cursor-pointer hover:bg-surface-hover"
+                prop.onClick (fun _ -> onClose ())
+                prop.children [ Icons.x Icons.XS Icons.Default ]
+            ]
         ]
+    ]
+
+/// Mehr ausgegeben (gelb) oder weniger (grün), Farben aus `TrendTones`.
+type TrendTone =
+    | SpentMore
+    | SpentLess
+
+let private trendText (tone: TrendTone) : string =
+    match tone with
+    | SpentMore -> TrendTones.moreText
+    | SpentLess -> TrendTones.lessText
+
+/// `drillAmount` mit gefärbtem Betrag und einem gedämpften Satz daneben („mehr als davor“).
+let trendAmount (testId: string) (tone: TrendTone) (amount: string) (text: string) : ReactElement =
+    Html.div [
+        prop.className "flex items-baseline justify-between gap-3"
+        prop.children [
+            Html.span [
+                prop.custom ("data-testid", testId)
+                prop.className $"font-mono {FontSizes.drillAmount} font-semibold tabular-nums whitespace-nowrap {trendText tone}"
+                prop.text amount
+            ]
+            Html.span [ prop.className "min-w-0 text-right text-xs text-text-muted"; prop.text text ]
+        ]
+    ]
+
+/// Eine einzelne Buchung wie in `drillEntries`: im Sheet 48 px in 14 px, ab `xl` im Panel 40 px in 13 px.
+let drillEntryFluid (testId: string) (line: DrillEntryLine) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel line.Label
+        prop.className
+            $"grid h-12 w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border-subtle text-left {FontSizes.compactFromXl} cursor-pointer touch-manipulation hover:bg-surface-hover xl:h-10"
+        prop.onClick (fun _ -> line.OnClick ())
+        prop.children [
+            Html.span [ prop.className "font-mono text-xs text-text-muted"; prop.text line.Date ]
+            Html.span [ prop.className "truncate text-text-primary"; prop.title line.Payee; prop.text line.Payee ]
+            Html.span [ prop.className (drillEntryAmountClass line.Tone); prop.text line.Amount ]
+        ]
+    ]
+
+/// `ledgerLink` für Sheet und Panel in einer Klassenliste: 48 px in 14 px, ab `xl` 32 px in 13 px.
+let ledgerLinkFluid (testId: string) (text: string) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.className
+            $"inline-flex min-h-12 items-center self-start text-left {FontSizes.compactFromXl} text-accent cursor-pointer touch-manipulation hover:underline xl:min-h-8"
+        prop.onClick (fun _ -> onClick ())
+        prop.text text
     ]
 
 /// Ein Monat im Sheet einer Zeile: Name („Nov“, „Dez · läuft“), Balken (`Width` in Prozent des größten Monats) und

@@ -15,15 +15,16 @@ open Client.DesignSystem.Tokens
 // Hülle: Seitenpanel
 // ============================================
 
-/// Das Seitenpanel rechts neben einer Liste (§7.6), dieselbe Hülle auf jeder Seite (design-system-gcpws, Prototyp
-/// Version 17 `.dpanel`): beginnt unter dem Seitenkopf wie im Kassenbuch seit ledger-cnaz3 (Abweichung (c) vom
-/// Prototyp, G12), Rand links, ohne Karte, Breite `Tokens.PanelWidths.panel` (30 % des Fensters, 380 bis 520 px). Es haftet unter der Navbar (`.list-panel` in styles.css, die Seite kann den Abstand oben über
-/// `--list-panel-top` setzen), scrollt in sich und liegt rechts in der Spalte, die der Aufrufer `relative` hält und
-/// mit einem rechten Innenabstand freihält (`PanelWidths.columnInset`, `columnInsetWide`). Nur ab `md`; am Handy
-/// öffnet das Detail als BottomSheet. `hidden md:block` ist nur die Grundsichtbarkeit, den Breakpoint 1024 px (§7.6)
-/// setzt der Aufrufer. `testId` benennt den Inhalt für Tests, `data-list-panel` die Hülle für den
-/// Tasten-Sweep.
-let panelWith (testId: string) (ariaLabel: string) (children: ReactElement list) : ReactElement =
+/// Die Fläche des Seitenpanels.
+type private PanelSurface =
+    | PanelOnCard
+    | PanelOnApp
+
+let private panelOn (surface: PanelSurface) (testId: string) (ariaLabel: string) (children: ReactElement list) : ReactElement =
+    let background =
+        match surface with
+        | PanelOnCard -> Backgrounds.dark
+        | PanelOnApp -> Backgrounds.void'
     Html.div [
         prop.className $"hidden md:block absolute inset-y-0 right-0 {PanelWidths.panel}"
         prop.children [
@@ -33,12 +34,28 @@ let panelWith (testId: string) (ariaLabel: string) (children: ReactElement list)
                 prop.ariaLabel ariaLabel
                 prop.className (
                     $"list-panel flex {PanelWidths.panel} flex-col overflow-hidden " +
-                    $"border-l {Borders.default'} {Backgrounds.dark}"
+                    $"border-l {Borders.default'} {background}"
                 )
                 prop.children children
             ]
         ]
     ]
+
+/// Das Seitenpanel rechts neben einer Liste (§7.6), dieselbe Hülle auf jeder Seite (design-system-gcpws, Prototyp
+/// Version 17 `.dpanel`): beginnt unter dem Seitenkopf wie im Kassenbuch seit ledger-cnaz3 (Abweichung (c) vom
+/// Prototyp, G12), Rand links, ohne Karte, Breite `Tokens.PanelWidths.panel` (30 % des Fensters, 380 bis 520 px). Es haftet unter der Navbar (`.list-panel` in styles.css, die Seite kann den Abstand oben über
+/// `--list-panel-top` setzen), scrollt in sich und liegt rechts in der Spalte, die der Aufrufer `relative` hält und
+/// mit einem rechten Innenabstand freihält (`PanelWidths.columnInset`, `columnInsetWide`). Nur ab `md`; am Handy
+/// öffnet das Detail als BottomSheet. `hidden md:block` ist nur die Grundsichtbarkeit, den Breakpoint 1024 px (§7.6)
+/// setzt der Aufrufer. `testId` benennt den Inhalt für Tests, `data-list-panel` die Hülle für den
+/// Tasten-Sweep.
+let panelWith (testId: string) (ariaLabel: string) (children: ReactElement list) : ReactElement =
+    panelOn PanelOnCard testId ariaLabel children
+
+/// `panelWith` auf dem Grund der Seite statt auf der Kartenfläche (Report „Ausgabenentwicklung“, Skizze budgeting-s0shb): ein
+/// Block mit eigener Kartenfläche hebt sich darin ab.
+let panelWithAppSurface (testId: string) (ariaLabel: string) (children: ReactElement list) : ReactElement =
+    panelOn PanelOnApp testId ariaLabel children
 
 /// Das Seitenpanel des Kassenbuchs (Buchung, Auswahl, neue Buchung, Regeln).
 let panel (ariaLabel: string) (children: ReactElement list) : ReactElement =

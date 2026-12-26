@@ -359,6 +359,15 @@ button.filter-chip:focus-visible {
   outline-offset: -2px;
 }
 
+/* Report „Ausgabenentwicklung“ (Components/Reports/TrendView.fs, budgeting-s0shb): die Karte der Abschnitte schneidet über
+   `overflow-hidden` ab, der Ring um Zeilen und „weitere zeigen“ liegt deshalb nach innen. Über Attribute, damit beide die
+   Klassen der Skizze behalten. Ungelayert wie oben. */
+[data-trend-row]:focus-visible,
+[data-testid="change-more-more"]:focus-visible,
+[data-testid="change-less-more"]:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Zeile der Kontowahl (DesignSystem/Money.fs `accountChoiceRow`): die Karte darum schneidet über `overflow-hidden` ab,
    ein Ring außen wäre weg (ledger-t0na2). Ungelayert wie oben. */
 .account-choice-row:focus-visible {

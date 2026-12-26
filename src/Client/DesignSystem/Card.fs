@@ -345,6 +345,18 @@ let emptyState (icon: ReactElement) (title: string) (description: string) (actio
         ]
     ]
 
+/// `emptyState` ohne Symbol und Aktion, mit eigener `data-testid` und der Überschrift als `h2` direkt unter dem Seitentitel
+/// (Report „Ausgabenentwicklung“, Skizze budgeting-s0shb).
+let emptyStatePlain (testId: string) (title: string) (description: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className "rounded-xl bg-surface-card border border-border-default border-dashed p-8 md:p-12 text-center"
+        prop.children [
+            Html.h2 [ prop.className "text-lg font-semibold text-text-secondary mb-2"; prop.text title ]
+            Html.p [ prop.className "text-sm text-text-muted/70 mb-4 max-w-sm mx-auto"; prop.text description ]
+        ]
+    ]
+
 // ============================================
 // Bankvergleich (ledger-j7ke3, Skizze Board B und D)
 // ============================================

@@ -6,7 +6,7 @@ status: accepted
 date: 2026-12-10
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-jjy6p, budgeting-rp097, ledger-xk67j]
+related_tasks: [budgeting-jjy6p, budgeting-rp097, ledger-xk67j, budgeting-s0shb]
 related_adrs: [0087, 0086]
 related_research: [reports-apps-im-vergleich-2026-12-10, reports-muster-handy-nutzerstimmen-2026-12-10]
 ---
@@ -41,3 +41,10 @@ Ersetzt in Punkt 2 die Übersicht mit Kacheln. Mit dem zweiten Report „Vermög
 Tabs, „Einnahmen und Ausgaben“ und „Vermögen“. `#/reports` öffnet weiter „Einnahmen und Ausgaben“. Grund: bei zwei
 Reports wäre eine Kachelseite ein Tipp mehr ohne eigenen Inhalt. Wächst die Zahl der Reports über das hinaus, was am
 Handy in eine Tab-Leiste passt, wird die Frage neu entschieden.
+
+## Nachtrag 2026-12-26, dritter Report „Ausgabenentwicklung“ (Roman, budgeting-s0shb)
+Beantwortet die offene Frage aus dem Nachtrag 2026-12-22. Die Seite „Reports“ hat jetzt drei Tabs, „Einnahmen und Ausgaben“,
+„Vermögen“ und „Ausgabenentwicklung“, auch am Handy bei 412 px. `#/reports` öffnet weiter „Einnahmen und Ausgaben“, der dritte
+Report hat die Route `#/reports/ausgabenentwicklung`. Am PC stehen die Namen in einer Zeile (Leiste 560 px), bei 412 px brechen
+die langen Namen in zwei Zeilen um, „Ausgabenentwicklung“ an einem weichen Trennstrich. Grund: drei Tabs passen so noch in die
+Leiste, eine Kachelseite wäre ein Tipp mehr ohne eigenen Inhalt. Ein vierter Report braucht wieder eine Entscheidung.

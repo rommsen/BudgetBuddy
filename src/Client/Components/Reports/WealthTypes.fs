@@ -103,9 +103,6 @@ let noteText (current: MonthIndex) (first: MonthIndex) (last: MonthIndex) : stri
 // Ein Stichtag
 // ============================================
 
-/// Ein Betrag wie überall: „48.224,12 €“, im Minus „-12,00 €“.
-let moneyText (money: Money) : string = Money.formatAmountText false true money.Amount money.Currency
-
 let NoHoldingsText = "noch kein Bestand"
 let NoAccountText = "kein Konto"
 

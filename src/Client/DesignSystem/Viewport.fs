@@ -151,6 +151,11 @@ let focusField (fieldSelector: string) =
     let field = document.querySelector fieldSelector
     if not (isNull field) then (field :?> HTMLElement)?focus (createObj [ "preventScroll" ==> true ]) |> ignore
 
+/// `focusField` nach dem nächsten Bild: für ein Feld, das erst der Zustandswechsel derselben Nachricht zeigt (Report
+/// „Ausgabenentwicklung“, „<n> weitere zeigen“).
+let focusFieldNextFrame (fieldSelector: string) =
+    window.requestAnimationFrame (fun _ -> focusField fieldSelector) |> ignore
+
 let mutable private lockCount = 0
 let mutable private savedScrollY = 0.0
 

@@ -15,8 +15,7 @@ open Components.Reports.WealthTypes
 // ============================================
 
 let private periodMenu (model: Model) (dispatch: Msg -> unit) : PeriodMenu.Props =
-    { Current = model.CurrentMonth
-      FirstBooking = model.FirstBooking
+    { Options = periodOptionsOf model.CurrentMonth model.FirstBooking model.Period
       Period = model.Period
       IsOpen = model.MenuOpen
       OnPreset = ChoosePreset >> dispatch
@@ -27,41 +26,16 @@ let private periodMenu (model: Model) (dispatch: Msg -> unit) : PeriodMenu.Props
 
 let private periodRow (desktop: bool) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let first, last = rangeOf model
-    let span = periodSpanText model.CurrentMonth first last
-    Html.div [
-        // Esc schließt das offene Menü auch, wenn der Fokus im Popover steht: dort hält `FilterPopover` das Esc an,
-        // deshalb hört die Zeile in der Capture-Phase (wie der Kopf von „Einnahmen und Ausgaben“).
-        prop.custom (
-            "onKeyDownCapture",
-            fun (e: Browser.Types.KeyboardEvent) ->
-                if e.key = "Escape" && model.MenuOpen then
-                    e.preventDefault ()
-                    dispatch MenuDismissedByEscape
-        )
-        prop.className "flex items-center gap-2 md:gap-1"
-        prop.children [
-            Report.stepButton "report-earlier" "Früherer Zeitraum" Report.Earlier (not (canShiftEarlier model)) (fun () -> dispatch ShiftEarlier)
-            Html.div [
-                prop.className "relative flex min-w-0 flex-1 md:flex-none"
-                prop.children [
-                    Report.menuButtonFluid
-                        (menuTrigger PeriodMenu)
-                        (periodPhoneName span model.Period)
-                        (periodName model.Period)
-                        span
-                        model.MenuOpen
-                        (fun () -> dispatch (if model.MenuOpen then CloseMenu else OpenMenu))
-                    if desktop then PeriodMenu.popover (periodMenu model dispatch)
-                ]
-            ]
-            Report.stepButton
-                "report-later"
-                "Späterer Zeitraum"
-                Report.Later
-                (not (canShiftLater model.CurrentMonth model.FirstBooking model.Period))
-                (fun () -> dispatch ShiftLater)
-        ]
-    ]
+    PeriodMenu.row
+        { Desktop = desktop
+          Span = periodSpanText model.CurrentMonth first last
+          Menu = periodMenu model dispatch
+          CanEarlier = canShiftEarlier model
+          CanLater = canShiftLater model.CurrentMonth model.FirstBooking model.Period
+          OnEarlier = fun () -> dispatch ShiftEarlier
+          OnLater = fun () -> dispatch ShiftLater
+          OnOpen = fun () -> dispatch OpenMenu
+          OnEscape = fun () -> dispatch MenuDismissedByEscape }
 
 // ============================================
 // Karte: Summe, Kacheln, Balken
@@ -69,9 +43,6 @@ let private periodRow (desktop: bool) (model: Model) (dispatch: Msg -> unit) : R
 
 /// Die Farbe eines Stands: im Minus Rot, sonst hell (§2 „Kontostände negativ Rot“).
 let private standClass (amount: decimal) : string = if amount < 0m then Colors.error else Colors.textPrimary
-
-let private changeText (money: Money) : string =
-    Money.formatAmountText (money.Amount <> 0m) true money.Amount money.Currency
 
 /// ‹ und › von Stichtag zu Stichtag, nur am Handy. Sie stehen rechts über der Karte, ohne Platz in der Spalte zu nehmen:
 /// die Summe darunter bleibt an ihrer Stelle.
@@ -262,7 +233,7 @@ let private skeleton () : ReactElement =
         ]
     ]
 
-/// Der Report. `head`: der Kopf mit den Tabs beider Reports (`Head.view`).
+/// Der Report. `head`: der Kopf mit den Tabs der Reports (`Head.view`).
 let view (head: ReactElement) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let desktop = Viewport.isDesktopViewport ()
     let first, last = rangeOf model

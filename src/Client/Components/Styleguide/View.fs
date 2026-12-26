@@ -3455,6 +3455,30 @@ let private ReportDemo () =
                         ]
                     ]
                 ]
+                // Ausgabenentwicklung (budgeting-s0shb): Kacheln neben der Summe, Kopf und Differenz in Gelb (mehr) und Grün
+                // (weniger), eine einzelne Buchung und der Sprung ins Kassenbuch in einer Klassenliste für Sheet und Panel.
+                Report.figureTilesBeside "demo-trend-tiles" [
+                    "Davor", "Davor · Dez 2024 – Nov 2025", "21.564,46 €"
+                    "Jetzt", "Jetzt · Dez 2025 – Nov 2026", "24.062,70 €"
+                ]
+                Html.div [
+                    prop.className "flex max-w-[412px] flex-col gap-3.5 rounded-xl border border-border-subtle bg-surface-app p-5"
+                    prop.children [
+                        Report.trendHead "Wohnen" "Haushaltsgeräte" ignore
+                        Report.trendAmount "demo-trend-more" Report.SpentMore "+748,16 €" "mehr als davor"
+                        Report.trendAmount "demo-trend-less" Report.SpentLess "-492,22 €" "weniger als davor"
+                        Report.drillEntryFluid
+                            "demo-trend-entry"
+                            { Key = "1"
+                              Date = "14.06."
+                              Payee = "Elektro Beispiel"
+                              Amount = "649,00 €"
+                              Tone = Money.Outgoing
+                              Label = "Elektro Beispiel, 649,00 €"
+                              OnClick = ignore }
+                        Report.ledgerLinkFluid "demo-trend-ledger" "Dez 2025 – Nov 2026 im Kassenbuch zeigen →" ignore
+                    ]
+                ]
             ]
         ]
     ]

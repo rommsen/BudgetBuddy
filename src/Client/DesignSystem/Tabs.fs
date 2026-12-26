@@ -52,6 +52,8 @@ let private tabButton (idPrefix: string) (tabs: Tab list) (index: int) (tab: Tab
         prop.role "tab"
         prop.custom ("aria-selected", tab.IsActive)
         prop.custom ("aria-controls", panelId idPrefix)
+        // Ein weicher Trennstrich im Namen (Reports) steht nur im sichtbaren Text, der Screenreader liest das Wort ganz.
+        if tab.Label.Contains "\u00AD" then prop.ariaLabel (tab.Label.Replace ("\u00AD", ""))
         prop.tabIndex (if tab.IsActive then 0 else -1)
         prop.className (tabClassName tab.IsActive)
         prop.onClick (fun _ -> tab.OnClick ())

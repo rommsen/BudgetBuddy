@@ -1,7 +1,7 @@
 ---
 id: budgeting-s0shb
 title: "Report „Ausgabenentwicklung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-26
@@ -91,3 +91,52 @@ Abschluss:
 - Zustände der Skizze, die sie nicht zeigt: Laden, Fehler und das Kassenbuch, das mitten im Vergleichszeitraum beginnt.
 - `MAX_LAYOUT_STATES` vor einem neuen Zustand prüfen; Zustände für den Vergleich gehören in `vergleich.mjs`.
 - Skizze und Fixtures nur mit erfundenen Zahlen.
+
+## Outcome
+
+Der Report „Ausgabenentwicklung“ ist gebaut und angeschlossen: dritter Tab der Seite Reports, Route `#/reports/ausgabenentwicklung`, Zahlen aus `getSpendingTrendReport`.
+
+- **Client:** `src/Client/Components/Reports/TrendTypes.fs` (rein: Zeitraum, Abschnitte, Ursachen, Einzelheiten, Filter), `TrendState.fs`, `TrendView.fs`. `PeriodMenu.fs` bekommt die Auswahl als `PeriodOptions` und hat die gemeinsame Zeitraum-Zeile `row` (auch „Vermögen“). Sprünge in `src/Client/State.fs`.
+- **DS:** `Report.figureTilesBeside`, `trendHead`, `trendAmount`, `drillEntryFluid`, `ledgerLinkFluid`, `Card.emptyStatePlain`, `Detail.panelWithAppSurface`, `TrendTones`, `FontSizes.rowFigure`, `compactFromXl`. `Tabs.bar` gibt dem Screenreader einen Namen ohne weichen Trennstrich. Styleguide §2, §4, §5, §7.4, §7.6 nachgezogen, die Report-Bausteine stehen auf `/styleguide`.
+- **Gate:** `VERIFY: PASS` (dotnet 7670, node 595). Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/budgeting-s0shb.gate.log`, danach keine Datei geändert.
+
+**Kriterien und Belege** (.NET: `src/Tests/TrendClientTests.fs`, Browser: `scripts/ausgabenentwicklung.test.mjs`)
+- Drei Tabs, 560 px, Umbruch bei 412 px: Skizzen-Vergleich `reports-head`, Screenshots `liste-*`, `zz-tab-*`.
+- Route, Neuladen, Zurück: `RoutingTests.fs`, `[flow:ausgabenentwicklung]`.
+- Zeitraum-Zeile, Vorgaben, Januar, „Frei“ bis 60 Monate, kein „Alles“, ‹ und ›: Liste „Zeitraum“ (Vergleichszeitraum und Obergrenze gegen den Server geprüft; die anderen Reports: „Das Menü von „Einnahmen und Ausgaben“ und „Vermögen“ behält …“).
+- Beide Zeiträume im Satz, Beginn des Kassenbuchs, leerer Zustand, Prozent: Liste „Kopf und Summe“.
+- Abschnitte, Summen, zehn Zeilen, Maßstab der Balken: Liste „Abschnitte“. Balken erst ab 768 px und Farben: Skizzen-Vergleich, Screenshots.
+- Ursache in Worten je Regel: Liste „Ursachen in Worten“ (19 Fälle).
+- Panel ab 1280 px, Sheet darunter, Tabelle, Zerlegung, große Buchung, je Monat: Liste „Einzelheiten“, Skizzen-Vergleich an neun Breiten.
+- Beide Sprünge mit genauem Filter, „Ohne Kategorie“ mit Chip, große Buchung öffnen: Liste „Zustand“ (über `State.update`), der Rückweg im Flow-Test.
+- Laden, Fehler, späte Antwort: Liste „Zustand“, Screenshots `zz-laden-*`, `zz-fehler-*`.
+- Esc und Fokus: `[fokus]`-Tests für Sheet (1100 und 412 px) und Menü. Das Panel prüft nur der Tasten-Sweep (`POPOVERS`, zwei neue Einträge), einzeln ohne Fund gelaufen.
+- Styleguide §7.4: gebaut. ADR 0115: der Nachtrag liegt unter `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/budgeting-s0shb.adr-0115-nachtrag.md` und muss noch eingetragen werden.
+- **Offen:** `npm run test:sweeps` (macht der Conductor). Einzeln gelaufen und ohne Fund: die drei `reports*`-Zustände des Layout-Sweeps (11 Läufe) und die sechs Report-Popover.
+
+**Zu den Tests:** Sie entstanden nach dem Code, nicht vorher. Zur Gegenprobe liefen 14 Änderungen an `TrendTypes.fs` und `TrendState.fs` zusammen in einem Lauf: 16 Tests rot. Welche Änderung welchen Test rot macht, ist nicht einzeln belegt.
+
+**Skizzen-Vergleich:** Exit 1 mit 27 Zeilen (`/Users/romansachse/src/BudgetBuddy/.worktrees/.results/budgeting-s0shb.vergleich.log`). `entwicklung`, `entwicklung-kategorie` und `entwicklung-leer` ohne Unterschied. Alle Zeilen stammen aus `entwicklung-zeitraum`, je neun Breiten: `report-period-options` nur in BB, bei `report-period-from` und `report-period-to` fehlt `w-full`. Grund: das Menü ist laut Task das der anderen Reports, die sich nicht ändern dürfen; es sieht gleich aus.
+`vergleich.mjs` misst nur die Seite und das offene Sheet. Navigation, Buddy und das geschlossene Sheet verlieren vorher ihre `data-testid`, weil die Skizze dort keine trägt.
+
+**Weitere Abweichungen von der Skizze**
+1. Auf der gewählten Zeile steht die Gruppe in `text-secondary` statt `text-muted`: der Kontrast war 4,44 zu 1, der Sweep verlangt 4,5.
+2. Der Fokusring um Zeilen und „weitere zeigen“ liegt innen, die Karte schnitt ihn sonst ab (`styles.css`).
+
+**Selbst entschieden**
+1. Einzelheiten schließen (×, Tipp daneben, Esc): der Fokus geht immer auf die Zeile, wie im Skript der Skizze. Im Report „Einnahmen und Ausgaben“ tut das nur Esc.
+2. „weitere zeigen“ gibt den Fokus an die erste neue Zeile, weil der Knopf verschwindet.
+3. Über zwölf Monate steht in „Je Monat“ das Jahr unter dem ersten Monat und jedem Januar, wie bei „Vermögen“.
+4. „Von“ bietet 120 Monate an, solange die erste Buchung nicht bekannt ist: die Antwort nennt sie nur, wenn sie nach dem Anfang des Vergleichszeitraums liegt. Danach beginnt die Liste mit ihr.
+5. Gibt es in keinem Zeitraum Ausgaben, steht „Keine Ausgaben“ mit beiden Zeiträumen. Ein Abschnitt ohne Zeile fehlt.
+6. Texte für Fälle ohne Vorlage: „so viel wie im Zeitraum davor“, „nur Erstattungen“, „2 Buchungen und Ø 50,00 € wie davor“, drei Treiber als „öfter, mehr je Buchung und weniger erstattet“.
+7. Der Layout-Zustand `reports-vermoegen` zeigt bei 390, 1024 und 1280 px den neuen Tab, die Zahl der Zustände bleibt 66.
+8. Neue Ausnahmen: `md:w-[320px]` in `scripts/panel-width-guard.mjs` (Kacheln der Skizze), drei Schriftgrößen mehr in `scripts/token-guard-exceptions.json`.
+
+**Screenshots** (BB neben Skizze bei 1440 und 412 px, `zz-*` ohne Skizze): `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/budgeting-s0shb-shots/`.
+
+**READMEs:** Delta budgeting im Block, dazu `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/budgeting-s0shb.delta-ledger.iter-1.json` und `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/budgeting-s0shb.delta-design-system.iter-1.json`. Alle drei mit `check:readme-delta` Exit 0, „Ganz nachlesen: keine Einträge“, keine Handänderungen.
+
+Kann-Sammlung budgeting: ändern sich bei wenigen Buchungen nur die Erstattungen, nennt die Zeile Anzahl und Ø „wie davor“ und erklärt die Differenz nicht; „Erstattet“ steht in den Einzelheiten.
+
+**Nachbesserung des Conductors vor der Integration:** Die 27 gemeldeten Unterschiede des Vergleichs lagen an der Skizze (Hülle `report-period-options` fehlte, `w-full` an den Monatsfeldern zu viel). Skizze berichtigt, BB unverändert; `npm run skizze:vergleich -- budgeting-s0shb` endet seitdem mit Exit 0 über alle vier Ansichten.

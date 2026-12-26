@@ -143,6 +143,9 @@
     <Compile Include="Components/Reports/WealthTypes.fs" />
     <Compile Include="Components/Reports/WealthState.fs" />
     <Compile Include="Components/Reports/WealthView.fs" />
+    <Compile Include="Components/Reports/TrendTypes.fs" />
+    <Compile Include="Components/Reports/TrendState.fs" />
+    <Compile Include="Components/Reports/TrendView.fs" />
     <Compile Include="Components/Factsheets/Types.fs" />
     <Compile Include="Components/Factsheets/State.fs" />
     <Compile Include="Components/Factsheets/View.fs" />

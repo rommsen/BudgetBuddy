@@ -171,6 +171,8 @@ let tests =
                     "ruleCategoryFor" ]
                   // ledger-xk67j: der Report „Vermögen“ liest nur.
                   "Components/Reports/WealthState.fs", [ "getWealth" ]
+                  // budgeting-s0shb: der Report „Ausgabenentwicklung“ liest nur.
+                  "Components/Reports/TrendState.fs", [ "getSpendingTrendReport" ]
                   // banking-import-d0fey: das Sheet „Abrufen“ liest nur die Sitzung.
                   "Components/Fetch/State.fs", [ "getCurrentSession" ]
                   "Components/Budget/State.fs",

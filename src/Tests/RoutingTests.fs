@@ -30,6 +30,8 @@ let private routes : (Page * string list) list =
       Reports, [ "reports" ]
       // ledger-xk67j: der zweite Report als Tab mit eigener Route.
       ReportsWealth, [ "reports"; "vermoegen" ]
+      // budgeting-s0shb: der dritte Report.
+      ReportsTrend, [ "reports"; "ausgabenentwicklung" ]
       // factsheets-rxszj: die Steckbriefe als fünfter Ort.
       Factsheets, [ "steckbriefe" ] ]
 
@@ -86,6 +88,7 @@ let placeTests =
                   BudgetCategories, Some BudgetPlace
                   Reports, Some ReportsPlace
                   ReportsWealth, Some ReportsPlace
+                  ReportsTrend, Some ReportsPlace
                   Factsheets, Some FactsheetsPlace
                   Settings, None
                   Styleguide, None ]

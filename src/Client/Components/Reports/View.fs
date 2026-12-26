@@ -200,8 +200,7 @@ let private drillSheet (incomeCategory: System.Guid option) (shell: DrillShape o
 // ============================================
 
 let private periodMenu (model: Model) (dispatch: Msg -> unit) : PeriodMenu.Props =
-    { Current = model.CurrentMonth
-      FirstBooking = model.FirstBooking
+    { Options = periodOptionsOf model.CurrentMonth model.FirstBooking model.Period
       Period = model.Period
       IsOpen = model.Menu = Some PeriodMenu
       OnPreset = ChoosePreset >> dispatch
@@ -402,7 +401,7 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
 // ============================================
 
 /// Die Seite. `incomeCategory`: die Id von „Inflow: Ready to Assign“ aus der Kategorienliste, für die Buchungen eines
-/// Payees (budgeting-rp097). `head`: der Kopf mit den Tabs beider Reports (`Head.view`).
+/// Payees (budgeting-rp097). `head`: der Kopf mit den Tabs der Reports (`Head.view`).
 let view (head: ReactElement) (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let desktop = Viewport.isDesktopViewport ()
     // Die Reports zeigen das Panel erst ab 1280 px (`ReportPanelMinWidth`), nicht ab 1024 px wie die anderen Seiten.

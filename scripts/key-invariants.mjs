@@ -359,6 +359,11 @@ export const DIALOG_STEPS = [
 // Menüs im Kopf einer Seite (T10, budgeting-jjy6p)
 // ============================================================
 
+const openTrendTab = async (page) => {
+  await page.getByRole("tab", { name: "Ausgabenentwicklung" }).click();
+  await page.getByTestId("change-total").waitFor();
+};
+
 /// Ein Popover, das ein Knopf im Kopf einer Seite öffnet (ohne Liste und ohne Dialog darum): `state` aus
 /// `layout-states.mjs` (nur Route und Mocks, `ready` wartet auf die Seite), `trigger` der Knopf, `isOpen` die offene
 /// Ebene, `inside` ein Klick in das Popover, der es offen lässt. Mit `openFocus` steht der Fokus nach dem Öffnen mit der
@@ -380,6 +385,25 @@ export const POPOVERS = [
     trigger: (page) => page.locator('[data-testid="report-period"]').locator("visible=true").first(),
     isOpen: (page) => page.locator('[data-testid="report-period-menu"]').count().then((n) => n > 0),
     inside: (page) => page.locator('[data-testid="report-period-from"]').focus(),
+  },
+  // budgeting-s0shb: der dritte Tab mit eigenem Hörer für Esc, das Menü und die Einzelheiten einer Kategorie im Panel (ab
+  // 1280 px). Der Zustand öffnet „Vermögen“, `ready` wechselt den Tab.
+  {
+    name: "Ausgabenentwicklung: Zeitraum",
+    state: "reports-vermoegen",
+    ready: openTrendTab,
+    trigger: (page) => page.locator('[data-testid="report-period"]').locator("visible=true").first(),
+    isOpen: (page) => page.locator('[data-testid="report-period-menu"]').count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="report-period-from"]').focus(),
+  },
+  {
+    name: "Ausgabenentwicklung: Einzelheiten",
+    state: "reports-vermoegen",
+    widths: [1440],
+    ready: openTrendTab,
+    trigger: (page) => page.getByTestId("change-row").nth(1),
+    isOpen: (page) => page.getByTestId("change-panel").count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="change-panel"] h2').click(),
   },
   {
     name: "Reports: Kategorien",
