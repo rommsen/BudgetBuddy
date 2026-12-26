@@ -48,3 +48,4 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 **Screenreader**
 
 9. Der Toast am PC (`Toast.single`) trägt weder `role` noch `aria-live`, ein Screenreader sagt dort keine Meldung an (Worker budgeting-v7e3k).
+10. Der Satz in `Card.emptyState` steht in `text-text-muted/70`, auf der Karte 3,2 zu 1 statt 4,5 zu 1 (Review zu budgeting-s0shb). `emptyStatePlain` ist behoben, `emptyState` trifft jede Seite mit leerem Zustand.
