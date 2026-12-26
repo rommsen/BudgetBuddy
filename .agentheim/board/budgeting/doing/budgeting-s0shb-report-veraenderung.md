@@ -1,7 +1,7 @@
 ---
 id: budgeting-s0shb
 title: "Report „Ausgabenentwicklung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-26

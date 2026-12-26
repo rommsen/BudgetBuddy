@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-26 16:43 -- Batch started: [budgeting-s0shb]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-s0shb - "Report „Ausgabenentwicklung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
+**Parallel:** scoped — Auftrag Roman „Bau“, zweite Welle nach dem Review-Lauf zu budgeting-cjv3s
+
+---
+
 ## 2026-12-26 16:43 -- Review-Lauf: 25cd4412..f98e7ca3
 
 **Type:** Review / Review-Lauf
