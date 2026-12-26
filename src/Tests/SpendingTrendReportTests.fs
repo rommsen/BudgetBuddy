@@ -155,6 +155,15 @@ let causeTests =
                 (MainlyOneBooking { EntryId = id; Date = day 2081 4 17; Payee = Some "Werkstatt Erfunden"; Amount = eur 1290m })
                 "der Kauf im Vergleichszeitraum"
 
+        testCase "auch bei einer Abnahme trägt die eine Buchung mindestens die Hälfte" <| fun () ->
+            // D = −110, die größte Ausgabe davor sind 30.
+            Expect.equal (causeOf (times 4 -30m) [ -10m ]) TooFewBookings "30 von 110"
+
+        testCase "bei gleich großen Buchungen nennt die Ursache die neueste" <| fun () ->
+            match spendingCause [ share beforeDay -5m ] [ share (day 2082 3 9) -100m; share (day 2082 3 1) -100m ] with
+            | MainlyOneBooking booking -> Expect.equal booking.Date (day 2082 3 9) "die spätere"
+            | other -> failtestf "eine Buchung erwartet, war %A" other
+
         testCase "ohne Payee an der großen Buchung fehlt er in der Ursache" <| fun () ->
             match spendingCause [ share beforeDay -5m ] [ { share nowDay -300m with Payee = Some "  " } ] with
             | MainlyOneBooking booking -> Expect.isNone booking.Payee "leer zählt als fehlend"
@@ -186,6 +195,11 @@ let causeTests =
             Expect.equal exact.Drivers [ ByRefunds; ByCount ] "20 von 60, Erstattungen zuerst"
             let below = breakdownOf (causeOf (40.01m :: times 6 -10m) (times 8 -10m))
             Expect.equal below.Drivers [ ByRefunds ] "20 von 60,01"
+
+        testCase "die Drittel-Grenze gilt auch bei einer Abnahme" <| fun () ->
+            // Spiegelbild der Zerlegung oben: D = −105, Anzahl und Erstattungen tragen je −25, der Betrag je Buchung −55.
+            let parts = breakdownOf (causeOf (5m :: times 12 -15m) (30m :: times 10 -10m))
+            Expect.equal parts.Drivers [ ByAverage ] "25 von 105 ist weniger als ein Drittel"
 
         testCase "genau ein Drittel gilt auch, wenn die Ø nicht aufgehen" <| fun () ->
             // Ø 10/7 in beiden Zeiträumen, 7 Buchungen mehr sind genau 10, weniger erstattet 20: D = 30.
@@ -481,6 +495,12 @@ let queryTests =
             let expected = [ "Kategorien"; "Anteile"; "Unkategorisiertes"; "erste Buchung" ]
             Expect.equal (reads 1 (month 2082 1) (month 2082 1)) expected "eine Kategorie, ein Monat"
             Expect.equal (reads 40 (month 2078 1) (month 2082 12)) expected "40 Kategorien, 60 Monate"
+
+        testCase "die erste Buchung im Kassenbuch kommt als Beginn im Report an" <| fun () ->
+            initialize ()
+            let port = { portOf (categoryList (Guid.NewGuid()) []) with FirstEntryDate = fun () -> async { return Some (day 2081 2 9) } }
+            let trend = spendingTrendReportWith port (month 2082 1) (month 2082 3) |> run |> Result.defaultWith failwith
+            Expect.equal trend.LedgerStartsIn (Some "2081-02-01") "der Vergleichszeitraum beginnt im Januar 2081"
 
         testCase "ist eine Quelle nicht lesbar, kommt eine Meldung statt eines halben Reports" <| fun () ->
             initialize ()
