@@ -77,6 +77,10 @@ Abschluss:
   2. Drei Tabs am Handy. ADR 0115 sagt, die Frage wird neu entschieden, wenn die Tabs nicht mehr passen; die Skizze zeigt es bei
      412 px.
   3. Kategorienfilter. Vorschlag: keiner, die Liste ist schon nach Größe sortiert.
-- Nächster Schritt: Skizze. Danach Kriterien je sichtbarem Element ergänzen und beide Tasks promoten.
+- Skizze liegt unter `design/skizzen/budgeting-s0shb/` und wartet auf Romans Freigabe (2026-12-26): `veraenderung.html` (Liste),
+  `veraenderung-kategorie.html` (Panel, Sheet), `veraenderung-zeitraum.html` (Menü), `veraenderung-leer.html` (ohne Vergleich).
+  Danach Kriterien je sichtbarem Element ergänzen, Felder der Lesesicht abgleichen und beide Tasks promoten.
+- Die Skizze zeigt im Panel die Teile der Zerlegung in Euro. Auf Cent gerundet müssen sie zusammen die Differenz ergeben.
+- In der Skizze stehen „mehr“ und „weniger“ ohne Farbe.
 - `MAX_LAYOUT_STATES` vor einem neuen Zustand prüfen; Zustände für den Vergleich gehören in `vergleich.mjs`.
 - Skizze und Fixtures nur mit erfundenen Zahlen.
