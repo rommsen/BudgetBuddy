@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-26 16:43 -- Review-Lauf: 25cd4412..f98e7ca3
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-cjv3s (25cd4412..f6256392)
+**Agents:** review-backend, review-tests, review-complexity
+**Funde:** behoben 8, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 0
+**Commits:** bdb7b02f, f98e7ca3
+**Verworfen:** Prüfung auf ein Vergleichsjahr vor dem Jahr 1 streichen (dann allgemeiner Serverfehler statt Meldung); eigener Test für die Zahl der Abfragen in getEntrySharesByCategory (eine Abfrage im Code belegt)
+**Verifikation:** VERIFY: PASS (dotnet 7616 grün, node 591 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-26 16:35 -- Modeling / Promoted: budgeting-s0shb - "Report „Ausgabenentwicklung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
 
 **Type:** Modeling / Promote
