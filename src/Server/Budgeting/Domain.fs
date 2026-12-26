@@ -1406,14 +1406,14 @@ type IncomeExpenseInputs = {
     Uncategorized: (DateTime * Money) list
 }
 
-/// Die Beträge je Monat (Folge von `months`) aus Paaren Monatserster und Betrag; ein Monat ohne Paar ist 0.
-let private amountsByMonth (months: ReportMonth list) (sums: (DateTime * Money) list) : decimal list =
+/// Die Beträge je Monat (Folge von `months`, "YYYY-MM-01") aus Paaren Tag und Betrag; ein Monat ohne Paar ist 0.
+let private amountsByMonth (months: string list) (sums: (DateTime * Money) list) : decimal list =
     let byMonth =
         sums
         |> List.groupBy (fun (day, _) -> monthKeyOf day)
         |> List.map (fun (key, pairs) -> key, pairs |> List.sumBy (fun (_, money) -> money.Amount))
         |> Map.ofList
-    months |> List.map (fun m -> byMonth |> Map.tryFind m.Month |> Option.defaultValue 0m)
+    months |> List.map (fun month -> byMonth |> Map.tryFind month |> Option.defaultValue 0m)
 
 /// Die Summe je Monat über Zeilen, die je Monat einen Betrag tragen (Folge von `months`).
 let private columnSums (months: ReportMonth list) (rows: decimal list list) : decimal list =
@@ -1429,9 +1429,10 @@ let private payeeKey (payee: string option) : string option =
 /// Kategorie“) und Netto je Monat; Durchschnitt, Summe und Ausreißer wie `reportFigures` und `outlierMonths`. Rein.
 let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
     let months = inputs.Months
+    let monthKeys = months |> List.map (fun m -> m.Month)
     let figures = reportFigures months
     let expenseRow (id: Guid option) (name: string) (sums: (DateTime * Money) list) : (ExpenseRow * decimal list) option =
-        let amounts = amountsByMonth months sums |> List.map (fun a -> -a)
+        let amounts = amountsByMonth monthKeys sums |> List.map (fun a -> -a)
         if amounts |> List.forall (fun a -> a = 0m) then
             None
         else
@@ -1441,7 +1442,7 @@ let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
         inputs.Income
         |> List.groupBy (fun (payee, _, _) -> payeeKey payee)
         |> List.map (fun (payee, shares) ->
-            let amounts = amountsByMonth months (shares |> List.map (fun (_, day, money) -> day, money))
+            let amounts = amountsByMonth monthKeys (shares |> List.map (fun (_, day, money) -> day, money))
             payee, amounts)
         |> List.filter (fun (_, amounts) -> amounts |> List.exists (fun a -> a <> 0m))
         |> List.sortBy (fun (payee, amounts) -> -(List.sum amounts), payee.IsNone, payee)
@@ -1470,6 +1471,186 @@ let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
       Uncategorized = uncategorized |> Option.map fst
       ExpenseSum = figures expenseSum
       Net = figures (List.map2 (-) incomeSum expenseSum) }
+
+// ============================================
+// Report „Ausgabenentwicklung“ (budgeting-cjv3s)
+// ============================================
+
+/// Höchstens so viele Monate umfasst der Zeitraum, damit er mit dem Vergleichszeitraum in `MaxReportMonths` bleibt.
+[<Literal>]
+let MaxSpendingTrendMonths = 60
+
+/// Unter so vielen Ausgaben in einem der Zeiträume nennt der Report keine Ursache.
+[<Literal>]
+let MinExpensesForBreakdown = 6
+
+/// Um so viele Jahre liegt der Vergleichszeitraum zurück: so wenige, dass er sich mit `first` bis `last` (Monatserste) nicht
+/// überschneidet. Bis 12 Monate eines, 13 bis 24 Monate zwei.
+let comparisonYears (first: DateTime) (last: DateTime) : int =
+    let months = (last.Year - first.Year) * 12 + last.Month - first.Month + 1
+    (months + 11) / 12
+
+/// Erster und letzter Monat des Vergleichszeitraums: dieselben Kalendermonate, um `comparisonYears` zurück.
+let comparisonPeriod (first: DateTime) (last: DateTime) : DateTime * DateTime =
+    let years = comparisonYears first last
+    first.AddYears -years, last.AddYears -years
+
+/// Die Ausgaben unter den Anteilen, je mit positivem Betrag.
+let private expensesOf (shares: Ledger.Domain.CategoryEntryShare list) : (Ledger.Domain.CategoryEntryShare * decimal) list =
+    shares |> List.choose (fun s -> if s.Amount.Amount < 0m then Some (s, -s.Amount.Amount) else None)
+
+/// Die Summe der Erstattungen, positiv.
+let private refundsOf (shares: Ledger.Domain.CategoryEntryShare list) : decimal =
+    shares |> List.sumBy (fun s -> max s.Amount.Amount 0m)
+
+/// Die Ausgaben abzüglich der Erstattungen.
+let private netExpenses (shares: Ledger.Domain.CategoryEntryShare list) : decimal =
+    -(shares |> List.sumBy (fun s -> s.Amount.Amount))
+
+let private roundToCents (amount: decimal) : decimal = Math.Round(amount, 2, MidpointRounding.AwayFromZero)
+
+/// Die Buchung, die die Differenz vor allem ausmacht: die größte Ausgabe des Zeitraums mit den höheren Ausgaben, wenn sie
+/// mindestens die Hälfte der Differenz trägt und der andere Zeitraum keine Ausgabe von mindestens der Hälfte ihres Betrags
+/// hat (ein Jahresbeitrag in beiden Zeiträumen fällt so heraus). Bei gleichem Betrag die neueste.
+let private dominantBooking
+    (before: Ledger.Domain.CategoryEntryShare list)
+    (now: Ledger.Domain.CategoryEntryShare list)
+    : DominantBooking option =
+    let difference = netExpenses now - netExpenses before
+    let higher, other = if difference > 0m then now, before else before, now
+    let atLeastHalfOf (whole: decimal) (amount: decimal) = 2m * amount >= whole
+    match expensesOf higher |> List.sortBy (fun (share, amount) -> -amount, -share.Day.Ticks, share.EntryId) with
+    | (largest, amount) :: _ when
+        difference <> 0m
+        && amount |> atLeastHalfOf (abs difference)
+        && not (expensesOf other |> List.exists (fun (_, otherAmount) -> otherAmount |> atLeastHalfOf amount))
+        ->
+        let (Ledger.Events.EntryId entryId) = largest.EntryId
+        Some { EntryId = entryId; Date = largest.Day; Payee = payeeKey largest.Payee; Amount = euro amount }
+    | _ -> None
+
+/// Die Differenz D zerlegt in Anzahl, Betrag je Buchung und Erstattungen (n Anzahl, a Ø, e Erstattungen; 0 davor, 1
+/// jetzt): (n1 − n0) · (a0 + a1) / 2, (a1 − a0) · (n0 + n1) / 2 und e0 − e1. Mit weniger als `MinExpensesForBreakdown`
+/// Ausgaben in einem der Zeiträume `TooFewBookings`.
+let private breakdownCause
+    (before: Ledger.Domain.CategoryEntryShare list)
+    (now: Ledger.Domain.CategoryEntryShare list)
+    : SpendingCause =
+    let expensesBefore, expensesNow = expensesOf before, expensesOf now
+    if min expensesBefore.Length expensesNow.Length < MinExpensesForBreakdown then
+        TooFewBookings
+    else
+        let n0, n1 = decimal expensesBefore.Length, decimal expensesNow.Length
+        let s0, s1 = expensesBefore |> List.sumBy snd, expensesNow |> List.sumBy snd
+        let difference = netExpenses now - netExpenses before
+        let refundPart = refundsOf before - refundsOf now
+        // Alle Teile mal `scale`, mit a = s / n: so vergleicht die Drittel-Grenze ohne Rundung der Ø.
+        let scale = 2m * n0 * n1
+        let scaledCount = (n1 - n0) * (s0 * n1 + s1 * n0)
+        let scaledAverage = (s1 * n0 - s0 * n1) * (n0 + n1)
+        let drivers =
+            [ ByCount, scaledCount; ByAverage, scaledAverage; ByRefunds, refundPart * scale ]
+            |> List.map (fun (driver, part) -> driver, part * decimal (sign difference))
+            |> List.filter (fun (_, towards) -> towards > 0m && 3m * towards >= abs difference * scale)
+            |> List.sortByDescending snd
+            |> List.map fst
+        // Der Betrag je Buchung nimmt den Rest auf Cent, damit die drei Teile zusammen genau D ergeben.
+        let countPart = roundToCents (scaledCount / scale)
+        BrokenDown
+            { CountPart = euro countPart
+              AveragePart = euro (difference - refundPart - countPart)
+              RefundPart = euro refundPart
+              Drivers = drivers }
+
+/// Die Ursache der Veränderung einer Kategorie aus ihren Anteilen davor und jetzt (ohne Anteile von 0). Die erste
+/// zutreffende Regel gilt: neu, weggefallen, vor allem eine Buchung, zu wenige Ausgaben, Zerlegung. Rein.
+let spendingCause
+    (before: Ledger.Domain.CategoryEntryShare list)
+    (now: Ledger.Domain.CategoryEntryShare list)
+    : SpendingCause =
+    match before, now with
+    | [], _ -> NewCategory
+    | _, [] -> EndedCategory
+    | _ ->
+        match dominantBooking before now with
+        | Some booking -> MainlyOneBooking booking
+        | None -> breakdownCause before now
+
+/// Die Eingaben des Reports „Ausgabenentwicklung“. `First` und `Last` sind die Monatsersten des Zeitraums, `Groups` wie in
+/// `IncomeExpenseInputs`, `Shares` die Anteile je Kategorie und Buchung über mindestens beide Zeiträume, `Uncategorized` das
+/// Unkategorisierte je Monat, beide mit dem Vorzeichen des Kassenbuchs. `FirstBooking` ist der Tag der ersten Buchung im
+/// Kassenbuch.
+type SpendingTrendInputs = {
+    First: DateTime
+    Last: DateTime
+    FirstBooking: DateTime option
+    Groups: (string * (Guid * string) list) list
+    Shares: Map<Guid, Ledger.Domain.CategoryEntryShare list>
+    Uncategorized: (DateTime * Money) list
+}
+
+let private periodBookings (shares: Ledger.Domain.CategoryEntryShare list) : PeriodBookings =
+    let expenses = expensesOf shares |> List.map snd
+    { Count = expenses.Length
+      AverageAmount =
+        match expenses with
+        | [] -> None
+        | amounts -> Some (euro (roundToCents (List.sum amounts / decimal amounts.Length)))
+      Refunded = euro (refundsOf shares) }
+
+/// Der Report „Ausgabenentwicklung“ aus seinen Eingaben (budgeting-cjv3s). Eine Kategorie steht drin, wenn sie in einem der
+/// beiden Zeiträume eine Ausgabe oder Erstattung hat, „Ohne Kategorie“ mit einem Betrag in einem der Monate. Zeilen nach
+/// Differenz, größte Zunahme zuerst, bei Gleichstand nach Name. Rein.
+let spendingTrendReport (inputs: SpendingTrendInputs) : SpendingTrendReport =
+    let firstBefore, lastBefore = comparisonPeriod inputs.First inputs.Last
+    let monthsBefore = reportMonthFirsts firstBefore lastBefore |> List.map monthKeyOf
+    let monthsNow = reportMonthFirsts inputs.First inputs.Last |> List.map monthKeyOf
+    let spending (months: string list) (sums: (DateTime * Money) list) : PeriodSpending =
+        let amounts = amountsByMonth months sums |> List.map (fun a -> -a)
+        { Monthly = amounts |> List.map euro; Sum = euro (List.sum amounts) }
+    let row (name: string) (sums: (DateTime * Money) list) (category: ComparedCategory option) : SpendingTrendRow =
+        let before, now = spending monthsBefore sums, spending monthsNow sums
+        { Name = name
+          SpendingBefore = before
+          SpendingNow = now
+          Difference = euro (now.Sum.Amount - before.Sum.Amount)
+          Category = category }
+    let categoryRow (group: string) (id: Guid, name: string) : SpendingTrendRow option =
+        // Ein Anteil von 0 ist weder Ausgabe noch Erstattung.
+        let shares =
+            inputs.Shares |> Map.tryFind id |> Option.defaultValue [] |> List.filter (fun s -> s.Amount.Amount <> 0m)
+        let within (months: string list) =
+            let keys = Set.ofList months
+            shares |> List.filter (fun s -> keys.Contains (monthKeyOf s.Day))
+        match within monthsBefore, within monthsNow with
+        | [], [] -> None
+        | before, now ->
+            Some (
+                row
+                    name
+                    (shares |> List.map (fun s -> s.Day, s.Amount))
+                    (Some
+                        { CategoryId = id
+                          Group = group
+                          BookingsBefore = periodBookings before
+                          BookingsNow = periodBookings now
+                          Cause = spendingCause before now })
+            )
+    let uncategorized =
+        let row = row WithoutCategoryRowName inputs.Uncategorized None
+        if row.SpendingBefore.Monthly @ row.SpendingNow.Monthly |> List.exists (fun m -> m.Amount <> 0m) then [ row ] else []
+    let rows =
+        (inputs.Groups |> List.collect (fun (group, categories) -> categories |> List.choose (categoryRow group))) @ uncategorized
+        |> List.sortBy (fun r -> -r.Difference.Amount, r.Name)
+    { MonthsBefore = monthsBefore
+      MonthsNow = monthsNow
+      SumBefore = euro (rows |> List.sumBy (fun r -> r.SpendingBefore.Sum.Amount))
+      SumNow = euro (rows |> List.sumBy (fun r -> r.SpendingNow.Sum.Amount))
+      Rows = rows
+      LedgerStartsIn =
+        inputs.FirstBooking
+        |> Option.map monthKeyOf
+        |> Option.filter (fun month -> month > monthKeyOf firstBefore) }
 
 // ============================================
 // Historie ohne Ergebnis-Ereignis (budgeting-h4r7n)

@@ -667,6 +667,13 @@ let private rows : Row list = [
         api.getIncomeExpenseReport { FirstMonth = "2016-01-01"; LastMonth = "2026-11-01" } |> run |> expectError "mehr als 120 Monate"
         api.getIncomeExpenseReport { FirstMonth = "2026-01-15"; LastMonth = "2026-02-01" } |> run |> expectError "kein Monatserster"
         api.getIncomeExpenseReport { FirstMonth = "2026-01-01"; LastMonth = "2026-11-01" } |> run |> ignore }
+    // budgeting-cjv3s: der Zeitraum wird an der Grenze abgelehnt; ein gültiger endet ohne Ausnahme.
+    { Endpoint = "BudgetApi.getSpendingTrendReport"; Case = "ungültiger Zeitraum: Fehler mit Grund; gültiger: keine Ausnahme"
+      Run = fun () ->
+        let api = budgetFixed
+        api.getSpendingTrendReport { FirstMonth = "2026-01-15"; LastMonth = "2026-02-01" } |> run |> expectError "kein Monatserster"
+        api.getSpendingTrendReport { FirstMonth = "0001-01-01"; LastMonth = "0001-01-01" } |> run |> expectError "kein Vergleichszeitraum im Kalender"
+        api.getSpendingTrendReport { FirstMonth = "2025-01-01"; LastMonth = "2025-12-01" } |> run |> ignore }
     { Endpoint = "BudgetApi.hideMonthStart"; Case = "ungültiger oder vergangener Monat: Fehler statt Ausnahme, nichts gespeichert"
       Run = fun () ->
         budget.hideMonthStart "kein-monat" |> run |> expectError "Ausblenden"

@@ -1292,6 +1292,19 @@ let incomeExpenseReportWith
         | Ok (first, last) -> return! Server.Budgeting.QueryHandlers.incomeExpenseReportWith port today first last
     }
 
+/// Der Report „Ausgabenentwicklung“ ohne feste Lese-Quellen (budgeting-cjv3s): Zeitraum an der Grenze prüfen, alle Fehler
+/// zugleich, dann lesen. `today` ist der Berliner Kalendertag.
+let spendingTrendReportWith
+    (port: Server.Budgeting.QueryHandlers.SpendingTrendPort)
+    (today: DateOnly)
+    (query: Shared.Budgeting.SpendingTrendQuery)
+    : Async<Result<Shared.Budgeting.SpendingTrendReport, string>> =
+    async {
+        match Validation.validateSpendingTrendQuery today query with
+        | Error errors -> return Error (String.concat " " errors)
+        | Ok (first, last) -> return! Server.Budgeting.QueryHandlers.spendingTrendReportWith port first last
+    }
+
 /// "Ausblenden" an der Leiste Monatserster ohne Netz (budgeting-m3x7f): Monat prüfen (laufender oder kommender, gemessen
 /// am Berliner `today`), dann über `CommandHandlers.hideMonthStartWith` festhalten. `connect` liefert die Datenbank,
 /// `now` stempelt den Zeitpunkt (UTC).
@@ -1385,6 +1398,9 @@ let budgetApiWith
 
       getIncomeExpenseReport =
         fun query -> incomeExpenseReportWith Server.Budgeting.QueryHandlers.liveIncomeExpensePort (today ()) query
+
+      getSpendingTrendReport =
+        fun query -> spendingTrendReportWith Server.Budgeting.QueryHandlers.liveSpendingTrendPort (today ()) query
 
       hideMonthStart = fun monthKeyText ->
         decide (fun by -> hideMonthStartWith Persistence.getConnection (today ()) by.At monthKeyText)

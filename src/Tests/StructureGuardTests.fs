@@ -715,6 +715,17 @@ let isIncomeExpensePortWired (queryHandlers: string) : bool =
          + @"\s+FirstEntryDate\s*=\s*Ledger\.Persistence\.loadFirstEntryDate\s*\}")
         queryHandlers
 
+/// Die Lese-Quellen des Reports „Ausgabenentwicklung“ (budgeting-cjv3s) in `liveSpendingTrendPort`. Rechnen und Lesen sind
+/// über `spendingTrendReportWith` mit eigenem Port getestet (`SpendingTrendReportTests`), hier bleibt der Anschluss.
+let isSpendingTrendPortWired (queryHandlers: string) : bool =
+    isBoundExactlyTo
+        "liveSpendingTrendPort"
+        (@"\{\s*LoadCategoryList\s*=\s*fun\s*\(\)\s*->\s*CategoryList\.loadWith\s+global\.Persistence\.getConnection"
+         + @"\s+EntryShares\s*=\s*Ledger\.QueryHandlers\.getEntrySharesByCategory"
+         + @"\s+UncategorizedByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedByMonth"
+         + @"\s+FirstEntryDate\s*=\s*Ledger\.Persistence\.loadFirstEntryDate\s*\}")
+        queryHandlers
+
 /// Die Endpoints sind Record-Felder in `Api.fs` und reichen Funktionswerte gleichen Typs durch. Ein
 /// leerer Ersatz kompilierte, und der laufende Server ließe etwa bei geänderten Zugangsdaten den
 /// gespeicherten Wert liegen. Jeder Eintrag ist die ganze Verdrahtung eines Felds.
@@ -986,6 +997,26 @@ let hostedServiceGuardTests =
                                                .Replace("UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth", "UncategorizedByMonth = Ledger.QueryHandlers.getMonthlyActivityByCategory")))
                 "Aktivität und Unkategorisiertes vertauscht"
             Expect.isFalse (isIncomeExpensePortWired (real.Replace("let liveIncomeExpensePort", "// let liveIncomeExpensePort"))) "nur im Kommentar"
+
+        testCase "der Report Ausgabenentwicklung liest Kategorien, Anteile, Unkategorisiertes und erste Buchung aus BBs Datenbank" <| fun () ->
+            let queryHandlers = serverSources "QueryHandlers.fs" |> List.find (fun (path, _) -> path = "Budgeting/QueryHandlers.fs") |> snd
+            Expect.isTrue (isSpendingTrendPortWired queryHandlers) "sonst rechnet der Report mit leeren oder falschen Quellen"
+
+        testCase "Gegenbeweis: ein falsch angeschlossener Report Ausgabenentwicklung wird erkannt" <| fun () ->
+            let real =
+                "let x = 1\n\n"
+                + "let liveSpendingTrendPort : SpendingTrendPort =\n"
+                + "    { LoadCategoryList = fun () -> CategoryList.loadWith global.Persistence.getConnection\n"
+                + "      EntryShares = Ledger.QueryHandlers.getEntrySharesByCategory\n"
+                + "      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n"
+                + "      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
+            Expect.isTrue (isSpendingTrendPortWired real) "richtig"
+            for original, replacement, label in
+                [ "global.Persistence.getConnection", "fakeConnection", "Liste aus fremder Datenbank"
+                  "Ledger.QueryHandlers.getEntrySharesByCategory", "(fun _ _ _ -> async.Return Map.empty)", "keine Anteile"
+                  "Ledger.QueryHandlers.getUncategorizedByMonth", "(fun _ -> async.Return [])", "kein Unkategorisiertes"
+                  "Ledger.Persistence.loadFirstEntryDate", "(fun () -> async.Return None)", "keine erste Buchung" ] do
+                Expect.isFalse (isSpendingTrendPortWired (real.Replace(original, replacement))) label
 
         testCase "Gegenbeweis: Takt, Trennen, TAN und Verwerfen ohne die Ports des Servers werden gemeldet" <| fun () ->
             let source (runTick: string) (disconnect: string) (confirm: string) (discard: string) =

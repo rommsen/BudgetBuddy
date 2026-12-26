@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 121
+- **Doing:** 0
+- **Done:** 122
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-cjv3s** — "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde" (feature) — `doing/budgeting-cjv3s-lesesicht-veraenderung.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-cjv3s** — "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde" (feature) — `done/budgeting-cjv3s-lesesicht-veraenderung.md`
 - **budgeting-wnkgj** — "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche" (feature) — `done/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-c6t9m** — "„Zu tun“ auf der Übersicht bietet an, alle überzogenen Kategorien zusammen zu decken, zusätzlich zu den einzelnen" (feature) — `done/budgeting-c6t9m-ueberzogene-zusammen-decken-aus-zu-tun.md`
 - **budgeting-v7e3k** — "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen" (feature) — `done/budgeting-v7e3k-ablehnung-im-offenen-sheet.md`

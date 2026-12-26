@@ -1989,3 +1989,86 @@ type IncomeExpenseReport = {
     ExpenseSum: ReportFigures
     Net: ReportFigures
 }
+
+// ============================================
+// Report „Ausgabenentwicklung“ (budgeting-cjv3s)
+// ============================================
+
+/// Der Zeitraum des Reports „Ausgabenentwicklung“: erster und letzter Monat als Monatserste "YYYY-MM-01", aufsteigend, nur
+/// volle Monate (der letzte liegt vor dem laufenden), höchstens 60 Monate.
+type SpendingTrendQuery = { FirstMonth: string; LastMonth: string }
+
+/// Die Ausgaben einer Zeile in einem der beiden Zeiträume: je Monat ein Betrag in der Folge der Monate des Reports und die
+/// Summe. Ausgaben sind positiv, Erstattungen mindern.
+type PeriodSpending = { Monthly: Money list; Sum: Money }
+
+/// Die Buchungen einer Kategorie in einem der beiden Zeiträume. `Count` zählt die Ausgaben (mehrere Split-Zeilen der
+/// Kategorie in einer Buchung sind eine), `AverageAmount` ist ihr Ø ohne Erstattungen, auf Cent gerundet und ohne Ausgabe
+/// `None`. `Refunded` ist die Summe der Erstattungen, positiv.
+type PeriodBookings = { Count: int; AverageAmount: Money option; Refunded: Money }
+
+/// Die Buchung, die die Differenz einer Kategorie vor allem ausmacht. `Amount` ist der Anteil der Kategorie, positiv.
+type DominantBooking = { EntryId: Guid; Date: DateTime; Payee: string option; Amount: Money }
+
+/// Ein Teil der Zerlegung, der die Differenz mitträgt.
+type SpendingDriver =
+    /// Öfter oder seltener gebucht.
+    | ByCount
+    /// Mehr oder weniger je Buchung.
+    | ByAverage
+    /// Weniger oder mehr erstattet.
+    | ByRefunds
+
+/// Die Differenz einer Kategorie in drei Teilen, die zusammen genau die Differenz ergeben. `Drivers` sind die Teile, die in
+/// ihre Richtung gehen und mindestens ein Drittel ausmachen, größter zuerst; bei Differenz 0 keiner.
+type SpendingBreakdown = {
+    CountPart: Money
+    AveragePart: Money
+    RefundPart: Money
+    Drivers: SpendingDriver list
+}
+
+/// Warum sich die Ausgaben einer Kategorie verändert haben.
+type SpendingCause =
+    /// Neu: davor keine Buchung.
+    | NewCategory
+    /// Weggefallen: jetzt keine Buchung.
+    | EndedCategory
+    /// Vor allem eine Buchung. Sie liegt bei einer Zunahme im Zeitraum, bei einer Abnahme im Vergleichszeitraum.
+    | MainlyOneBooking of DominantBooking
+    /// Zu wenige Ausgaben für eine Ursache; Anzahl und Ø sagen, was war.
+    | TooFewBookings
+    /// Öfter, teurer oder weniger erstattet, je nach Teil.
+    | BrokenDown of SpendingBreakdown
+
+/// Was der Report über eine Kategorie zusätzlich zu ihren Summen weiß.
+type ComparedCategory = {
+    CategoryId: Guid
+    Group: string
+    BookingsBefore: PeriodBookings
+    BookingsNow: PeriodBookings
+    Cause: SpendingCause
+}
+
+/// Eine Zeile des Reports. `Difference` ist jetzt minus davor. `Category = None` ist die Zeile „Ohne Kategorie“: sie hat nur
+/// Summen, keine Buchungszahlen und keine Ursache.
+type SpendingTrendRow = {
+    Name: string
+    SpendingBefore: PeriodSpending
+    SpendingNow: PeriodSpending
+    Difference: Money
+    Category: ComparedCategory option
+}
+
+/// Der Report „Ausgabenentwicklung“ (budgeting-cjv3s): die Ausgaben je Kategorie in einem Zeitraum gegen dieselben
+/// Kalendermonate davor. Monate als "YYYY-MM-01", beide Listen gleich lang und aufsteigend. Zeilen nach Differenz, größte
+/// Zunahme zuerst. `LedgerStartsIn` ist der Monat der ersten Buchung im Kassenbuch, wenn er nach dem Anfang des
+/// Vergleichszeitraums liegt: dann fehlen dort Buchungen.
+type SpendingTrendReport = {
+    MonthsBefore: string list
+    MonthsNow: string list
+    SumBefore: Money
+    SumNow: Money
+    Rows: SpendingTrendRow list
+    LedgerStartsIn: string option
+}

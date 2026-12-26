@@ -422,6 +422,16 @@ let categoryShare (categoryId: YnabCategoryId) (entry: Entry) : CategoryShare op
         else
             Some (SplitShare { entry.Amount with Amount = shares |> List.sumBy (fun s -> s.Amount.Amount) })
 
+/// Der Anteil einer Buchung an einer Kategorie mit dem, was ein Report über die einzelne Buchung sagt (budgeting-cjv3s).
+/// Vorzeichen des Kassenbuchs, eine Ausgabe ist negativ. Ohne `CategoryEntryShare.` sind die Felder nicht ansprechbar.
+[<RequireQualifiedAccess>]
+type CategoryEntryShare = {
+    EntryId: EntryId
+    Day: DateTime
+    Payee: string option
+    Amount: Money
+}
+
 /// Der unkategorisierte Anteil einer Buchung (ledger-w3n8d, ADR 0107): ohne Split die ganze Buchung, wenn sie
 /// weder Kategorie noch Übertrag hat, mit Split die Summe der `Uncategorized`-Zeilen. Überträge und
 /// Übertrags-Zeilen zählen nie. `None`: nichts Unkategorisiertes.

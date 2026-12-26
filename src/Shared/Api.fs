@@ -641,6 +641,12 @@ type BudgetApi = {
     /// Gründen.
     getIncomeExpenseReport: Shared.Budgeting.IncomeExpenseQuery -> Async<Result<Shared.Budgeting.IncomeExpenseReport, string>>
 
+    /// Der Report „Ausgabenentwicklung“ (budgeting-cjv3s) für volle Monate vom ersten bis zum letzten ("YYYY-MM-01",
+    /// aufsteigend, höchstens 60): die Ausgaben je Kategorie gegen dieselben Kalendermonate davor, mit Differenz und
+    /// Ursache. Beträge wie in `getIncomeExpenseReport`, ohne Einnahmen. Liest nur die Datenbank. Ein ungültiger Zeitraum:
+    /// Error mit allen Gründen.
+    getSpendingTrendReport: Shared.Budgeting.SpendingTrendQuery -> Async<Result<Shared.Budgeting.SpendingTrendReport, string>>
+
     /// "Ausblenden" an der Leiste Monatserster (budgeting-m3x7f): blendet sie für den Monat ("YYYY-MM-01") auf allen
     /// Geräten aus. Zustand, kein Ereignis (ADR 0083). Ein zweites Ausblenden ändert nichts. Gelesen wird über
     /// `getBudgetFrame` (`MonthStartHidden`). Ein ungültiger Monat wird abgelehnt. Kein YNAB.

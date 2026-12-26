@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-26 16:32 -- Task verified and completed: budgeting-cjv3s - "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
+
+**Type:** Work / Task completion
+**Task:** budgeting-cjv3s - "Lesesicht „Ausgabenentwicklung“: vergleicht die Ausgaben je Kategorie in einem Zeitraum mit denselben Monaten davor und nennt, ob öfter oder teurer gebucht wurde"
+**Summary:** Lesesicht Ausgabenentwicklung vergleicht Ausgaben je Kategorie mit denselben Monaten davor und nennt die Ursache
+**Duration:** 31m (Worker 29m, Verifier 1m)
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 14
+**Tests added:** 42
+**ADRs written:** none
+
+---
+
 ## 2026-12-26 16:01 -- Batch started: [budgeting-cjv3s]
 
 **Type:** Work / Batch start

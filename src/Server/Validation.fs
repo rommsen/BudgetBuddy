@@ -385,12 +385,16 @@ let validateLedgerMonthFlowQuery
     | Some firstDay when errors.IsEmpty -> Ok (query.AccountId |> Option.map Shared.Domain.LedgerAccountId, firstDay)
     | _ -> Error errors
 
-/// Prüft den Zeitraum eines Reports: beide Monate als Monatserste, der erste nicht nach dem letzten, höchstens
-/// `MaxReportMonths` Monate. Mit `current` (Monatserster) darf der letzte Monat nicht danach liegen. Alle Fehler zugleich.
-let private validateReportMonths (current: DateTime option) (firstMonth: string) (lastMonth: string) : Result<DateTime * DateTime, string list> =
+/// Prüft den Zeitraum eines Reports: beide Monate als Monatserste, der erste nicht nach dem letzten, höchstens `maxMonths`
+/// Monate. `lastMonthRefusal` nennt den Grund, aus dem der letzte Monat zu spät ist. Alle Fehler zugleich.
+let private validateReportMonths
+    (maxMonths: int)
+    (lastMonthRefusal: DateTime -> string option)
+    (firstMonth: string)
+    (lastMonth: string)
+    : Result<DateTime * DateTime, string list> =
     let first = tryParseMonthKey firstMonth
     let last = tryParseMonthKey lastMonth
-    let maxMonths = Server.Budgeting.Domain.MaxReportMonths
     /// Die Zahl der Monate von `f` bis `l`, beide eingeschlossen.
     let monthSpan (f: DateTime) (l: DateTime) = (l.Year - f.Year) * 12 + l.Month - f.Month + 1
     let errors =
@@ -403,9 +407,9 @@ let private validateReportMonths (current: DateTime option) (firstMonth: string)
           | Some f, Some l when monthSpan f l > maxMonths ->
               $"Der Zeitraum umfasst {monthSpan f l} Monate, höchstens {maxMonths} sind möglich."
           | _ -> ()
-          match current, last with
-          | Some c, Some l when l > c -> $"Der letzte Monat {lastMonth} liegt in der Zukunft."
-          | _ -> () ]
+          match last |> Option.bind lastMonthRefusal with
+          | Some reason -> $"Der letzte Monat {lastMonth} {reason}"
+          | None -> () ]
     match first, last with
     | Some f, Some l when errors.IsEmpty -> Ok (f, l)
     | _ -> Error errors
@@ -413,12 +417,27 @@ let private validateReportMonths (current: DateTime option) (firstMonth: string)
 /// Prüft den Zeitraum des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3, `validateReportMonths`). Künftige Monate
 /// gehen: der Report zeigt auch vordatierte Buchungen.
 let validateIncomeExpenseQuery (query: Shared.Budgeting.IncomeExpenseQuery) : Result<DateTime * DateTime, string list> =
-    validateReportMonths None query.FirstMonth query.LastMonth
+    validateReportMonths Server.Budgeting.Domain.MaxReportMonths (fun _ -> None) query.FirstMonth query.LastMonth
 
 /// Prüft den Zeitraum der Lesesicht Vermögen (ledger-xk67j, `validateReportMonths`): zusätzlich nicht in der Zukunft,
 /// gemessen am Berliner Kalendertag `today`.
 let validateWealthQuery (today: DateOnly) (query: Shared.Domain.WealthQuery) : Result<DateTime * DateTime, string list> =
-    validateReportMonths (Some (DateTime(today.Year, today.Month, 1))) query.FirstMonth query.LastMonth
+    let current = DateTime(today.Year, today.Month, 1)
+    let refusal (last: DateTime) = if last > current then Some "liegt in der Zukunft." else None
+    validateReportMonths Server.Budgeting.Domain.MaxReportMonths refusal query.FirstMonth query.LastMonth
+
+/// Prüft den Zeitraum des Reports „Ausgabenentwicklung“ (budgeting-cjv3s, `validateReportMonths`): höchstens
+/// `MaxSpendingTrendMonths` Monate, nur volle, gemessen am Berliner Kalendertag `today`. Der Vergleichszeitraum muss im
+/// Kalender liegen (nur bei Jahreszahlen wie 0001 nicht der Fall).
+let validateSpendingTrendQuery (today: DateOnly) (query: Shared.Budgeting.SpendingTrendQuery) : Result<DateTime * DateTime, string list> =
+    let current = DateTime(today.Year, today.Month, 1)
+    let refusal (last: DateTime) = if last >= current then Some "ist noch nicht vorbei." else None
+    validateReportMonths Server.Budgeting.Domain.MaxSpendingTrendMonths refusal query.FirstMonth query.LastMonth
+    |> Result.bind (fun (first, last) ->
+        if first.Year > Server.Budgeting.Domain.comparisonYears first last then
+            Ok (first, last)
+        else
+            Error [ $"Vor {query.FirstMonth} gibt es keinen Zeitraum zum Vergleichen." ])
 
 /// Obergrenze eines Betrags in Verschieben und Zuweisen. Liegt weit über jedem echten Betrag und weit unter dem, was
 /// beim Rechnen in Milliunits überliefe.

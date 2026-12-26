@@ -147,6 +147,15 @@ let pipelineTests =
                 Expect.stringContains answer "Error" "fachlicher Fehler im Rumpf"
                 Expect.stringContains answer "liegt nach dem letzten" "Grund der Grenze")
 
+        // budgeting-cjv3s: der Report „Ausgabenentwicklung“ läuft durch denselben Host.
+        testCase "getSpendingTrendReport antwortet über Api.webApp mit fachlicher Meldung" <| fun () ->
+            withTestHost (fun client ->
+                let body = "[{\"FirstMonth\":\"2026-03-01\",\"LastMonth\":\"2026-02-01\"}]"
+                let status, answer = send client (HttpMethod.Post, "/api/BudgetApi/getSpendingTrendReport", Some body)
+                Expect.equal status 200 $"Status, Antwort {answer}"
+                Expect.stringContains answer "Error" "fachlicher Fehler im Rumpf"
+                Expect.stringContains answer "liegt nach dem letzten" "Grund der Grenze")
+
         // budgeting-q8m4z, ADR 0104: Ausgleichen läuft durch denselben Host. Ein ungültiger Monat und eine leere Liste
         // enden an der Grenze, ohne Settings und YNAB, als JSON mit fachlicher Meldung.
         testCase "assignMany antwortet über Api.webApp mit Rumpf" <| fun () ->

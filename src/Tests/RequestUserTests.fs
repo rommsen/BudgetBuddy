@@ -239,6 +239,7 @@ let private reads : (string * obj list) list = [
     "BudgetApi.getBudgetHistory", []
     "BudgetApi.getTargetCheck", []
     "BudgetApi.getIncomeExpenseReport", [ box ({ FirstMonth = "2026-01-01"; LastMonth = "2026-02-01" }: IncomeExpenseQuery) ]
+    "BudgetApi.getSpendingTrendReport", [ box ({ FirstMonth = "2026-01-01"; LastMonth = "2026-02-01" }: SpendingTrendQuery) ]
     "BudgetApi.getPinnedCategories", []
     "CategoryApi.getCategoryGroups", []
 ]

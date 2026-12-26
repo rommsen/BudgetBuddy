@@ -1138,3 +1138,65 @@ let liveIncomeExpensePort : IncomeExpensePort =
       PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth
       UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth
       FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }
+
+// ============================================
+// Report „Ausgabenentwicklung“ (budgeting-cjv3s)
+// ============================================
+
+/// Die Lese-Quellen des Reports „Ausgabenentwicklung“, als Funktionswerte ohne Logik. Angeschlossen in
+/// `liveSpendingTrendPort`.
+type SpendingTrendPort = {
+    /// BBs Kategorienliste (ADR 0111). BBs Reihenfolge braucht der Report nicht, er sortiert nach Differenz.
+    LoadCategoryList: unit -> Async<Result<CategoryList.CategoryList, string>>
+    /// Die Anteile je Kategorie und Buchung vom ersten bis zum letzten Monat (`Ledger.QueryHandlers.getEntrySharesByCategory`).
+    EntryShares: Guid list -> DateTime -> DateTime -> Async<Map<Guid, Ledger.Domain.CategoryEntryShare list>>
+    /// Das Unkategorisierte je Monat (`Ledger.QueryHandlers.getUncategorizedByMonth`).
+    UncategorizedByMonth: DateTime list -> Async<(DateTime * Money) list>
+    /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`).
+    FirstEntryDate: unit -> Async<DateTime option>
+}
+
+[<Literal>]
+let SpendingTrendUnreadableText = "Ausgabenentwicklung aus dem Kassenbuch nicht lesbar"
+
+/// Der Report „Ausgabenentwicklung“ (budgeting-cjv3s) für die Monate `first` bis `last` (Monatserste, geprüft an der
+/// Grenze) gegen dieselben Kalendermonate davor; gerechnet in `Domain.spendingTrendReport`. Jede Quelle wird einmal
+/// gelesen, für beide Zeiträume zusammen. Ist eine nicht lesbar, auch die erste Buchung, ein `Error` (Ursache im
+/// Server-Log): ohne sie sähe ein fehlender Vergleichszeitraum wie eine Zunahme aus.
+let spendingTrendReportWith
+    (port: SpendingTrendPort)
+    (first: DateTime)
+    (last: DateTime)
+    : Async<Result<SpendingTrendReport, string>> =
+    async {
+        match! port.LoadCategoryList () with
+        | Error message -> return Error message
+        | Ok list ->
+            let groups = reportGroupsOf emptyCategoryLayout list
+            let firstBefore, lastBefore = comparisonPeriod first last
+            try
+                let! shares = port.EntryShares (groups |> List.collect (snd >> List.map fst)) firstBefore last
+                let! uncategorized =
+                    port.UncategorizedByMonth (reportMonthFirsts firstBefore lastBefore @ reportMonthFirsts first last)
+                let! firstBooking = port.FirstEntryDate ()
+                return
+                    Ok (
+                        spendingTrendReport
+                            { First = first
+                              Last = last
+                              FirstBooking = firstBooking
+                              Groups = groups
+                              Shares = shares
+                              Uncategorized = uncategorized }
+                    )
+            with ex ->
+                logReadFailure "Ausgabenentwicklung lesen" ex
+                return Error SpendingTrendUnreadableText
+    }
+
+/// Die echten Lese-Quellen des Reports: BBs Kategorienliste auf der Datenbank der Anwendung und das Kassenbuch.
+let liveSpendingTrendPort : SpendingTrendPort =
+    { LoadCategoryList = fun () -> CategoryList.loadWith global.Persistence.getConnection
+      EntryShares = Ledger.QueryHandlers.getEntrySharesByCategory
+      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth
+      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }

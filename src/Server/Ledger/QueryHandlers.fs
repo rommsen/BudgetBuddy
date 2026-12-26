@@ -1275,6 +1275,33 @@ let getPayeeSharesByMonth (categoryId: Guid) (firstDays: DateTime list) : Async<
             return payeeShares (YnabCategoryId categoryId) entries
     }
 
+/// Die Anteile je Kategorie und Buchung (budgeting-cjv3s, Report „Ausgabenentwicklung“), in einem Durchgang über die
+/// Buchungen: je Buchung und Kategorie ein Anteil wie in `monthlyActivity`, mehrere Split-Zeilen derselben Kategorie sind
+/// einer. Eine Kategorie ohne Anteil fehlt in der Map. Rein.
+let entrySharesByCategory (categoryIds: Guid list) (entries: Entry list) : Map<Guid, CategoryEntryShare list> =
+    let requested = Set.ofList categoryIds
+    entries
+    |> List.collect (fun entry ->
+        shareCategoryIds entry
+        |> List.filter (fun id -> Set.contains id requested)
+        |> List.choose (fun id ->
+            monthlyShare (YnabCategoryId id) entry
+            |> Option.map (fun (_, amount) ->
+                let share: CategoryEntryShare = { EntryId = entry.Id; Day = entry.Date; Payee = entry.Payee; Amount = amount }
+                id, share)))
+    |> List.groupBy fst
+    |> List.map (fun (id, shares) -> id, shares |> List.map snd)
+    |> Map.ofList
+
+/// `entrySharesByCategory` für alle Buchungen vom Monat `first` bis zum Monat `last`, beide einschließlich, in einer
+/// Abfrage für alle Kategorien. Buchungen und Budget-Grenze wie in `getMonthlyActivityByCategory`.
+let getEntrySharesByCategory (categoryIds: Guid list) (first: DateTime) (last: DateTime) : Async<Map<Guid, CategoryEntryShare list>> =
+    async {
+        let! loaded = Ledger.Persistence.loadCategoriesEntries categoryIds first (lastDayOfMonth last)
+        let! _, entries = loadBudgetCategoryEntries loaded
+        return entrySharesByCategory categoryIds entries
+    }
+
 /// Je Kategorie der Tag ihrer ersten Buchung im Kassenbuch, auch vor dem Fenster der Monatssummen, in einer
 /// Abfrage für alle (budgeting-k7r2w, Targets prüfen). Eine Kategorie ohne Buchung fehlt in der Map.
 let getFirstBookingDayByCategory (categoryIds: Guid list) : Async<Map<Guid, DateTime>> =
