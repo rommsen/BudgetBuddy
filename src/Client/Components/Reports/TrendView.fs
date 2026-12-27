@@ -84,7 +84,7 @@ let private totalCard (model: Model) (report: SpendingTrendReport) : ReactElemen
 let private listRow (section: TrendSection) (largest: decimal) (selected: string option) (dispatch: Msg -> unit) (row: SpendingTrendRow) : ReactElement =
     let key = rowKey row
     let isSelected = selected = Some key
-    let highlight = if isSelected then "bg-accent/10" else "hover:bg-surface-hover"
+    let highlight = if isSelected then ListRoles.selectedRow else "hover:bg-surface-hover"
     Html.li [
         prop.key key
         prop.children [
@@ -111,11 +111,7 @@ let private listRow (section: TrendSection) (largest: decimal) (selected: string
                                     prop.className $"truncate {ListRoles.secondary}"
                                     prop.title $"{category.Group} · {cause}"
                                     prop.children [
-                                        Html.span [
-                                            // Auf der gewählten Zeile reicht der Kontrast von `text-muted` nicht (4,44 zu 1).
-                                            prop.className (if isSelected then "hidden md:inline" else "hidden text-text-muted md:inline")
-                                            prop.text $"{category.Group} · "
-                                        ]
+                                        Html.span [ prop.className "hidden text-text-muted md:inline"; prop.text $"{category.Group} · " ]
                                         Html.text cause
                                     ]
                                 ]

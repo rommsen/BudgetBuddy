@@ -198,7 +198,7 @@
   const start = document.body.dataset, breit = () => innerWidth >= 1280, mittel = () => innerWidth >= 768;
   const spalte = eins("[data-spalte]"), panel = eins("[data-panel]"), blatt = eins("[data-blatt]"), schleier = eins("[data-schleier]"), pop = eins("[data-pop]");
   let zeile = null, menue = false;
-  const markiere = () => alle("[data-zeile]").forEach((z) => { const an = z.dataset.zeile === zeile; z.classList.toggle("bg-accent/10", an); z.classList.toggle("hover:bg-surface-hover", !an); an ? z.setAttribute("aria-current", "true") : z.removeAttribute("aria-current"); });
+  const markiere = () => alle("[data-zeile]").forEach((z) => { const an = z.dataset.zeile === zeile; ["bg-accent/[0.07]", "shadow-[inset_2px_0_0_0_var(--color-accent)]"].forEach((k) => z.classList.toggle(k, an)); z.classList.toggle("hover:bg-surface-hover", !an); an ? z.setAttribute("aria-current", "true") : z.removeAttribute("aria-current"); });
   const zeige = () => {
     const t = zeile === null ? null : eins('template[data-detail="' + zeile + '"]'), p = !!t && breit(), b = (!!t && !breit()) || (menue && !mittel());
     if (panel) {
