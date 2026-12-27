@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-27 18:22 -- Review-Lauf: d3fa87e8..50355ec8
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-s0shb (d3fa87e8..9ec139f3)
+**Agents:** review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 12, verworfen 6, Rückfrage 2 (Prüfliste, von Roman beantwortet), Ticket 0, Kann-Sammlung 1
+**Commits:** 3813807a, 50355ec8, dazu 35062546 nach Romans Antwort (Akzentkante an der gewählten Zeile, nicht eigens reviewt)
+**Verworfen:** TrendTone und PanelSurface durch eine durchgereichte Klasse ersetzen (guard:classes könnte sie nicht auflösen); gemeinsamer Helfer für trendHead und drillHead sowie für emptyStatePlain und emptyState (Nutzen zu klein); eigenes Attribut statt data-testid für den Fokusring (Vorbilder in styles.css); Beispielzeile auf /styleguide (kein DS-Baustein)
+**Verifikation:** VERIFY: PASS (dotnet 7675 grün, node 595 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 64/64, beide auf 35062546. Das Gate vom 26.12. war rot, weil am Mac niemand grafisch angemeldet war (7 Tests in scripts/nachrichten.test.mjs)
+
+---
+
 ## 2026-12-26 17:25 -- Task verified and completed: budgeting-s0shb - "Report „Ausgabenentwicklung“ auf der Seite Reports: wofür mehr und wofür weniger ausgegeben wurde als in denselben Monaten davor, mit Ursache und Sprung zu den Buchungen"
 
 **Type:** Work / Task completion
