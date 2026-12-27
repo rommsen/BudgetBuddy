@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-27 18:22 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2026-12-26 16:01 bis 17:52, Abschluss am 2026-12-27 ab 18:12 (dazwischen Warten auf die Anmeldung am Mac)
+**Completed:** 2 (first-try PASS: 2, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-cjv3s: 1, budgeting-s0shb: 1
+**Commits:** 15
+**Review-Läufe:** zwei, 25cd4412..f98e7ca3 (review-backend, review-tests, review-complexity, behoben 8) und d3fa87e8..50355ec8 (review-frontend, review-design, review-tests, review-complexity, behoben 12)
+**Endstand:** VERIFY: PASS (dotnet 7675, node 595), Sweeps 64/64 auf 35062546
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-27 18:22 -- Review-Lauf: d3fa87e8..50355ec8
 
 **Type:** Review / Review-Lauf
