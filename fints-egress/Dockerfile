@@ -1,7 +1,7 @@
 # Egress-Proxy des FinTS-Sidecars (infrastructure-wn83c, ADR 0102 Punkt 2, Nachtrag 2026-12-04).
 # Basis per Digest fest, tinyproxy mit fester Version aus apk.
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-RUN apk add --no-cache tinyproxy=1.11.2-r0
+RUN apk add --no-cache tinyproxy=1.11.3-r0
 COPY tinyproxy.conf filter /etc/tinyproxy/
 USER tinyproxy
 EXPOSE 8888
