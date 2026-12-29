@@ -119,7 +119,7 @@ FINTS_PRODUCT_ID=... npm run dev:fints
 Nach einer Änderung an `requirements.in`, im Verzeichnis `fints-sidecar/`:
 
 ```sh
-docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c \
+docker run --rm -v "$PWD:/w" -w /w python:3.15-slim sh -c \
   "pip install -q pip-tools && pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements.lock requirements.in"
 ```
 
