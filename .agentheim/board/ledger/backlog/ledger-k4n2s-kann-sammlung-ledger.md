@@ -74,7 +74,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 26. G5, Worte und Tasten: offene Split-Zeile heißt im Detail „kein Ziel“ statt „ohne Kategorie“, die Duplikat-Karte nennt am PC vier Tasten ohne Wirkung, „L Lena“ auch beim Zurücknehmen, fünf Schreibweisen für das Ziel eines Übertrags, „2 Split-Zeilen“ neben „Aufgeteilt“.
 27. G6, Tests: Bobs Drosselung und Obergrenze an `liveDeps` ohne Test, `withChangedEntries` ohne Test für das gescheiterte Lesen, doppelte Fälle aus der Zeit mit YNAB streichen.
 28. G7, Vereinfachen: `YnabError`-Fälle, `ByUser` und `PresetNeedsReview` ohne Erzeuger, Quick-Add-Konto auf zwei Wegen, Prüfvermerk und Rückfrage in vier fast gleichen Abläufen, `Loadable<'T>` statt acht Zählern, dazu drei Kleinigkeiten.
-29. G4, Rückmeldung: Ein gescheiterter Prüfvermerk steht gelb statt rot und nach einem Wisch doppelt, dazu vier kleinere Punkte zu Fehlertexten und „Erneut versuchen“.
+29. G4, Rückmeldung: Ein gescheiterter Prüfvermerk steht nach einem Wisch doppelt (die Farbe ist mit ledger-y73w7 richtig), dazu vier kleinere Punkte zu Fehlertexten und „Erneut versuchen“.
 30. `QuestionCounts` nur vom Server nehmen, das Mitzählen im Client samt `questionRunning` und `recountAfterReread` entfällt (rund 60 Zeilen, geschätzt). Der Zähler zählte schon einmal doppelt.
 31. `RunRefreshEntry`, `RunRereadQuestion` und `RunReviewRefresh` zu einem Weg zusammenlegen (rund 50 Zeilen, geschätzt, Risiko mittel).
 32. Übertragsziele aus `model.Accounts` filtern, `getTransferTargets` und `TransferTargetView` streichen (rund 120 Zeilen, geschätzt). Die Ziele stünden dann nach Name, außer `getLedgerAccounts` liefert die heutige Reihenfolge.
@@ -87,6 +87,9 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 39. „Fragen an dich“: Liegen „Rückgängig“, ein Tipp auf eine Nachricht und ein zweites „Erledigt“ alle vor der Antwort einer Abfrage, steht die erledigte Frage kurz wieder da. Das Neulesen der Karte überspringt sie (Verifier ledger-k479r).
 40. „Jetzt durchgehen“ im Sheet „Abrufen“ verwirft eine offene Eingabe im Kassenbuch oder bei „Fragen an dich“ ohne Meldung. Nur auf der Seite Durchgehen hält sie (Review ledger-k479r). Anders als beim Tipp auf eine Nachricht wechselt hier der Nutzer selbst.
 41. Scheitert das Nachladen der Übertragsziele nach „Neues Konto“, fehlt das neue Konto als Ziel bis zum Neuladen der App. Mit Punkt 32 fiele der Fall weg (Review ledger-k479r).
+42. Scheitert ein Wisch und die Zeile bleibt stehen, wird die Seite in der Handy-Emulation breiter als 412 px (464 px), bis zum nächsten Neuzeichnen: `.tx-swipe-content` ragt heraus, `.tx-swipe-wrap` schneidet nicht ab. Am echten Gerät nicht geprüft (Worker ledger-y73w7).
+43. Nach einem Abbruch bei Betrag, Übertrag oder Aufteilung starten Liste und Buchung gleichzeitig. Kommt die Buchung zuerst, lädt die Liste ein zweites Mal, bei geänderter Kategorie auch die Kategorien. Kein falscher Stand (Review ledger-y73w7).
+44. „Als ungeprüft markieren“ abgelehnt heißt rot „Prüfvermerk nicht gesetzt“, der Abbruch nennt die Richtung („aufgehoben“). Beim Wisch heißt dieselbe Ablehnung an der Zeile „Prüfvermerk nicht gesetzt“ und in der Leiste „Nicht geprüft“ (Review ledger-y73w7).
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
