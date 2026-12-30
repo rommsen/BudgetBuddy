@@ -205,7 +205,7 @@ let private previewBody (order: System.Guid list) (model: Model) (shown: Preview
           (wideButton "Abbrechen" false (fun () -> dispatch CloseTargets))
           (wideButton "Anwenden" (not (canApplyPreview model shown)) (fun () -> dispatch ConfirmTargets)) ]
 
-/// Eine Zeile im Bericht nach dem Anwenden: Kategorie, „geschrieben“ und der alte und neue Betrag.
+/// Eine Zeile im Bericht nach dem Anwenden: Kategorie, darunter der alte und neue Betrag.
 let private reportLine (l: ApplyLineResult) =
     Html.div [
         prop.key (string l.CategoryId)
@@ -214,10 +214,7 @@ let private reportLine (l: ApplyLineResult) =
         prop.children [
             Html.div [
                 prop.className ListRoles.mobileLine1
-                prop.children [
-                    Truncate.text ListRoles.primary l.CategoryName
-                    Badge.view { Badge.defaultProps with Text = "geschrieben"; Variant = Badge.Success; Size = Badge.Medium }
-                ]
+                prop.children [ Truncate.text ListRoles.primary l.CategoryName ]
             ]
             Html.div [
                 prop.className ListRoles.mobileLine2
@@ -227,14 +224,13 @@ let private reportLine (l: ApplyLineResult) =
     ]
 
 let private doneBody (preview: TargetPreview) (report: ApplyReport) =
-    let total = report.Lines.Length
     [ Html.div [
           prop.className "flex flex-col gap-2 shrink-0"
           prop.children [
               Html.p [
                   prop.custom ("data-testid", "targets-count")
                   prop.className "text-sm text-text-primary"
-                  prop.text $"{total} von {total} angewendet"
+                  prop.text (appliedCountText report)
               ]
               match report.ActualToBeBudgeted with
               | Some actual ->

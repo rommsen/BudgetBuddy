@@ -310,7 +310,7 @@ type EntryAction =
     | OpenFromFactsheet of categoryId: System.Guid
     /// Zu verteilen ist im Minus (budgeting-q8m4z): das Sheet „Minus ausgleichen“ im laufenden Monat.
     | BalanceFromOverview
-    /// Mehrere Kategorien sind im Minus (budgeting-c6t9m): die Erklärung zur Überziehung im laufenden Monat. Gedeckt wird
+    /// Mehrere Kategorien sind überzogen (budgeting-c6t9m): die Erklärung zur Überziehung im laufenden Monat. Gedeckt wird
     /// erst mit ihrem Knopf.
     | CoverAllFromOverview
 

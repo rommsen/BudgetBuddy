@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 10:08 -- Task verified and completed: budgeting-kr517 - "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“"
+
+**Type:** Work / Task completion
+**Task:** budgeting-kr517 - "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“"
+**Summary:** Die Budget-Historie nennt jede Kategorie mit ihrem heutigen Namen, „Zu tun“ sagt bei Kategorien „überzogen“, und der Bericht nach Targets anwenden sagt „3 Targets angewendet“ ohne „geschrieben“ an den Zeilen.
+**Duration:** rund 21m (Worker 17m, Verifier, Nachbesserung in der README)
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 11
+**Tests added:** 3
+**ADRs written:** none
+**README length:** ledger README now 697 lines (ADR-0041 trigger: ~600), consider `modeling` CONSOLIDATE
+
+---
+
+## 2026-12-30 10:07 -- Verification failed: budgeting-kr517 - Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“
+
+**Type:** Work / Verification failure
+**Task:** budgeting-kr517
+**Iteration:** 1 of 3
+**Reasons:** README-Bullet „Anwendung“ sagt weiter, an jeder Zeile stehe „geschrieben“
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor im README-Delta behoben, Verifier prüft nur diese Stelle
+
+---
+
 ## 2026-12-30 09:47 -- Batch started: [ledger-y73w7, budgeting-kr517, design-system-wvcej]
 
 **Type:** Work / Batch start

@@ -865,9 +865,14 @@ let private newestFirstWith (rowsOf: RecordedBudgetEvent -> 'row list) (events: 
 let private newestFirst (events: RecordedBudgetEvent list) : (RecordedBudgetEvent * Movement) list =
     newestFirstWith movementsOf events
 
-/// Die Zeilen zum Filter, neueste zuerst, je mit dem jüngsten Ergebnis und bei einer Verschiebung mit
-/// der Kategorie der Gegenseite und dem Namen des Nutzers aus `names`. `Error` nennt ein nicht lesbares Ereignis.
-let queryMovements (names: UserNames) (conn: SqliteConnection) (filter: MovementFilter) : Result<HistoryMovement list, string> =
+/// Der heutige Name einer Kategorie aus BBs Liste. Fehlt sie dort, bleibt der Name aus dem Ereignis.
+let private currentCategoryName (categoryNames: Map<Guid, string>) (categoryId: Guid) (stored: string) : string =
+    Map.tryFind categoryId categoryNames |> Option.defaultValue stored
+
+/// Die Zeilen zum Filter, neueste zuerst, je mit dem jüngsten Ergebnis, dem Namen des Nutzers aus `names` und bei einer
+/// Verschiebung mit der Kategorie der Gegenseite. Beide Kategorien heißen wie heute (`categoryNames`, budgeting-kr517).
+/// `Error` nennt ein nicht lesbares Ereignis.
+let queryMovements (names: UserNames) (categoryNames: Map<Guid, string>) (conn: SqliteConnection) (filter: MovementFilter) : Result<HistoryMovement list, string> =
     // Ohne Monat reichen die Entscheidungen und ihre Rückschreib-Ergebnisse, Pausen und Target-Änderungen
     // liest die Historie nicht.
     let scope =
@@ -884,7 +889,7 @@ let queryMovements (names: UserNames) (conn: SqliteConnection) (filter: Movement
             let counterpart (e: RecordedBudgetEvent) (r: HistoryItem) =
                 match e.Event with
                 | BudgetEvent.MoneyMoved p ->
-                    [ p.From; p.To ] |> List.tryFind (fun l -> l.LineId <> r.RowId) |> Option.map (fun l -> l.CategoryName)
+                    [ p.From; p.To ] |> List.tryFind (fun l -> l.LineId <> r.RowId) |> Option.map (fun l -> currentCategoryName categoryNames l.CategoryId l.CategoryName)
                 | _ -> None
             newestFirstWith (historyRowsOf latest) events
             |> List.filter (fun (_, r) ->
@@ -899,7 +904,7 @@ let queryMovements (names: UserNames) (conn: SqliteConnection) (filter: Movement
                   Origin = r.Origin
                   Month = r.MonthKey
                   CategoryId = r.Category
-                  CategoryName = r.Name
+                  CategoryName = currentCategoryName categoryNames r.Category r.Name
                   OldAssigned = euroOfMilliunits r.Before
                   NewAssigned = euroOfMilliunits r.After
                   Counterpart = counterpart e r
@@ -913,7 +918,8 @@ let MovementsUnreadableText = "Historie nicht lesbar"
 /// Die Historie über `connect`. Liest nur die Datenbank, kein YNAB. Ein Lesefehler wird geloggt und zu
 /// `Error MovementsUnreadableText` (infrastructure-vp308).
 let loadMovementsWith (connect: unit -> SqliteConnection) (filter: MovementFilter) : Async<Result<HistoryMovement list, string>> =
-    readWith connect "Historie lesen" MovementsUnreadableText (fun conn -> queryMovements (Server.UserStore.loadUserNamesOn conn) conn filter)
+    readWith connect "Historie lesen" MovementsUnreadableText (fun conn ->
+        queryMovements (Server.UserStore.loadUserNamesOn conn) (Server.Budgeting.CategoryList.loadCategoryNamesOn conn) conn filter)
 
 /// Die Historie liest nur die Datenbank, kein YNAB.
 let loadMovements (filter: MovementFilter) : Async<Result<HistoryMovement list, string>> =
@@ -983,21 +989,21 @@ let loadPausedCategoriesWith (connect: unit -> SqliteConnection) (month: string)
 let loadPausedCategories (month: string) : Async<Result<Set<Guid>, string>> =
     loadPausedCategoriesWith Core.getConnection month
 
-/// Ein Pause-Ereignis als Eintrag der Historie.
-let private pauseEntryOf (names: UserNames) (e: RecordedBudgetEvent) (kind: PauseKind, p: PauseChange) : HistoryEntry =
+/// Ein Pause-Ereignis als Eintrag der Historie, mit dem heutigen Namen der Kategorie.
+let private pauseEntryOf (names: UserNames) (categoryNames: Map<Guid, string>) (e: RecordedBudgetEvent) (kind: PauseKind, p: PauseChange) : HistoryEntry =
     let pause =
         { EventId = e.EventId
           OccurredAt = e.OccurredAt
           UserName = userNameIn names e
           Month = monthKeyOfId p.Month
           CategoryId = p.CategoryId
-          CategoryName = p.CategoryName }
+          CategoryName = currentCategoryName categoryNames p.CategoryId p.CategoryName }
     match kind with
     | PauseKind.Paused -> TargetPaused pause
     | PauseKind.PauseLifted -> HistoryEntry.PauseLifted pause
 
 /// Die Pause-Ereignisse einer Kategorie im Monat für die Historie, neueste zuerst nach `stream_version`.
-let queryPauseEvents (names: UserNames) (conn: SqliteConnection) (categoryId: Guid) (month: string) : Result<HistoryEntry list, string> =
+let queryPauseEvents (names: UserNames) (categoryNames: Map<Guid, string>) (conn: SqliteConnection) (categoryId: Guid) (month: string) : Result<HistoryEntry list, string> =
     match monthStreamOf month with
     | None -> Ok []
     | Some stream ->
@@ -1007,22 +1013,23 @@ let queryPauseEvents (names: UserNames) (conn: SqliteConnection) (categoryId: Gu
             |> List.choose (fun e ->
                 pauseOf e.Event
                 |> Option.filter (fun (_, p) -> p.CategoryId = categoryId)
-                |> Option.map (pauseEntryOf names e))
+                |> Option.map (pauseEntryOf names categoryNames e))
             |> List.rev)
 
 /// Die Pause-Ereignisse aller Kategorien und Monate für die allgemeine Historie (budgeting-r5h2n), in einer
 /// Abfrage über alle Monats-Streams, neueste zuerst nach `occurred_at`.
-let queryAllPauseEvents (names: UserNames) (conn: SqliteConnection) : Result<HistoryEntry list, string> =
+let queryAllPauseEvents (names: UserNames) (categoryNames: Map<Guid, string>) (conn: SqliteConnection) : Result<HistoryEntry list, string> =
     loadBudgetEventsOn conn (OfTypes [ EventTypes.paused; EventTypes.pauseLifted ])
     |> Result.map (fun events ->
         events
-        |> List.choose (fun e -> pauseOf e.Event |> Option.map (pauseEntryOf names e))
+        |> List.choose (fun e -> pauseOf e.Event |> Option.map (pauseEntryOf names categoryNames e))
         |> List.rev
         |> List.sortByDescending historyEntryTime)
 
 /// Die Pause-Ereignisse für die Historie über `connect`. Ein Lesefehler kommt als `Error` mit Text.
 let loadPauseEventsWith (connect: unit -> SqliteConnection) (categoryId: Guid) (month: string) : Async<Result<HistoryEntry list, string>> =
-    readWith connect "Pause-Ereignisse lesen" PauseEventsUnreadableText (fun conn -> queryPauseEvents (Server.UserStore.loadUserNamesOn conn) conn categoryId month)
+    readWith connect "Pause-Ereignisse lesen" PauseEventsUnreadableText (fun conn ->
+        queryPauseEvents (Server.UserStore.loadUserNamesOn conn) (Server.Budgeting.CategoryList.loadCategoryNamesOn conn) conn categoryId month)
 
 /// Die Pause-Ereignisse für die Historie. Liest nur die Datenbank, kein YNAB.
 let loadPauseEvents (categoryId: Guid) (month: string) : Async<Result<HistoryEntry list, string>> =
@@ -1030,7 +1037,8 @@ let loadPauseEvents (categoryId: Guid) (month: string) : Async<Result<HistoryEnt
 
 /// Die Pause-Ereignisse aller Kategorien über `connect`. Ein Lesefehler kommt als `Error` mit Text.
 let loadAllPauseEventsWith (connect: unit -> SqliteConnection) : Async<Result<HistoryEntry list, string>> =
-    readWith connect "Pause-Ereignisse lesen" PauseEventsUnreadableText (fun conn -> queryAllPauseEvents (Server.UserStore.loadUserNamesOn conn) conn)
+    readWith connect "Pause-Ereignisse lesen" PauseEventsUnreadableText (fun conn ->
+        queryAllPauseEvents (Server.UserStore.loadUserNamesOn conn) (Server.Budgeting.CategoryList.loadCategoryNamesOn conn) conn)
 
 /// Die Pause-Ereignisse aller Kategorien für die allgemeine Historie. Liest nur die Datenbank, kein YNAB.
 let loadAllPauseEvents () : Async<Result<HistoryEntry list, string>> =
@@ -1074,7 +1082,7 @@ let private storedCategoryNameIn (events: RecordedBudgetEvent list) : string =
 /// fehlt die Id dort, den gespeicherten.
 let private targetChangesIn (names: UserNames) (categoryNames: Map<Guid, string>) (categoryId: Guid) (events: RecordedBudgetEvent list) : HistoryTargetChange list =
     let steps = latestGoalSteps events
-    let currentNameOr (stored: string) = Map.tryFind categoryId categoryNames |> Option.defaultValue stored
+    let currentNameOr = currentCategoryName categoryNames categoryId
     let name = currentNameOr (storedCategoryNameIn events)
     let states = events |> List.map (fun e -> e.Event) |> Server.Budgeting.TargetRules.withStates
     List.zip events states

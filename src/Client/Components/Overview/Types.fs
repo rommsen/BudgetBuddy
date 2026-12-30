@@ -295,7 +295,7 @@ type TodoTarget =
     /// Die ING ist nach einer Anmeldeablehnung gesperrt (ADR 0102 Punkt 6, banking-import-kxjj1): die Einstellungen an
     /// der Karte ING. Trägt die Art der Ablehnung für Zeile 2.
     | TodoIngBlocked of IngLoginRejectionKind
-    /// Direkt vor 2, ab zwei Kategorien im Minus und nur, wenn Zu verteilen die Summe deckt (budgeting-c6t9m): die
+    /// Direkt vor 2, ab zwei überzogenen Kategorien und nur, wenn Zu verteilen die Summe deckt (budgeting-c6t9m): die
     /// Erklärung zur Überziehung im laufenden Monat, dort steht der Knopf zum Decken.
     | TodoCoverAll
     /// 2: das Detail dieser Kategorie im Budget, Bereich Geld, Holen, Betrag vorbelegt mit dem Minus.
@@ -402,13 +402,13 @@ let todos (inputs: TodoInputs) : Todo list =
         |> List.filter (fun c -> c.Available.Amount < 0m)
         |> List.map (fun c ->
             { Target = TodoCover c.Id
-              Title = $"{c.Name} ist im Minus"
+              Title = $"{c.Name} ist überzogen"
               Detail = $"{moneyText c.Available} · Geld aus einer anderen Kategorie holen" })
     let coverAll =
         match inputs.Month |> Option.bind Components.Budget.Overspent.coverPlan with
         | Some plan when plan.Lines.Length >= 2 ->
             [ { Target = TodoCoverAll
-                Title = $"{plan.Lines.Length} Kategorien sind im Minus"
+                Title = $"{plan.Lines.Length} Kategorien sind überzogen"
                 Detail = Components.Budget.Overspent.coverButtonText plan } ]
         | _ -> []
     let gaps = inputs.Month |> Option.map targetGaps |> Option.defaultValue []

@@ -584,3 +584,113 @@ let targetNameTests =
                 "gespeicherter Name vor dem Ersatztext"
         }
     ]
+
+// ---------------- Name der Kategorie an Bewegungen und Pausen (budgeting-kr517) ----------------
+
+[<Tests>]
+let movementNameTests =
+    let month = "2026-12"
+    let monthKey = "2026-12-01"
+    let time hour = DateTime(2026, 12, 5, hour, 0, 0, DateTimeKind.Utc)
+    let listAs conn (categories: (Guid * string) list) =
+        Server.Budgeting.CategoryList.upsertOn
+            conn
+            ([],
+             categories
+             |> List.map (fun (id, name) ->
+                 { Id = YnabCategoryId id
+                   GroupId = None
+                   Name = name
+                   Kind = Server.Budgeting.CategoryList.Normal
+                   Position = 0
+                   HiddenInYnab = false
+                   DeletedInYnab = false }))
+    let line (id: Guid) name previous assigned : Budgeting.Events.BudgetLine =
+        { LineId = Guid.NewGuid(); CategoryId = id; CategoryName = name; PreviousAssigned = previous; Assigned = assigned }
+    /// Je Art ein Ereignis zu „Reise“, bei der Verschiebung einmal als Quelle und einmal als Ziel.
+    let appendAll conn (trip: Guid) (food: Guid) =
+        let pause: Budgeting.Events.PauseChange = { Month = month; CategoryId = trip; CategoryName = "Reise" }
+        [ Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
+              { Month = month; Categories = [ { CategoryId = trip; CategoryName = "Reise"; Assigned = 0L } ] }
+          Budgeting.Events.BudgetEvent.AssignmentChangeObservedInYnab
+              { Month = month; CategoryId = trip; CategoryName = "Reise"; PreviousAssigned = 0L; Assigned = 5000L }
+          Budgeting.Events.BudgetEvent.AssignmentChangedInBb { Month = month; Lines = [ line trip "Reise" 5000L 50000L ] }
+          Budgeting.Events.BudgetEvent.MoneyMoved
+              { Month = month; From = line trip "Reise" 50000L 30000L; To = line food "Essen" 0L 20000L; Amount = 20000L }
+          Budgeting.Events.BudgetEvent.MoneyMoved
+              { Month = month; From = line food "Essen" 20000L 10000L; To = line trip "Reise" 30000L 40000L; Amount = 10000L }
+          Budgeting.Events.BudgetEvent.TargetPaused pause
+          Budgeting.Events.BudgetEvent.TargetPauseLifted pause
+          Budgeting.Events.BudgetEvent.TargetsApplied
+              { Month = month; Lines = [ line trip "Reise" 40000L 60000L ]; SkippedPaused = [] } ]
+        |> List.mapi (fun i event -> romanAt (time (7 + i)), event)
+        |> Budgeting.Persistence.appendOn conn (Budgeting.Events.MonthStream month)
+        |> ignore
+    let portOn connect =
+        { quietPort with
+            LoadMovements = Budgeting.Persistence.loadMovementsWith connect
+            LoadAllPauseEvents = fun () -> Budgeting.Persistence.loadAllPauseEventsWith connect }
+    /// Die Texte der allgemeinen Historie, neueste zuerst, ein aufklappbarer Durchlauf mit den Namen seiner Zeilen.
+    let texts connect =
+        match generalWith (portOn connect) with
+        | Error message -> failtest message
+        | Ok entries ->
+            generalHistoryRows entries
+            |> List.collect (function
+                | TargetRow r -> [ r.Text ]
+                | RunRow r -> r.Text :: (r.Lines |> List.map (fun l -> l.CategoryName)))
+    /// Die Namen der Bewegungen im Tab Historie, jeweils mit der Gegenseite, und die der Pausen.
+    let tabNames connect (id: Guid) =
+        let movements =
+            Budgeting.Persistence.loadMovementsWith connect { CategoryId = Some id; Month = Some monthKey; Origin = None } |> run
+        let pauses = Budgeting.Persistence.loadPauseEventsWith connect id monthKey |> run
+        match movements, pauses with
+        | Ok movements, Ok pauses ->
+            movements |> List.map (fun m -> m.CategoryName, m.Counterpart),
+            pauses |> List.map (function TargetPaused p | PauseLifted p -> p.CategoryName | other -> failtest $"%A{other}")
+        | Error message, _
+        | _, Error message -> failtest message
+    let stored (conn: Microsoft.Data.Sqlite.SqliteConnection) =
+        Dapper.SqlMapper.Query<string>(conn, "SELECT event_id || payload FROM events ORDER BY position") |> List.ofSeq
+    /// Die Zeilen der allgemeinen Historie, wenn „Reise“ und „Essen“ so heißen.
+    let expectedTexts trip food =
+        [ "Targets anwenden, 1 Kategorie"; trip
+          $"Pause aufgehoben, {trip}"
+          $"Target pausiert, {trip}"
+          $"Verschieben, {food} → {trip}"
+          $"Verschieben, {trip} → {food}"
+          $"Zuweisen, {trip}"
+          $"In YNAB zugewiesen, {trip}"
+          "Aus YNAB übernommen, 1 Kategorie" ]
+    let expectedMovements trip food =
+        [ trip, None; trip, Some food; trip, Some food; trip, None; trip, None; trip, None ]
+
+    testList "Budget-Historie: Bewegungen und Pausen nennen die Kategorie aus BBs Liste" [
+        test "Nach dem Umbenennen steht überall der heutige Name, bei einer Verschiebung auf beiden Seiten" {
+            let anchor, connect = BudgetEventsFixture.isolatedDb ()
+            use _ = anchor
+            let trip, food = Guid.NewGuid(), Guid.NewGuid()
+            listAs anchor [ trip, "Reise"; food, "Essen" ]
+            appendAll anchor trip food
+            let before = stored anchor
+            listAs anchor [ trip, "Urlaub"; food, "Lebensmittel" ]
+            Expect.equal (texts connect) (expectedTexts "Urlaub" "Lebensmittel") "allgemeine Historie"
+            Expect.equal
+                (tabNames connect trip)
+                (expectedMovements "Urlaub" "Lebensmittel", [ "Urlaub"; "Urlaub" ])
+                "Tab Historie"
+            Expect.equal (stored anchor) before "die gespeicherten Ereignisse sind dieselben"
+        }
+        test "Fehlt die Kategorie in der Liste, steht der Name aus dem Ereignis" {
+            let anchor, connect = BudgetEventsFixture.isolatedDb ()
+            use _ = anchor
+            let trip, food = Guid.NewGuid(), Guid.NewGuid()
+            listAs anchor [ food, "Lebensmittel" ]
+            appendAll anchor trip food
+            Expect.equal (texts connect) (expectedTexts "Reise" "Lebensmittel") "allgemeine Historie"
+            Expect.equal
+                (tabNames connect trip)
+                (expectedMovements "Reise" "Lebensmittel", [ "Reise"; "Reise" ])
+                "Tab Historie"
+        }
+    ]

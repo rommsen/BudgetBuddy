@@ -271,6 +271,10 @@ let private actualTests =
             Expect.equal (actualCheck preview differs) (DiffersFromPreview (eur 47m)) "weicht ab"
             Expect.equal (actualCheck preview (reportOf 1 None)) ActualUnknown "unbekannt"
         }
+        test "Der Bericht nennt die Zahl der angewendeten Targets" {
+            Expect.equal (appliedCountText (reportOf 1 None)) "1 Target angewendet" "Einzahl"
+            Expect.equal (appliedCountText (reportOf 3 None)) "3 Targets angewendet" "Mehrzahl"
+        }
     ]
 
 let private viewSourceTests =

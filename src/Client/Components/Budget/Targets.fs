@@ -153,6 +153,12 @@ let closeTargets (model: Model) : Model * MonthReread option =
     | ApplyFailed _ -> awaitMonth { model with Targets = TargetsClosed }, Some FullReread
     | _ -> { model with Targets = TargetsClosed }, None
 
+/// Die Zeile über dem Bericht nach dem Anwenden. Jede Zeile des Berichts ist geschrieben.
+let appliedCountText (report: ApplyReport) : string =
+    match report.Lines.Length with
+    | 1 -> "1 Target angewendet"
+    | count -> $"{count} Targets angewendet"
+
 /// Wie sich Zu verteilen nach dem Lauf zur Vorschau verhält.
 type ActualCheck =
     | SameAsPreview

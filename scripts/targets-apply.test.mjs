@@ -125,7 +125,7 @@ after(async () => {
   await stopServer(frontend, frontendPort);
 });
 
-test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine Zeile abwählen, anwenden, X von N", async () => {
+test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine Zeile abwählen, anwenden, Bericht", async () => {
   const preview = previewFixture(3);
   // Die zweite Zeile wird abgewählt: gesendet und berichtet werden nur die erste und dritte.
   const sent = { ...preview, Lines: [preview.Lines[0], preview.Lines[2]] };
@@ -142,8 +142,9 @@ test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine
     assert.equal(calls.apply.length, 1);
     assert.equal(calls.apply[0][0], "2026-11-01");
     assert.deepEqual(calls.apply[0][1].Lines.map((l) => l.CategoryId), sent.Lines.map((l) => l.CategoryId), "nur die gewählten Zeilen gehen mit");
-    assert.match(await text(page.locator('[data-testid="targets-count"]')), /2 von 2 angewendet/);
+    assert.match(await text(page.locator('[data-testid="targets-count"]')), /^2 Targets angewendet$/);
     assert.equal(await page.locator('[data-testid="targets-result-line"]').count(), 2, "je gesendete Zeile eine Zeile im Bericht");
+    assert.equal(await text(page.locator('[data-testid="targets-result-line"]').first()), "Kategorie 1 h2zfn 0,00 € auf 10,00 €", "nur Kategorie und Beträge");
     assert.equal(await page.locator('[data-testid="targets-differs"]').count(), 0, "kein Unterschied zur gesendeten Vorschau");
 
     const reread = page.waitForResponse("**/api/BudgetApi/getBudgetMonth");

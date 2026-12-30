@@ -407,7 +407,7 @@ let migrationTests =
             use conn = freshDb ()
             let f = seedLegacy conn
             migrateBudgetEventsOn conn |> ignore
-            let history = ok (queryMovements Map.empty conn { CategoryId = None; Month = None; Origin = None })
+            let history = ok (queryMovements Map.empty Map.empty conn { CategoryId = None; Month = None; Origin = None })
             let ofApp app = history |> List.filter (fun m -> m.ApplicationId = app)
             let m1, m2 = f.MovedLines
             Expect.equal
@@ -422,7 +422,7 @@ let migrationTests =
             Expect.equal (ofApp f.Assigned |> List.map (fun m -> m.MovementId, m.Origin, m.Month)) [ f.AssignedLine, Decision MoneyAssigned, "2026-10-01" ] "Zuweisen"
             let pauseIds =
                 [ f.X; f.Z ]
-                |> List.collect (fun c -> ok (queryPauseEvents Map.empty conn c "2026-10-01"))
+                |> List.collect (fun c -> ok (queryPauseEvents Map.empty Map.empty conn c "2026-10-01"))
                 |> List.map (function
                     | TargetPaused p
                     | PauseLifted p -> p.EventId
@@ -487,12 +487,12 @@ let migrationTests =
                 | TargetChanged c -> TargetChanged { c with ChangeId = Guid.Empty }
             let anyState (s: MovementState) = { s with Movement = { s.Movement with Id = Guid.Empty; ApplicationId = Guid.Empty } }
             let readers (conn: SqliteConnection) (applications: Guid list) =
-                ok (queryMovements Map.empty conn { CategoryId = None; Month = None; Origin = None }) |> List.map anyId,
+                ok (queryMovements Map.empty Map.empty conn { CategoryId = None; Month = None; Origin = None }) |> List.map anyId,
                 [ for c in [ f.X; f.Y; f.Z ] do
                       for month in [ october; "2026-11-01" ] do
                           yield
-                              ok (queryMovements Map.empty conn { CategoryId = Some c; Month = Some month; Origin = None }) |> List.map anyId,
-                              ok (queryPauseEvents Map.empty conn c month) |> List.map anyEntry,
+                              ok (queryMovements Map.empty Map.empty conn { CategoryId = Some c; Month = Some month; Origin = None }) |> List.map anyId,
+                              ok (queryPauseEvents Map.empty Map.empty conn c month) |> List.map anyEntry,
                               ok (queryTargetChanges Map.empty Map.empty conn c month) |> List.map (TargetChanged >> anyEntry) ],
                 ok (queryRecentCategories conn MoneyMoved 10),
                 [ october; "2026-11-01" ] |> List.map (queryPausedCategories conn >> ok),
@@ -656,13 +656,13 @@ let boundaryTests =
             foreign "budgeting:month:2026-11" (eventTypeName moved) (encodePayload moved)
             foreign (streamIdOf (TargetStream k)) (eventTypeName goal) (encodePayload goal)
             foreign "fremd:sonstwas:1" "GanzAndersPassiert" "{}"
-            Expect.equal (queryMovements Map.empty conn { CategoryId = None; Month = None; Origin = None }) (Ok []) "allgemeine Historie"
-            Expect.equal (queryAllPauseEvents Map.empty conn) (Ok []) "Pausen der allgemeinen Historie"
+            Expect.equal (queryMovements Map.empty Map.empty conn { CategoryId = None; Month = None; Origin = None }) (Ok []) "allgemeine Historie"
+            Expect.equal (queryAllPauseEvents Map.empty Map.empty conn) (Ok []) "Pausen der allgemeinen Historie"
             Expect.equal (queryAllTargetChanges Map.empty Map.empty conn) (Ok []) "Target-Änderungen der allgemeinen Historie"
-            Expect.equal (queryMovements Map.empty conn { CategoryId = Some k; Month = Some "2026-10-01"; Origin = None }) (Ok []) "Historie je Kategorie"
+            Expect.equal (queryMovements Map.empty Map.empty conn { CategoryId = Some k; Month = Some "2026-10-01"; Origin = None }) (Ok []) "Historie je Kategorie"
             Expect.equal (queryRecentCategories conn MoneyMoved 10) (Ok []) "Zuletzt verwendet"
             Expect.equal (queryPausedCategories conn "2026-10-01") (Ok Set.empty) "Pausen"
-            Expect.equal (queryPauseEvents Map.empty conn k "2026-10-01") (Ok []) "Pause-Ereignisse"
+            Expect.equal (queryPauseEvents Map.empty Map.empty conn k "2026-10-01") (Ok []) "Pause-Ereignisse"
             Expect.equal (queryTargetChanges Map.empty Map.empty conn k "2026-10-01") (Ok []) "Target-Änderungen"
             Expect.equal (queryLastTargetChanges conn) (Ok Map.empty) "letzte Target-Änderung"
             Expect.equal (loadBudgetEventsOn conn WholeContext) (Ok []) "keine Budget-Ereignisse"
@@ -676,7 +676,7 @@ let boundaryTests =
             match loadBudgetEventsOn conn WholeContext with
             | Error message -> Expect.stringContains message "TargetQuatschGemacht" "nennt den Typ"
             | Ok events -> failtest $"Fehler erwartet, kamen {events.Length} Ereignisse"
-            Expect.isError (queryMovements Map.empty conn { CategoryId = None; Month = Some "2026-10-01"; Origin = None }) "Historie des Monats meldet"
+            Expect.isError (queryMovements Map.empty Map.empty conn { CategoryId = None; Month = Some "2026-10-01"; Origin = None }) "Historie des Monats meldet"
 
         // Die Leser über den ganzen Kontext laden nur die Typen, die sie auswerten (Index
         // `idx_events_context_type`). Ein fremder Typ im Kontext erreicht sie nicht, der Leser des Monats-Streams
@@ -689,11 +689,11 @@ let boundaryTests =
             BudgetEventsFixture.appendUnknown conn (MonthStream "2026-10")
             BudgetEventsFixture.appendUnknown conn (TargetStream k)
             Expect.equal (queryRecentCategories conn MoneyMoved 10) (Ok []) "Zuletzt verwendet"
-            Expect.equal (queryMovements Map.empty conn { CategoryId = None; Month = None; Origin = None }) (Ok []) "allgemeine Historie"
-            Expect.equal (queryAllPauseEvents Map.empty conn) (Ok []) "Pausen der allgemeinen Historie"
+            Expect.equal (queryMovements Map.empty Map.empty conn { CategoryId = None; Month = None; Origin = None }) (Ok []) "allgemeine Historie"
+            Expect.equal (queryAllPauseEvents Map.empty Map.empty conn) (Ok []) "Pausen der allgemeinen Historie"
             Expect.equal (queryAllTargetChanges Map.empty Map.empty conn) (Ok []) "Target-Änderungen der allgemeinen Historie"
             Expect.equal (queryLastTargetChanges conn) (Ok Map.empty) "letzte Target-Änderung"
-            Expect.isError (queryMovements Map.empty conn { CategoryId = None; Month = Some "2026-10-01"; Origin = None }) "Historie des Monats meldet"
+            Expect.isError (queryMovements Map.empty Map.empty conn { CategoryId = None; Month = Some "2026-10-01"; Origin = None }) "Historie des Monats meldet"
             Expect.isError (queryTargetChanges Map.empty Map.empty conn k "2026-10-01") "Target-Änderungen der Kategorie melden"
     ]
 

@@ -66,7 +66,7 @@ let todoTests =
             match todos { inputs with Month = Some month } with
             | [ food; drugstore ] ->
                 Expect.equal food.Target (TodoCover foodId) "Ziel Lebensmittel"
-                Expect.equal food.Title "Lebensmittel ist im Minus" "Text"
+                Expect.equal food.Title "Lebensmittel ist überzogen" "Text"
                 Expect.equal food.Detail "-24,10 € · Geld aus einer anderen Kategorie holen" "Zeile 2"
                 Expect.equal drugstore.Target (TodoCover drugstoreId) "Ziel Drogerie"
             | other -> failtestf "zwei Einträge erwartet: %A" other
@@ -77,9 +77,9 @@ let todoTests =
             Expect.equal
                 (all |> List.map (fun t -> t.Target, t.Title))
                 [ TodoReview, "1 neue Buchung durchgehen"
-                  TodoCoverAll, "2 Kategorien sind im Minus"
-                  TodoCover foodId, "Lotto ist im Minus"
-                  TodoCover drugstoreId, "Geschenke ist im Minus"
+                  TodoCoverAll, "2 Kategorien sind überzogen"
+                  TodoCover foodId, "Lotto ist überzogen"
+                  TodoCover drugstoreId, "Geschenke ist überzogen"
                   TodoDistribute, "172,54 € verteilen"
                   TodoQuestions lenaUser.Id, "1 Frage an Lena offen" ]
                 "Reihenfolge und Zeile 1"
@@ -92,7 +92,7 @@ let todoTests =
             Expect.equal (targetsOf (todos { inputs with Month = Some one })) [ TodoCover foodId; TodoDistribute ] "nur eine"
             let three = { twoOverdrawn with Groups = twoOverdrawn.Groups @ [ { Name = "Selten"; Categories = [ category clothesId "Kleidung" -1m None ] } ] }
             let all = todos { inputs with Month = Some three }
-            Expect.equal (all.Head.Target, all.Head.Title, all.Head.Detail) (TodoCoverAll, "3 Kategorien sind im Minus", "23,54 € aus Zu verteilen decken") "drei über zwei Gruppen"
+            Expect.equal (all.Head.Target, all.Head.Title, all.Head.Detail) (TodoCoverAll, "3 Kategorien sind überzogen", "23,54 € aus Zu verteilen decken") "drei über zwei Gruppen"
 
         testCase "Gemeinsam decken steht bei genau der Summe in Zu verteilen, ein Cent weniger und es fehlt" <| fun () ->
             for toBeBudgeted, offered in [ 22.54m, true; 22.53m, false; 0m, false; -5m, false ] do
@@ -136,7 +136,7 @@ let todoTests =
             let seenBy (user: User) =
                 todos { inputs with Month = Some month; NeedsReview = 1; Questions = questions; Me = Some user.Id }
                 |> List.map (fun todo -> todo.Target, todo.Title)
-            let between = [ TodoReview, "1 neue Buchung durchgehen"; TodoCover foodId, "Lebensmittel ist im Minus"; TodoDistribute, "120,00 € verteilen" ]
+            let between = [ TodoReview, "1 neue Buchung durchgehen"; TodoCover foodId, "Lebensmittel ist überzogen"; TodoDistribute, "120,00 € verteilen" ]
             Expect.equal
                 (seenBy romanUser)
                 ([ TodoMyQuestions, "2 Fragen an dich" ]
