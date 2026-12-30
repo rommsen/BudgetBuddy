@@ -475,15 +475,30 @@ let payloadTests =
 
 [<Tests>]
 let historyTests =
+    let described (balancing: ValuationBalancing) =
+        let paper name isin quantity (price: ValuationPrice option) time value : ValuationPosition =
+            { Isin = isin; Name = name; Quantity = quantity; Price = price; PriceTime = time; Value = eur value }
+        let payload =
+            { (valuation 0L balancing november []).Payload with
+                MarketValue = eur 1300m
+                BalanceBefore = eur 1200m
+                Positions =
+                    [ paper "Welt-ETF erfunden" isinA 2.5m (Some { Kind = UnitPrice; Amount = 400.25m; Currency = "EUR" }) (Some (ValuedAtTime (DateTime(2026, 12, 18, 17, 30, 0)))) 1000.63m
+                      paper "Anleihe; erfunden" isinB 300m (Some { Kind = PercentPrice; Amount = 99.5m; Currency = "EUR" }) (Some (ValuedOnDay (DateOnly(2026, 12, 17)))) 299.37m ] }
+        Ledger.QueryHandlers.ReadModel.describe (ValuationRecorded payload)
+    let papers =
+        [ $"Welt-ETF erfunden ({isinA}): 2,5 Stück, Kurs 400,25 EUR vom 18.12.2026 17:30"
+          $"Anleihe; erfunden ({isinB}): 300 Stück, Kurs 99,5 %% vom 17.12.2026" ]
+    // ledger-nhaa2: Kopf und alle Papiere standen mit „; “ in einem Satz.
     testList "Bewertung in der Historie (rein)" [
-        test "Die Historie nennt Bewertung, je Papier Kurs und Kurszeitpunkt und bei nur Kursänderung den Grund" {
-            let p = value InBudget 1000m [ baseNov ] [] [ position isinA 15m 1575m december ] |> due
-            Expect.equal
-                (Ledger.QueryHandlers.ReadModel.describe (ValuationRecorded p))
-                $"Bewertung angelegt: Marktwert 1.575,00 EUR, Kontostand davor 1.000,00 EUR; Papier {isinA} ({isinA}): 15 Stück, Kurs 105 EUR vom 18.12.2026 17:30; nur Kursänderung, Kauf oder Verkauf nicht zugeordnet"
-                "Satz"
-            let full = value InBudget 1000m [ baseNov ] [] [ position isinA 10m 1050m december ] |> due
-            Expect.isFalse ((Ledger.QueryHandlers.ReadModel.describe (ValuationRecorded full)).Contains "nur Kursänderung") "voller Ausgleich ohne Grund"
+        test "Marktwert und Kontostand davor stehen im Kopfsatz, darunter je Papier eine Zeile" {
+            let lines = (described Full).Split '\n' |> List.ofArray
+            Expect.equal lines ("Bewertung angelegt: Marktwert 1.300,00 EUR, Kontostand davor 1.200,00 EUR" :: papers) "Zeilen"
+        }
+        test "Ein Ausgleich nur der Kursänderung nennt den Grund im Kopfsatz" {
+            let lines = (described PriceEffectOnly).Split '\n' |> List.ofArray
+            Expect.equal lines.Head "Bewertung angelegt: Marktwert 1.300,00 EUR, Kontostand davor 1.200,00 EUR; nur Kursänderung, Kauf oder Verkauf nicht zugeordnet" "Kopfsatz"
+            Expect.equal lines.Tail papers "Papiere"
         }
     ]
 

@@ -3788,9 +3788,10 @@ let private DetailDemo () =
                 (Detail.valueText Tokens.Colors.textMuted "REWE Mitte")
                 (Some (Detail.forwardArrow "styleguide-detail-payee-arrow-locked" "Payee ändern" (Some (payeeRemovedReason RemovedMerged)) ignore))
         ]
-        card "components-detail-question" "Detail: offene Frage" "An dich: Block mit Erledigt über die ganze Breite, neben der Karte „Fragen an dich“ ohne den Knopf; an jemand anderen: eine Zeile" [
-            Detail.question "Lena fragt dich" "heute 20:14" (Some { Label = "Erledigt"; OnClick = ignore }) false
-            Detail.question "Lena fragt dich" "heute 20:14" None false
+        card "components-detail-question" "Detail: offene Frage" "An dich: Block mit Erledigt über die ganze Breite, neben der Karte im Durchgehen als Rahmenknopf, neben der Karte „Fragen an dich“ ohne den Knopf; an jemand anderen: eine Zeile" [
+            Detail.question "Lena fragt dich" "heute 20:14" (Some { Label = "Erledigt"; OnClick = ignore }) true false
+            Detail.question "Lena fragt dich" "heute 20:14" (Some { Label = "Erledigt"; OnClick = ignore }) false false
+            Detail.question "Lena fragt dich" "heute 20:14" None false false
             Detail.questionAsked "Du hast Lena gefragt" "heute 20:14"
         ]
 
@@ -3817,6 +3818,7 @@ let private DetailDemo () =
                 [ "styleguide-detail-split-lock-hint", "Abgeglichene Buchungen lassen sich nicht aufteilen"
                   "styleguide-detail-ask-lock-hint", "Die Nutzer sind noch nicht geladen" ]
             Detail.originLine "Herkunft: Comdirect-Import"
+            Detail.originLine "von Lena erfasst"
         ]
 
         card "components-detail-memo" "Detail: Memo bearbeiten" "Mehrzeiliges Feld, wächst mit dem Text, mit Zähler, Abbrechen und Speichern; kurzer, langer und zu langer Text, beim Speichern; Hinweis Memo nicht geändert" [
@@ -4337,7 +4339,7 @@ let private reviewCardSection =
                     ReviewCard.linksWithDetails "review" "demo-review-rule" "Regel anlegen" ignore ignore
                 ]
                 ReviewCard.card false [] [
-                    ReviewCard.meta "review" "Gestern · Kreditkarte · Comdirect"
+                    ReviewCard.meta "review" "Gestern · Bar · von Lena erfasst"
                     ReviewCard.payee "review" "Markt" false "" None
                     ReviewCard.amount "review" -42.80m "EUR"
                     ReviewCard.field "demo-review-missing" "Kategorie" None "Kategorie wählen" false (Some ignore)

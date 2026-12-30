@@ -453,7 +453,7 @@ let tapTests =
 
         // Bug (Bestandsreview 2026-12-24, ledger-k479r): bei offenem Durchgehen tat „Jetzt durchgehen“ nichts, die neuen Buchungen
         // fehlten, und am Ende stand „Alles geprüft“.
-        testCase "„Jetzt durchgehen“ lädt die Schlange neu, wenn das Durchgehen schon dasteht; mit offener Eingabe erst über „Ansehen“" <| fun () ->
+        testCase "„Jetzt durchgehen“ lädt die Schlange neu, wenn das Durchgehen schon dasteht; mit offener Eingabe erst über „Neu laden“" <| fun () ->
             let opens model = State.fetchExternalCmd model Components.Fetch.Types.OpenReview |> messagesOf
             let reopened = State.LedgerMsg Components.Ledger.Types.ReviewOpened
             Expect.contains (opens (modelOn Types.Page.Review)) reopened "wie beim Betreten"
@@ -469,10 +469,12 @@ let tapTests =
                 (message.Tone, message.Action, message.Detail)
                 (FeedbackInfo, "Durchgehen nicht neu geladen", Some "Eine Eingabe ist noch offen.")
                 "Meldung"
+            // ledger-nhaa2: „Ansehen“ führte nirgendwohin, der Knopf lädt die Schlange.
+            Expect.equal (message.Act |> Option.map (fun act -> act.Label)) (Some "Neu laden") "Knopf"
             Expect.isTrue (FeedbackSlot.belongsInEntrySheet message) "auch im Sheet der Buchung"
             let clicked, cmd = State.update (State.FeedbackActClicked message.Id) kept
             let left, cmd = messagesOf cmd |> List.exactlyOne |> fun msg -> State.update msg clicked
-            Expect.contains (messagesOf cmd) reopened "„Ansehen“ lädt die Schlange neu"
+            Expect.contains (messagesOf cmd) reopened "„Neu laden“ lädt die Schlange neu"
             Expect.isNone left.Ledger.MemoEdit "der Entwurf ist verworfen"
 
         testCase "endet die Eingabe, bleibt „Ansehen“ ohne den Grund, der nicht mehr stimmt" <| fun () ->

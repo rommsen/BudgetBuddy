@@ -120,13 +120,31 @@ let overviewTests =
         test "Nichts offen: „✓ alles geprüft“ und „✓ keine“" {
             let overview = panelOverview today accounts balances (loadedModel (OneAccount giro) 0 0)
             Expect.equal overview.NeedsReview (Detail.CheckDone "✓ alles geprüft") "Zu prüfen"
-            Expect.equal overview.WithoutCategory (Detail.CheckDone "✓ keine") "Ohne Kategorie"
+            Expect.equal overview.WithoutCategory (Some (Detail.CheckDone "✓ keine")) "Ohne Kategorie"
+        }
+
+        // ledger-nhaa2: am Depot stand „Ohne Kategorie ✓ keine“, obwohl eine Buchung dort nie eine Kategorie hat. Es zählt die
+        // Budget-Achse des Kontos, nicht seine Art und nicht, ob die Depot-Ansicht geladen ist.
+        test "„Ohne Kategorie“ fehlt auf einem Konto außerhalb des Budgets, auch beim Laden, sonst steht die Zeile da" {
+            let account name kind onBudget : LedgerAccountView =
+                { Id = Guid.NewGuid (); Name = name; Kind = kind; OnBudget = onBudget; YnabAccountId = None; Closed = false }
+            let depot = account "Direkt-Depot" LedgerSecuritiesAccount false
+            let fund = account "Geldmarkt-ETF" LedgerSecuritiesAccount true
+            let loan = account "Kredit" LedgerBankAccount false
+            let shown filter entries =
+                (panelOverview today (accounts @ [ depot; fund; loan ]) balances { loadedModel filter 2 0 with Entries = entries }).WithoutCategory.IsSome
+            for entries in [ Success []; Loading ] do
+                Expect.isFalse (shown (OneAccount depot.Id) entries) $"{entries}: Depot"
+                Expect.isFalse (shown (OneAccount loan.Id) entries) $"{entries}: Bankkonto außerhalb"
+                Expect.isTrue (shown (OneAccount fund.Id) entries) $"{entries}: Wertpapierkonto im Budget"
+                Expect.isTrue (shown (OneAccount giro) entries) $"{entries}: Girokonto"
+                Expect.isTrue (shown AllAccounts entries) $"{entries}: Alle im Budget"
         }
 
         test "Offene Fälle stehen mit ihrer Zahl" {
             let overview = panelOverview today accounts balances (loadedModel (OneAccount giro) 3 1)
             Expect.equal overview.NeedsReview (Detail.CheckOpen 3) "Zu prüfen"
-            Expect.equal overview.WithoutCategory (Detail.CheckOpen 1) "Ohne Kategorie"
+            Expect.equal overview.WithoutCategory (Some (Detail.CheckOpen 1)) "Ohne Kategorie"
             Expect.equal (Detail.overviewOpenText 1234) "1.234 offen" "Text des offenen Falls, „›“ steht ohne Namen daneben"
         }
 
@@ -134,7 +152,7 @@ let overviewTests =
             for entries in [ NotAsked; Loading; Failure "x" ] do
                 let overview = panelOverview today accounts balances { loadedModel (OneAccount giro) 3 0 with Entries = entries }
                 Expect.equal overview.NeedsReview Detail.CheckPending $"{entries}: Zu prüfen"
-                Expect.equal overview.WithoutCategory Detail.CheckPending $"{entries}: Ohne Kategorie"
+                Expect.equal overview.WithoutCategory (Some Detail.CheckPending) $"{entries}: Ohne Kategorie"
         }
 
         test "Abweichende Konten stehen nur in „Alle Konten“" {

@@ -520,16 +520,17 @@ module ReadModel =
             | None -> ""
         $"{p.Name} ({p.Isin}): {formatQuantity p.Quantity} Stück, {price}{time}"
 
-    /// Die Bewertungsbuchung (ledger-nwd34): Marktwert, Kontostand davor, je Papier Kurs und Kurszeitpunkt; bei einem
-    /// Ausgleich nur der Kursänderung der Grund.
+    /// Die Bewertungsbuchung (ledger-nwd34): der Kopfsatz mit Marktwert und Kontostand davor, bei einem Ausgleich nur der
+    /// Kursänderung mit dem Grund, darunter je Papier eine Zeile (`\n`, ledger-nhaa2). Ein älterer Client
+    /// zeigt den Umbruch als Leerzeichen.
     let private describeValuationRecorded (p: ValuationRecordedPayload) =
         let positions = p.Positions |> List.map describeValuationPosition
-        let balancing =
+        let reason =
             match p.Balancing with
-            | Full -> []
-            | PriceEffectOnly -> [ "nur Kursänderung, Kauf oder Verkauf nicht zugeordnet" ]
-        let head = $"Marktwert {formatMoney p.MarketValue}, Kontostand davor {formatMoney p.BalanceBefore}"
-        "Bewertung angelegt: " + String.Join("; ", head :: positions @ balancing)
+            | Full -> ""
+            | PriceEffectOnly -> "; nur Kursänderung, Kauf oder Verkauf nicht zugeordnet"
+        let head = $"Bewertung angelegt: Marktwert {formatMoney p.MarketValue}, Kontostand davor {formatMoney p.BalanceBefore}{reason}"
+        String.Join("\n", head :: positions)
 
     /// Ein Ereignis als Satz in der Sprache des Kassenbuchs (ADR 0013). Die Payloads
     /// tragen die alten und neuen **Namen**, deshalb braucht dieser Satz kein

@@ -56,13 +56,21 @@ let private noteLine (note: ReactElement list) =
             prop.children note
         ]
 
-/// Kürzel und Text, darunter der Zusatz.
+/// Kürzel und Text, darunter der Zusatz. Nach einem Zeilenumbruch im Text beginnt ein eigener Block mit 4 px Abstand
+/// (Bewertung: je Papier einer, ledger-nhaa2), damit er auch am Handy zu sehen ist, wo die Zeilen umbrechen.
 let private textCell (who: string) (text: string) (note: ReactElement list) =
     Html.span [
         prop.className $"min-w-0 break-words {Colors.textPrimary}"
         prop.children [
             whoTag who
-            Html.span [ prop.custom ("data-testid", "history-text"); prop.text text ]
+            Html.span [
+                prop.custom ("data-testid", "history-text")
+                prop.children [
+                    for i, line in List.indexed (List.ofArray (text.Split '\n')) do
+                        if i = 0 then Html.span line
+                        else Html.span [ prop.className "mt-1 block"; prop.text line ]
+                ]
+            ]
             noteLine note
         ]
     ]

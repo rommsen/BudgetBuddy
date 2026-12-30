@@ -55,7 +55,7 @@ test("[flow:buchung-erfassen] Handy: ein Zuletzt-Chip füllt das Formular, Buchu
 
     // Bug (Review ledger-h5d5q): der Grund einer Ablehnung stand am Ende des rollenden Inhalts, am Handy unter dem
     // Bildrand, und keine Leiste nannte ihn. Er steht fest über den Knöpfen.
-    const refusal = "Diese Buchung steht schon im Kassenbuch.";
+    const refusal = "Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen.";
     await page.route("**/api/LedgerApi/addLedgerBooking", (r) => r.fulfill({ json: { Error: refusal } }), { times: 1 });
     const submit = sheet.getByRole("button", { name: "Buchung anlegen" });
     await submit.tap();

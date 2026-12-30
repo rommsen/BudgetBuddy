@@ -661,9 +661,11 @@ module FeedbackSlot =
             Act = Some { Label = "Ansehen"; Kind = LeaveInputFor target } }
 
     /// „Jetzt durchgehen“ bei offenem Durchgehen mit einer offenen Eingabe an der Karte (ledger-k479r): die Schlange bleibt,
-    /// „Ansehen“ lädt sie neu.
+    /// „Neu laden“ verwirft die Eingabe und lädt sie neu (Wortlaut ledger-nhaa2).
     let queueKept (id: Guid) : FeedbackMessage =
-        { pageKept id Review with Action = "Durchgehen nicht neu geladen" }
+        { pageKept id Review with
+            Action = "Durchgehen nicht neu geladen"
+            Act = Some { Label = "Neu laden"; Kind = LeaveInputFor Review } }
 
     /// Gehört die Meldung an den Platz im offenen Sheet der Buchung (§7.13 Platz 2)? Dort liegt die Leiste verdeckt.
     let belongsInEntrySheet (message: FeedbackMessage) : bool =

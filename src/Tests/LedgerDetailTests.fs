@@ -442,6 +442,29 @@ let contentTests =
             Expect.equal (originLabel (Some "Lena") DecidedInBb) "Lena" "In BB entschieden, mit dem Namen des Nutzers"
             Expect.equal (originLabel None DecidedInBb) "BB" "ohne Namen (älterer Server)"
 
+        // ledger-nhaa2: „Lena“ allein sagte nicht, was der Name bedeutet. Die Historie zeigt weiter nur den Namen.
+        testCase "Detail und Karte zeigen „von Lena erfasst“, ohne Namen und bei jeder anderen Herkunft den bisherigen Text" <| fun () ->
+            let card userName origin =
+                let booked : LedgerEntryView = { entry 1 with UserName = userName; Origin = origin; Date = DateTime(2026, 12, 1) }
+                reviewMetaText (DateTime(2026, 12, 30)) "Bar" booked
+            for origin in [ DecidedInBb; AddedViaQuickAdd ] do
+                Expect.equal (detailOriginText (Some "Lena") origin) "von Lena erfasst" $"{origin}: Detail"
+                Expect.stringEnds (card (Some "Lena") origin) " · Bar · von Lena erfasst" $"{origin}: Karte"
+                Expect.equal (historyWhoTag (Some "Lena") origin) "Lena" $"{origin}: Historie"
+                Expect.equal (detailOriginText None origin) "Herkunft: BB" $"{origin}: Detail ohne Namen"
+                Expect.stringEnds (card None origin) " · Bar · BB" $"{origin}: Karte ohne Namen"
+            for origin, label in
+                [ ImportedFromComdirect, "Comdirect-Import"
+                  ImportedFromIng, "ING-Import"
+                  DecidedByRule, "Regel"
+                  AddedByBob, "Bob"
+                  ValuedFromDepot, "Bewertung"
+                  MatchedByOrderId, "Order-ID-Abgleich"
+                  MirroredFromYnab, "YNAB-Spiegel" ] do
+                for name in [ None; Some "Lena" ] do
+                    Expect.equal (detailOriginText name origin) $"Herkunft: {label}" $"{origin}: Detail"
+                    Expect.stringEnds (card name origin) $" · Bar · {label}" $"{origin}: Karte"
+
         // ledger-zfj78: die Zeitleiste mit Punkten ist entfallen, die Historie folgt §7.11 (`historyItems`).
         testCase "die Historie erscheint neueste zuerst" <| fun () ->
             let lines =

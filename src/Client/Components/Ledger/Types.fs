@@ -2535,9 +2535,12 @@ let reviewCardOf (model: Model) : LedgerEntryView option =
 /// Ist das Durchgehen „Fragen an dich“ (ledger-g6jy5)?
 let isQuestionWalk (model: Model) : bool = model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk)
 
-/// Steht das Detail als Panel neben der Karte „Fragen an dich“ (ledger-xh9mz)? Dann ist „Erledigt, weiter“ auf der Karte der
-/// einzige gefüllte Knopf. Am Handy verdeckt das Sheet die Karte.
-let detailBesideQuestionCard (model: Model) : bool = isQuestionWalk model && model.DetailForm = DetailPanel
+/// Steht das Detail als Panel neben der Karte im Durchgehen (ledger-nhaa2)? Dann ist deren „Passt, weiter“ bzw. „Erledigt,
+/// weiter“ der einzige gefüllte Knopf. Am Handy verdeckt das Sheet die Karte.
+let detailBesideReviewCard (model: Model) : bool = model.Review.IsSome && model.DetailForm = DetailPanel
+
+/// Dasselbe nur für die Karte „Fragen an dich“ (ledger-xh9mz): dort trägt die Karte „Erledigt“, im Detail fehlt der Knopf.
+let detailBesideQuestionCard (model: Model) : bool = isQuestionWalk model && detailBesideReviewCard model
 
 /// Ist der Hauptknopf der Karte frei? „Erledigt“ braucht keine Kategorie, „Passt“ schon (`reviewHasTarget`), außer die Karte
 /// ist schon geprüft und stand nur wegen einer offenen Eingabe noch da: dann geht es nur weiter (ledger-qbt3r). Rein.

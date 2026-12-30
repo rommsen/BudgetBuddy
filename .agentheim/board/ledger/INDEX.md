@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 237
+- **Doing:** 0
+- **Done:** 238
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-nhaa2** — "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)" (feature) — `doing/ledger-nhaa2-kleine-antworten-pruefliste.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-nhaa2** — "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)" (feature) — `done/ledger-nhaa2-kleine-antworten-pruefliste.md`
 - **ledger-y73w7** — "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu" (bug) — `done/ledger-y73w7-ablehnung-rot-abbruch-gelb.md`
 - **ledger-t5qsd** — "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung" (bug) — `done/ledger-t5qsd-payee-oder-betrag-oeffnen-verwirft-memo.md`
 - **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `done/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`

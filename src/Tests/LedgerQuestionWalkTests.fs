@@ -309,14 +309,23 @@ let walkTests =
             let panel = sheet |> step (DetailFormChanged DetailPanel)
             Expect.equal (filled panel card, filled panel gone) ([], []) "PC"
 
-        testCase "beim Durchgehen am PC steht Erledigt auch im Detail neben der Karte" <| fun () ->
+        // ledger-nhaa2: im Durchgehen am PC waren „Erledigt“ im Detail und „Passt, weiter“ auf der Karte daneben beide gefüllt.
+        testCase "beim Durchgehen am PC steht Erledigt im Detail als Rahmenknopf, nur „Passt, weiter“ ist gefüllt" <| fun () ->
             let card : LedgerEntryView = { a with NeedsReview = true }
+            let gone : LedgerEntryView = { card with OpenQuestion = None }
+            let filled (model: Model) (entry: LedgerEntryView) =
+                [ if (detailResolveMsg model entry).IsSome && detailResolvePrimary model then "Erledigt"
+                  if (detailReviewButtonFor model entry).Primary then "Geprüft" ]
             let model, _ = Components.Ledger.State.init ()
             let opened = { model with Users = withLena; DetailForm = DetailPanel; Categories = Success [] } |> step ReviewOpened
             let walk = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ card ])) |> step ReviewShowDetails
             Expect.equal (cardId walk) (Some a.Id) "die Karte steht"
             Expect.isSome (detailResolveMsg walk card) "Erledigt"
-            Expect.isFalse (detailReviewButtonFor walk card).Primary "Geprüft als Rahmenknopf"
+            Expect.equal (filled walk card, filled walk gone) ([], []) "PC, mit Frage und nach Erledigt"
+            let sheet = walk |> step (DetailFormChanged DetailSheet)
+            Expect.equal (filled sheet card, filled sheet gone) ([ "Erledigt" ], [ "Geprüft" ]) "Handy, das Sheet verdeckt die Karte"
+            let left = walk |> step ReviewLeft
+            Expect.equal (filled left card, filled left gone) ([ "Erledigt" ], [ "Geprüft" ]) "PC außerhalb des Durchgehens"
 
         testCase "Erledigt unter offenen Details lässt sie stehen, nach dem Schließen geht es weiter" <| fun () ->
             let detailed = walking [ a; b ] |> step ReviewShowDetails |> step (StartQuestion (a.Id, ResolveQuestion (questionIdOf a)))

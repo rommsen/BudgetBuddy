@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 11:49 -- Task verified and completed: ledger-nhaa2 - "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)"
+
+**Type:** Work / Task completion
+**Task:** ledger-nhaa2 - "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)"
+**Summary:** Die sechs Punkte aus der Prüfliste sind umgesetzt: Papierzeilen in der Historie der Bewertung, Panel am Depot ohne „Ohne Kategorie“, neuer Text bei doppelt gesendeter Buchung, im Durchgehen am PC nur noch ein gefüllter Knopf, „von Lena erfasst“, „Neu laden“.
+**Duration:** rund 40m (Worker 36m, Verifier, Nachbesserung in der README)
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 20
+**Tests added:** 4
+**ADRs written:** none
+**README length:** ledger README now 698 lines (ADR-0041 trigger: ~600), consider `modeling` CONSOLIDATE
+
+---
+
+## 2026-12-30 11:48 -- Verification failed: ledger-nhaa2 - Kassenbuch: sechs kleine Änderungen aus der Prüfliste
+
+**Type:** Work / Verification failure
+**Task:** ledger-nhaa2
+**Iteration:** 1 of 3
+**Reasons:** README von banking-import nennt an „Durchgehen nicht neu geladen“ weiter „Ansehen“
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor als Handänderung behoben, Verifier prüft nur diese Stelle
+
+---
+
 ## 2026-12-30 11:10 -- Batch started: [ledger-nhaa2]
 
 **Type:** Work / Batch start

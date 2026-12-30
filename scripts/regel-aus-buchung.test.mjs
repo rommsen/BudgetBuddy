@@ -143,8 +143,9 @@ test("[scroll] Am Handy ersetzt „Regel anlegen“ den Inhalt desselben Detail-
     await detail.locator('[data-testid="detail-history-list"]').waitFor();
     await settle(page);
     const body = detail.locator(".sheet-body");
+    // Die Zeile steht in der Mitte: am Ende des Inhalts läge sie bei langer Historie über dem Bild, und der Tipp rollte selbst.
     const top = await body.evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
+      el.querySelector('[data-testid="detail-rule"]').scrollIntoView({ block: "center" });
       return el.scrollTop;
     });
     assert.ok(top > 0, "das Detail scrollt");

@@ -1577,7 +1577,8 @@ type LedgerHistoryLine = {
     Origin: LedgerOrigin
     /// Der heutige Name des Nutzers, der in BB entschieden hat (Quick Add: Roman), sonst `None`.
     UserName: string option
-    /// Der sprechende Satz, z. B. "Kategorie in YNAB geändert: Lebensmittel → Restaurant".
+    /// Der sprechende Satz, z. B. "Kategorie in YNAB geändert: Lebensmittel → Restaurant". Eine Bewertung trägt mehrere
+    /// Zeilen, getrennt durch `\n` (ledger-nhaa2).
     Description: string
     /// Der Betrag der Buchung, den der Eintrag setzt (ledger-zfj78, Styleguide §7.11): beim Anlegen (Spiegel,
     /// Comdirect-Import, Quick Add, Bob) der Betrag, bei einer Betragsänderung der neue. Sonst `None`.

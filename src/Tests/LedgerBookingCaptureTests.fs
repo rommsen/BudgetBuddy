@@ -23,6 +23,8 @@ open Ledger.Persistence
 open Ledger.CommandHandlers
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
+// Der Wortlaut (ledger-nhaa2) nennt den Weg zu einer zweiten Buchung: ein neu geöffnetes Formular trägt eine neue Id.
+let private alreadyRecorded = "Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen."
 let private now = DateTime(2026, 11, 8, 10, 0, 0, DateTimeKind.Utc)
 let private today = DateTime(2026, 11, 8)
 
@@ -383,8 +385,8 @@ let commandTests =
                 let submit req = Server.Api.addLedgerBookingWith ports today (romanAt now) req |> Async.RunSynchronously
                 Expect.equal (submit first) (Ok { EntryId = id; AccountName = "Bar" }) "erster Aufruf unter der Id"
                 let events = eventsOf (EntryId id)
-                Expect.equal (submit first) (Error "Diese Buchung steht schon im Kassenbuch.") "zweiter Aufruf"
-                Expect.equal (submit { first with Amount = 99m }) (Error "Diese Buchung steht schon im Kassenbuch.") "geänderter Betrag"
+                Expect.equal (submit first) (Error alreadyRecorded) "zweiter Aufruf"
+                Expect.equal (submit { first with Amount = 99m }) (Error alreadyRecorded) "geänderter Betrag"
                 Expect.equal (eventsOf (EntryId id)) events "kein weiteres Ereignis"
                 let countOn account = loadEntriesForAccount account |> Async.RunSynchronously |> List.length
                 Expect.equal (countOn accounts.Bar) 1 "eine Buchung"
@@ -403,7 +405,7 @@ let commandTests =
                 Expect.isOk (submit ()) $"{name}: gebucht"
                 Expect.equal (remove id |> Async.RunSynchronously) (Ok ()) name
                 let events = eventsOf (EntryId id)
-                Expect.equal (submit ()) (Error "Diese Buchung steht schon im Kassenbuch.") $"{name}: abgelehnt"
+                Expect.equal (submit ()) (Error alreadyRecorded) $"{name}: abgelehnt"
                 Expect.equal (eventsOf (EntryId id)) events $"{name}: kein weiteres Ereignis"
 
         testCase "API-Adapter: zwei gleichzeitige Aufrufe mit derselben Id buchen einmal" <| fun () ->

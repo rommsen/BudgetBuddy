@@ -459,11 +459,27 @@ function ledgerEntries(accountId, question = openQuestion(guid(9500), USERS[1], 
   ];
 }
 
-/// Drei Einträge der Historie (ledger-zfj78), ältester zuerst wie `getEntryHistory`; einer mit langem Satz.
+/// Die Papierzeilen einer Bewertung (ledger-nhaa2), erfunden: ein langer Name und ein langes Wort ohne Trennstelle.
+const VALUATION_PAPERS = [
+  "Beispiel Welt Aktien Thesaurierend UCITS ETF (XX0000000010): 1234,567891 Stück, Kurs 1234,56789 EUR vom 07.11.2026 17:30",
+  "BeispielGeldmarktFondsThesaurierendEuropaInstitutionell (XX0000000028): 17 Stück, Kurs 104,25 EUR vom 07.11.2026 17:30",
+];
+
+/// Vier Einträge der Historie (ledger-zfj78), ältester zuerst wie `getEntryHistory`; einer mit langem Satz, einer mit
+/// mehreren Zeilen (Bewertung mit zwei Papieren).
 const DETAIL_HISTORY = [
   { Sequence: 1, OccurredAt: "2026-11-06T18:39:00.0000000", Origin: "MirroredFromYnab", UserName: null, Description: "In YNAB gesehen: AMAZON PAYMENTS, -12,34 €", Amount: eur(-12.34), Removes: false },
   { Sequence: 2, OccurredAt: "2026-11-06T18:40:00.0000000", Origin: "DecidedByRule", UserName: null, Description: "Regel „Amazon“: Kategorie Lebensmittel gesetzt, ein langer Satz, der in der schmalen Spalte umbrechen muss", Amount: null, Removes: false },
   { Sequence: 3, OccurredAt: "2026-11-07T09:20:00.0000000", Origin: "DecidedInBb", UserName: "Lena", Description: "In BB als geprüft markiert", Amount: null, Removes: false },
+  {
+    Sequence: 4,
+    OccurredAt: "2026-11-07T18:20:00.0000000",
+    Origin: "ValuedFromDepot",
+    UserName: null,
+    Description: ["Bewertung angelegt: Marktwert 1.525.936,84 EUR, Kontostand davor 1.524.500,00 EUR", ...VALUATION_PAPERS].join("\n"),
+    Amount: eur(1436.84),
+    Removes: false,
+  },
 ];
 
 /// Der Bankvergleich des gewählten Kontos (ledger-j7ke3): `abweichung` zeigt den Block mit großen Beträgen (Breite am PC,
@@ -2133,8 +2149,18 @@ export const STATES = [
         }
       }
       await scope.locator('[data-testid="detail-external-link"]').waitFor();
-      await scope.getByRole("button", { name: "Historie (3)" }).click();
+      await scope.getByRole("button", { name: "Historie (4)" }).click();
       await scope.locator('[data-testid="history-row"]').first().waitFor();
+      // ledger-nhaa2: jedes Papier beginnt eine eigene Zeile (`innerText` trennt Blöcke) und bricht in seiner Spalte um;
+      // ein seitliches Ausbrechen neben den Betrag meldet sonst keine Invariante sicher.
+      const valuation = await scope.locator('[data-testid="history-text"]').first().evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        const right = Math.max(...[...text.getClientRects()].map((r) => r.right));
+        return { lines: el.innerText.split("\n"), overflow: right - el.parentElement.getBoundingClientRect().right };
+      });
+      if (VALUATION_PAPERS.some((paper, i) => valuation.lines[i + 1] !== paper)) throw new Error(`Papiere ohne eigene Zeile: ${JSON.stringify(valuation.lines)}`);
+      if (valuation.overflow > 0.5) throw new Error(`Papierzeile ragt ${valuation.overflow} px aus ihrer Spalte`);
     },
   },
   // ledger-q42pg: beim Herstellen zeigt Speichern mit leerem Betrag den Feldfehler unter dem Feld. Das Feld verliert

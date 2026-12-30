@@ -1503,8 +1503,9 @@ let AskMenu (framed: bool) (takesFocus: bool) (items: AskMenuItem list) (onClose
 /// Die offene Frage an den Nutzer dieses Geräts oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit Zeitpunkt, darunter
 /// „Erledigt“ (`act`) über die ganze Breite; ohne `act` steht nur der Satz, neben der Karte „Fragen an dich“, die den Knopf
 /// trägt (ledger-xh9mz). Der Zeitpunkt steht in `text-secondary`: `text-muted` hat auf der Tönung nur 4,00:1
-/// (Abweichung von der Skizze, Review zu ledger-p2hd0). `busy`: ein Aufruf zur Frage läuft.
-let question (text: string) (time: string) (act: Feedback.Act option) (busy: bool) : ReactElement =
+/// (Abweichung von der Skizze, Review zu ledger-p2hd0). `primary`: gefüllt, sonst ein Rahmenknopf neben der Karte im
+/// Durchgehen, deren „Passt, weiter“ die Hauptaktion ist (ledger-nhaa2). `busy`: ein Aufruf zur Frage läuft.
+let question (text: string) (time: string) (act: Feedback.Act option) (primary: bool) (busy: bool) : ReactElement =
     Html.div [
         prop.className "px-4 detail-inset py-2"
         prop.children [
@@ -1525,7 +1526,7 @@ let question (text: string) (time: string) (act: Feedback.Act option) (busy: boo
                         Button.view {
                             Button.defaultProps with
                                 Text = a.Label
-                                Variant = Button.Primary
+                                Variant = (if primary then Button.Primary else Button.Outline)
                                 Glow = false
                                 IsBusy = busy
                                 ClassName = Some "w-full"
@@ -1584,7 +1585,7 @@ let actionRowWith
 let actionRow (actions: ReactElement list) (hints: (string * string) list) : ReactElement =
     actionRowWith None actions hints []
 
-/// Die Herkunft als kleine gedämpfte Zeile („Herkunft: Comdirect“, Prototyp Version 17).
+/// Die Herkunft als kleine gedämpfte Zeile („Herkunft: Comdirect“, Prototyp Version 17; „von Lena erfasst“, ledger-nhaa2).
 let originLine (text: string) : ReactElement =
     Html.p [
         prop.custom ("data-testid", "detail-origin")

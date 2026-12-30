@@ -1016,6 +1016,21 @@ let historyWhoTag (userName: string option) (origin: LedgerOrigin) : string =
     | MatchedByOrderId -> "ABGLEICH"
     | ValuedFromDepot -> "BEWERTUNG"
 
+/// „von Lena erfasst“ (ledger-nhaa2): von einem Nutzer in BB oder über Quick Add erfasst, mit bekanntem Namen. Sonst `None`.
+let private recordedByText (userName: string option) (origin: LedgerOrigin) : string option =
+    match origin with
+    | DecidedInBb
+    | AddedViaQuickAdd -> userName |> Option.map (fun name -> $"von {name} erfasst")
+    | _ -> None
+
+/// Die Herkunft einer Buchung oben auf der Karte im Durchgehen: „von Lena erfasst“, sonst das Wort aus `originLabel`.
+let entryOriginText (userName: string option) (origin: LedgerOrigin) : string =
+    recordedByText userName origin |> Option.defaultValue (originLabel userName origin)
+
+/// Die Herkunft unten im Detail: „von Lena erfasst“, sonst „Herkunft: <Wort>“.
+let detailOriginText (userName: string option) (origin: LedgerOrigin) : string =
+    recordedByText userName origin |> Option.defaultValue $"Herkunft: {originLabel userName origin}"
+
 /// Der Zeitpunkt einer Zeile der Historie als `TT.MM. HH:MM` in Ortszeit (§7.11).
 let historyWhenText (occurredAt: DateTime) : string =
     occurredAt.ToLocalTime().ToString("dd.MM. HH:mm", germanCulture ())
@@ -1193,11 +1208,11 @@ type DetailReviewButton = {
 
 /// Text, Art und Wirkung des Prüf-Knopfs je Stand: ungeprüft „Geprüft“ als Hauptaktion, geprüft „Als ungeprüft
 /// markieren“ als Rahmenknopf. Auch „Geprüft“ ist ein Rahmenknopf, solange „Erledigt“ die Hauptaktion ist (ledger-xh9mz):
-/// bei einer offenen Frage an den Nutzer dieses Geräts und neben der Karte „Fragen an dich“.
+/// bei einer offenen Frage an den Nutzer dieses Geräts, und neben jeder Karte im Durchgehen (ledger-nhaa2).
 let detailReviewButtonFor (model: Model) (entry: LedgerEntryView) : DetailReviewButton =
     if entry.NeedsReview then
-        let resolveIsPrimary = detailBesideQuestionCard model || (entry.OpenQuestion |> Option.exists (asksMe model.Users))
-        { Label = "Geprüft"; Primary = not resolveIsPrimary; Msg = reviewedSwitchMsg entry.Id true }
+        let otherIsPrimary = detailBesideReviewCard model || (entry.OpenQuestion |> Option.exists (asksMe model.Users))
+        { Label = "Geprüft"; Primary = not otherIsPrimary; Msg = reviewedSwitchMsg entry.Id true }
     else
         { Label = "Als ungeprüft markieren"; Primary = false; Msg = reviewedSwitchMsg entry.Id false }
 
@@ -1711,6 +1726,9 @@ let detailResolveMsg (model: Model) (entry: LedgerEntryView) : Msg option =
         Some (StartQuestion (entry.Id, ResolveQuestion question.QuestionId))
     | _ -> None
 
+/// Ist „Erledigt“ an der Frage gefüllt? Neben der Karte im Durchgehen ein Rahmenknopf (ledger-nhaa2).
+let detailResolvePrimary (model: Model) : bool = not (detailBesideReviewCard model)
+
 /// Die offene Frage oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit „Erledigt“ (`detailResolveMsg`), sonst eine Zeile
 /// „Du hast Lena gefragt“. Nach „Erledigt“ steht an diesem Platz die Bestätigung mit „Rückgängig“.
 let private questionBlock (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) : ReactElement =
@@ -1722,7 +1740,7 @@ let private questionBlock (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
             if asksMe model.Users question then
                 let resolve : Feedback.Act option =
                     detailResolveMsg model entry |> Option.map (fun msg -> { Label = resolveQuestionLabel; OnClick = fun () -> dispatch msg })
-                Detail.question text time resolve (questionBusy model entry.Id)
+                Detail.question text time resolve (detailResolvePrimary model) (questionBusy model entry.Id)
             else
                 Detail.questionAsked text time
         | None -> ()
@@ -2019,7 +2037,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
           (fun () -> dispatch ToggleHistory)
           (historyView dispatch entry model.History)
 
-      Detail.originLine $"Herkunft: {originLabel entry.UserName entry.Origin}"
+      Detail.originLine (detailOriginText entry.UserName entry.Origin)
 
       // Ganz unten wie im Prototyp (Version 17): "Buchung löschen" in Rot ohne Fläche, klein, volle Breite.
       if detailDeleteVisible entry then
@@ -4565,7 +4583,8 @@ type PanelOverview = {
     MonthName: string
     Flow: OverviewFlow
     NeedsReview: Detail.OverviewCheck
-    WithoutCategory: Detail.OverviewCheck
+    /// `None` auf einem Konto außerhalb des Budgets: dort gibt es keine Kategorien, die Zeile fehlt (ledger-nhaa2).
+    WithoutCategory: Detail.OverviewCheck option
     /// Nur in „Alle im Budget“: je Konto, dessen Stand von der Bank abweicht, Id und Name.
     Deviating: (Guid * string) list
     /// Je Bank (Comdirect, ING) ihr Name und die Zeit des letzten erfolgreichen Abrufs.
@@ -4688,6 +4707,8 @@ let panelOverview
         |> Option.orElse (List.tryHead cards)
     let entriesLoaded = RemoteData.isSuccess model.Entries
     let deviating = Components.Ledger.State.deviatingIds model
+    let outsideBudget =
+        accounts |> List.exists (fun a -> not a.OnBudget && model.SelectedFilter = Some (OneAccount a.Id))
     let accountName (id: Guid) = accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name)
     { Account = active |> Option.map (fun c -> c.Label) |> Option.defaultValue allInBudgetLabel
       Balance = active |> Option.map (fun c -> c.Balance) |> Option.defaultValue BalancePending
@@ -4698,7 +4719,8 @@ let panelOverview
         | Failure _ -> FlowFailed
         | NotAsked | Loading -> FlowPending
       NeedsReview = overviewCheck entriesLoaded model.NeedsReviewCount "✓ alles geprüft"
-      WithoutCategory = overviewCheck entriesLoaded model.WithoutCategoryCount "✓ keine"
+      WithoutCategory =
+        if outsideBudget then None else Some (overviewCheck entriesLoaded model.WithoutCategoryCount "✓ keine")
       Deviating =
         match model.SelectedFilter with
         | Some AllAccounts -> accounts |> List.filter (fun a -> deviating.Contains a.Id) |> List.map (fun a -> a.Id, a.Name)
@@ -4761,11 +4783,10 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
             )
         Detail.overviewSection "overview-needs-you" "Braucht dich" [
             Detail.overviewCheckRow "overview-needs-review" "Zu prüfen" overview.NeedsReview (fun () -> dispatch ShowOnlyNeedsReview)
-            Detail.overviewCheckRow
-                "overview-without-category"
-                "Ohne Kategorie"
-                overview.WithoutCategory
-                (fun () -> dispatch ShowWithoutCategory)
+            match overview.WithoutCategory with
+            | Some check ->
+                Detail.overviewCheckRow "overview-without-category" "Ohne Kategorie" check (fun () -> dispatch ShowWithoutCategory)
+            | None -> ()
             for id, name in overview.Deviating do
                 Html.div [
                     prop.key (string id)
@@ -6609,7 +6630,7 @@ let reviewCategoryValue (model: Model) (entry: LedgerEntryView) : ReviewCategory
 
 /// „<Tag> · <Konto> · <Herkunft>“ oben auf der Karte; der Tag wie in der Kassenbuch-Liste.
 let reviewMetaText (today: DateTime) (accountName: string) (entry: LedgerEntryView) : string =
-    $"{formatEntryDate today entry.Date} · {accountName} · {originLabel entry.UserName entry.Origin}"
+    $"{formatEntryDate today entry.Date} · {accountName} · {entryOriginText entry.UserName entry.Origin}"
 
 /// Die Vorschläge unter dem Feld: höchstens drei, ohne die aktuelle Kategorie, nur bekannte Kategorien. Auf einem Konto
 /// außerhalb des Budgets keine (ledger-hhgab).

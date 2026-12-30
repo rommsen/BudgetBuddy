@@ -99,8 +99,8 @@ type Msg =
     /// Tipp auf eine Nachricht bei offener App (ledger-fkbqw): der Service Worker nennt die Route, etwa `#/fragen`.
     /// Ist auf der gezeigten Seite eine Eingabe offen, wechselt erst „Ansehen“ an der Meldung (`LeaveInputTo`, ledger-qbt3r).
     | NotificationTapped of route: string
-    /// „Ansehen“ an der Meldung „Seite nicht gewechselt“ oder „Durchgehen nicht neu geladen“: verwirft die offene Eingabe und
-    /// wechselt; ist das Ziel die gezeigte Seite, lädt sie neu.
+    /// „Ansehen“ an der Meldung „Seite nicht gewechselt“, „Neu laden“ an „Durchgehen nicht neu geladen“: verwirft die offene
+    /// Eingabe und wechselt; ist das Ziel die gezeigte Seite, lädt sie neu.
     | LeaveInputTo of Page
 
     // Installierte PWA übernimmt einen neuen Deploy (infrastructure-bnbdc, ADR 0057).
@@ -720,7 +720,7 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
     | Components.Fetch.Types.ShowFeedback (tone, action, detail) ->
         Cmd.ofMsg (ShowFeedback (FeedbackSlot.message (Guid.NewGuid()) tone action detail))
     // Steht das Durchgehen schon da, täte der Wechsel nichts: die Schlange lädt neu wie beim Betreten (ledger-k479r). Eine
-    // offene Eingabe an der Karte ginge verloren, dann entscheidet „Ansehen“ an der Meldung.
+    // offene Eingabe an der Karte ginge verloren, dann entscheidet „Neu laden“ an der Meldung.
     | Components.Fetch.Types.OpenReview when model.CurrentPage = Review ->
         if entryInputShown model then Cmd.ofMsg (ShowFeedback (FeedbackSlot.queueKept (Guid.NewGuid ())))
         else pageLoadCmd Review
