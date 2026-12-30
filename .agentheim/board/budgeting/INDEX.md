@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 123
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-kr517** — "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“" (feature) — `todo/budgeting-kr517-namen-und-woerter-pruefliste.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-kr517** — "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“" (feature) — `doing/budgeting-kr517-namen-und-woerter-pruefliste.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

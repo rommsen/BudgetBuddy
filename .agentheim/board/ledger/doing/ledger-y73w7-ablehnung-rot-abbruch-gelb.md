@@ -1,7 +1,7 @@
 ---
 id: ledger-y73w7
 title: "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-30

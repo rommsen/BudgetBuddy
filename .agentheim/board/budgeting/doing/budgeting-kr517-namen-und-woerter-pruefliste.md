@@ -1,7 +1,7 @@
 ---
 id: budgeting-kr517
 title: "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-30

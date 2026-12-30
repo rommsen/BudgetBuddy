@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 09:47 -- Batch started: [ledger-y73w7, budgeting-kr517, design-system-wvcej]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-y73w7 - "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu", budgeting-kr517 - "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“", design-system-wvcej - "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)"
+**Parallel:** yes (3 workers, cap 3; ledger-nhaa2 held to the next wave, it touches the same Detail and FeedbackSlot files as ledger-y73w7; ledger-v8ejy waits for ledger-y73w7)
+
+---
+
 ## 2026-12-30 09:38 -- Modeling / Refined: ledger-y73w7 - Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu
 
 **Type:** Modeling / Refine

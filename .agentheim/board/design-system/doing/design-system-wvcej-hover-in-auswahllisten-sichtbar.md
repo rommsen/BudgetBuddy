@@ -1,7 +1,7 @@
 ---
 id: design-system-wvcej
 title: "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)"
-status: todo
+status: doing
 type: bug
 context: design-system
 created: 2026-12-30
