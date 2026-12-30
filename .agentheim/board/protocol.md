@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 11:10 -- Review-Lauf: b9f63bfa..aed113db
+
+**Type:** Review / Review-Lauf
+**Bereich:** b9f63bfa..aed113db (budgeting-kr517, design-system-wvcej, ledger-y73w7)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 17, verworfen 2, Rückfrage 0 (vier Punkte zur Sichtprüfung gehen in die Prüfliste), Ticket 0, Kann-Sammlung 4, dazu 1 an ledger-v8ejy weitergegeben
+**Commits:** e3be97d3, b64b0d9a, 30bcdf76, 8b9d3937
+**Verworfen:** Test für die nicht lesbare Kategorienliste (dass ein werfender Leser zur Fehlermeldung wird, prüfen die Historien-Tests schon); eigener Text für „Prüfvermerk nicht aufgehoben“ in dieser Task (die Task lässt rote Texte wie heute, steht in der Kann-Sammlung)
+**Weitergegeben:** Reihenfolgen von Abbruch und Lesen als Aufzählung baut ledger-v8ejy, dort kommen weitere Befehle in dieselbe Regel
+**Verifikation:** VERIFY: PASS (dotnet 7844 grün, node 600 grün, dotnet build, npm run build, guard:classes, guard:tokens grün) auf 30bcdf76, Sweeps 64/64 auf 8b9d3937 (danach nur ein Sweep-Zustand geändert)
+
+---
+
 ## 2026-12-30 10:45 -- Task verified and completed: ledger-y73w7 - "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu"
 
 **Type:** Work / Task completion
