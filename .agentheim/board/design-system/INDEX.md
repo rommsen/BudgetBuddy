@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 64
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **design-system-wvcej** — "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)" (bug) — `todo/design-system-wvcej-hover-in-auswahllisten-sichtbar.md`
 <!-- todo-list:end -->
 
 ### Doing

@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 09:33 -- Modeling / Captured: design-system-wvcej - "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** todo
+**Summary:** Aus der Prüfliste, von Roman am 2026-12-30 freigegeben: Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)
+
+---
+
 ## 2026-12-30 09:33 -- Modeling / Captured: budgeting-kr517 - "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“"
 
 **Type:** Modeling / Capture
