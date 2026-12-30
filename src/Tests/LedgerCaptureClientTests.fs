@@ -470,8 +470,9 @@ let submitTests =
         testCase "nach einem Fehlschlag laden Liste und Kontostände nach, auch bei geschlossenem Formular" <| fun () ->
             let saving = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "8,60") |> step SubmitCapture
             for name, model in [ "offen", saving; "geschlossen", baseModel None ] do
-                let _, sent, _ = run (CaptureSubmitted (Error (Client.CallBroken "Antwort fehlt"))) model
-                Expect.equal sent [ RefreshEntries; LoadBalances ] name
+                for failure in [ Client.CallBroken "Antwort fehlt"; Client.CallRefused "Geht nicht" ] do
+                    let _, sent, _ = run (CaptureSubmitted (Error failure)) model
+                    Expect.equal sent [ RefreshEntries; LoadBalances ] $"{name}, {failure}"
 
         testCase "Schließen ist gesperrt, solange der Aufruf läuft" <| fun () ->
             let model = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "1") |> step SubmitCapture

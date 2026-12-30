@@ -1466,8 +1466,6 @@ type ReviewRetry =
     | RetryFieldUndo of ToastActionKind
     /// „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ (ledger-xbgv2): dieselbe Rücknahme noch einmal.
     | RetryRevokeTakeover of Guid
-    /// Das „Rückgängig“ nach dem Verwerfen kam trotz Abbruch an (ledger-v8ejy): nur die Karte zurückholen, kein Aufruf.
-    | RetryShowCard of Guid
 
 /// Der Knopf der Zeile.
 type ReviewLastAct =

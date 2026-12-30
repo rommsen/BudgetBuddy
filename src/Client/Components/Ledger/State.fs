@@ -486,9 +486,9 @@ let private afterPage (activity: ListActivity) : ListActivity =
     | ListIdle | Refreshing _ -> activity
 
 /// Lädt die Liste still nach. Steht die Leiste „Neu laden“, spränge sie dabei um: dann nur Trefferzahl und Summe
-/// (ADR 0055 Punkt 9).
+/// (ADR 0055 Punkt 9). Nach dem Abbruch einer Sammelaktion lädt sie trotzdem, nur sie zeigt, was ankam (ledger-v8ejy).
 let private refreshUnlessStale (model: Model) : Cmd<Msg> =
-    Cmd.ofMsg (if model.OrderStale then RunRefreshTotals else RefreshEntries)
+    Cmd.ofMsg (if model.OrderStale && model.BatchUnclearSince.IsNone then RunRefreshTotals else RefreshEntries)
 
 /// Wartete ein Nachladen auf die Seite, startet es jetzt (ledger-ct3cx).
 let private refreshAfterPage (model: Model) : Cmd<Msg> =
@@ -2627,8 +2627,10 @@ let private settleReview (entry: LedgerEntryView) (model: Model) : Model =
         let snapshots = review.Snapshots |> Map.change entry.Id (Option.map (fun _ -> entry))
         let last =
             match review.Last with
+            // Wie nach „Später“ kommt nur die Karte zurück, ohne Aufruf.
             | Some ({ Act = Some (LastRetry (RetryUndo (UndoDiscarded entryId))) } as last) when entryId = entry.Id && entry.Removal.IsNone ->
-                Some { last with Act = Some (LastRetry (RetryShowCard entryId)) }
+                let outcome = match last.Outcome with LastFailed _ -> LastDone | other -> other
+                Some { last with Act = Some (LastRetry (RetryUndo (UndoSkipped entryId))); Outcome = outcome }
             | Some ({ Outcome = LastFailed _ } as last) -> arrivedLast entry last |> Option.orElse (Some last)
             | other -> other
         { model with Review = Some { review with Snapshots = snapshots; Last = last } }
@@ -6269,7 +6271,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let undo = UndoDiscarded entryId
         let line = undoFailureLine "die Buchung wiederhergestellt ist" failure
         match takeAwait ((=) (AwaitUndo undo)) released with
-        | Some (_, settled) -> decisionFailed entryId LastUndone (RetryUndo undo) line settled
+        | Some (_, settled) ->
+            // Eine Ablehnung kann heißen, dass ein erster Versuch ankam. Die Buchung ist nicht die gezeigte Karte, ihr Stand hier
+            // kann alt sein: BB liest sie neu (`update`), dann stimmt die Zeile (`settleReview`).
+            let unread =
+                match failure with
+                | CallRefused _ -> { settled with UnclearSince = settled.UnclearSince |> Map.add entryId settled.BrokenCalls }
+                | CallBroken _ -> settled
+            decisionFailed entryId LastUndone (RetryUndo undo) line unread
         | None -> released, Cmd.none, failureToast line
 
     // ledger-xbgv2: „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“. Die Rücknahme ändert den Übertrag der
@@ -6443,10 +6452,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | RetryConfirm entryId -> unlessArrived entryId (fun () -> onCard entryId ReviewConfirm model)
             | RetryConfirmNew entryId -> unlessArrived entryId (fun () -> onCard entryId ReviewConfirmNew model)
             | RetryDiscard entryId -> unlessArrived entryId (fun () -> onCard entryId ReviewDiscard model)
-            | RetryShowCard entryId when entryInputOpen model && not (isReviewCard model entryId) -> model, Cmd.none, NoOp
-            | RetryShowCard entryId ->
-                let returned, cmd = returnToReviewCard entryId (setReviewLast None model)
-                markReturn (UndoDiscarded entryId) entryId returned, cmd, NoOp
             // Die Antwort ging verloren, die Buchung ist inzwischen neu gelesen: geht der Befehl an ihr nicht mehr, sagt die
             // Zeile, ob sein Ziel schon erreicht ist, statt still zu bleiben (Review zu ledger-p2hd0).
             // Bei „Fragen an dich“ ist die Karte dann schon weg, ihr Stand steht in der Sitzung. Geht der Befehl gerade
@@ -6578,7 +6583,10 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | Some (categories, AnswerLost) ->
             let noted = noteBrokenBatch external model'
             noted, Cmd.batch [ cmd; afterBrokenBatch categories noted ]
-        | Some (categories, _) when model'.BatchUnclearSince.IsSome -> model', Cmd.batch [ cmd; afterBrokenBatch categories model' ]
+        | Some (categories, _) when model'.BatchUnclearSince.IsSome ->
+            // Diese Antwort meldet sich selbst. Scheitert das Lesen danach, darf die alte gelbe Meldung sie nicht ersetzen.
+            { model' with UnclearFeedback = model'.UnclearFeedback |> Option.filter (fun unclear -> unclear.EntryId.IsSome) },
+            Cmd.batch [ cmd; afterBrokenBatch categories model' ]
         | Some _ -> model', Cmd.batch [ cmd; rereadUnclear model' ]
         | None -> model', cmd
     // Brach ein Einzelbefehl ab, kann seine Änderung angekommen sein: BB merkt es und liest neu (ledger-y73w7).
