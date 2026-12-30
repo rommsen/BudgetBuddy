@@ -151,6 +151,7 @@ let private colorSection =
             colorSwatch Tokens.Backgrounds.void' "surface-app" "Grund-Ebene"
             colorSwatch Tokens.Backgrounds.dark "surface-card" "Karten"
             colorSwatch Tokens.Backgrounds.surface "surface-elevated" "erhöht"
+            colorSwatch Tokens.Backgrounds.hoverStrong "surface-hover-strong" "Zeile unter der Maus in Auswahllisten"
             colorSwatch Tokens.Backgrounds.accentSubtle "accent/10" "Auswahl subtle"
             colorSwatch Tokens.Backgrounds.attentionSubtle "attention/10" "braucht dich subtle"
             colorSwatch Tokens.Backgrounds.successSubtle "success/10" "gelungen subtle"
@@ -1430,19 +1431,20 @@ let private calmListSection =
                         Html.div [
                             prop.children [
                                 PickerParts.groupHeader "Alltag"
-                                PickerParts.row "py-2" [ prop.key "r1" ]
+                                PickerParts.row (CategoryMultiSelect.rowClassFor false) [ prop.key "r1" ]
                                     (Input.checkboxListRow true ignore "Essen/Einkaufen")
                                     (Some (212.40m, "EUR"))
-                                PickerParts.row "py-2" [ prop.key "r2" ]
+                                PickerParts.row (CategoryMultiSelect.rowClassFor true) [ prop.key "r2" ]
                                     (Input.checkboxListRow false ignore "Eine sehr lange Kategorie, die gekürzt werden muss")
                                     (Some (0m, "EUR"))
                                 PickerParts.groupHeader "Fixkosten"
-                                PickerParts.row "py-2" [ prop.key "r3" ]
+                                PickerParts.row (CategoryMultiSelect.rowClassFor false) [ prop.key "r3" ]
                                     (Input.checkboxListRow false ignore "Miete")
                                     (Some (-35.00m, "EUR"))
                             ]
                         ]
                         PickerParts.footer 1 ignore ignore
+                        caption "Zeile unter der Maus oder per Pfeiltaste markiert (hier die mittlere): Fläche surface-hover-strong (RowHover.popoverRow), Gedämpftes und der Rand des Kästchens in text-secondary, ein Minus in text-primary. Gewählt zeigt nur der Haken."
                         Html.div [
                             prop.className "rounded-2xl border border-border-subtle bg-surface-card overflow-clip"
                             prop.children [

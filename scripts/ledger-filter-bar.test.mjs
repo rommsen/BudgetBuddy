@@ -119,6 +119,22 @@ test("[fable] PC: Zeitraum mit Schnellwahl, ungültigem Datum und Eingabe geht a
   }
 });
 
+// design-system-wvcej: die ganze Zeile hebt sich unter der Maus, vorher schaltete nur ein Klick auf Kästchen oder Name.
+test("[layout] PC: in der Mehrfachauswahl der Kategorien ist die ganze Zeile Trefferfläche, jeder Klick schaltet genau einmal", async () => {
+  await categoryChip().click();
+  const row = popover().locator('[role="option"]', { hasText: "Lebensmittel" }).first();
+  const expectChecked = (value) => popover().locator(`[role="option"][aria-selected="${value}"]`, { hasText: "Lebensmittel" }).waitFor({ timeout: 5000 });
+  await expectChecked("false");
+  await row.getByText("120,50").click();
+  await expectChecked("true");
+  await row.getByText("Lebensmittel").click();
+  await expectChecked("false");
+  await row.locator(".toggle-track").click();
+  await expectChecked("true");
+  await popover().getByRole("button", { name: "Zurücksetzen" }).click();
+  await page.keyboard.press("Escape");
+});
+
 test("[fokus] Der Kalender-Knopf wirft keinen Konsolenfehler und lässt das Textfeld bedienbar (m7z9q)", async () => {
   const errors = [];
   const onConsole = (m) => { if (m.type() === "error") errors.push(m.text()); };

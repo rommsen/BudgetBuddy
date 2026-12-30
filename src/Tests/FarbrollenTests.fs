@@ -80,5 +80,33 @@ let private warningTests =
         }
     ]
 
+// design-system-wvcej: `surface-hover` auf `surface-elevated` hat 1,05:1, die Zeile unter der Maus war in den
+// Auswahllisten nicht zu erkennen, die Mehrfachauswahl hatte gar kein Hover.
+let private popoverRowTests =
+    testList "Farbrollen: Zeile einer Auswahlliste" [
+        for name, rowClassFor in
+            [ "Kategorie", CategoryPicker.rowClassFor
+              "Payee", PayeePicker.rowClassFor
+              "Mehrfachauswahl", CategoryMultiSelect.rowClassFor ] do
+            test $"{name}: unter der Maus und per Pfeiltaste markiert liegt die Zeile auf surface-hover-strong" {
+                let marked, resting = rowClassFor true, rowClassFor false
+                Expect.isTrue (has Backgrounds.hoverStrong marked) marked
+                Expect.isTrue (has ("hover:" + Backgrounds.hoverStrong) resting) resting
+                Expect.isFalse (has Backgrounds.hoverStrong resting) $"ohne Maus keine Fläche: {resting}"
+            }
+
+            test $"{name}: die Zeile setzt gedämpfte Texte, Minus und Rand auf beiden Wegen gleich um" {
+                let overrides (cls: string) =
+                    classes cls |> Array.map (fun c -> c.Replace("hover:", "")) |> Array.filter (fun c -> c.StartsWith "[--") |> Set.ofArray
+                Expect.isNonEmpty (overrides (rowClassFor true)) "markiert"
+                Expect.equal (overrides (rowClassFor false)) (overrides (rowClassFor true)) "Maus wie Pfeiltaste"
+            }
+
+        test "Aktionsmenü: Hover und Fokus liegen auf surface-hover-strong" {
+            Expect.isTrue (has ("hover:" + Backgrounds.hoverStrong) FilterPopover.menuItemClass) FilterPopover.menuItemClass
+            Expect.isTrue (has ("focus:" + Backgrounds.hoverStrong) FilterPopover.menuItemClass) FilterPopover.menuItemClass
+        }
+    ]
+
 [<Tests>]
-let allTests = testList "Farbrollen" [ tests; warningTests ]
+let allTests = testList "Farbrollen" [ tests; warningTests; popoverRowTests ]

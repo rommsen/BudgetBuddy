@@ -137,7 +137,7 @@ const CLASSES = {
   flaecheTextPrimary: {
     tokens: {
       "--color-surface-hover-strong":
-        "„Später“ eingerastet unter der Karte, Text darauf nur in text-primary (ledger-s2cg3); beim Hover eines Budget-Gruppenkopfs dazu der Pfeil in text-secondary (design-system-r7e1m)",
+        "„Später“ eingerastet unter der Karte, Text darauf nur in text-primary (ledger-s2cg3); beim Hover eines Budget-Gruppenkopfs dazu der Pfeil in text-secondary (design-system-r7e1m); Zeile einer Auswahlliste unter der Maus, die ihre Textfarben umsetzt (design-system-wvcej, eigener Test unten)",
     },
   },
   textRolle: {
@@ -213,6 +213,49 @@ test("Text- und Rollenfarben haben mindestens 4,5:1 gegen jede Fläche", () => {
 test("text-primary und text-secondary haben mindestens 4,5:1 auf den Flächen nur für text-primary", () => {
   const bad = failures(props, ["--color-text-primary", "--color-text-secondary"], byClass.get("flaecheTextPrimary"), 4.5);
   assert.deepEqual(bad, [], show(bad));
+});
+
+/**
+ * Die Farbwerte, wie sie in einer Zeile mit den Klassen `className` gelten: jede Klasse `[--name:wert]` (mit oder ohne
+ * `hover:`) setzt eine Variable um. Ergebnis: { surface: Token der Fläche, props: Map mit den Umsetzungen }.
+ */
+export function rowScope(props, className) {
+  const scoped = new Map(props);
+  let surface = null;
+  for (const c of className.split(/\s+/).map((c) => c.replace(/^hover:/, ""))) {
+    const override = c.match(/^\[(--[a-z0-9-]+):(.+)\]$/i);
+    if (override) scoped.set(override[1], override[2]);
+    const bg = c.match(/^bg-(surface-[a-z-]+)$/);
+    if (bg) surface = `--color-${bg[1]}`;
+  }
+  return { surface, props: scoped };
+}
+
+// design-system-wvcej: in den Auswahllisten war die Zeile unter der Maus nicht zu erkennen (surface-hover auf
+// surface-elevated, 1,05:1). Auf der helleren Fläche fallen text-muted und error unter 4,5:1, deshalb setzt die Zeile
+// sie um. Gelesen werden die Klassen aus Tokens.fs, dieselben, die die Zeilen tragen.
+const tokensSource = fs.readFileSync(path.join(here, "..", "src", "Client", "DesignSystem", "Tokens.fs"), "utf8");
+for (const [name, way] of [["inPopover", "unter der Maus"], ["markedInPopover", "per Pfeiltaste markiert"]]) {
+  test(`Zeile einer Auswahlliste ${way}: hebt sich ab, jeder Text hat 4,5:1, der Rand des Kästchens 3:1`, () => {
+    const className = tokensSource.match(new RegExp(`let ${name} = "([^"]+)"`))?.[1];
+    assert.ok(className, `RowHover.${name} fehlt in Tokens.fs`);
+    const row = rowScope(props, className);
+    const step = contrast(resolveHex(row.props, row.surface), resolveHex(props, "--color-surface-elevated"));
+    assert.ok(step >= 1.2, `${row.surface} auf surface-elevated: ${step.toFixed(2)}:1`);
+    const bad = [
+      ...failures(row.props, byClass.get("textRolle"), [row.surface], 4.5),
+      ...failures(row.props, ["--border-strong"], [row.surface], 3),
+    ];
+    assert.deepEqual(bad, [], show(bad));
+  });
+}
+
+test("Gegenprobe: ohne Umsetzung fallen text-muted, error und border-strong auf surface-hover-strong durch, surface-hover hebt sich nicht ab", () => {
+  const row = rowScope(props, "hover:bg-surface-hover-strong");
+  assert.deepEqual(failures(row.props, byClass.get("textRolle"), [row.surface], 4.5).map((f) => f.fg).sort(), ["--color-error", "--color-text-muted"]);
+  assert.equal(failures(row.props, ["--border-strong"], [row.surface], 3).length, 1);
+  const before = rowScope(props, "hover:bg-surface-hover");
+  assert.ok(contrast(resolveHex(props, before.surface), resolveHex(props, "--color-surface-elevated")) < 1.2);
 });
 
 test("attention-soft hat mindestens 4,5:1 auf der Zelle eines Ausreißers", () => {

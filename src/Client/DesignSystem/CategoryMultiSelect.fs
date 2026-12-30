@@ -52,6 +52,11 @@ let keyAction (key: string) (count: int) (active: int option) : MultiKey =
     | "Enter", Some i when i < count -> ToggleRow i
     | _ -> KeepKey
 
+/// Die Klasse einer Zeile. Die Zeile ist die Trefferfläche (Option): am Handy 48 px (Styleguide, Touch-Targets). Seitlich
+/// 8 px wie im `CategoryPicker`, sonst schnitte die Rundung der Fläche das Kästchen an.
+let rowClassFor (isMarked: bool) : string =
+    $"px-2 py-2 {Tokens.TouchTargets.minHeight} rounded-lg cursor-pointer {Tokens.RowHover.popoverRow isMarked}"
+
 [<ReactComponent>]
 let private MultiSelectContent (props: CategoryMultiSelectProps) =
     let active, setActive = React.useState<int option> None
@@ -97,14 +102,16 @@ let private MultiSelectContent (props: CategoryMultiSelectProps) =
         let marked = active = Some index
         let isSelected = props.Selected.Contains guid
         PickerParts.row
-            // Die Zeile ist jetzt die Trefferfläche (Option): am Handy 48 px (Styleguide, Touch-Targets).
-            (if marked then $"py-2 {Tokens.TouchTargets.minHeight} rounded-lg bg-surface-hover" else $"py-2 {Tokens.TouchTargets.minHeight}")
+            (rowClassFor marked)
             // Die Zeile ist die Option der Listbox und trägt Name und Zustand; das Kästchen darin ist nur Bild.
             [ prop.key (keyPrefix + string guid)
               prop.id (optionId index)
               prop.role "option"
               prop.ariaSelected isSelected
               prop.ariaLabel c.Name
+              // Die ganze Zeile hebt sich unter der Maus, also schaltet auch ein Klick neben Kästchen und Name
+              // (design-system-wvcej). Im `label` schaltet das Kästchen selbst, hier zählte derselbe Klick doppelt.
+              prop.onClick (fun e -> if (e.target :?> Browser.Types.HTMLElement).closest("label").IsNone then props.OnToggle guid)
               if marked then prop.custom ("data-marked", "true") ]
             (Html.div [
                 prop.ariaHidden true

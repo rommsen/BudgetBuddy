@@ -52,7 +52,8 @@ module Backgrounds =
     let surfaceFromLg = "lg:bg-surface-elevated"
     let elevated = "bg-surface-input"
     let subtle = "bg-surface-input"
-    /// Eine Stufe heller als `surface-hover`, Text darauf nur in `text-primary` („Später“ eingerastet, ledger-s2cg3).
+    /// Eine Stufe heller als `surface-hover`, ohne `text-muted` und `error` darauf: „Später“ eingerastet (ledger-s2cg3),
+    /// Hover eines Budget-Gruppenkopfs und die Zeile unter der Maus in einer Auswahlliste (`RowHover`).
     let hoverStrong = "bg-surface-hover-strong"
 
     /// Gefüllte Fläche der Hauptaktion (Text darauf `Colors.onAccent`)
@@ -362,6 +363,16 @@ module RowHover =
     /// Für eine Zeile, die selbst schon auf `surface-hover` steht (Gruppenkopf des Budgets, `ListRoles.budgetGroupHead`):
     /// eine Stufe weiter auf `surface-hover-strong`, sonst sähe man das Hover nicht.
     let onHoverSurface = "touch-manipulation hover:bg-surface-hover-strong transition-colors"
+    /// Zeile einer Auswahlliste auf `surface-elevated` (Popover, Sheet) unter der Maus (design-system-wvcej):
+    /// `surface-hover` hob sich dort mit 1,05:1 nicht ab. Auf der helleren Fläche hätten `text-muted` (3,9:1) und
+    /// `error` (4,2:1) zu wenig Kontrast, der Rand des Kästchens (2,7:1) auch. Die Zeile setzt diese Farben deshalb für
+    /// ihren Inhalt um: gedämpft wird `text-secondary`, ein Minus `text-primary` (das Vorzeichen bleibt), der Rand
+    /// `text-secondary`. Die Werte prüft scripts/contrast-guard.test.mjs.
+    let inPopover = "hover:bg-surface-hover-strong hover:[--color-text-muted:var(--color-text-secondary)] hover:[--color-error:var(--color-text-primary)] hover:[--border-strong:var(--text-secondary)]"
+    /// Dieselbe Zeile, per Pfeiltaste markiert: gleiches Aussehen wie unter der Maus.
+    let markedInPopover = "bg-surface-hover-strong [--color-text-muted:var(--color-text-secondary)] [--color-error:var(--color-text-primary)] [--border-strong:var(--text-secondary)]"
+    /// Fläche einer Zeile im Popover: markiert oder mit Hover.
+    let popoverRow (isMarked: bool) = if isMarked then markedInPopover else inPopover
 
 // ============================================
 // Responsive Breakpoints (for reference)

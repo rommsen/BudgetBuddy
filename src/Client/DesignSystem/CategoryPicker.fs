@@ -391,9 +391,9 @@ let keyAction (key: string) (rows: PickerRow list) (active: int option) (searchi
 let listboxId = "category-picker-listbox"
 let optionId (index: int) : string = $"category-picker-option-{index}"
 
-let private rowClassFor (isActive: bool) : string =
-    let tone = if isActive then "bg-surface-hover" else "hover:bg-surface-hover"
-    $"px-2 {TouchTargets.mobileMinHeight} md:min-h-9 rounded-lg cursor-pointer {tone}"
+/// Die Klasse einer Zeile: 48 px am Handy, 36 px am PC.
+let rowClassFor (isActive: bool) : string =
+    $"px-2 {TouchTargets.mobileMinHeight} md:min-h-9 rounded-lg cursor-pointer {RowHover.popoverRow isActive}"
 
 type private ContentProps = {
     Picker: CategoryPickerProps

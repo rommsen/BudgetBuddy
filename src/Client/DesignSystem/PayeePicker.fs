@@ -129,11 +129,10 @@ type PayeePickerProps = {
     OnClose: unit -> unit
 }
 
-/// Die Klasse einer Zeile: 48 px am Handy, markiert in `bg-surface-hover`. Auch der Payee-Filter des
+/// Die Klasse einer Zeile: 48 px am Handy, markiert und unter der Maus auf `surface-hover-strong`. Auch der Payee-Filter des
 /// Kassenbuchs nutzt sie (ledger-dn4vy).
 let rowClassFor (isActive: bool) : string =
-    let tone = if isActive then "bg-surface-hover" else "hover:bg-surface-hover"
-    $"px-2 {TouchTargets.mobileMinHeight} md:min-h-9 rounded-lg cursor-pointer touch-manipulation {tone}"
+    $"px-2 {TouchTargets.mobileMinHeight} md:min-h-9 rounded-lg cursor-pointer touch-manipulation {RowHover.popoverRow isActive}"
 
 [<ReactComponent>]
 let View (props: PayeePickerProps) =

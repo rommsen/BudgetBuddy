@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 10:13 -- Task verified and completed: design-system-wvcej - "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)"
+
+**Type:** Work / Task completion
+**Task:** design-system-wvcej - "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)"
+**Summary:** In den Auswahllisten für Kategorie, Payee und Mehrfachauswahl liegt die Zeile unter der Maus oder per Pfeiltaste markiert auf `surface-hover-strong` und ist damit erkennbar. Texte, die auf der helleren Fläche zu wenig Kontrast hätten, setzt die Zeile auf hellere vorhandene Tokens um.
+**Duration:** rund 28m (Worker 24m, Verifier)
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 11
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
 ## 2026-12-30 10:08 -- Task verified and completed: budgeting-kr517 - "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“"
 
 **Type:** Work / Task completion

@@ -34,7 +34,9 @@
   --color-surface-elevated: var(--bg-elevated);
   --color-surface-input: var(--bg-input);
   --color-surface-hover: var(--bg-hover);
-  /* Eine Stufe heller als surface-hover, Text darauf in text-primary: „Später“ eingerastet (ledger-s2cg3). */
+  /* Eine Stufe heller als surface-hover: „Später“ eingerastet (ledger-s2cg3), Hover eines Budget-Gruppenkopfs
+     (design-system-r7e1m), Zeile unter der Maus oder per Pfeiltaste markiert in einer Auswahlliste (design-system-wvcej).
+     Text darauf in text-primary oder text-secondary, text-muted und error fallen unter 4,5:1. */
   --color-surface-hover-strong: var(--bg-hover-strong);
 
   /* Border Colors */
@@ -148,7 +150,7 @@
   --bg-elevated: #1a1a36;
   --bg-input: #16162e;
   --bg-hover: #1e1e3c;
-  /* Eine Stufe heller als bg-hover: die eingerastete Fläche „Später“ unter der Karte des Durchgehens (ledger-s2cg3). */
+  /* Eine Stufe heller als bg-hover, Einsatz siehe --color-surface-hover-strong. */
   --bg-hover-strong: #2a2a50;
   /* Summenzeilen des Reports „Einnahmen und Ausgaben“ (budgeting-jjy6p, Skizze `#14142e`). */
   --bg-report-total: #14142e;

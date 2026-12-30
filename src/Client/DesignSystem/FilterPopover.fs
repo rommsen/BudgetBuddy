@@ -139,17 +139,19 @@ let viewRevealed (props: FilterPopoverProps) (children: ReactElement list) : Rea
 let viewAbove (props: FilterPopoverProps) (children: ReactElement list) : ReactElement =
     FilterPopoverInternal props aboveEndClass false children
 
+/// Die Klasse einer Zeile des Aktionsmenüs. Der Text steht nur in `text-primary`.
+let menuItemClass =
+    "block w-full text-left truncate rounded-lg px-3 py-3.5 md:py-2 text-text-primary "
+    + Client.DesignSystem.Tokens.ListRoles.primarySize
+    + " hover:bg-surface-hover-strong focus:bg-surface-hover-strong"
+
 let private menuItemWith (autoFocus: bool) (label: string) (onClick: unit -> unit) : ReactElement =
     Html.button [
         prop.type'.button
         prop.role "menuitem"
         prop.title label
         if autoFocus then prop.autoFocus true
-        prop.className (
-            "block w-full text-left truncate rounded-lg px-3 py-3.5 md:py-2 text-text-primary "
-            + Client.DesignSystem.Tokens.ListRoles.primarySize
-            + " hover:bg-surface-hover focus:bg-surface-hover"
-        )
+        prop.className menuItemClass
         prop.text label
         prop.onClick (fun e ->
             e.stopPropagation ()

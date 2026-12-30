@@ -79,7 +79,8 @@ gegen `bg-card`, `bg-elevated` und `bg-hover`; `border-strong` und die Farbe der
 `wealth-budget` und `wealth-outside` mindestens 3:1 gegen `bg-card` und `bg-elevated`; der
 Text auf dem Akzent mindestens 4,5:1; auf `surface-hover-strong` (`Backgrounds.hoverStrong`, „Später“ eingerastet)
 steht nur `text-primary`, mindestens 4,5:1, dazu beim Hover eines Budget-Gruppenkopfs sein Pfeil in `text-secondary`
-(5,5:1, design-system-r7e1m). Die beiden Pillen-Flächen tragen je nur eine Schriftfarbe: auf
+(5,5:1, design-system-r7e1m) und die Zeile unter der Maus oder per Pfeiltaste markiert in einer Auswahlliste, die ihre
+Farben umsetzt (Abschnitt „Auswahl“, design-system-wvcej). Die beiden Pillen-Flächen tragen je nur eine Schriftfarbe: auf
 `pill-success-fill` steht nur `success-soft`, auf `pill-error-fill` nur `error`, je mindestens 4,5:1 (`text-muted` fiele auf
 der grünen Fläche darunter, deshalb kein Präfix `surface-`). Der Text auf dem Grün (`on-accent` auf `success`) hat
 mindestens 4,5:1, `success-soft` auf der Fläche von „Verteilen“ (`distribute-fill`, `Button.SuccessTint`) ebenso. Ein neuer Farbwert, der das unterschreitet, macht `npm run test:scripts` rot.
@@ -180,6 +181,7 @@ Gemeinsame Bausteine in `DesignSystem/PickerParts.fs`, benutzt von `CategoryMult
 | Element | Regel |
 |---------|-------|
 | Zeile | einzeilig, Name `ListRoles.primary` (15px Handy, 14px PC, 500) mit `truncate`, Betrag rechts in fester Breite |
+| Zeile unter der Maus oder per Pfeiltaste markiert | Fläche `surface-hover-strong` über `RowHover.popoverRow` (1,24:1 auf `surface-elevated`, `surface-hover` hätte dort 1,05:1), beides sieht gleich aus. Auf der Fläche steht Gedämpftes in `text-secondary`, ein Minus in `text-primary` (das Vorzeichen bleibt) und der Rand des Kästchens in `text-secondary`, weil `text-muted` (3,9:1), `error` (4,2:1) und `border-strong` (2,7:1) dort zu wenig Kontrast haben. Gewählt zeigt allein der Haken im Akzent. In der Mehrfachauswahl schaltet ein Klick überall auf der Zeile. Gilt für `CategoryPicker`, `PayeePicker` und `CategoryMultiSelect`, `FilterPopover.menuItem` nimmt dieselbe Fläche. Hover auf Karten (`surface-card`) bleibt `surface-hover` (design-system-wvcej) |
 | Gruppenkopf | `ListRoles.groupHeader`; „Alle Kategorien“ steht im Sheet nur über „Vorgeschlagen“ oder „Zuletzt verwendet“, nicht bei Suche |
 | Verfügbar-Betrag | `Money.available`: Mono 500, `tabular-nums`, kein Glow; positiv `text-primary`, 0 `text-muted`, negativ Rot |
 | Zu verteilen | Optional erste Zeile im Kategorie-Picker (`ToBeBudgeted`), mit Betrag rechts in `Money.available`; die Suche findet sie. Gewählt liefert sie `ChoseToBeBudgeted`. Wer die Prop nicht setzt, sieht die Zeile nicht |
@@ -507,7 +509,7 @@ Bewegung ist subtil, schnell und respektiert Nutzerpräferenzen. Quelle:
   Anheben wirkt nur mit Maus: Tailwinds `hover:` gilt erst unter `@media (hover: hover)`, am Handy also nie. Mit
   `prefers-reduced-motion: reduce` keine Bewegung (weder Anheben noch Schrumpfen, `motion-safe:`), nur der Schatten.
   **Wann:** klickbare Karten in einem Raster, die ein Ding öffnen (Steckbriefe). **Wann nicht:** Zeilen ruhiger
-  Listen und Tabellen (dort nur die Fläche `bg-surface-hover`), Karten ohne eigene Aktion, Knöpfe (die haben ihre eigene
+  Listen und Tabellen (dort nur die Fläche `bg-surface-hover`, in Auswahllisten `surface-hover-strong`, §2 „Auswahl“), Karten ohne eigene Aktion, Knöpfe (die haben ihre eigene
   Hover-Regel). **Quelle:** Roman 2026-12-15 (Skizze der Steckbriefe, Hover „anheben“, Klick `.kt:active{transform:scale(.99)}`),
   design-system-hcexn.
 - **Buddys Flug (`Navigation.buddyFlight`): die eine Ausnahme von „subtil, schnell“.** Buddy klettert aus der Kachel in
