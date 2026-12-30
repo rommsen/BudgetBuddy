@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 09:33 -- Modeling / Captured: ledger-nhaa2 - "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** Aus der Prüfliste, von Roman am 2026-12-30 freigegeben: Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)
+
+---
+
 ## 2026-12-30 09:33 -- Modeling / Captured: ledger-y73w7 - "Kassenbuch: Eine Ablehnung ist überall rot, ein Verbindungsabbruch gelb und „unklar“ mit neu gelesener Buchung"
 
 **Type:** Modeling / Capture

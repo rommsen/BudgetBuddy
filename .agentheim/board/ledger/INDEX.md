@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 236
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-nhaa2** — "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)" (feature) — `todo/ledger-nhaa2-kleine-antworten-pruefliste.md`
 - **ledger-y73w7** — "Kassenbuch: Eine Ablehnung ist überall rot, ein Verbindungsabbruch gelb und „unklar“ mit neu gelesener Buchung" (bug) — `todo/ledger-y73w7-ablehnung-rot-abbruch-gelb.md`
 <!-- todo-list:end -->
 
