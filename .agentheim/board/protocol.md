@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 11:10 -- Batch started: [ledger-nhaa2]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-nhaa2 - "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)"
+**Parallel:** no (1 worker; ledger-v8ejy held to the next wave, its task forbids the same wave as ledger-nhaa2)
+
+---
+
 ## 2026-12-30 11:10 -- Review-Lauf: b9f63bfa..aed113db
 
 **Type:** Review / Review-Lauf

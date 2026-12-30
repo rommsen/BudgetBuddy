@@ -1,7 +1,7 @@
 ---
 id: ledger-nhaa2
 title: "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-30
