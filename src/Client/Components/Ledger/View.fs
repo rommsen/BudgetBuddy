@@ -1328,6 +1328,15 @@ let failureSheetLine (refused: string) (line: FailureLine) : Feedback.Message =
     if FailureLine.isUnclear line then { Tone = Feedback.Tone.Warning; Action = note.Action; Detail = note.Detail; Act = None }
     else { Tone = Feedback.Tone.Error; Action = refused; Detail = note.Detail; Act = None }
 
+/// Der Titel einer Ablehnung von „Buchung anlegen“ im Sheet; steht die Buchung schon da, ist er ein eigener Satz. Rein.
+let captureRefusedTitle (line: FailureLine) : string =
+    if line.Title = bookingAlreadyRecordedTitle then line.Title + "." else line.Title
+
+/// Eine Ablehnung von „Buchung anlegen“ in Panel und Dialog: nur der Grund, bei einer schon vorhandenen Buchung der ganze
+/// Satz. Rein.
+let captureRefusedText (line: FailureLine) : string =
+    if line.Title = bookingAlreadyRecordedTitle then bookingAlreadyRecordedText else line.Reason
+
 /// Der Grund am gesperrten Payee: die eigene Sperre, sonst die offene Eingabe (ledger-t5qsd). Rein.
 let payeeLockHint (model: Model) (entry: LedgerEntryView) : string option =
     payeeLockFor entry |> Option.orElse (inputHeldTitle model)
@@ -5389,7 +5398,7 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
         | Some line when place <> CaptureInSheet ->
             Html.div [
                 prop.custom ("data-testid", "capture-errors")
-                prop.children [ ErrorDisplay.fieldProblem (failureAtField (fun refused -> refused.Reason) line) ]
+                prop.children [ ErrorDisplay.fieldProblem (failureAtField captureRefusedText line) ]
             ]
         | _ -> ()
     ]
@@ -5457,7 +5466,7 @@ let private captureSheetFooter (dispatch: Msg -> unit) (capture: Capture.Capture
             | Some line ->
                 Html.div [
                     prop.custom ("data-testid", "capture-errors")
-                    prop.children [ Feedback.sheetLine (failureSheetLine line.Title line) ]
+                    prop.children [ Feedback.sheetLine (failureSheetLine (captureRefusedTitle line) line) ]
                 ]
             Html.div [
                 prop.className "grid w-full grid-cols-2 gap-3"

@@ -1215,6 +1215,12 @@ type LedgerBookingRequest = {
     Memo: string option
 }
 
+/// Ein zweites Absenden desselben Formulars (ledger-h5d5q): die Buchung steht schon da. Der Client zeigt den Satz ohne
+/// „Nicht angelegt“ davor, das klänge, als fehle sie. Erst ein neu geöffnetes Formular trägt eine neue Id.
+let bookingAlreadyRecordedTitle = "Diese Buchung steht schon im Kassenbuch"
+let bookingAlreadyRecordedHint = "Für eine weitere das Formular schließen und neu öffnen."
+let bookingAlreadyRecordedText = $"{bookingAlreadyRecordedTitle}. {bookingAlreadyRecordedHint}"
+
 /// Antwort auf eine erfasste Buchung: sie steht im Kassenbuch.
 type LedgerBookingCreated = {
     EntryId: Guid

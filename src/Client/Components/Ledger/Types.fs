@@ -532,6 +532,13 @@ type ReviewMarkRowState =
 /// Das Wort im Badge der gelben Leiste und des Hinweises an der Zeile nach einem Abbruch (ledger-y73w7).
 let unclearHintTitle = "Unklar"
 
+/// Ein gescheitertes „Buchung anlegen“. Steht die Buchung schon im Kassenbuch, ohne „Nicht angelegt“ (Roman, 2026-12-30).
+let captureFailureLine (failure: Client.CallFailure) : FailureLine =
+    match failure with
+    | Client.CallRefused reason when reason = bookingAlreadyRecordedText ->
+        { Tone = FeedbackError; Title = bookingAlreadyRecordedTitle; Reason = bookingAlreadyRecordedHint }
+    | failure -> FailureLine.ofFailure "Nicht angelegt" "die Buchung angelegt ist" failure
+
 /// Ein gescheiterter Befehl als Meldung an einem Feld: abgelehnt nur der Grund oder mit `refusedText`, unklar der ganze Satz.
 let failureAtField (refusedText: FailureLine -> string) (line: FailureLine) : Client.DesignSystem.ErrorDisplay.FieldProblem =
     if FailureLine.isUnclear line then Client.DesignSystem.ErrorDisplay.FieldProblem.Unclear (FailureLine.sentence line)

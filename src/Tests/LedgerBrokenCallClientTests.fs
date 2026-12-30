@@ -1222,6 +1222,13 @@ let captureTests =
             let away = booking' () |> Components.Ledger.State.captureShownAt Components.Ledger.Capture.OffPage
             let _, _, external = run (CaptureSubmitted (Error refused)) away
             Expect.equal (said external) [ FeedbackError, "Nicht angelegt · Geht nicht" ] "rot"
+            // Steht die Buchung schon da, klänge „Nicht angelegt“, als fehle sie (Roman, 2026-12-30).
+            let already = CallRefused "Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen."
+            let _, _, external = run (CaptureSubmitted (Error already)) away
+            Expect.equal
+                (said external)
+                [ FeedbackError, "Diese Buchung steht schon im Kassenbuch · Für eine weitere das Formular schließen und neu öffnen." ]
+                "schon da: ohne „Nicht angelegt“"
             let broke, sent, external = run (CaptureSubmitted (Error broken)) away
             Expect.equal (said external) [ FeedbackWarning, bookingUnclear ] "gelb"
             let after, _, externals = serve { Stored = booking; Reads = true } sent broke
@@ -1245,10 +1252,12 @@ let captureTests =
                     Error (CallRefused "Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen.")
                 | other -> failtestf "ein Aufruf mit derselben Id erwartet, war %A" other
             let told, sent, _ = run (CaptureSubmitted answer) again
+            let line = told.Capture.Value.SubmitFailure.Value
+            let sheet = Components.Ledger.View.failureSheetLine (Components.Ledger.View.captureRefusedTitle line) line
             Expect.equal
-                (submitFailure told)
-                (Some (FeedbackError, "Nicht angelegt: Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen."))
-                "der Satz des Servers"
+                (sheet.Tone, $"{sheet.Action} {sheet.Detail.Value}", Components.Ledger.View.captureRefusedText line)
+                (Feedback.Tone.Error, bookingAlreadyRecordedText, bookingAlreadyRecordedText)
+                "am Handy und am PC der Satz des Servers, ohne „Nicht angelegt“"
             Expect.contains sent RefreshEntries "die Liste lädt noch einmal, falls das Lesen davor scheiterte"
     ]
 

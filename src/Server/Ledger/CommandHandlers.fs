@@ -1182,10 +1182,6 @@ let private groupRemovalEvents
     { EntryId = group.Split.Id; OccurredAt = by.At; Actor = UserInBb by.User; Body = splitEvent }
     :: splitGroupEvents by group.Split live (CounterpartRemoved reason)
 
-/// Ein zweites Absenden desselben Formulars (ledger-h5d5q). Erst ein neu geöffnetes Formular trägt eine neue Id.
-let bookingAlreadyRecordedText =
-    "Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen."
-
 /// Der Befehl "Buchung erfassen" (ledger-at63w): eine Buchung auf einem Konto ohne Import, mit Actor `UserInBb`.
 /// `request` ist an der API-Grenze geprüft (`Validation.validateLedgerBooking`). Konto und Ziel prüft
 /// `Validation.resolveLedgerBookingAccounts` gegen die Kassenbuch-Konten; jede Ablehnung ohne Ereignis. Dann derselbe

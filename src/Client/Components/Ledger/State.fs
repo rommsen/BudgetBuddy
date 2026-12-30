@@ -5002,7 +5002,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Ging nur die Antwort verloren, steht die Buchung trotzdem im Kassenbuch: Liste und Kontostände zeigen sie dann
         // (ledger-h5d5q). Nach einem Abbruch lädt der Nachlauf in `update` sie nach, hier nur nach einer Ablehnung (etwa des
         // zweiten Versuchs, weil der erste ankam) und ohne Formular, das die Id trägt.
-        let line = FailureLine.ofFailure "Nicht angelegt" "die Buchung angelegt ist" failure
+        let line = captureFailureLine failure
         let reload = Cmd.batch [ Cmd.ofMsg RefreshEntries; Cmd.ofMsg LoadBalances ]
         match model.Capture with
         | Some capture ->

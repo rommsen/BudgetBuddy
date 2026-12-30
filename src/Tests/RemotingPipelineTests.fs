@@ -223,7 +223,7 @@ let pipelineTests =
                 Expect.stringContains answer "\"Ok\"" "ohne Id gebucht"
                 let withId = $"\"EntryId\":\"{Guid.NewGuid()}\","
                 Expect.stringContains (booking withId |> snd) "\"Ok\"" "mit Id gebucht"
-                Expect.stringContains (booking withId |> snd) Ledger.CommandHandlers.bookingAlreadyRecordedText "zweites Mal abgelehnt")
+                Expect.stringContains (booking withId |> snd) Shared.Domain.bookingAlreadyRecordedText "zweites Mal abgelehnt")
 
         // budgeting-qm5x9, ADR 0084 Punkt 8: Ein alter Client schickt die Aufträge ohne `CommandId`. Fable.Remoting
         // liest das fehlende Optionsfeld als `None`, der Auftrag erreicht den Handler und endet an der
