@@ -448,7 +448,8 @@ type ToastActionKind =
     /// „Abrufen“ mit dem Ergebnis, ohne neuen Abruf.
     | ShowFetchResult
     /// „Ansehen“, wenn BB beim Tipp auf eine Nachricht wegen einer offenen Eingabe auf der Seite blieb (ledger-qbt3r): zur
-    /// Seite der Nachricht, der Entwurf ist verworfen. Ist es die gezeigte Seite, lädt sie neu (`FeedbackSlot.queueKept`).
+    /// Seite der Nachricht, der Entwurf ist verworfen. Ist es die gezeigte Seite, heißt der
+    /// Knopf „Neu laden“, und sie lädt neu (`FeedbackSlot.queueKept`).
     | LeaveInputFor of Page
 
 /// Die optionale Aktion eines Toasts: Beschriftung und was der Klick auslöst.

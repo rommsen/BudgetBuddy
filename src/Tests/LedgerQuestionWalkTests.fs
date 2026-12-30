@@ -310,7 +310,7 @@ let walkTests =
             Expect.equal (filled panel card, filled panel gone) ([], []) "PC"
 
         // ledger-nhaa2: im Durchgehen am PC waren „Erledigt“ im Detail und „Passt, weiter“ auf der Karte daneben beide gefüllt.
-        testCase "beim Durchgehen am PC steht Erledigt im Detail als Rahmenknopf, nur „Passt, weiter“ ist gefüllt" <| fun () ->
+        testCase "beim Durchgehen am PC steht Erledigt im Detail als Rahmenknopf, im Detail ist kein Knopf gefüllt" <| fun () ->
             let card : LedgerEntryView = { a with NeedsReview = true }
             let gone : LedgerEntryView = { card with OpenQuestion = None }
             let filled (model: Model) (entry: LedgerEntryView) =
