@@ -53,10 +53,6 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 21. Wird im selben Speichern eine Übertragszeile entfernt und eine andere auf ein drittes Konto umgestellt, ordnet BB die freien Gegenbuchungen nach Reihenfolge zu. Dann kann die Gegenbuchung der umgestellten Zeile samt eigenem Memo wegfallen. Ebenso geht bei zwei Zeilen auf einem Konto der Betrag vor dem Zeilen-Memo: Tauschen zwei Zeilen ihre Beträge, hängt ein eigenes Memo danach an der anderen Zeile. Die Salden stimmen in beiden Fällen (Worker und Review ledger-k5g7c).
 
-**Rückmeldung**
-
-22. Bricht ein Schreibaufruf im Kassenbuch ab, steht rot „Nicht geändert: keine Verbindung zum Server“, obwohl der Ausgang offen ist. Im Budget steht das seit infrastructure-wk8wp gelb. Nur Fragen und „Neue Buchung“ behandeln es im Kassenbuch schon eigens (Worker infrastructure-wk8wp). Übernommen in ledger-y73w7 und ledger-v8ejy (2026-12-30).
-
 **Nur noch von Tests benutzt**
 
 23. `probeLedgerEventMigrationOn` und `LedgerEventMigrationProbe` (`src/Server/Ledger/Persistence.fs`) ruft in der Produktion niemand. Die Probe im Budget ist mit infrastructure-pdp2v entfallen (Worker infrastructure-pdp2v).
@@ -88,10 +84,11 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 40. „Jetzt durchgehen“ im Sheet „Abrufen“ verwirft eine offene Eingabe im Kassenbuch oder bei „Fragen an dich“ ohne Meldung. Nur auf der Seite Durchgehen hält sie (Review ledger-k479r). Anders als beim Tipp auf eine Nachricht wechselt hier der Nutzer selbst.
 41. Scheitert das Nachladen der Übertragsziele nach „Neues Konto“, fehlt das neue Konto als Ziel bis zum Neuladen der App. Mit Punkt 32 fiele der Fall weg (Review ledger-k479r).
 42. Scheitert ein Wisch und die Zeile bleibt stehen, wird die Seite in der Handy-Emulation breiter als 412 px (464 px), bis zum nächsten Neuzeichnen: `.tx-swipe-content` ragt heraus, `.tx-swipe-wrap` schneidet nicht ab. Am echten Gerät nicht geprüft (Worker ledger-y73w7).
-43. Nach einem Abbruch bei Betrag, Übertrag oder Aufteilung starten Liste und Buchung gleichzeitig. Kommt die Buchung zuerst, lädt die Liste ein zweites Mal, bei geänderter Kategorie auch die Kategorien. Kein falscher Stand (Review ledger-y73w7).
+43. Nach einem Abbruch bei Betrag, Übertrag oder Aufteilung starten Liste und Buchung gleichzeitig. Kommt die Buchung zuerst, lädt die Liste ein zweites Mal, bei geänderter Kategorie auch die Kategorien. Kein falscher Stand (Review ledger-y73w7). Ebenso nach dem zweiten Versuch einer Sammelaktion (Review ledger-v8ejy).
 44. „Als ungeprüft markieren“ abgelehnt heißt rot „Prüfvermerk nicht gesetzt“, der Abbruch nennt die Richtung („aufgehoben“). Beim Wisch heißt dieselbe Ablehnung an der Zeile „Prüfvermerk nicht gesetzt“ und in der Leiste „Nicht geprüft“ (Review ledger-y73w7).
 45. Am Depot steht über der Liste weiter der Filter „Ohne Kategorie“, obwohl dort keine Buchung eine Kategorie haben kann (Worker ledger-nhaa2).
 46. `HistoryList` trennt jeden Text am Zeilenumbruch. Ein Memo von Bob kann einen enthalten (`/bot/` trimmt nur), dann steht „Memo geändert: …“ in zwei Blöcken. In den Memo-Sätzen von `Ledger/QueryHandlers.fs` Umbrüche durch Leerzeichen ersetzen (Review ledger-nhaa2).
+47. Die Aufzählung `orderTests` (`LedgerBrokenCallClientTests.fs`) prüft Meldung und Hinweis an der Buchung mit ODER: Verschwindet nur einer zu früh, bleibt sie grün. Beide Orte getrennt gegen das Orakel prüfen (Review ledger-v8ejy).
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
