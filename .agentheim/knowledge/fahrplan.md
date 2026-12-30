@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-28. Zuletzt deployt am 2026-12-28 00:20 auf Romans Auftrag (Stand c63f700b, über `scripts/deploy.sh`,
+Zuletzt aktualisiert: 2026-12-30. Zuletzt deployt am 2026-12-28 00:20 auf Romans Auftrag (Stand c63f700b, über `scripts/deploy.sh`,
 Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): budgeting-cjv3s und budgeting-s0shb samt Review-Fixes.
 Messzeilen gesichert (12 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261228-0020.log`), alle Container healthy, Egress des
 Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, der neue Report antwortet, nicht nach GitHub gepusht. Davor am 2026-12-25 00:01 auf Romans Auftrag (Stand 0744aaa2, über
@@ -66,6 +66,16 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-30 (Antworten aus der Prüfliste gebaut, nicht deployt):** Auftrag Roman, fünf Tasks in drei Wellen, alles auf `main`:
+  budgeting-kr517 (heutige Kategorienamen in der Historie, „überzogen“, Bericht nach Targets anwenden, 480fd950), design-system-wvcej (Hover
+  in den Auswahllisten sichtbar, aa5a572e), ledger-y73w7 (Kassenbuch: Ablehnung rot, Abbruch gelb und „unklar“ an einer Buchung, aed113db),
+  ledger-nhaa2 (sechs kleine Änderungen im Kassenbuch, 137e145f) und ledger-v8ejy (dasselbe Gelb für Sammelaktionen, „Neue Buchung“ und das
+  Durchgehen, 3e784efd). ADR 0098 (Rückmeldung am Handy ohne Toast) per Nachtrag geändert. Nach jeder Welle ein Review-Lauf mit Fixes,
+  darunter Fehler nur nach einem Abbruch mit zweitem Versuch: alter Wert ohne Hinweis, „Rückgängig“ verschwand oder hing rot fest. Endstand
+  bc7839ec: VERIFY: PASS (dotnet 7959, node 600), Sweeps 64/64. Prüfliste: Gruppe 92 mit zehn Punkten, davon vier Fragen. Seit dem
+  28.12. liegen auf `main` auch neue Basis-Images (Python 3.15 im FinTS-Sidecar, tinyproxy 1.11.3), der nächste Deploy bringt sie mit.
+  **Nächster Schritt:** Deploy auf Romans Auftrag, danach Gruppe 92 durchsehen. Im Backlog liegen nur die Kann-Sammlungen und
+  banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 - **2026-12-26 (Report „Ausgabenentwicklung“, deployt am 28.12. um 00:20):** Auftrag Roman. Aus sechs Report-Ideen eine gewählt, skizziert und gebaut:
   budgeting-cjv3s (Lesesicht: Vergleich und Ursachen je Kategorie, f6256392) und budgeting-s0shb (Seite, dritter Tab der Reports,
   9ec139f3), beide PASS im ersten Anlauf. ADR 0115 (Reports in der Navigation) per Nachtrag geändert. Zwei Review-Läufe mit drei
