@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-19
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-vf5h6, design-system-ytgnc, design-system-gkded, design-system-vf94m, ledger-pz5wv, ledger-mf2bg, ledger-gwr9j, ledger-p5y9s, ledger-enjex, ledger-k68sd, budgeting-gtrgk, budgeting-y1kkr, budgeting-sx9v5, budgeting-p3sk0, categorization-t6j00, banking-import-vwhfm, banking-import-ns4re, ledger-y73w7]
+related_tasks: [ledger-vf5h6, design-system-ytgnc, design-system-gkded, design-system-vf94m, ledger-pz5wv, ledger-mf2bg, ledger-gwr9j, ledger-p5y9s, ledger-enjex, ledger-k68sd, budgeting-gtrgk, budgeting-y1kkr, budgeting-sx9v5, budgeting-p3sk0, categorization-t6j00, banking-import-vwhfm, banking-import-ns4re, ledger-y73w7, ledger-v8ejy]
 related_adrs: [0087, 0007]
 related_research: []
 ---
@@ -97,3 +97,5 @@ Bricht ein Befehl an einer einzelnen Buchung ab, ist offen, ob die Änderung ang
 Sie geht, sobald BB die Buchung nach dem Abbruch neu gelesen hat, auch in Leiste und Toast, ohne eigene Meldung: Man sieht am Wert, ob die
 Änderung ankam. Bis dahin bleibt sie, auch wenn das Lesen scheitert. Eine Ablehnung bleibt rot bis zur nächsten Aktion, ebenso der gelbe
 Hinweis in der Zeile des Durchgehens. Grundlage: Romans Freigabe der Farben am 2026-12-30, das Verschwinden ist beim Verfeinern festgelegt.
+Nach dem Abbruch einer Sammelaktion geht die gelbe Meldung mit der neu gelesenen Liste (ledger-v8ejy). Scheitert dieses Lesen, bleibt sie und
+geht „Liste nicht aktualisiert“ vor, weil keine Zeile der Liste den unklaren Stand zeigt.

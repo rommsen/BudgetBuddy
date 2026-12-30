@@ -585,10 +585,6 @@ let failedFeedback (action: string) (reason: string) : FeedbackNote =
 let undoFailureLine (unclear: string) (failure: CallFailure) : FailureLine =
     FailureLine.ofFailure "Rückgängig nicht möglich" unclear failure
 
-/// „Rückgängig nicht möglich“ mit Grund, rot.
-let undoFailedFeedback (reason: string) : FeedbackNote =
-    failedFeedback "Rückgängig nicht möglich" reason
-
 /// Der Grund, aus dem jede Aktion an einer wartenden Buchung gesperrt ist („doppelt?“, ADR 0093
 /// Punkt 6), oder `None`, wenn sie nicht wartet. Erster Zweig jeder Sperre im Kassenbuch. Rein.
 let heldLockReason (entry: LedgerEntryView) : string option =
@@ -692,10 +688,6 @@ let private changeNote entryId field tone text undo barAction barDetail : Detail
 /// („Kategorie nicht geändert“), `fieldText` der Anfang unter dem Feld („Nicht geändert“).
 let failedDetailNote (entryId: Guid) (field: DetailNoteField) (fieldText: string) (action: string) (reason: string) : DetailNote =
     { changeNote entryId field FeedbackError $"{fieldText}: {reason}" None action (Some reason) with Flashing = false }
-
-/// „Rückgängig nicht möglich: Grund“ rot am Feld (Zeile 2621, 2672, 3826).
-let undoFailedDetailNote (entryId: Guid) (field: DetailNoteField) (reason: string) : DetailNote =
-    failedDetailNote entryId field "Rückgängig nicht möglich" "Rückgängig nicht möglich" reason
 
 /// Ein gescheiterter Befehl am Feld: abgelehnt wie `failedDetailNote`, abgebrochen gelb mit dem ganzen Satz.
 let commandFailedNote (entryId: Guid) (field: DetailNoteField) (fieldText: string) (line: FailureLine) : DetailNote =
@@ -1474,6 +1466,8 @@ type ReviewRetry =
     | RetryFieldUndo of ToastActionKind
     /// „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ (ledger-xbgv2): dieselbe Rücknahme noch einmal.
     | RetryRevokeTakeover of Guid
+    /// Das „Rückgängig“ nach dem Verwerfen kam trotz Abbruch an (ledger-v8ejy): nur die Karte zurückholen, kein Aufruf.
+    | RetryShowCard of Guid
 
 /// Der Knopf der Zeile.
 type ReviewLastAct =
@@ -2025,9 +2019,10 @@ type CaptureQuestion =
     /// Sprung über `#/ledger/entry/<id>`. `PendingRouteEntry` hält die Route, solange die Frage offen ist.
     | DetailFromRoute of LedgerEntryView
 
-/// Die gelbe Meldung zu einer Buchung mit unklarem Stand (ledger-y73w7).
+/// Die gelbe Meldung zu einem unklaren Stand (ledger-y73w7).
 type UnclearFeedback = {
-    EntryId: Guid
+    /// Die Buchung, `None` nach einer Sammelaktion (`BatchUnclearSince`, ledger-v8ejy).
+    EntryId: Guid option
     Note: FeedbackNote
     /// Was nach dem Neulesen an ihrer Stelle steht, `None`: nichts.
     Instead: FeedbackNote option
@@ -2442,14 +2437,16 @@ type Model = {
     /// Hochzählen der Generation laufende Summen- und Payee-Abfragen verwerfen würde.
     RefreshGeneration: int
 
-    /// Wie viele Einzelbefehle bisher abgebrochen sind (`CallBroken`, ledger-y73w7). Jedes Lesen einer Buchung und der Liste
+    /// Wie viele Befehle bisher abgebrochen sind (`CallBroken`, ledger-y73w7). Jedes Lesen einer Buchung und der Liste
     /// merkt sich die Zahl seines Starts: nur ein nach dem Abbruch gestartetes Lesen nimmt den gelben Hinweis weg.
     BrokenCalls: int
     /// Der letzte Abbruch je Buchung (`BrokenCalls` danach), bis ein später gestartetes Lesen sie bringt.
     UnclearSince: Map<Guid, int>
+    /// Dasselbe für die letzte Sammelaktion, bis ein später gestartetes Lesen die ganze geladene Liste bringt (ledger-v8ejy).
+    BatchUnclearSince: int option
     /// `BrokenCalls` beim Start des laufenden Lesens der Liste (Seite oder Nachladen; es gilt immer nur das jüngste).
     ListReadSeen: int
-    /// Die gelbe Meldung am einen Meldungsplatz zu einer Buchung mit unklarem Stand. Sie geht mit dem Hinweis
+    /// Die gelbe Meldung am einen Meldungsplatz zu einem unklaren Stand. Sie geht, sobald er gelesen ist
     /// (`WithdrawFeedback`).
     UnclearFeedback: UnclearFeedback option
 
@@ -3565,7 +3562,7 @@ type Msg =
     /// Abgelehntes "Buchung anlegen" nur wegen des Datums: Fokus ins Datumsfeld, Hinweis ins Bild (ledger-h5d5q).
     | RevealCaptureDateError
     | RunSubmitCapture of LedgerBookingRequest
-    | CaptureSubmitted of Result<LedgerBookingCreated, string>
+    | CaptureSubmitted of Result<LedgerBookingCreated, CallFailure>
     /// "Rückgängig" an der Rückmeldung nach dem Anlegen.
     | StartDiscardCaptured of Guid
     | RunDiscardCaptured of Guid
@@ -3697,12 +3694,12 @@ type Msg =
     | StartReviewMarkBatch
     /// Der Stapel-Aufruf mit der Auswahl (Ids oder Treffer-Anfrage plus Ausnahmen).
     | RunReviewMarkBatch of ReviewMarkBatchSelection
-    | ReviewMarkBatchDone of Result<ReviewMarkBatchOutcome, string>
+    | ReviewMarkBatchDone of Result<ReviewMarkBatchOutcome, CallFailure>
     /// Klick auf "Rückgängig" im Toast: stellt die Vorzustände des Stapels wieder her.
     | StartUndoReviewMarkBatch of ReviewMarkBatchChange list
     | RunUndoReviewMarkBatch of ReviewMarkBatchChange list
     /// Antwort, mit den Vorzuständen, auf die die Zeilen zurückgehen.
-    | ReviewMarkBatchRestored of ReviewMarkBatchChange list * Result<ReviewMarkBatchOutcome, string>
+    | ReviewMarkBatchRestored of ReviewMarkBatchChange list * Result<ReviewMarkBatchOutcome, CallFailure>
 
     // ============================================
     // Tastaturfokus und Taste G (ledger-rjb8w, PC)
@@ -3735,12 +3732,12 @@ type Msg =
     | StartCategoryBatch of YnabCategoryId option
     /// Der Sammel-Aufruf mit der Auswahl und der Ziel-Kategorie.
     | RunCategoryBatch of ReviewMarkBatchSelection * YnabCategoryId option
-    | CategoryBatchDone of YnabCategoryId option * Result<CategoryBatchOutcome, string>
+    | CategoryBatchDone of YnabCategoryId option * Result<CategoryBatchOutcome, CallFailure>
     /// Klick auf "Rückgängig" im Toast: ein Sammel-Befehl je Gruppe gleicher vorheriger Kategorie.
     | StartUndoCategoryBatch of CategoryBatchChange list
     | RunUndoCategoryBatch of (CategoryChoice option * Guid list) list
     /// Die Antworten der Gruppen der Rücknahme, je mit der Kategorie, auf die sie zurückstellte.
-    | CategoryBatchRestored of (CategoryChoice option * Result<CategoryBatchOutcome, string>) list
+    | CategoryBatchRestored of (CategoryChoice option * Result<CategoryBatchOutcome, CallFailure>) list
 
     /// Esc (ledger-q1hw2, Kette ledger-w4vte): schließt genau eine Stufe, erst das offene
     /// Popover, dann das Detail, dann die Auswahl.
@@ -3778,7 +3775,7 @@ type Msg =
     /// „Passt, weiter“: der Prüfvermerk, danach die nächste Karte.
     | ReviewConfirm
     | RunReviewConfirm of Guid
-    | ReviewConfirmed of Guid * Result<ReviewMarkOutcome, string>
+    | ReviewConfirmed of Guid * Result<ReviewMarkOutcome, CallFailure>
     /// „Später“: weiter, die Buchung bleibt ungeprüft.
     | ReviewSkip
     /// Der Knopf „<Name> fragen“ bzw. „Fragen“ (öffnet die Auswahl) oder „Frage zurücknehmen“ auf der Karte.
@@ -3792,20 +3789,20 @@ type Msg =
     /// „Ist neu“ auf der Duplikat-Karte.
     | ReviewConfirmNew
     | RunReviewConfirmNew of Guid
-    | ReviewConfirmedNew of Guid * Result<unit, string>
+    | ReviewConfirmedNew of Guid * Result<unit, CallFailure>
     /// „Ist doppelt, verwerfen“ auf der Duplikat-Karte.
     | ReviewDiscard
     | RunReviewDiscard of Guid
-    | ReviewDiscarded of Guid * Result<unit, string>
+    | ReviewDiscarded of Guid * Result<unit, CallFailure>
     /// „Rückgängig“ nach dem Verwerfen: die Buchung wartet wieder, ihre Karte steht wieder da.
     | StartRestoreDiscardedDuplicate of Guid
     | RunRestoreDiscardedDuplicate of Guid
-    | DiscardedDuplicateRestored of Guid * Result<unit, string>
+    | DiscardedDuplicateRestored of Guid * Result<unit, CallFailure>
     /// „Rückgängig“ am Hinweis auf Karte oder Detail (ledger-xbgv2): der Import ersetzt die Gegenbuchung nicht mehr und
     /// wartet als „doppelt?“.
     | StartRevokeCounterpartTakeover of Guid
     | RunRevokeCounterpartTakeover of Guid
-    | CounterpartTakeoverRevoked of Guid * Result<unit, string>
+    | CounterpartTakeoverRevoked of Guid * Result<unit, CallFailure>
     /// „Details“: das Buchungs-Detail über der Karte.
     | ReviewShowDetails
     /// Link „Aufteilen“ unter dem Feld „Kategorie“, das Feld „Aufgeteilt“ oder Taste A (ledger-cyd1t): das Detail der

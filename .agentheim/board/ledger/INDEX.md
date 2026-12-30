@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 238
+- **Doing:** 0
+- **Done:** 239
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-v8ejy** — "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu" (bug) — `doing/ledger-v8ejy-abbruch-gelb-sammelaktionen-und-durchgehen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-v8ejy** — "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu" (bug) — `done/ledger-v8ejy-abbruch-gelb-sammelaktionen-und-durchgehen.md`
 - **ledger-nhaa2** — "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)" (feature) — `done/ledger-nhaa2-kleine-antworten-pruefliste.md`
 - **ledger-y73w7** — "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu" (bug) — `done/ledger-y73w7-ablehnung-rot-abbruch-gelb.md`
 - **ledger-t5qsd** — "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung" (bug) — `done/ledger-t5qsd-payee-oder-betrag-oeffnen-verwirft-memo.md`

@@ -435,7 +435,7 @@ let private pendingOf (msg: Msg) : Pending option =
     | RunReviewConfirm id ->
         let outcome : ReviewMarkOutcome =
             { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }
-        Some { Ok = ReviewConfirmed (id, Ok outcome); Error = ReviewConfirmed (id, Error "weg") }
+        Some { Ok = ReviewConfirmed (id, Ok outcome); Error = ReviewConfirmed (id, Error (Client.CallRefused "weg")) }
     | _ -> None
 
 let private sheetContents (model: Model) : int =

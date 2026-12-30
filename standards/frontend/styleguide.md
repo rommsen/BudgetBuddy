@@ -943,7 +943,8 @@ Dazu gilt:
 - **Eine Meldung.** Gleiche Aktionen hintereinander werden eine („3 geprüft“, „Rückgängig“ nimmt alle zurück), eine
   andere Aktion ersetzt sie.
 - **Kein ✕, kein Zeitlimit am Handy.** Die Meldung bleibt bis zur nächsten Aktion oder bis man die Seite verlässt. Ausnahme:
-  Die gelbe Meldung nach einem Abbruch an einer Buchung geht, sobald die Buchung neu gelesen ist (§8 „Aufruf gescheitert“).
+  Die gelbe Meldung nach einem Abbruch an einer Buchung geht, sobald die Buchung neu gelesen ist, nach einer Sammelaktion mit
+  der Liste (§8 „Aufruf gescheitert“).
 - **Fehler** stehen rot am selben Platz und bleiben bis zur nächsten Aktion; der Grund bricht dort um (höchstens drei
   Zeilen), weil am Handy kein `title` lesbar ist. Warnungen stehen gelb dort.
 - **Ein Zustand der Seite ist keine Meldung,** sondern ein Hinweis auf der Seite: mit Aktion `Feedback.stateHint`
@@ -1088,9 +1089,11 @@ Die UI spricht **Deutsch, direkt, knapp, ohne Füllwörter** — wie Roman selbs
   Abbruch zählt jede Ausnahme des Aufrufs, auch ein Serverfehler mit Kennung. Danach liest BB neu. An einer Buchung im
   Kassenbuch geht der gelbe Hinweis samt Meldung in Leiste oder Toast, sobald ein nach dem Abbruch begonnenes Lesen die
   Buchung bringt, ohne eigene Meldung: man sieht es am Wert. Scheitert das Lesen, bleibt er. In einer offenen Eingabe (Memo,
-  Betrag, Payee, Aufteilung) bleibt er bis zum Speichern oder Abbrechen, in der Zeile des Durchgehens bis zur nächsten
-  Aktion. Rückfragen behalten ihren eigenen Satz („Keine Antwort vom Server“). Im Kassenbuch gilt das für die Befehle an einer einzelnen Buchung; Sammelaktionen zu Prüfvermerk und Kategorie,
-  „Neue Buchung“ und die Entscheidungen im Durchgehen zeigen bis ledger-v8ejy auch einen Abbruch rot.
+  Betrag, Payee, Aufteilung, „Neue Buchung“) bleibt er bis zum Speichern oder Abbrechen, in der Zeile des Durchgehens bis zur
+  nächsten Aktion. Rückfragen behalten ihren eigenen Satz („Keine Antwort vom Server“). Eine Sammelaktion nennt keine Zahl
+  („Ob die Buchungen geprüft sind, ist unklar: …“), ihre Auswahl bleibt, und die Meldung geht mit der neu gelesenen Liste
+  (ledger-v8ejy). Im Durchgehen bleibt die Karte stehen, auch wenn die Entscheidung ankam: weiter geht es erst mit dem
+  nächsten Tipp.
 - **Knapp.** Buttons als Verb oder Verb+Objekt: "Speichern", "Sync starten",
   "Kategorie wählen". Keine Höflichkeitsfloskeln ("Bitte klicken Sie hier, um …").
 - **Direkt & ehrlich.** Fehlertexte benennen, was passiert ist und was zu tun ist —

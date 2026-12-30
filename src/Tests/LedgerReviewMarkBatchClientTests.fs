@@ -134,7 +134,7 @@ let doneTests =
                 { modelWith true 3 3 with
                     Selection = Picked (Set.ofList (rowIds [ 1 ]))
                     BatchRunning = Some ReviewMarkBatchRun }
-            let model', _, external = update (ReviewMarkBatchDone (Error "Netz weg")) model
+            let model', _, external = update (ReviewMarkBatchDone (Error (Client.CallRefused "Netz weg"))) model
             Expect.isNone model'.BatchRunning "wieder frei"
             Expect.equal model'.Selection model.Selection "Auswahl bleibt"
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Nicht geprüft"; Detail = Some "Netz weg"; Act = None }) "Meldung"
@@ -171,7 +171,7 @@ let toastTests =
 
         testCase "Fehler des Aufrufs: „Nicht geprüft“ rot mit Grund" <| fun () ->
             let model = { modelWith false 2 2 with Selection = Picked (Set.ofList (rowIds [ 1 ])) }
-            let _, _, external = update (ReviewMarkBatchDone (Error "weg")) model
+            let _, _, external = update (ReviewMarkBatchDone (Error (Client.CallRefused "weg"))) model
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Nicht geprüft"; Detail = Some "weg"; Act = None }) "Meldung"
 
         testCase "die Art des Toasts: Erfolg, Warnung bei Problemen, Info ohne Änderung" <| fun () ->
@@ -222,7 +222,7 @@ let undoTests =
 
         testCase "Fehler des Aufrufs: „Rückgängig nicht möglich“ rot, Liste bleibt" <| fun () ->
             let model = modelWith true 2 2
-            let model', cmd, external = update (ReviewMarkBatchRestored ([], Error "weg")) model
+            let model', cmd, external = update (ReviewMarkBatchRestored ([], Error (Client.CallRefused "weg"))) model
             Expect.equal model'.Entries model.Entries "Liste unverändert"
             Expect.isEmpty (messagesOf cmd) "kein Neuladen"
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Rückgängig nicht möglich"; Detail = Some "weg"; Act = None }) "Meldung"
@@ -291,19 +291,19 @@ let private answersOf (call: BatchCall) : (string * Msg) list =
     match call with
     | ReviewCall ->
         [ "Geprüft Ok", ReviewMarkBatchDone (Ok (outcomeOf [ change 1 ] 0 0))
-          "Geprüft Error", ReviewMarkBatchDone (Error "weg") ]
+          "Geprüft Error", ReviewMarkBatchDone (Error (Client.CallRefused "weg")) ]
     | CategoryCall ->
         [ "Kategorie Ok", CategoryBatchDone (Some batchCategory, Ok categoryOutcome)
-          "Kategorie Error", CategoryBatchDone (Some batchCategory, Error "weg") ]
+          "Kategorie Error", CategoryBatchDone (Some batchCategory, Error (Client.CallRefused "weg")) ]
     | AskCall ->
         [ "Lena Ok", QuestionBatchDone (BatchAsk lenaUser, Ok questionBatch)
           "Lena Error", QuestionBatchDone (BatchAsk lenaUser, Error (Client.CallRefused "weg")) ]
     | UndoReviewCall ->
         [ "Rückgängig Geprüft Ok", ReviewMarkBatchRestored ([], Ok (outcomeOf [ change 1 ] 0 0))
-          "Rückgängig Geprüft Error", ReviewMarkBatchRestored ([], Error "weg") ]
+          "Rückgängig Geprüft Error", ReviewMarkBatchRestored ([], Error (Client.CallRefused "weg")) ]
     | UndoCategoryCall ->
         [ "Rückgängig Kategorie Ok", CategoryBatchRestored [ None, Ok categoryOutcome ]
-          "Rückgängig Kategorie Error", CategoryBatchRestored [ None, Error "weg" ] ]
+          "Rückgängig Kategorie Error", CategoryBatchRestored [ None, Error (Client.CallRefused "weg") ] ]
     | UndoAskCall ->
         [ "Rückgängig Lena Ok", QuestionBatchUndone (Ok questionBatch)
           "Rückgängig Lena Error", QuestionBatchUndone (Error (Client.CallRefused "weg")) ]

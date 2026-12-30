@@ -36,6 +36,9 @@ let private budget : TransferTargetView list =
     [ for id, ynab, name in [ bar, barY, "Bar"; tagesgeld, tagesgeldY, "Tagesgeld ING"; giro, giroY, "Girokonto" ] ->
         { AccountId = LedgerAccountId id; Name = name; Balance = { Amount = 0m; Currency = "EUR" }; YnabAccountId = Some ynab } ]
 
+/// Die Ablehnung des Servers, wie das Formular sie hält.
+let private closedAccount : FailureLine = { Tone = FeedbackError; Title = "Nicht angelegt"; Reason = "Das Konto ist geschlossen." }
+
 let private baseModel (filter: AccountFilter option) : Model =
     let model, _ = Components.Ledger.State.init ()
     { model with
@@ -209,7 +212,7 @@ let openTests =
                 | other -> failtest $"genau ein Aufruf erwartet: {other}"
             let sending, first = submittedId (openWithId (baseModel None))
             Expect.isSome first "Id am Aufruf"
-            let failed = sending |> step (CaptureSubmitted (Error "Antwort fehlt")) |> step (SetCaptureAmount "9,60")
+            let failed = sending |> step (CaptureSubmitted (Error (Client.CallBroken "Antwort fehlt"))) |> step (SetCaptureAmount "9,60")
             let sendingAgain, again = submittedId failed
             Expect.equal again first "dieselbe Id nach dem Fehlschlag, auch mit geändertem Betrag"
             let _, afterSuccess = submittedId (sendingAgain |> step (CaptureSubmitted (Ok created)) |> openWithId)
@@ -356,8 +359,8 @@ let submitTests =
             Expect.equal sent [ RevealCaptureAmountError ] "kein Aufruf, nur Fokus ins Betragsfeld"
             let capture = captureOf model'
             Expect.equal
-                (capture.AmountError, capture.AccountError, capture.ServerErrors)
-                (Some Components.Ledger.Capture.amountEmptyText, Some Components.Ledger.Capture.accountMissingText, [])
+                (capture.AmountError, capture.AccountError, capture.SubmitFailure)
+                (Some Components.Ledger.Capture.amountEmptyText, Some Components.Ledger.Capture.accountMissingText, None)
                 "beide Fehler am Feld, keiner gesammelt"
 
         // Bug ledger-vf6z5: der Betragsfehler stand gesammelt am Formularende, das Feld bekam weder Fokus noch
@@ -456,9 +459,9 @@ let submitTests =
                 opened (Some (OneAccount bar))
                 |> step (SetCaptureAmount "8,60")
                 |> step SubmitCapture
-                |> step (CaptureSubmitted (Error "Das Konto ist geschlossen."))
+                |> step (CaptureSubmitted (Error (Client.CallRefused "Das Konto ist geschlossen.")))
             let capture = captureOf model
-            Expect.equal capture.ServerErrors [ "Das Konto ist geschlossen." ] "Fehler gesammelt über Buchung anlegen"
+            Expect.equal capture.SubmitFailure (Some closedAccount) "Fehler gesammelt über Buchung anlegen"
             Expect.equal (capture.AmountError, capture.AccountError) (None, None) "kein Feldfehler"
             Expect.isFalse capture.Saving "wieder bedienbar"
             Expect.equal capture.Form.AmountText "8,60" "Eingabe bleibt"
@@ -467,7 +470,7 @@ let submitTests =
         testCase "nach einem Fehlschlag laden Liste und Kontostände nach, auch bei geschlossenem Formular" <| fun () ->
             let saving = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "8,60") |> step SubmitCapture
             for name, model in [ "offen", saving; "geschlossen", baseModel None ] do
-                let _, sent, _ = run (CaptureSubmitted (Error "Antwort fehlt")) model
+                let _, sent, _ = run (CaptureSubmitted (Error (Client.CallBroken "Antwort fehlt"))) model
                 Expect.equal sent [ RefreshEntries; LoadBalances ] name
 
         testCase "Schließen ist gesperrt, solange der Aufruf läuft" <| fun () ->
@@ -517,7 +520,7 @@ let submitTests =
             Expect.isFalse (sent |> List.exists (function OpenRouteEntry _ -> true | _ -> false)) "kein Detail"
 
         testCase "Fehler beim Anlegen nach geschlossenem Formular: „Nicht angelegt“ rot mit Grund" <| fun () ->
-            match run (CaptureSubmitted (Error "Das Konto ist geschlossen.")) (baseModel None) with
+            match run (CaptureSubmitted (Error (Client.CallRefused "Das Konto ist geschlossen."))) (baseModel None) with
             | _, _, PostFeedback note ->
                 Expect.equal note { Tone = FeedbackError; Action = "Nicht angelegt"; Detail = Some "Das Konto ist geschlossen."; Act = None } "Meldung"
             | _, _, other -> failtest $"Meldung erwartet: {other}"
@@ -548,7 +551,7 @@ let submitTests =
 [<Tests>]
 let lockOrderTests =
     let ways =
-        [ for answer in [ CaptureSubmitted (Ok created); CaptureSubmitted (Error "kaputt") ] do
+        [ for answer in [ CaptureSubmitted (Ok created); CaptureSubmitted (Error (Client.CallRefused "kaputt")) ] do
               yield! permutations [ SubmitCapture; SubmitCapture; answer ] ]
         |> List.distinct
     testList "Neue Buchung: Sperre während Buchung anlegen (ledger-at63w)" [
@@ -1182,7 +1185,7 @@ let startedInputTests =
                 startedWithAmount ()
                 |> step SubmitCapture
                 |> step (OpenDetail (rowOf 2))
-                |> step (CaptureSubmitted (Error "Server nicht erreichbar"))
+                |> step (CaptureSubmitted (Error (Client.CallRefused "Server nicht erreichbar")))
             let moved = step (MoveFocus 1) failed
             Expect.equal moved.Capture failed.Capture "Pfeil: Formular bleibt"
             let clicked = step (EntryRowClicked (rowOf 2, { CtrlOrMeta = false; Shift = false })) failed
@@ -1235,7 +1238,7 @@ let startedInputTests =
                 startedWithAmount ()
                 |> step SubmitCapture
                 |> step (OpenDetail (rowOf 2))
-                |> step (CaptureSubmitted (Error "Server nicht erreichbar"))
+                |> step (CaptureSubmitted (Error (Client.CallRefused "Server nicht erreichbar")))
                 |> step (ClickRowCheckbox ((rowOf 3).Id, false))
             let closed, sent, _ = run CloseCapture picked
             Expect.equal (detailId closed) (Some (rowOf 3).Id) "Detail der angekreuzten Buchung"
@@ -1265,7 +1268,7 @@ let startedInputTests =
                   "Buchung im Kassenbuch", LedgerEntry (rowOf 1).Id, saving, false
                   "Übersicht", Overview, saving, false ] do
                 let root = { RootModelFixture.rootModel page with Ledger = ledger }
-                let after, cmd = State.update (State.LedgerMsg (CaptureSubmitted (Error "Das Konto ist geschlossen."))) root
+                let after, cmd = State.update (State.LedgerMsg (CaptureSubmitted (Error (Client.CallRefused "Das Konto ist geschlossen.")))) root
                 let sent = ResizeArray<State.Msg>()
                 for sub in cmd do
                     sub sent.Add
@@ -1276,7 +1279,7 @@ let startedInputTests =
                 let expected = if told then [ FeedbackError, "Nicht angelegt", Some "Das Konto ist geschlossen." ] else []
                 Expect.equal notes expected $"{name}: Meldung"
                 let form = captureOf after.Ledger
-                Expect.equal form.ServerErrors [ "Das Konto ist geschlossen." ] $"{name}: Fehler im Formular"
+                Expect.equal form.SubmitFailure (Some closedAccount) $"{name}: Fehler im Formular"
                 Expect.isFalse form.Saving $"{name}: wieder frei"
 
         testCase "„Verwerfen“ öffnet den Stand, den die Liste bei offener Frage nachgeladen hat" <| fun () ->

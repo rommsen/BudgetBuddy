@@ -71,13 +71,32 @@ module Retry =
         | _ -> "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."
 
     /// Ein schreibender Aufruf ohne Wiederholung: Ablehnung und Abbruch kommen getrennt an (`CallFailure`). Der Weg der
-    /// Einzelbefehle des Kassenbuchs (Wächter in `StructureGuardTests`).
+    /// Befehle des Kassenbuchs (Wächter in `StructureGuardTests`).
     let sending (call: 'arg -> Async<Result<'a, string>>) (arg: 'arg) (answer: Result<'a, CallFailure> -> 'msg) : Cmd<'msg> =
         Cmd.OfAsync.either
             call
             arg
             (Result.mapError CallRefused >> answer)
             (fun ex -> answer (Error (CallBroken (failureText ex))))
+
+    /// Wie `sending` für mehrere Aufrufe nacheinander, mit einer Antwort für alle: Eine Ablehnung hält die übrigen nicht auf,
+    /// nach einem Abbruch geht keiner mehr hinaus. Die Ergebnisse davor bleiben erhalten, der abgebrochene steht am Ende.
+    let sendingEach
+        (call: 'arg -> Async<Result<'a, string>>)
+        (args: 'arg list)
+        (answer: ('arg * Result<'a, CallFailure>) list -> 'msg)
+        : Cmd<'msg> =
+        let rec sendFrom (sent: ('arg * Result<'a, CallFailure>) list) (left: 'arg list) =
+            async {
+                match left with
+                | [] -> return List.rev sent
+                | arg :: rest ->
+                    match! call arg |> Async.Catch with
+                    | Choice1Of2 result -> return! sendFrom ((arg, Result.mapError CallRefused result) :: sent) rest
+                    | Choice2Of2 ex -> return List.rev ((arg, Error (CallBroken (failureText ex))) :: sent)
+            }
+        // `sendFrom` fängt jede Ausnahme selbst.
+        Cmd.OfAsync.perform (sendFrom []) args answer
 
     /// Führt `run` aus und wiederholt es nach jeder Pause aus `delaysMs`, solange der
     /// Fehler als Netzwerkfehler gilt. Ergebnisse (auch fachliche Error-Werte) kommen

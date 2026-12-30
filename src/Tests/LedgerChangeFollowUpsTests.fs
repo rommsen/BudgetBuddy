@@ -681,17 +681,17 @@ let reviewCountTests =
                 [ ReviewMarkSet (id, Reviewed, Error (Client.CallRefused "weg"))
                   SwipeReviewedDone (id, None, Error (Client.CallRefused "weg"))
                   ReviewMarkRestored (id, markState, Error (Client.CallRefused "weg"))
-                  ReviewConfirmed (id, Error "weg")
-                  ReviewMarkBatchDone (Error "weg")
-                  ReviewMarkBatchRestored ([], Error "weg")
-                  CaptureSubmitted (Error "weg")
+                  ReviewConfirmed (id, Error (Client.CallRefused "weg"))
+                  ReviewMarkBatchDone (Error (Client.CallRefused "weg"))
+                  ReviewMarkBatchRestored ([], Error (Client.CallRefused "weg"))
+                  CaptureSubmitted (Error (Client.CallRefused "weg"))
                   CapturedDiscarded (id, Error (Client.CallRefused "weg"))
                   EntryDeleteFinished (id, Error (Client.CallRefused "weg"))
                   EntryRestoreFinished (id, Error (Client.CallRefused "weg"))
-                  ReviewConfirmedNew (id, Error "weg")
-                  ReviewDiscarded (id, Error "weg")
-                  DiscardedDuplicateRestored (id, Error "weg")
-                  CounterpartTakeoverRevoked (id, Error "weg")
+                  ReviewConfirmedNew (id, Error (Client.CallRefused "weg"))
+                  ReviewDiscarded (id, Error (Client.CallRefused "weg"))
+                  DiscardedDuplicateRestored (id, Error (Client.CallRefused "weg"))
+                  CounterpartTakeoverRevoked (id, Error (Client.CallRefused "weg"))
                   EntryTransferSet (id, LedgerAccountId accountB, false, Error (Client.CallRefused "weg"))
                   SplitsSaved (id, lines, Error (Client.CallRefused "weg")) ] do
                 let after, cmd = State.update (ledgerMsg answer) (onOneAccount ())
@@ -754,7 +754,18 @@ let private brokenAnswers : (Msg * bool * bool) list =
       MemoSet (id, broken ()), false, false
       MemoRestored (id, broken ()), false, false
       PayeeSet (id, broken ()), false, false
-      PayeeRestored (id, broken ()), false, false ]
+      PayeeRestored (id, broken ()), false, false
+      // ledger-v8ejy
+      ReviewConfirmed (id, broken ()), true, false
+      ReviewConfirmedNew (id, broken ()), true, true
+      ReviewDiscarded (id, broken ()), true, true
+      DiscardedDuplicateRestored (id, broken ()), true, true
+      CounterpartTakeoverRevoked (id, broken ()), true, true
+      CaptureSubmitted (broken ()), true, true
+      ReviewMarkBatchDone (broken ()), true, false
+      ReviewMarkBatchRestored ([], broken ()), true, false
+      CategoryBatchDone (None, broken ()), false, true
+      CategoryBatchRestored [ None, broken () ], false, true ]
 
 let private quietMonth = State.BudgetMsg Components.Budget.Types.QuietReloadRequested
 
@@ -778,7 +789,7 @@ let lateAnswerTests =
                 Expect.equal (sentBy (ledgerMsg answer) (rootOn Ledger) |> timesSent quietMonth) 0 "im Kassenbuch nicht"
 
         testCase "Gelingt „Rückgängig“ einer Sammelaktion nur zum Teil, laden Budget und Übersicht trotzdem nach" <| fun () ->
-            let partly = CategoryBatchRestored [ Some home, Ok categoryBatch; None, Error "weg" ]
+            let partly = CategoryBatchRestored [ Some home, Ok categoryBatch; None, Error (Client.CallRefused "weg") ]
             Expect.equal (sentBy (ledgerMsg partly) (rootOn Budget) |> timesSent quietMonth) 1 "der Monat"
             Expect.equal (sentBy (ledgerMsg partly) (rootOn Overview) |> timesSent overviewReload) 1 "die Übersicht"
 
@@ -805,7 +816,7 @@ let lateAnswerTests =
                   AmountSet (id, Ok sameAmount)
                   AmountRestored (id, Ok sameAmount)
                   CategoryBatchDone (Some home.CategoryId, Ok emptyBatch)
-                  CategoryBatchRestored [ Some home, Ok emptyBatch; None, Error "weg" ]
+                  CategoryBatchRestored [ Some home, Ok emptyBatch; None, Error (Client.CallRefused "weg") ]
                   EntryCategorySet (id, None, Error (Client.CallRefused "weg"))
                   EntryCategoryRestored (id, Some food, Error (Client.CallRefused "weg"))
                   EntryTransferSet (id, toB, false, Error (Client.CallRefused "weg"))
@@ -813,7 +824,7 @@ let lateAnswerTests =
                   SplitsRestored (id, lines, Error (Client.CallRefused "weg"))
                   AmountSet (id, Error (Client.CallRefused "weg"))
                   AmountRestored (id, Error (Client.CallRefused "weg"))
-                  CategoryBatchDone (None, Error "weg")
+                  CategoryBatchDone (None, Error (Client.CallRefused "weg"))
                   EntryDeleteFinished (id, Error (Client.CallRefused "weg"))
                   EntryRestoreFinished (id, Error (Client.CallRefused "weg")) ] do
                 Expect.equal (sentBy (ledgerMsg answer) (rootOn Budget) |> timesSent quietMonth) 0 $"Budget: {answer}"

@@ -422,7 +422,7 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
           $"Passt-Antwort {id}",
           always [ reviewed id ],
           { (if current w = Some id then moveTo (w.Index + 1) answered else answered) with LastUndo = Some (WConfirm id) }
-          $"Passt-Fehler {id}", always [ ReviewConfirmed (id, Error "Netz") ], { answered with LastUndo = None }
+          $"Passt-Fehler {id}", always [ ReviewConfirmed (id, Error (Client.CallRefused "Netz")) ], { answered with LastUndo = None }
       for (id, decision) in List.distinct w.Decisions do
           let stillDeciding = match w.Deciding with Some (d, _) when d = id -> None | other -> other
           let answered = { w with Decisions = removeFirst (id, decision) w.Decisions; Deciding = stillDeciding }
@@ -432,10 +432,10 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
               always [ ReviewDiscarded (id, Ok ()) ],
               (let after = { answered with LastUndo = Some WDiscard }
                if current w = Some id then moveTo (w.Index + 1) after else after)
-              "Verwerfen-Fehler", always [ ReviewDiscarded (id, Error "Netz") ], { answered with LastUndo = None }
+              "Verwerfen-Fehler", always [ ReviewDiscarded (id, Error (Client.CallRefused "Netz")) ], { answered with LastUndo = None }
           | DecisionConfirmNew ->
               "Ist-neu-Antwort", always [ ReviewConfirmedNew (id, Ok ()) ], { answered with DupHeld = false; LastUndo = None }
-              "Ist-neu-Fehler", always [ ReviewConfirmedNew (id, Error "Netz") ], { answered with LastUndo = None }
+              "Ist-neu-Fehler", always [ ReviewConfirmedNew (id, Error (Client.CallRefused "Netz")) ], { answered with LastUndo = None }
       for id in w.LenaAsked do
           $"Lena-Antwort {id}",
           always [ QuestionAnswered (id, AskUser lenaUser, Ok (lenaAsked id)) ],
@@ -449,7 +449,7 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
           "Verwerfen-Rückgängig",
           always [ ReviewUndoLast; DiscardedDuplicateRestored (idOf dupD, Ok ()) ],
           { backTo (idOf dupD) w with LastUndo = None }
-          "Verwerfen-Rückgängig-Fehler", always [ ReviewUndoLast; DiscardedDuplicateRestored (idOf dupD, Error "Netz") ], { w with LastUndo = None }
+          "Verwerfen-Rückgängig-Fehler", always [ ReviewUndoLast; DiscardedDuplicateRestored (idOf dupD, Error (Client.CallRefused "Netz")) ], { w with LastUndo = None }
       | None -> ()
       match w.Restoring with
       | Some id ->
@@ -591,7 +591,7 @@ let caseTests =
         // ledger-pz5wv: der Fehler steht rot in der Zeile unter „Passt, weiter“, nicht mehr als Toast.
         testCase "scheitert der Prüfvermerk, bleibt die Karte und die Zeile nennt rot den Grund" <| fun () ->
             let model = reviewing [ cardA; cardC ] |> step ReviewConfirm
-            let failed, _, external = run (ReviewConfirmed (idOf cardA, Error "YNAB antwortet nicht")) model
+            let failed, _, external = run (ReviewConfirmed (idOf cardA, Error (Client.CallRefused "YNAB antwortet nicht"))) model
             Expect.equal (cardId failed) (Some (idOf cardA)) "dieselbe Karte"
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Nicht geprüft", "YNAB antwortet nicht", Some "Erneut")) "Zeile"
@@ -676,7 +676,7 @@ let caseTests =
             let outside, _, external = run (DiscardedDuplicateRestored (idOf dupD, Ok ())) (started |> step ReviewLeft)
             Expect.equal external (ShowToast (reviewRestoredText, ToastSuccess)) "außerhalb des Durchgehens der Toast"
             Expect.isFalse (outside.RestoringDuplicates.Contains (idOf dupD)) "Sperre frei"
-            let failed, _, external = run (DiscardedDuplicateRestored (idOf dupD, Error "Netz")) started
+            let failed, _, external = run (DiscardedDuplicateRestored (idOf dupD, Error (Client.CallRefused "Netz"))) started
             Expect.equal external NoOp "Fehler ohne Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot in der Zeile"
             Expect.isFalse (failed.RestoringDuplicates.Contains (idOf dupD)) "Sperre frei nach dem Fehler"
@@ -725,9 +725,9 @@ let caseTests =
             let dupE = held 5
             let answers =
                 [ ReviewConfirmedNew (idOf dupD, Ok ())
-                  ReviewConfirmedNew (idOf dupD, Error "Netz")
+                  ReviewConfirmedNew (idOf dupD, Error (Client.CallRefused "Netz"))
                   ReviewDiscarded (idOf dupD, Ok ())
-                  ReviewDiscarded (idOf dupD, Error "Netz") ]
+                  ReviewDiscarded (idOf dupD, Error (Client.CallRefused "Netz")) ]
             for answer in answers do
                 let left = reviewing [ dupD ] |> step ReviewConfirmNew |> step ReviewLeft
                 let reopened = left |> step ReviewOpened
@@ -752,18 +752,18 @@ let caseTests =
             Expect.equal (buttonsOf confirming) (DuplicateButtonBusy, DuplicateButtonLocked) "Ist neu dreht, verwerfen gesperrt"
             let discarding = fresh |> step ReviewDiscard
             Expect.equal (buttonsOf discarding) (DuplicateButtonLocked, DuplicateButtonBusy) "verwerfen dreht, Ist neu gesperrt"
-            for answer in [ ReviewConfirmedNew (idOf dupD, Ok ()); ReviewConfirmedNew (idOf dupD, Error "Netz") ] do
+            for answer in [ ReviewConfirmedNew (idOf dupD, Ok ()); ReviewConfirmedNew (idOf dupD, Error (Client.CallRefused "Netz")) ] do
                 Expect.equal (buttonsOf (step answer confirming)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
-            for answer in [ ReviewDiscarded (idOf dupD, Ok ()); ReviewDiscarded (idOf dupD, Error "Netz") ] do
+            for answer in [ ReviewDiscarded (idOf dupD, Ok ()); ReviewDiscarded (idOf dupD, Error (Client.CallRefused "Netz")) ] do
                 Expect.equal (buttonsOf (step answer discarding)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
 
         testCase "Erneut setzt den Spinner an den Knopf der wiederholten Entscheidung" <| fun () ->
             let buttonsOf (model: Model) =
                 let buttons = duplicateButtons model.Review.Value (idOf dupD)
                 buttons.ConfirmNew, buttons.Discard
-            let newFailed = reviewing [ dupD; cardA ] |> step ReviewConfirmNew |> step (ReviewConfirmedNew (idOf dupD, Error "Netz"))
+            let newFailed = reviewing [ dupD; cardA ] |> step ReviewConfirmNew |> step (ReviewConfirmedNew (idOf dupD, Error (Client.CallRefused "Netz")))
             Expect.equal (buttonsOf (step ReviewRetryLast newFailed)) (DuplicateButtonBusy, DuplicateButtonLocked) "Erneut nach Ist neu"
-            let discardFailed = reviewing [ dupD; cardA ] |> step ReviewDiscard |> step (ReviewDiscarded (idOf dupD, Error "Netz"))
+            let discardFailed = reviewing [ dupD; cardA ] |> step ReviewDiscard |> step (ReviewDiscarded (idOf dupD, Error (Client.CallRefused "Netz")))
             Expect.equal (buttonsOf (step ReviewRetryLast discardFailed)) (DuplicateButtonLocked, DuplicateButtonBusy) "Erneut nach verwerfen"
 
         // ledger-mf2bg: die Bestätigung steht am Feld, nicht mehr im Toast.
@@ -1334,10 +1334,10 @@ let lastLineTests =
             // Außerhalb des Durchgehens meldet sich der gemeinsame Handler wie im Kassenbuch (Gegentest Prüfvermerk).
             let outside, _ = Components.Ledger.State.init ()
             let _, _, external = run (ReviewMarkRestored (idOf cardA, previous, Error (Client.CallRefused "Netz"))) outside
-            Expect.equal external (PostFeedback (undoFailedFeedback "Netz")) "Meldung außerhalb"
+            Expect.equal external (PostFeedback (failedFeedback "Rückgängig nicht möglich" "Netz")) "Meldung außerhalb"
 
         testCase "Erneut nach gescheitertem Passt schickt den Prüfvermerk für dieselbe Karte noch einmal" <| fun () ->
-            let failed = reviewing [ cardA; cardC ] |> step ReviewConfirm |> step (ReviewConfirmed (idOf cardA, Error "Netz"))
+            let failed = reviewing [ cardA; cardC ] |> step ReviewConfirm |> step (ReviewConfirmed (idOf cardA, Error (Client.CallRefused "Netz")))
             let retried, msgs, _ = run ReviewRetryLast failed
             Expect.contains msgs (RunReviewConfirm (idOf cardA)) "Prüfvermerk"
             Expect.equal retried.Review.Value.Confirming (Some (idOf cardA)) "läuft"
@@ -1480,12 +1480,12 @@ let lastLineTests =
             Expect.contains msgs (RunRereadQuestion (idOf lenaA)) "liest neu"
 
         testCase "Verwerfen und Ist neu scheitern rot in der Zeile, Erneut schickt dieselbe Entscheidung" <| fun () ->
-            let discardFailed = reviewing [ dupD; cardA ] |> step ReviewDiscard |> step (ReviewDiscarded (idOf dupD, Error "Netz"))
+            let discardFailed = reviewing [ dupD; cardA ] |> step ReviewDiscard |> step (ReviewDiscarded (idOf dupD, Error (Client.CallRefused "Netz")))
             Expect.equal (lineOf discardFailed) (Some (FeedbackError, "Nicht verworfen", "Netz", Some "Erneut")) "Verwerfen"
             Expect.equal (cardId discardFailed) (Some (idOf dupD)) "Karte bleibt"
             let _, msgs, _ = run ReviewRetryLast discardFailed
             Expect.contains msgs (RunReviewDiscard (idOf dupD)) "Erneut verwirft"
-            let newFailed, _, external = run (ReviewConfirmedNew (idOf dupD, Error "Netz")) (reviewing [ dupD; cardA ] |> step ReviewConfirmNew)
+            let newFailed, _, external = run (ReviewConfirmedNew (idOf dupD, Error (Client.CallRefused "Netz"))) (reviewing [ dupD; cardA ] |> step ReviewConfirmNew)
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf newFailed) (Some (FeedbackError, "Nicht übernommen", "Netz", Some "Erneut")) "Ist neu"
             let _, msgs, _ = run ReviewRetryLast newFailed
@@ -1772,7 +1772,7 @@ let counterpartTakeoverTests =
             Expect.isEmpty twice "ein zweiter Tipp schickt nichts"
             let answered = step (CounterpartTakeoverRevoked (idOf card, Ok ())) started
             Expect.isFalse (counterpartTakeoverRunning answered (idOf card)) "nach der Antwort frei"
-            let failed = step (CounterpartTakeoverRevoked (idOf card, Error "Netz")) started
+            let failed = step (CounterpartTakeoverRevoked (idOf card, Error (Client.CallRefused "Netz"))) started
             Expect.isFalse (counterpartTakeoverRunning failed (idOf card)) "nach dem Fehler frei"
             // Eine laufende Kategorie derselben Buchung sperrt die Rücknahme mit.
             let categoryRunning = step (StartSetEntryCategory (idOf card, Some (YnabCategoryId food))) model
@@ -1816,7 +1816,7 @@ let counterpartTakeoverTests =
         testCase "scheitert Rückgängig auf der Karte, steht der Grund rot in der Zeile und Erneut schickt es noch einmal" <| fun () ->
             let card = takeover 5
             let started = reviewing [ card ] |> step (StartRevokeCounterpartTakeover (idOf card))
-            let failed, _, external = run (CounterpartTakeoverRevoked (idOf card, Error "Die Gegenbuchung ist schon gelöscht.")) started
+            let failed, _, external = run (CounterpartTakeoverRevoked (idOf card, Error (Client.CallRefused "Die Gegenbuchung ist schon gelöscht."))) started
             Expect.equal external NoOp "kein Toast"
             Expect.equal
                 (lineOf failed)
@@ -1828,13 +1828,13 @@ let counterpartTakeoverTests =
         testCase "scheitert Rückgängig im offenen Detail, steht der Grund rot am Feld Kategorie" <| fun () ->
             let entry = takeover 6
             let opened = ledgerWith entry |> step (OpenDetail entry) |> step (StartRevokeCounterpartTakeover (idOf entry))
-            let after, _, external = run (CounterpartTakeoverRevoked (idOf entry, Error "Netz")) opened
+            let after, _, external = run (CounterpartTakeoverRevoked (idOf entry, Error (Client.CallRefused "Netz"))) opened
             Expect.equal external NoOp "kein Toast"
             match after.DetailNote with
             | Some note ->
                 Expect.equal (note.Field, note.Tone, note.Text) (AtCategory, FeedbackError, "Rückgängig nicht möglich: Netz") "rot am Feld"
             | None -> failtest "kein Fehler am Feld"
             let outside = ledgerWith entry |> step (StartRevokeCounterpartTakeover (idOf entry))
-            let _, _, external = run (CounterpartTakeoverRevoked (idOf entry, Error "Netz")) outside
-            Expect.equal external (PostFeedback (undoFailedFeedback "Netz")) "ohne Detail meldet die Leiste"
+            let _, _, external = run (CounterpartTakeoverRevoked (idOf entry, Error (Client.CallRefused "Netz"))) outside
+            Expect.equal external (PostFeedback (failedFeedback "Rückgängig nicht möglich" "Netz")) "ohne Detail meldet die Leiste"
     ]

@@ -595,7 +595,7 @@ let private ownActionErrors : (string * Msg) list = [
     "Rückgängig nach dem Anlegen", CapturedDiscarded (createdEntry.Id, Error (Client.CallRefused "Netz weg"))
     "Buchung löschen", EntryDeleteFinished (idOf 120, Error (Client.CallRefused "Netz weg"))
     "Rückgängig nach dem Löschen", EntryRestoreFinished (idOf 120, Error (Client.CallRefused "Netz weg"))
-    "Geprüft für die Auswahl", ReviewMarkBatchDone (Error "Netz weg")
+    "Geprüft für die Auswahl", ReviewMarkBatchDone (Error (Client.CallRefused "Netz weg"))
 ]
 
 /// Zwei Seiten geladen, Fokus auf Buchung 120 (zweite Seite).

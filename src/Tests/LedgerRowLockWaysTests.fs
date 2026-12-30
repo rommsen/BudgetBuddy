@@ -246,7 +246,7 @@ let private reviewMarkGroup : LockGroup =
         | RunUndoReviewMark (id, previous) ->
             Some { Entry = id; Ok = ReviewMarkRestored (id, previous, Ok reviewMarkOutcome); Error = ReviewMarkRestored (id, previous, Error (Client.CallRefused "weg")) }
         | RunReviewConfirm id ->
-            Some { Entry = id; Ok = ReviewConfirmed (id, Ok reviewMarkOutcome); Error = ReviewConfirmed (id, Error "weg") }
+            Some { Entry = id; Ok = ReviewConfirmed (id, Ok reviewMarkOutcome); Error = ReviewConfirmed (id, Error (Client.CallRefused "weg")) }
         | _ -> None }
 
 

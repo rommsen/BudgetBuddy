@@ -816,7 +816,7 @@ let captureTests =
         testCase "Nach einem gescheiterten Anlegen lädt die Übersicht neu, im Kassenbuch nicht" <| fun () ->
             let reloads (page: Page) =
                 let opened, _ = State.update State.CaptureFromOverview (rootModel page)
-                let failed = State.LedgerMsg (Components.Ledger.Types.CaptureSubmitted (Error "Zeitüberschreitung"))
+                let failed = State.LedgerMsg (Components.Ledger.Types.CaptureSubmitted (Error (Client.CallRefused "Zeitüberschreitung")))
                 State.update failed opened |> snd |> dispatched |> List.contains (State.OverviewMsg ReloadRequested)
             Expect.isTrue (reloads Overview) "auf der Übersicht"
             Expect.isFalse (reloads Ledger) "im Kassenbuch"

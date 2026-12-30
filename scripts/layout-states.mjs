@@ -610,6 +610,23 @@ const expectWrapped = async (locator, where) => {
   if (box.height < 30) throw new Error(`${where} steht auf einer Zeile (${box.height} px)`);
 };
 
+/// Die gelbe Meldung `line` liegt frei im Bild und auf keinem dieser Knöpfe, jeder Knopf ist an seiner Mitte zu treffen.
+const expectClearOf = async (line, buttons, where) => {
+  const box = await line.boundingBox();
+  const view = line.page().viewportSize();
+  if (box.y < 0 || box.y + box.height > view.height) throw new Error(`${where} steht nicht im Bild: ${JSON.stringify(box)}`);
+  for (const button of buttons) {
+    const b = await button.boundingBox();
+    const apart = box.y + box.height <= b.y || b.y + b.height <= box.y;
+    const hit = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+    if (!apart || !hit || b.y + b.height > view.height)
+      throw new Error(`${where} verdeckt „${await button.textContent()}“: ${JSON.stringify({ box, b, hit })}`);
+  }
+};
+
 /// Wischt per Touch nach rechts über die Zeile eines Payees (CDP, wie `scripts/ledger-review-mark.test.mjs`): der
 /// Wisch prüft die Buchung.
 export const swipeReviewed = async (page, payee) => {
@@ -1227,6 +1244,33 @@ const reviewMemoText = async (page) => {
         .map((c) => c.getAttribute("data-testid") ?? c.tagName),
     };
   });
+};
+/// ledger-v8ejy: „Verwerfen“ und „Passt, weiter“ brechen ab. Der längste gelbe Satz steht unter dem Hauptknopf, bricht um und
+/// verdeckt keinen Knopf der Karte; die Karte bleibt stehen. Endet auf „Fragen an dich“.
+const checkUnclearDecisions = async (page) => {
+  const button = (name) => page.getByRole("button", { name, exact: true }).locator("visible=true").first();
+  for (const [entry, card, tap, others, sentence] of [
+    [REVIEW_QUEUE.held, "review-duplicate-card", "Ist doppelt, verwerfen", ["Ist neu"], "Ob die Buchung verworfen ist, ist unklar:"],
+    [REVIEW_QUEUE.plain, "review-card", "Passt, weiter", ["Später"], "Ob die Buchung geprüft ist, ist unklar:"],
+  ]) {
+    await mockReview(page, [entry]);
+    // Nach `mockReview`, dessen Antworten sonst vorgehen.
+    await page.route("**/api/LedgerApi/discardDuplicateEntry", serverError);
+    await page.route("**/api/LedgerApi/setReviewMark", serverError);
+    await page.evaluate(() => (location.hash = "#/review"));
+    await reviewOpen(card)(page);
+    await button(tap).click();
+    const line = page.getByTestId("review-foot").getByTestId("feedback-line");
+    await line.getByText(sentence).waitFor();
+    await frames(page);
+    await expectWrapped(line, `gelber Satz nach „${tap}“`);
+    await expectClearOf(line, [tap, ...others].map(button), `Der gelbe Satz nach „${tap}“`);
+    await reviewOpen(card)(page);
+    await page.evaluate(() => (location.hash = "#/fragen"));
+    await page.getByTestId("questions-title").waitFor();
+  }
+  await page.unroute("**/api/LedgerApi/setReviewMark", serverError);
+  await page.unroute("**/api/LedgerApi/discardDuplicateEntry", serverError);
 };
 const reviewPrimary = (name) => (page) => page.getByRole("button", { name, exact: true }).locator("visible=true").first();
 
@@ -2375,6 +2419,17 @@ export const STATES = [
           throw new Error(`Betragsfeld in Neue Buchung verlor bei ${direction} den Fokus`);
       }
       await expectCaptureDateError(page.locator(".bottom-sheet.active").first(), (el) => el.tap());
+      // ledger-v8ejy: „Buchung anlegen“ bricht ab, der längste gelbe Satz steht über den Knöpfen und verdeckt keinen. Der
+      // nächste Versuch mit leerem Betrag nimmt ihn weg.
+      await page.route("**/api/LedgerApi/addLedgerBooking", serverError);
+      await field.fill("12,50");
+      await submit.tap();
+      const unclear = page.locator('.bottom-sheet.active [data-testid="feedback-sheet-line"][data-tone="warning"]');
+      await unclear.getByText("Ob die Buchung angelegt ist, ist unklar:").waitFor();
+      await expectWrapped(unclear, "gelber Satz in „Neue Buchung“");
+      const cancel = page.locator(".bottom-sheet.active").first().getByRole("button", { name: "Abbrechen", exact: true });
+      await expectClearOf(unclear, [cancel, submit], "Der gelbe Satz in „Neue Buchung“");
+      if ((await field.inputValue()) !== "12,50") throw new Error("die Eingabe in „Neue Buchung“ ging verloren");
       await field.fill("");
       await field.evaluate((el) => el.blur());
       await submit.tap();
@@ -2837,6 +2892,8 @@ export const STATES = [
     mock: (page) => mockQuestions(page, [REVIEW_QUEUE.memoLong]),
     open: async (page, { mobile }) => {
       await checkQuestionsPage(page, { mobile });
+      await checkUnclearDecisions(page);
+      // Danach bricht im Durchgehen eine Entscheidung ab (`checkUnclearDecisions`), die Schlange lädt am Ende neu.
       // ledger-xbgv2: die Karte trägt dazu den Zustand „Ersetzt die Gegenbuchung vom … · Rückgängig“ unter dem Feld.
       // ledger-xh9mz: und den Kasten „Roman fragt dich“ mit dem Link „Erledigt“.
       await mockReview(page, [

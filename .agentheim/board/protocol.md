@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 12:46 -- Task verified and completed: ledger-v8ejy - "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu"
+
+**Type:** Work / Task completion
+**Task:** ledger-v8ejy - "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu"
+**Summary:** Bricht eine Sammelaktion, „Neue Buchung“ oder eine Entscheidung im Durchgehen ab, steht es gelb als „Ob …, ist unklar“, und BB liest neu. Auswahl, Formular und Karte bleiben stehen, ein zweiter Versuch bucht nicht doppelt; Ablehnungen bleiben rot mit den bisherigen Texten.
+**Duration:** rund 45m (Worker 35m, Verifier, Nachbesserung durch den Conductor)
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 18
+**Tests added:** 108
+**ADRs written:** none
+**README length:** ledger README now 698 lines (ADR-0041 trigger: ~600), consider `modeling` CONSOLIDATE
+
+---
+
+## 2026-12-30 12:40 -- Verification failed: ledger-v8ejy - Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen
+
+**Type:** Work / Verification failure
+**Task:** ledger-v8ejy
+**Iteration:** 1 of 3
+**Reasons:** Ein zweiter Versuch vor der Antwort des Neulesens lässt die Karte weiterspringen und meldet danach rot; README-Satz „nichts lädt nach“ stimmt für „Neue Buchung“ nicht
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor behoben (Test vorher rot), Verifier prüft nur diese Stellen
+
+---
+
 ## 2026-12-30 11:58 -- Batch started: [ledger-v8ejy]
 
 **Type:** Work / Batch start

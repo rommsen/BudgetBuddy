@@ -2,6 +2,7 @@ module LedgerBrokenCallClientTests
 
 // ledger-y73w7: Lehnt BB eine Änderung an einer Buchung ab, steht es rot. Bricht der Aufruf ab, kann sie angekommen sein:
 // dann steht gelb „Ob …, ist unklar: <Grund>.“, BB liest die Buchung neu, und der gelbe Hinweis geht mit diesem Lesen.
+// ledger-v8ejy: dasselbe für die Entscheidungen im Durchgehen, die Sammelaktionen und „Neue Buchung“.
 
 open System
 open Expecto
@@ -162,6 +163,12 @@ type private Command =
 
 let private transferRow = { row with IsTransfer = true; TransferAccountId = Some toB; CategoryId = None; CategoryName = None }
 
+let private duplicate : PossibleDuplicateView =
+    { Reason = "Gleicher Betrag am selben Tag"; MatchDate = DateTime(2026, 12, 1); MatchAmount = eur -10m; MatchPayee = Some "Rewe"
+      MatchCategoryName = None; MatchEntryId = None }
+
+let private waiting = { row with PossibleDuplicate = Some duplicate }
+
 let private commands : Command list =
     [ { Name = "Geprüft"; Answer = (fun f -> ReviewMarkSet (id, Reviewed, Error f)); Unclear = "der Prüfvermerk gesetzt ist"; Reads = EntryOnly }
       { Name = "Als ungeprüft markieren"; Answer = (fun f -> ReviewMarkSet (id, Unreviewed, Error f)); Unclear = "der Prüfvermerk aufgehoben ist"; Reads = EntryOnly }
@@ -182,7 +189,12 @@ let private commands : Command list =
       { Name = "Aufteilung Rückgängig"; Answer = (fun f -> SplitsRestored (id, [], Error f)); Unclear = "die Aufteilung zurückgenommen ist"; Reads = Money }
       { Name = "Löschen"; Answer = (fun f -> EntryDeleteFinished (id, Error f)); Unclear = "die Buchung gelöscht ist"; Reads = Money }
       { Name = "Löschen Rückgängig"; Answer = (fun f -> EntryRestoreFinished (id, Error f)); Unclear = "die Buchung wiederhergestellt ist"; Reads = Money }
-      { Name = "Anlegen Rückgängig"; Answer = (fun f -> CapturedDiscarded (id, Error f)); Unclear = "die Buchung zurückgenommen ist"; Reads = Money } ]
+      { Name = "Anlegen Rückgängig"; Answer = (fun f -> CapturedDiscarded (id, Error f)); Unclear = "die Buchung zurückgenommen ist"; Reads = Money }
+      { Name = "Passt, weiter"; Answer = (fun f -> ReviewConfirmed (id, Error f)); Unclear = "die Buchung geprüft ist"; Reads = EntryOnly }
+      { Name = "Ist neu"; Answer = (fun f -> ReviewConfirmedNew (id, Error f)); Unclear = "die Buchung als neu übernommen ist"; Reads = Money }
+      { Name = "Verwerfen"; Answer = (fun f -> ReviewDiscarded (id, Error f)); Unclear = "die Buchung verworfen ist"; Reads = Money }
+      { Name = "Verwerfen Rückgängig"; Answer = (fun f -> DiscardedDuplicateRestored (id, Error f)); Unclear = "die Buchung wiederhergestellt ist"; Reads = Money }
+      { Name = "Gegenbuchung zurückholen"; Answer = (fun f -> CounterpartTakeoverRevoked (id, Error f)); Unclear = "die Gegenbuchung zurückgeholt ist"; Reads = Money } ]
 
 let private commandNamed (name: string) : Command = commands |> List.find (fun c -> c.Name = name)
 
@@ -255,7 +267,7 @@ let private breaks (command: Command) (stored: LedgerEntryView) (model: Model) :
 /// Was der Befehl an der Buchung geändert hätte.
 let private arrived (command: Command) (entry: LedgerEntryView) : LedgerEntryView =
     match command.Name with
-    | "Geprüft" | "Geprüft per Wisch" -> { entry with NeedsReview = false }
+    | "Geprüft" | "Geprüft per Wisch" | "Passt, weiter" -> { entry with NeedsReview = false }
     | "Geprüft Rückgängig" | "Als ungeprüft markieren" -> { entry with NeedsReview = true }
     | "Kategorie" | "Kategorie Rückgängig" -> { entry with CategoryId = Some homeId; CategoryName = Some "Haushalt" }
     | "Übertrag" | "Übertrag Rückgängig" -> { entry with IsTransfer = true; TransferAccountId = Some toB; CategoryId = None }
@@ -265,6 +277,9 @@ let private arrived (command: Command) (entry: LedgerEntryView) : LedgerEntryVie
     | "Aufteilung" | "Aufteilung mit Betrag" -> { entry with Splits = lines; CategoryId = None }
     | "Aufteilung Rückgängig" -> { entry with Splits = [] }
     | "Löschen" | "Anlegen Rückgängig" -> { entry with Removal = Some RemovedDeleted }
+    | "Ist neu" -> { entry with PossibleDuplicate = None }
+    | "Verwerfen" -> { entry with Removal = Some RemovedAsDuplicate }
+    | "Gegenbuchung zurückholen" -> { entry with PossibleDuplicate = Some duplicate; ReplacedCounterpartDate = None }
     | _ -> entry
 
 /// Die Buchung vor dem Befehl, so dass seine Änderung an ihr zu sehen ist.
@@ -272,6 +287,8 @@ let private startOf (command: Command) : LedgerEntryView =
     match command.Name with
     | "Geprüft Rückgängig" | "Als ungeprüft markieren" -> { row with NeedsReview = false }
     | "Aufteilung Rückgängig" -> { row with Splits = lines; CategoryId = None; CategoryName = None }
+    | "Ist neu" | "Verwerfen" -> waiting
+    | "Gegenbuchung zurückholen" -> { row with ReplacedCounterpartDate = Some (DateTime(2026, 12, 9)) }
     | _ -> row
 
 /// Das Modell mit diesem Stand der ersten Buchung in Liste und Detail.
@@ -427,8 +444,8 @@ let rereadTests =
             // Orakel: der Stand am Server, einmal mit und einmal ohne die Änderung.
             testCase $"{command.Name}: der gelbe Hinweis geht mit dem Lesen, die Buchung zeigt den Stand des Servers" <| fun () ->
                 let start = startOf command
-                // „Löschen Rückgängig“ hat einen eigenen Test: die gelöschte Buchung steht nicht in der Liste.
-                if command.Name <> "Löschen Rückgängig" then Expect.notEqual (arrived command start) start "die Änderung ist zu sehen"
+                // Die beiden haben einen eigenen Test: die weggenommene Buchung steht nicht in der Liste.
+                if command.Name <> "Löschen Rückgängig" && command.Name <> "Verwerfen Rückgängig" then Expect.notEqual (arrived command start) start "die Änderung ist zu sehen"
                 for place, model in [ "Detail offen", withStart command (inDetail ()); "Detail zu", withStart command (listed ()) ] do
                     for came, stored in [ "angekommen", arrived command start; "nicht angekommen", start ] do
                         let where = $"{place}, {came}"
@@ -739,4 +756,533 @@ let withdrawTests =
                 (FeedbackSlot.toastText (FeedbackSlot.ofNote Guid.Empty note))
                 "Ob die Buchung zurückgenommen ist, ist unklar: keine Verbindung zum Server."
                 "Satz"
+    ]
+
+// ============================================
+// Entscheidungen im Durchgehen (ledger-v8ejy)
+// ============================================
+
+/// Diese Buchungen als Karten im Durchgehen, dieselben in der Liste dahinter.
+let private walking (queue: LedgerEntryView list) : Model =
+    let opened = { listed () with Entries = Success queue } |> step ReviewOpened
+    step (ReviewQueueLoaded (opened.ReviewGeneration, Ok queue)) opened
+
+let private cardOf (model: Model) = reviewCardOf model |> Option.map (fun card -> card.Id)
+let private lineButton (model: Model) = model.Review |> Option.bind (fun r -> r.Last) |> Option.bind (fun last -> (reviewLastLine last).Button)
+
+/// Die Aufrufe, die etwas ändern.
+let private writes (sent: Msg list) =
+    sent
+    |> List.filter (function
+        | RunReviewConfirm _ | RunReviewConfirmNew _ | RunReviewDiscard _ | RunRestoreDiscardedDuplicate _
+        | RunRevokeCounterpartTakeover _ -> true
+        | _ -> false)
+
+/// Tippt den Knopf, bricht den Aufruf ab und beantwortet das Lesen: `Some` mit diesem Stand des Servers, `None` scheitert.
+let private breaksOn (command: Command) (tap: Msg) (stored: LedgerEntryView option) (model: Model) : Model =
+    let broke, sent, external = model |> step tap |> run (command.Answer broken)
+    Expect.equal external NoOp "auf der Karte steht es in der Zeile, keine Meldung"
+    let after, _, _ = serve { Stored = stored |> Option.defaultValue row; Reads = stored.IsSome } sent broke
+    after
+
+let private takenOver = { row with ReplacedCounterpartDate = Some (DateTime(2026, 12, 9)) }
+
+/// Die Entscheidungen an der gezeigten Karte: Befehl, Knopf, Buchung davor, Zeile nach dem Erfolg.
+let private decisions : (string * Msg * LedgerEntryView * (string * string option)) list =
+    [ "Passt, weiter", ReviewConfirm, row, ("Passt", None)
+      "Ist neu", ReviewConfirmNew, waiting, ("Als neu übernommen", None)
+      "Verwerfen", ReviewDiscard, waiting, ("Verworfen", Some "Rückgängig")
+      "Gegenbuchung zurückholen", StartRevokeCounterpartTakeover id, takenOver, ("Rückgängig", None) ]
+
+/// Die Entscheidungen, nach denen die Karte weitergeht.
+let private movesOn name = name = "Passt, weiter" || name = "Verwerfen"
+
+[<Tests>]
+let decisionTests =
+    testList "Durchgehen: Entscheidung abgelehnt oder abgebrochen" [
+
+        for name, tap, start, (doneText, doneButton) in decisions do
+            let command = commandNamed name
+
+            testCase $"{name}: abgelehnt steht rot in der Zeile, abgebrochen gelb, beide mit „Erneut“, die Karte bleibt" <| fun () ->
+                let sending = walking [ start; other ] |> step tap
+                let failed, sent, external = run (command.Answer refused) sending
+                Expect.equal (lineOf failed |> List.map fst, external) ([ FeedbackError ], NoOp) "rot"
+                Expect.stringContains (snd (lineOf failed).Head) "Geht nicht" "der Grund"
+                Expect.isEmpty sent "liest nichts"
+                Expect.equal (lineButton failed, cardOf failed) (Some "Erneut", Some id) "Erneut"
+                let lost = walking [ start; other ] |> breaksOn command tap (Some start)
+                Expect.equal (lineOf lost) [ FeedbackWarning, unclearSentence command ] "gelb, auch nach dem Lesen"
+                Expect.equal (lineButton lost, cardOf lost) (Some "Erneut", Some id) "Erneut"
+                Expect.equal (reviewCardOf lost) (Some start) "nicht angekommen: der Stand davor"
+
+            testCase $"{name}: kam es trotz Abbruch an, bleibt die Karte mit dem neuen Stand stehen, „Erneut“ sendet nichts mehr" <| fun () ->
+                let stored = arrived command start
+                let after = walking [ start; other ] |> breaksOn command tap (Some stored)
+                Expect.equal (reviewCardOf after) (Some stored) "die Karte springt nicht weg und zeigt den Stand des Servers"
+                Expect.equal (lineOf after) [ FeedbackWarning, unclearSentence command ] "die Zeile bleibt gelb"
+                for button in [ yield ReviewRetryLast; if movesOn name then yield tap ] do
+                    let next, sent, _ = run button after
+                    Expect.isEmpty (writes sent) $"{button}: kein zweiter Aufruf"
+                    Expect.equal (cardOf next) (Some (if movesOn name then other.Id else id)) $"{button}: die Karte danach"
+                    Expect.equal (lineOf next |> List.map fst, lineButton next) ([ FeedbackOk ], doneButton) $"{button}: ✓"
+                    Expect.stringStarts (snd (lineOf next).Head) doneText $"{button}: was geschah"
+
+            testCase $"{name}: ein Lesen von vor dem Abbruch lässt die Karte stehen" <| fun () ->
+                let sending = walking [ start; other ] |> step tap
+                let early = Components.Ledger.State.reviewRefreshAnswer sending id (Ok (Some (arrived command start)))
+                let after = sending |> step (command.Answer broken) |> step early
+                Expect.equal (cardOf after) (Some id) "dieselbe Karte"
+                Expect.equal (lineOf after) [ FeedbackWarning, unclearSentence command ] "gelb"
+
+            testCase $"{name}: scheitert auch das Lesen, geht „Erneut“ noch einmal hinaus" <| fun () ->
+                let after = walking [ start; other ] |> breaksOn command tap None
+                let again, sent, _ = run ReviewRetryLast after
+                Expect.equal (List.length (writes sent)) 1 "ein Aufruf"
+                Expect.equal (cardOf again) (Some id) "an derselben Karte"
+
+        // „Ist neu“, „Verwerfen“ und seine Rücknahme lehnt der Server beim zweiten Mal ab, weil der erste Versuch ankam.
+        testCase "Lehnt der Server den zweiten Versuch ab, weil der erste ankam, bleibt die Zeile nicht rot" <| fun () ->
+            for name, tap, start, (doneText, _) in decisions do
+                if name <> "Passt, weiter" then
+                    let command = commandNamed name
+                    let again = walking [ start; other ] |> breaksOn command tap None |> step ReviewRetryLast
+                    let told, sent, _ = run (command.Answer refused) again
+                    let after, _, _ = serve { Stored = arrived command start; Reads = true } sent told
+                    Expect.equal (lineOf after |> List.map fst) [ FeedbackOk ] $"{name}: ✓"
+                    Expect.stringStarts (snd (lineOf after).Head) doneText name
+                    Expect.equal (reviewCardOf after) (Some (arrived command start)) $"{name}: die Karte bleibt"
+
+        // Verifier-Fund zu ledger-v8ejy: die Karte sprang weiter, und danach stand rot „Nicht verworfen“ zu einer verworfenen Buchung.
+        testCase "Geht „Erneut“ vor der Antwort des Neulesens hinaus, bleibt die Karte, und die Ablehnung danach steht nicht rot" <| fun () ->
+            for name, tap, start, (doneText, doneButton) in decisions do
+                let command = commandNamed name
+                let stored = arrived command start
+                let broke = walking [ start; other ] |> step tap |> step (command.Answer broken)
+                let reading = Components.Ledger.State.reviewRefreshAnswer broke id (Ok (Some stored))
+                for button in [ ReviewRetryLast; tap ] do
+                    let again, sent, _ = run button broke
+                    Expect.equal (List.length (writes sent)) 1 $"{name}, {button}: der zweite Versuch läuft"
+                    let read = step reading again
+                    Expect.equal (cardOf read) (Some id) $"{name}, {button}: die Karte bleibt"
+                    // Bei „Passt“ gilt, solange der Prüfvermerk läuft, erst dessen Antwort.
+                    if name <> "Passt, weiter" then
+                        Expect.equal (reviewCardOf read) (Some stored) $"{name}, {button}: der Stand des Servers"
+                        let told = step (command.Answer refused) read
+                        Expect.equal (lineOf told |> List.map fst, lineButton told) ([ FeedbackOk ], doneButton) $"{name}, {button}: ✓"
+                        Expect.stringStarts (snd (lineOf told).Head) doneText $"{name}, {button}: was geschah"
+                        Expect.equal (cardOf told) (Some id) $"{name}, {button}: dieselbe Karte"
+
+        testCase "Der zweite Versuch von „Passt, weiter“ geht weiter, auch wenn der erste ankam" <| fun () ->
+            let again = walking [ row; other ] |> breaksOn (commandNamed "Passt, weiter") ReviewConfirm None |> step ReviewConfirm
+            let reviewed : ReviewMarkState = { IsApproved = true; ClearedState = ReviewCleared }
+            let after = again |> step (ReviewConfirmed (id, Ok { Previous = reviewed; Change = ReviewMarkUnchanged }))
+            Expect.equal (cardOf after) (Some other.Id) "die nächste Karte"
+            Expect.equal (lineButton after) None "ohne „Rückgängig“: der Vorzustand ist nicht bekannt"
+
+        testCase "Verwerfen Rückgängig bricht ab: die gezeigte Karte bleibt, „Erneut“ sendet nur, wenn es nicht ankam" <| fun () ->
+            let discarded = arrived (commandNamed "Verwerfen") waiting
+            let command = commandNamed "Verwerfen Rückgängig"
+            let undoing () =
+                walking [ waiting; other ] |> step ReviewDiscard |> step (ReviewDiscarded (id, Ok ()))
+            for listHasIt in [ true; false ] do
+                let undoing () = if listHasIt then undoing () else { undoing () with SelectedFilter = None }
+                Expect.equal (cardOf (undoing ())) (Some other.Id) "die nächste Karte"
+                let failed = undoing () |> step ReviewUndoLast |> step (command.Answer refused)
+                Expect.equal (lineOf failed) [ FeedbackError, "Rückgängig nicht möglich Geht nicht" ] "abgelehnt rot"
+                let lost = undoing () |> breaksOn command ReviewUndoLast (Some discarded)
+                Expect.equal (cardOf lost, lineOf lost) (Some other.Id, [ FeedbackWarning, unclearSentence command ]) "gelb, die Karte bleibt"
+                let _, sent, _ = run ReviewRetryLast lost
+                Expect.equal (writes sent) [ RunRestoreDiscardedDuplicate id ] "nicht angekommen: noch einmal"
+                let came = undoing () |> breaksOn command ReviewUndoLast (Some waiting)
+                Expect.equal (cardOf came, lineOf came) (Some other.Id, [ FeedbackWarning, unclearSentence command ]) "angekommen: ebenso"
+                let back, sent, _ = run ReviewRetryLast came
+                Expect.isEmpty (writes sent) "angekommen: kein Aufruf"
+                Expect.equal (reviewCardOf back) (Some waiting) "die Karte steht wieder da"
+
+        testCase "Mit offenen „Details“ steht „Gegenbuchung zurückholen“ gelb am Feld und geht mit dem Lesen" <| fun () ->
+            let command = commandNamed "Gegenbuchung zurückholen"
+            let broke, sent, _ = walking [ takenOver; other ] |> step ReviewShowDetails |> run (command.Answer broken)
+            Expect.equal (shown broke) [ FeedbackWarning, unclearSentence command ] "am Feld"
+            let after, _, _ = serve { Stored = takenOver; Reads = true } sent broke
+            Expect.isEmpty (shown after) "weg"
+
+        testCase "Ein offener Entwurf auf der Karte übersteht Abbruch und Neulesen und hält sie fest" <| fun () ->
+            for name in [ "Passt, weiter"; "Gegenbuchung zurückholen" ] do
+                let command = commandNamed name
+                for editor, _, opened, typing, draftOf in editors do
+                    let sending = walking [ row; other ] |> step ReviewConfirm
+                    let editing =
+                        { sending with
+                            MemoEdit = opened.MemoEdit; AmountEdit = opened.AmountEdit; PayeeEdit = opened.PayeeEdit; SplitEditor = opened.SplitEditor }
+                    let broke, sent, _ = run (command.Answer broken) editing
+                    let typed = step typing broke
+                    // „Gegenbuchung zurückholen“ kam hier nicht an: eine wartende Buchung nähme keine Eingabe mehr an.
+                    let stored = if name = "Passt, weiter" then arrived command row else row
+                    let after, _, _ = serve { Stored = stored; Reads = true } sent typed
+                    Expect.notEqual (draftOf after) "zu" $"{name}, {editor}: offen"
+                    Expect.equal (draftOf after, cardOf after) (draftOf typed, Some id) $"{name}, {editor}: Entwurf und Karte"
+                    Expect.equal (reviewCardOf after) (Some stored) $"{name}, {editor}: die Buchung dahinter ist neu"
+    ]
+
+// ============================================
+// Sammelaktionen (ledger-v8ejy)
+// ============================================
+
+type private Batch =
+    { Name: string
+      Answer: CallFailure -> Msg
+      Run: BatchRun
+      Title: string
+      Unclear: string
+      Categories: bool }
+
+let private batches : Batch list =
+    [ { Name = "Geprüft"; Answer = (fun f -> ReviewMarkBatchDone (Error f)); Run = ReviewMarkBatchRun; Title = "Nicht geprüft"; Unclear = "die Buchungen geprüft sind"; Categories = false }
+      { Name = "Geprüft Rückgängig"; Answer = (fun f -> ReviewMarkBatchRestored ([], Error f)); Run = ReviewMarkBatchRun; Title = "Rückgängig nicht möglich"; Unclear = "die Prüfvermerke zurückgesetzt sind"; Categories = false }
+      { Name = "Kategorie"; Answer = (fun f -> CategoryBatchDone (Some home.CategoryId, Error f)); Run = CategoryBatchRun; Title = "Kategorie nicht geändert"; Unclear = "die Kategorien geändert sind"; Categories = true }
+      { Name = "Kategorie Rückgängig"; Answer = (fun f -> CategoryBatchRestored [ Some home, Error f ]); Run = CategoryBatchRun; Title = "Rückgängig nicht möglich"; Unclear = "die Kategorien zurückgesetzt sind"; Categories = true } ]
+
+let private batchNamed (name: string) = batches |> List.find (fun b -> b.Name = name)
+let private batchSentence (batch: Batch) = $"Ob {batch.Unclear}, ist unklar: keine Verbindung zum Server."
+
+/// Beide Buchungen gewählt, die Sammelaktion läuft.
+let private picked (batch: Batch) : Model =
+    { listed () with Selection = Picked (Set.ofList [ id; other.Id ]); SelectionMode = true; BatchRunning = Some batch.Run }
+
+let private withdrawn (externals: ExternalMsg list) = externals |> List.exists (function WithdrawFeedback _ -> true | _ -> false)
+
+[<Tests>]
+let batchTests =
+    testList "Kassenbuch, Sammelaktionen: Ablehnung rot, Abbruch gelb" [
+
+        for batch in batches do
+            testCase $"{batch.Name}: abgelehnt rot, nichts lädt, die Auswahl bleibt" <| fun () ->
+                let after, sent, external = run (batch.Answer refused) (picked batch)
+                Expect.equal external (PostFeedback { Tone = FeedbackError; Action = batch.Title; Detail = Some "Geht nicht"; Act = None }) "rot"
+                Expect.isEmpty sent "nichts"
+                Expect.equal (after.Selection, after.BatchRunning) ((picked batch).Selection, None) "Auswahl steht, Aktion frei"
+
+            testCase $"{batch.Name}: abgebrochen gelb ohne Zahl, die Liste lädt neu, die Auswahl bleibt, danach geht die Meldung" <| fun () ->
+                let broke, sent, external = run (batch.Answer broken) (picked batch)
+                Expect.equal (said external) [ FeedbackWarning, batchSentence batch ] "gelb"
+                Expect.contains sent RefreshEntries "die Liste"
+                Expect.equal (List.contains LoadCategories sent) batch.Categories "Beträge der Kategorien nur bei Kategorien"
+                let stored = { row with NeedsReview = false; CategoryId = Some homeId; CategoryName = Some "Haushalt" }
+                let after, _, externals = serve { Stored = stored; Reads = true } sent broke
+                Expect.equal (after.Entries |> RemoteData.withDefault [] |> List.head) stored "Stand des Servers"
+                Expect.equal (after.Selection, after.SelectionMode) ((picked batch).Selection, true) "die Auswahl steht noch"
+                Expect.isTrue (withdrawn externals) "die Meldung geht"
+
+            // Die Meldung der gescheiterten Liste hätte die gelbe sonst ersetzt, und die Zeilen selbst tragen keinen Hinweis.
+            testCase $"{batch.Name}: scheitert das Lesen, bleibt die gelbe Meldung, ein späteres nimmt sie weg" <| fun () ->
+                let broke, sent, external = run (batch.Answer broken) (picked batch)
+                let failed, _, externals = serve { Stored = row; Reads = false } sent broke
+                Expect.equal (externals |> List.filter ((<>) NoOp) |> List.distinct) [ external ] "dieselbe Meldung"
+                let _, _, externals = serve { Stored = row; Reads = true } [ RefreshEntries ] failed
+                Expect.isTrue (withdrawn externals) "weg"
+
+            testCase $"{batch.Name}: ein Lesen von vor dem Abbruch und „Weitere laden“ allein nehmen die Meldung nicht weg" <| fun () ->
+                let refreshing = picked batch |> step RefreshEntries
+                let early = Components.Ledger.State.refreshRequest refreshing |> Option.map (fun (_, toMsg) -> toMsg (Ok (pageOf [ row; other ])))
+                let _, _, external = refreshing |> step (batch.Answer broken) |> run early.Value
+                Expect.equal external NoOp "früheres Nachladen"
+                let paging = { picked batch with HasMoreEntries = true } |> step (batch.Answer broken) |> step LoadMoreEntries
+                let more = Components.Ledger.State.entriesPageAnswer paging 1 (Ok (pageOf [ entryOf 3 ]))
+                let _, _, external = run more paging
+                Expect.equal external NoOp "nur eine weitere Seite"
+
+        testCase "Bricht beim „Rückgängig“ der Kategorie der zweite von drei Aufrufen ab, geht der dritte nicht hinaus" <| fun () ->
+            let calls = ResizeArray<int>()
+            let call (n: int) : Async<Result<string, string>> =
+                async {
+                    calls.Add n
+                    if n = 2 then
+                        return raise (Fable.Remoting.Client.ProxyRequestException ({ StatusCode = 0; ResponseBody = "" }, "Http error (0)", ""))
+                    return Ok $"Antwort {n}"
+                }
+            let answers = ResizeArray<(int * Result<string, CallFailure>) list>()
+            for effect in Retry.sendingEach call [ 1; 2; 3 ] answers.Add do effect ignore
+            let deadline = DateTime.UtcNow.AddSeconds 10.0
+            while answers.Count = 0 && DateTime.UtcNow < deadline do Threading.Thread.Sleep 10
+            Expect.equal (List.ofSeq answers) [ [ 1, Ok "Antwort 1"; 2, Error broken ] ] "eine Antwort mit beiden Ergebnissen"
+            Expect.equal (List.ofSeq calls) [ 1; 2 ] "der dritte wird nicht gesendet"
+
+        testCase "Eine Ablehnung hält die übrigen Aufrufe nicht auf" <| fun () ->
+            let call (n: int) : Async<Result<int, string>> = async { return if n = 2 then Error "Geht nicht" else Ok n }
+            let answers = ResizeArray<(int * Result<int, CallFailure>) list>()
+            for effect in Retry.sendingEach call [ 1; 2; 3 ] answers.Add do effect ignore
+            let deadline = DateTime.UtcNow.AddSeconds 10.0
+            while answers.Count = 0 && DateTime.UtcNow < deadline do Threading.Thread.Sleep 10
+            Expect.equal (List.ofSeq answers) [ [ 1, Ok 1; 2, Error refused; 3, Ok 3 ] ] "alle drei"
+
+        testCase "Die Ergebnisse vor dem Abbruch sind eingetragen, die Meldung ist gelb, eine neue Auswahl bleibt" <| fun () ->
+            let first : CategoryBatchOutcome =
+                { Changed = [ { EntryId = id; Previous = None } ]; UnchangedCount = 0; Skipped = [] }
+            let answer rest = CategoryBatchRestored ([ Some home, Ok first ] @ rest)
+            let start = { picked (batchNamed "Kategorie Rückgängig") with Selection = Picked (Set.singleton other.Id) }
+            let categoriesOf (model: Model) = model.Entries |> RemoteData.withDefault [] |> List.map (fun e -> e.CategoryId)
+            for name, rest in [ "Abbruch", [ None, Error broken ]; "Ablehnung davor", [ None, Error refused; None, Error broken ] ] do
+                let after, sent, external = run (answer rest) start
+                Expect.equal (categoriesOf after) [ Some homeId; other.CategoryId ] $"{name}: der erste ist eingetragen"
+                Expect.equal (said external) [ FeedbackWarning, batchSentence (batchNamed "Kategorie Rückgängig") ] $"{name}: gelb"
+                Expect.equal (after.Selection, after.BatchRunning) (start.Selection, None) $"{name}: Auswahl"
+                Expect.containsAll sent [ RefreshEntries; LoadCategories ] $"{name}: lädt neu"
+
+        testCase "Eine Buchung mit eigenem unklarem Stand: die Liste nach der Sammelaktion nimmt beide Hinweise weg" <| fun () ->
+            for batch in batches do
+                let own = picked batch |> step (MemoSet (id, Error broken))
+                let early = Components.Ledger.State.entryRefreshAnswer own id (Ok (Some row))
+                let broke, sent, _ = run (batch.Answer broken) own
+                let read, _, external = run early broke
+                Expect.isEmpty (shown read) $"{batch.Name}: ihr eigenes Lesen gilt weiter für das Memo"
+                Expect.equal external NoOp $"{batch.Name}: aber nicht für die Sammelaktion"
+                let after, _, externals = serve { Stored = row; Reads = true } sent broke
+                Expect.isEmpty (shown after) $"{batch.Name}: beide weg"
+                Expect.isTrue (withdrawn externals) $"{batch.Name}: samt Meldung"
+
+        testCase "Gelingt die Sammelaktion danach, liest BB, was noch unklar ist: „ohne Änderung“ heißt, dass der erste Versuch ankam" <| fun () ->
+            let none : ReviewMarkBatchOutcome = { Changed = []; UnchangedCount = 2; FailedCount = 0; HeldCount = 0 }
+            let own = picked (batchNamed "Geprüft") |> step (EntryCategorySet (id, Some home.CategoryId, Error broken))
+            let _, sent, _ = run (ReviewMarkBatchDone (Ok none)) own
+            Expect.contains sent (RunRefreshEntry id) "die einzelne Buchung"
+            let broke, sent, _ = run ((batchNamed "Geprüft").Answer broken) (picked (batchNamed "Geprüft"))
+            let failed, _, _ = serve { Stored = row; Reads = false } sent broke
+            let again, sent, _ = run (ReviewMarkBatchDone (Ok none)) { failed with BatchRunning = Some ReviewMarkBatchRun }
+            let after, _, _ = serve { Stored = { row with NeedsReview = false }; Reads = true } sent again
+            Expect.isFalse (after.Entries |> RemoteData.withDefault [] |> List.head).NeedsReview "die Liste zeigt den ersten Versuch"
+            let _, sent, _ = run (ReviewMarkBatchDone (Ok none)) (picked (batchNamed "Geprüft"))
+            Expect.isEmpty sent "ohne unklaren Stand lädt nichts"
+
+        testCase "Das offene Detail einer Buchung, die mit der Prüfung die Liste verlässt, zeigt den neuen Stand" <| fun () ->
+            let batch = batchNamed "Geprüft"
+            let open' = { picked batch with DetailFor = Some row; OnlyNeedsReview = true; Entries = Success [ other ] }
+            let broke, sent, _ = run (batch.Answer broken) open'
+            let after, _, _ = serve { Stored = { row with NeedsReview = false }; Reads = true } (sent |> List.filter ((<>) RefreshEntries)) broke
+            Expect.equal (after.DetailFor |> Option.map (fun d -> d.NeedsReview)) (Some false) "geprüft"
+
+        testCase "Die Rückfrage für die Auswahl: gelb mit eigenem Satz, die Meldung geht mit der Liste" <| fun () ->
+            for answer in [ QuestionBatchDone (BatchAsk lenaUser, Error broken); QuestionBatchUndone (Error broken) ] do
+                let broke, sent, external = run answer (picked (batchNamed "Geprüft"))
+                Expect.equal (said external |> List.map fst) [ FeedbackWarning ] "gelb"
+                Expect.equal (sent |> List.filter ((=) RefreshEntries) |> List.length) 1 "die Liste, einmal"
+                let _, _, externals = serve { Stored = row; Reads = true } sent broke
+                Expect.isTrue (withdrawn externals) "die Meldung geht"
+    ]
+
+// ============================================
+// „Neue Buchung“ (ledger-v8ejy)
+// ============================================
+
+let private bookingId = Guid.Parse "0195e800-0000-7000-8000-0000000000c1"
+let private booking = { entryOf 7 with Id = bookingId; Payee = Some "Bäckerei Lange"; Amount = eur -8.6m }
+
+/// Das ausgefüllte Formular im Kassenbuch, „Buchung anlegen“ läuft.
+let private booking' () : Model =
+    let form =
+        { Components.Ledger.Capture.emptyForm (DateTime(2026, 12, 30)) with
+            AmountText = "8,60"; AccountId = Some row.AccountId; Payee = "Bäckerei Lange" }
+    let defaults : LedgerBookingDefaults =
+        { Today = DateTime(2026, 12, 30); ImportAccountId = None; LastUsedAccountId = None; QuickAddAccountId = None; Recent = [] }
+    { listed () with
+        Capture = Some { Components.Ledger.Capture.opening with EntryId = Some bookingId; Defaults = Success defaults; Form = form } }
+    |> step SubmitCapture
+
+let private submitFailure (model: Model) =
+    model.Capture |> Option.bind (fun c -> c.SubmitFailure) |> Option.map (fun line -> line.Tone, FailureLine.sentence line)
+
+let private bookingUnclear = "Ob die Buchung angelegt ist, ist unklar: keine Verbindung zum Server."
+
+[<Tests>]
+let captureTests =
+    testList "Neue Buchung: Ablehnung rot, Abbruch gelb" [
+
+        testCase "abgelehnt steht rot im Formular, abgebrochen gelb, es bleibt offen und bedienbar" <| fun () ->
+            for failure, expected in [ refused, (FeedbackError, "Nicht angelegt: Geht nicht"); broken, (FeedbackWarning, bookingUnclear) ] do
+                let after, _, external = run (CaptureSubmitted (Error failure)) (booking' ())
+                Expect.equal (submitFailure after) (Some expected) "im Formular"
+                Expect.equal external NoOp "keine Meldung daneben"
+                Expect.isFalse after.Capture.Value.Saving "bedienbar"
+                Expect.equal after.Capture.Value.Form.AmountText "8,60" "die Eingaben"
+
+        testCase "Ist das Formular nicht zu sehen, meldet es die Leiste, die gelbe Meldung geht mit dem Lesen, das Formular behält sie" <| fun () ->
+            let away = booking' () |> Components.Ledger.State.captureShownAt Components.Ledger.Capture.OffPage
+            let _, _, external = run (CaptureSubmitted (Error refused)) away
+            Expect.equal (said external) [ FeedbackError, "Nicht angelegt · Geht nicht" ] "rot"
+            let broke, sent, external = run (CaptureSubmitted (Error broken)) away
+            Expect.equal (said external) [ FeedbackWarning, bookingUnclear ] "gelb"
+            let after, _, externals = serve { Stored = booking; Reads = true } sent broke
+            Expect.isTrue (withdrawn externals) "weg"
+            Expect.equal (submitFailure after) (Some (FeedbackWarning, bookingUnclear)) "im Formular bleibt sie"
+
+        testCase "Kam sie trotz Abbruch an, steht sie nach dem Neuladen in der Liste, der zweite Versuch trägt dieselbe Id und legt nichts an" <| fun () ->
+            // Der Server bucht je Id einmal und lehnt danach ab (`addLedgerBooking`, geprüft in `LedgerBookingCaptureTests`).
+            let stored = ResizeArray [ bookingId ]
+            let broke, sent, _ = run (CaptureSubmitted (Error broken)) (booking' ())
+            Expect.containsAll sent [ RefreshEntries; LoadBalances; LoadCategories; RunRefreshEntry bookingId ] "liest neu"
+            Expect.equal (sent |> List.filter ((=) LoadBalances) |> List.length) 1 "die Kontostände einmal"
+            let read, _, _ = serve { Stored = booking; Reads = true } sent broke
+            Expect.contains (read.Entries |> RemoteData.withDefault [] |> List.map (fun e -> e.Id)) bookingId "in der Liste"
+            Expect.equal (submitFailure read) (Some (FeedbackWarning, bookingUnclear)) "das Formular bleibt offen und gelb"
+            let again, sent, _ = run SubmitCapture read
+            Expect.equal (submitFailure again) None "der Hinweis geht mit dem neuen Versuch"
+            let answer =
+                match sent with
+                | [ RunSubmitCapture request ] when request.EntryId |> Option.exists stored.Contains ->
+                    Error (CallRefused "Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen.")
+                | other -> failtestf "ein Aufruf mit derselben Id erwartet, war %A" other
+            let told, sent, _ = run (CaptureSubmitted answer) again
+            Expect.equal
+                (submitFailure told)
+                (Some (FeedbackError, "Nicht angelegt: Diese Buchung steht schon im Kassenbuch. Für eine weitere das Formular schließen und neu öffnen."))
+                "der Satz des Servers"
+            Expect.contains sent RefreshEntries "die Liste lädt noch einmal, falls das Lesen davor scheiterte"
+    ]
+
+// ============================================
+// Reihenfolgen von Abbruch und Lesen (ledger-v8ejy, Doktrin Punkt 20)
+// ============================================
+
+/// Ein laufendes Lesen, wie es der Test selbst notiert.
+type private Reading =
+    { Started: int
+      OfList: bool
+      /// Bringt es, was der Hinweis meint?
+      Covers: bool
+      Answer: bool -> Msg }
+
+/// Stand einer Reihenfolge: das Modell und daneben, was der Test über Abbrüche und Lesen weiß.
+type private Way =
+    { Model: Model
+      Clock: int
+      LastBreak: int option
+      LastListStart: int
+      Pending: Reading list
+      /// Orakel: seit dem letzten Abbruch kam ein später begonnenes, nicht überholtes Lesen erfolgreich an.
+      Read: bool
+      /// Die gelbe Meldung in Leiste oder Toast, bis `WithdrawFeedback` sie nennt.
+      Note: FeedbackNote option }
+
+type private Step =
+    | Breaks
+    | Starts of Msg
+    | Arrives of int * ok: bool
+
+/// Was der Hinweis meint: eine Buchung oder die Auswahl.
+type private Target =
+    | Entry of LedgerEntryView
+    | Whole
+
+let private third = entryOf 3
+
+/// Zwei Zeilen je Seite, die dritte Buchung steht auf der zweiten.
+let private rowsUpTo (pages: int) = [ row; other; third ] |> List.truncate (2 * pages)
+
+let rec private take (target: Target) (way: Way) (msg: Msg) : Way =
+    let model, cmd, external = Components.Ledger.State.update msg way.Model
+    let note =
+        match external with
+        | WithdrawFeedback (note, _) when way.Note = Some note -> None
+        | PostFeedback note when note.Action.StartsWith "Ob " -> Some note
+        | _ -> way.Note
+    let brings (rows: LedgerEntryView list) =
+        match target with
+        | Entry entry -> rows |> List.exists (fun e -> e.Id = entry.Id)
+        | Whole -> true
+    dispatched cmd
+    |> List.fold
+        (fun way sent ->
+            let starts ofList covers answer =
+                let clock = way.Clock + 1
+                { way with
+                    Clock = clock
+                    LastListStart = (if ofList then clock else way.LastListStart)
+                    Pending = way.Pending @ [ { Started = clock; OfList = ofList; Covers = covers; Answer = answer } ] }
+            let answered value ok = if ok then Ok value else Error "keine Verbindung zum Server"
+            match sent with
+            | RefreshEntries -> take target way sent
+            | RunRefreshEntries ->
+                match Components.Ledger.State.refreshRequest way.Model with
+                | Some (query, answer) ->
+                    let rows = rowsUpTo (query.PageSize / pageSize)
+                    starts true (brings rows) (answered { pageOf rows with TotalCount = 3 } >> answer)
+                | None -> way
+            | RunLoadEntriesPage page ->
+                let rows = rowsUpTo (page + 1) |> List.skip (2 * page)
+                starts true (target <> Whole && brings rows) (answered { pageOf rows with TotalCount = 3 } >> Components.Ledger.State.entriesPageAnswer way.Model page)
+            | RunRefreshEntry entryId ->
+                let entry = [ row; other; third ] |> List.find (fun e -> e.Id = entryId)
+                starts false (target = Entry entry) (answered (Some entry) >> Components.Ledger.State.entryRefreshAnswer way.Model entryId)
+            | _ -> way)
+        { way with Model = model; Note = note }
+
+let private follow (target: Target) (answer: Msg) (way: Way) (step: Step) : Way =
+    match step with
+    | Starts msg -> take target way msg
+    | Breaks ->
+        let clock = way.Clock + 1
+        take target { way with Clock = clock; LastBreak = Some clock; Read = false } answer
+    | Arrives (index, ok) ->
+        let reading = way.Pending.[index]
+        let overtaken = reading.OfList && reading.Started < way.LastListStart
+        let counts = ok && reading.Covers && not overtaken && (way.LastBreak |> Option.exists (fun at -> reading.Started > at))
+        take target { way with Pending = List.removeAt index way.Pending; Read = way.Read || counts } (reading.Answer ok)
+
+/// Geht jede Reihenfolge dieser Länge durch und vergleicht nach jedem Schritt mit dem Orakel. Liefert die Zahl der Reihenfolgen.
+let private walkAll (name: string) (depth: int) (target: Target) (answer: Msg) (start: Model) : int =
+    let mutable count = 0
+    let rec walk (left: int) (path: Step list) (way: Way) =
+        if left = 0 then count <- count + 1
+        else
+            let steps =
+                [ yield Breaks
+                  yield Starts RefreshEntries
+                  yield Starts LoadMoreEntries
+                  match target with
+                  | Entry entry -> yield Starts (RunRefreshEntry entry.Id)
+                  | Whole -> ()
+                  for index in 0 .. way.Pending.Length - 1 do
+                      yield Arrives (index, true)
+                      yield Arrives (index, false) ]
+            for step in steps do
+                let next =
+                    match step with
+                    // Ein weiteres Lesen der Buchung geht direkt hinaus, etwa beim Öffnen des Details.
+                    | Starts (RunRefreshEntry _) ->
+                        let entry = match target with Entry entry -> entry | Whole -> row
+                        let clock = way.Clock + 1
+                        let toMsg = Components.Ledger.State.entryRefreshAnswer way.Model entry.Id
+                        { way with
+                            Clock = clock
+                            Pending =
+                                way.Pending
+                                @ [ { Started = clock; OfList = false; Covers = true
+                                      Answer = fun ok -> toMsg (if ok then Ok (Some entry) else Error "keine Verbindung zum Server") } ] }
+                    | _ -> follow target answer way step
+                if next.LastBreak.IsSome then
+                    let hint = next.Note.IsSome || (shown next.Model |> List.exists (fun (tone, _) -> tone = FeedbackWarning))
+                    if hint = next.Read then
+                        failtestf "%s: nach %A steht der gelbe Hinweis: %b, erwartet %b" name (List.rev (step :: path)) hint (not next.Read)
+                walk (left - 1) (step :: path) next
+    walk depth [] { Model = start; Clock = 0; LastBreak = None; LastListStart = 0; Pending = []; Read = false; Note = None }
+    count
+
+/// Die erste Seite ist geladen, eine zweite gibt es.
+let private paged () : Model = { listed () with TotalCount = 3; HasMoreEntries = true }
+
+[<Tests>]
+let orderTests =
+    testList "Kassenbuch: nur ein nach dem letzten Abbruch begonnenes Lesen nimmt den gelben Hinweis weg" [
+        for command in commands do
+            testCase $"{command.Name}: in jeder Reihenfolge von Abbruch, Lesen der Buchung, der Liste und „Weitere laden“" <| fun () ->
+                Expect.isGreaterThan (walkAll command.Name 4 (Entry row) (command.Answer broken) (paged ())) 1000 "Reihenfolgen"
+
+        testCase "Bei einer Buchung auf der nächsten Seite zählt „Weitere laden“ nur, wenn es nach dem Abbruch begann" <| fun () ->
+            let model = { paged () with DetailFor = Some third }
+            let count = walkAll "Memo auf Seite 2" 5 (Entry third) (MemoSet (third.Id, Error broken)) model
+            Expect.isGreaterThan count 1000 "Reihenfolgen"
+
+        for batch in batches do
+            testCase $"{batch.Name} für die Auswahl: nur die ganze Liste zählt, nicht „Weitere laden“" <| fun () ->
+                Expect.isGreaterThan (walkAll batch.Name 5 Whole (batch.Answer broken) (paged ())) 1000 "Reihenfolgen"
     ]

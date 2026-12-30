@@ -207,7 +207,7 @@ let doneTests =
             | other -> failtest $"erwartet Info-Meldung ohne Aktion, war {other}"
 
         testCase "Fehler des Befehls: Aktionen frei, Fehler-Toast, Auswahl bleibt" <| fun () ->
-            let m, _, external = run (CategoryBatchDone (None, Error "kaputt")) { selectedModel () with BatchRunning = Some CategoryBatchRun }
+            let m, _, external = run (CategoryBatchDone (None, Error (Client.CallRefused "kaputt"))) { selectedModel () with BatchRunning = Some CategoryBatchRun }
             Expect.isNone m.BatchRunning "frei"
             Expect.equal m.Selection (selectedModel ()).Selection "Auswahl bleibt"
             match external with
@@ -291,7 +291,7 @@ let undoTests =
         testCase "scheitert eine Gruppe der Rücknahme, meldet der Toast den Fehler" <| fun () ->
             let ok = outcomeOf [ change 1 (Some (choice 2)) ] 0 []
             let _, _, external =
-                run (CategoryBatchRestored [ Some (choice 1), Ok ok; None, Error "kaputt" ]) (selectedModel ())
+                run (CategoryBatchRestored [ Some (choice 1), Ok ok; None, Error (Client.CallRefused "kaputt") ]) (selectedModel ())
             match external with
             | PostFeedback note -> Expect.equal note { Tone = FeedbackError; Action = "Rückgängig nicht möglich"; Detail = Some "kaputt"; Act = None } "Fehler genannt"
             | other -> failtest $"erwartet rote Meldung, war {other}"

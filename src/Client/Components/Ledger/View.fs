@@ -5383,18 +5383,15 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
             ]
         ]
 
-        // Fehler vom Server bleiben gesammelt über "Buchung anlegen": `validateLedgerBooking` liefert sie ohne Feldbezug.
-        // Im Sheet stehen sie im festen Fuß (`captureSheetFooter`), hier lägen sie unter dem Bildrand.
-        match capture.ServerErrors with
-        | [] -> ()
-        | _ when place = CaptureInSheet -> ()
-        | errors ->
+        // Der gescheiterte Aufruf steht über "Buchung anlegen": `validateLedgerBooking` liefert die Gründe ohne Feldbezug.
+        // Im Sheet steht er im festen Fuß (`captureSheetFooter`), hier läge er unter dem Bildrand.
+        match capture.SubmitFailure with
+        | Some line when place <> CaptureInSheet ->
             Html.div [
                 prop.custom ("data-testid", "capture-errors")
-                prop.role "alert"
-                prop.className "flex flex-col gap-1"
-                prop.children [ for e in errors -> ErrorDisplay.inline' e ]
+                prop.children [ ErrorDisplay.fieldProblem (failureAtField (fun refused -> refused.Reason) line) ]
             ]
+        | _ -> ()
     ]
 
 /// Der Inhalt des Formulars je nach Ladezustand der Vorbelegung.
@@ -5449,21 +5446,18 @@ let private capturePanelView (dispatch: Msg -> unit) (model: Model) (capture: Ca
 /// Die Unterzeile der Auswahlen aus dem Formular im Sheet (Skizze `capAcct`).
 let captureChoiceSubtitle = "Für die neue Buchung"
 
-/// Der Fuß des Sheets: lehnt der Server die Buchung ab, steht der Grund rot über den Knöpfen (§7.13 Platz 2, wie
-/// `amountFooter`), sichtbar ohne Scrollen.
+/// Der Fuß des Sheets: scheitert „Buchung anlegen“, steht es über den Knöpfen (§7.13 Platz 2, wie `amountFooter`), abgelehnt
+/// rot, abgebrochen gelb, sichtbar ohne Scrollen.
 let private captureSheetFooter (dispatch: Msg -> unit) (capture: Capture.CaptureState) : ReactElement =
     Html.div [
         prop.className "flex w-full flex-col gap-2"
         prop.children [
-            match capture.ServerErrors with
-            | [] -> ()
-            | errors ->
+            match capture.SubmitFailure with
+            | None -> ()
+            | Some line ->
                 Html.div [
                     prop.custom ("data-testid", "capture-errors")
-                    prop.children [
-                        Feedback.sheetLine
-                            { Tone = Feedback.Tone.Error; Action = "Nicht angelegt"; Detail = Some (String.concat " " errors); Act = None }
-                    ]
+                    prop.children [ Feedback.sheetLine (failureSheetLine line.Title line) ]
                 ]
             Html.div [
                 prop.className "grid w-full grid-cols-2 gap-3"

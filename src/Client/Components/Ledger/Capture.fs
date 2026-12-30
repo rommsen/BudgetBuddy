@@ -59,8 +59,9 @@ type CaptureState = {
     AmountError: string option
     /// Der Fehler unter dem Feld "Konto"; die Wahl eines Kontos nimmt ihn zurück.
     AccountError: string option
-    /// Fehler vom Server, gesammelt über "Buchung anlegen": `validateLedgerBooking` liefert Texte ohne Feldbezug.
-    ServerErrors: string list
+    /// Der gescheiterte Aufruf über "Buchung anlegen" (`validateLedgerBooking` liefert Texte ohne Feldbezug): abgelehnt rot,
+    /// abgebrochen gelb. Bleibt bis zum nächsten "Buchung anlegen" oder bis das Formular schließt (ledger-v8ejy).
+    SubmitFailure: FailureLine option
     /// Wo das Formular gerade steht. Der Rahmen kennt die Seite und setzt es vor jeder Nachricht
     /// (`State.captureShownAt`), es hängt nicht an der Seite, auf der das Formular geöffnet wurde (ledger-s1weh).
     Place: CapturePlace
@@ -128,7 +129,7 @@ let opening : CaptureState = {
     SubmitWhenLookedUp = false
     AmountError = None
     AccountError = None
-    ServerErrors = []
+    SubmitFailure = None
     Place = InLedger
     FilterAccount = None
 }
