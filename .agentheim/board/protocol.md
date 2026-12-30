@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 09:33 -- Modeling / Captured: budgeting-kr517 - "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Aus der Prüfliste, von Roman am 2026-12-30 freigegeben: Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“
+
+---
+
 ## 2026-12-30 09:33 -- Modeling / Captured: ledger-nhaa2 - "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)"
 
 **Type:** Modeling / Capture
