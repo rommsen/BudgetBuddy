@@ -79,8 +79,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   darunter Fehler nur nach einem Abbruch mit zweitem Versuch: alter Wert ohne Hinweis, „Rückgängig“ verschwand oder hing rot fest. Danach
   Variante A auf Romans Entscheidung (ecaddf02): Steht die Buchung schon im Kassenbuch, zeigt „Neue Buchung“ nur den Satz des Servers, ohne
   „Nicht angelegt“; andere Ablehnungen behalten es. Endstand ecaddf02: VERIFY: PASS (dotnet 7959, node 600), Sweeps 64/64. Prüfliste:
-  Gruppe 92 mit zehn Punkten, davon drei offene Fragen.
-  **Nächster Schritt:** Roman sieht Gruppe 92 durch. Im Backlog liegen nur die Kann-Sammlungen und
+  Gruppe 92 mit zehn Punkten, die drei
+  Fragen darin nach Pareto entschieden (Roman: „folge deinen Empfehlungen“): Wisch und „Verwerfen“ bleiben, „Durchgehen nicht neu geladen“
+  sagt jetzt „Neu laden verwirft die offene Eingabe.“ (b48061de, VERIFY: PASS, Sweeps 64/64, noch nicht deployt, geht mit dem nächsten mit).
+  **Nächster Schritt:** Roman sieht die übrigen Punkte der Gruppe 92 durch. Im Backlog liegen nur die Kann-Sammlungen und
   banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 - **2026-12-26 (Report „Ausgabenentwicklung“, deployt am 28.12. um 00:20):** Auftrag Roman. Aus sechs Report-Ideen eine gewählt, skizziert und gebaut:
   budgeting-cjv3s (Lesesicht: Vergleich und Ursachen je Kategorie, f6256392) und budgeting-s0shb (Seite, dritter Tab der Reports,
