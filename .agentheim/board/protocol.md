@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 13:04 -- Review-Lauf: 2abcb6b8..3e784efd
+
+**Type:** Review / Review-Lauf
+**Bereich:** 2abcb6b8..3e784efd (ledger-v8ejy)
+**Agents:** review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 13, verworfen 0, Rückfrage 1 (Prüfliste: „Nicht angelegt“ bei schon vorhandener Buchung), Ticket 0, Kann-Sammlung 2
+**Commits:** a274c7bc, c33ee670, bc7839ec
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 7959 grün, node 600 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 64/64, beide auf bc7839ec
+
+---
+
 ## 2026-12-30 12:46 -- Task verified and completed: ledger-v8ejy - "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu"
 
 **Type:** Work / Task completion
