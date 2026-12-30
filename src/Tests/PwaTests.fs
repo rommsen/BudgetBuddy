@@ -467,7 +467,7 @@ let tapTests =
             let message = kept.Feedback.Value
             Expect.equal
                 (message.Tone, message.Action, message.Detail)
-                (FeedbackInfo, "Durchgehen nicht neu geladen", Some "Eine Eingabe ist noch offen.")
+                (FeedbackInfo, "Durchgehen nicht neu geladen", Some "Neu laden verwirft die offene Eingabe.")
                 "Meldung"
             // ledger-nhaa2: „Ansehen“ führte nirgendwohin, der Knopf lädt die Schlange.
             Expect.equal (message.Act |> Option.map (fun act -> act.Label)) (Some "Neu laden") "Knopf"

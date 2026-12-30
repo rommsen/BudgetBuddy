@@ -523,7 +523,7 @@ let entryInputShown (model: Model) : bool =
     && Components.Ledger.Types.entryInputOpen model.Ledger
 
 /// Die Meldung, wie sie dasteht. „Seite nicht gewechselt“ behält „Ansehen“, bis eine andere Meldung kommt, den Grund „Eine
-/// Eingabe ist noch offen.“ aber nur, solange es stimmt (ledger-qbt3r).
+/// Eingabe ist noch offen.“ aber nur, solange es stimmt (ledger-qbt3r). Ebenso der Grund an „Durchgehen nicht neu geladen“.
 let shownFeedback (model: Model) : FeedbackMessage option =
     model.Feedback
     |> Option.map (fun message ->

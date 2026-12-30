@@ -666,6 +666,7 @@ module FeedbackSlot =
     let queueKept (id: Guid) : FeedbackMessage =
         { pageKept id Review with
             Action = "Durchgehen nicht neu geladen"
+            Detail = Some "Neu laden verwirft die offene Eingabe."
             Act = Some { Label = "Neu laden"; Kind = LeaveInputFor Review } }
 
     /// Gehört die Meldung an den Platz im offenen Sheet der Buchung (§7.13 Platz 2)? Dort liegt die Leiste verdeckt.
