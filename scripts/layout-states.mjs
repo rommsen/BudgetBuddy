@@ -1245,17 +1245,19 @@ const reviewMemoText = async (page) => {
     };
   });
 };
-/// ledger-v8ejy: „Verwerfen“ und „Passt, weiter“ brechen ab. Der längste gelbe Satz steht unter dem Hauptknopf, bricht um und
+/// ledger-v8ejy: „Verwerfen“, „Ist neu“ und „Passt, weiter“ brechen ab. Der gelbe Satz mit dem längsten Grund steht unter dem Hauptknopf, bricht um und
 /// verdeckt keinen Knopf der Karte; die Karte bleibt stehen. Endet auf „Fragen an dich“.
 const checkUnclearDecisions = async (page) => {
   const button = (name) => page.getByRole("button", { name, exact: true }).locator("visible=true").first();
   for (const [entry, card, tap, others, sentence] of [
     [REVIEW_QUEUE.held, "review-duplicate-card", "Ist doppelt, verwerfen", ["Ist neu"], "Ob die Buchung verworfen ist, ist unklar:"],
+    [REVIEW_QUEUE.held, "review-duplicate-card", "Ist neu", ["Ist doppelt, verwerfen"], "Ob die Buchung als neu übernommen ist, ist unklar:"],
     [REVIEW_QUEUE.plain, "review-card", "Passt, weiter", ["Später"], "Ob die Buchung geprüft ist, ist unklar:"],
   ]) {
     await mockReview(page, [entry]);
     // Nach `mockReview`, dessen Antworten sonst vorgehen.
     await page.route("**/api/LedgerApi/discardDuplicateEntry", serverError);
+    await page.route("**/api/LedgerApi/confirmEntryIsNew", serverError);
     await page.route("**/api/LedgerApi/setReviewMark", serverError);
     await page.evaluate(() => (location.hash = "#/review"));
     await reviewOpen(card)(page);
@@ -1264,12 +1266,15 @@ const checkUnclearDecisions = async (page) => {
     await line.getByText(sentence).waitFor();
     await frames(page);
     await expectWrapped(line, `gelber Satz nach „${tap}“`);
+    const cut = await line.evaluate((el) => [el, ...el.querySelectorAll("*")].some((e) => getComputedStyle(e).overflowY !== "visible" && e.scrollHeight > e.clientHeight + 1));
+    if (cut) throw new Error(`gelber Satz nach „${tap}“ ist abgeschnitten`);
     await expectClearOf(line, [tap, ...others].map(button), `Der gelbe Satz nach „${tap}“`);
     await reviewOpen(card)(page);
     await page.evaluate(() => (location.hash = "#/fragen"));
     await page.getByTestId("questions-title").waitFor();
   }
   await page.unroute("**/api/LedgerApi/setReviewMark", serverError);
+  await page.unroute("**/api/LedgerApi/confirmEntryIsNew", serverError);
   await page.unroute("**/api/LedgerApi/discardDuplicateEntry", serverError);
 };
 const reviewPrimary = (name) => (page) => page.getByRole("button", { name, exact: true }).locator("visible=true").first();
@@ -2893,7 +2898,6 @@ export const STATES = [
     open: async (page, { mobile }) => {
       await checkQuestionsPage(page, { mobile });
       await checkUnclearDecisions(page);
-      // Danach bricht im Durchgehen eine Entscheidung ab (`checkUnclearDecisions`), die Schlange lädt am Ende neu.
       // ledger-xbgv2: die Karte trägt dazu den Zustand „Ersetzt die Gegenbuchung vom … · Rückgängig“ unter dem Feld.
       // ledger-xh9mz: und den Kasten „Roman fragt dich“ mit dem Link „Erledigt“.
       await mockReview(page, [
