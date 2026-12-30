@@ -1,45 +1,83 @@
 ---
 id: ledger-y73w7
-title: "Kassenbuch: Eine Ablehnung ist überall rot, ein Verbindungsabbruch gelb und „unklar“ mit neu gelesener Buchung"
+title: "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu"
 status: todo
 type: bug
 context: ledger
 created: 2026-12-30
 completed:
 depends_on: [design-system-001]
-blocks: []
+blocks: [ledger-v8ejy]
 tags: [rueckmeldung, detail]
 related_adrs: [0098]
 related_research: []
-prior_art: [ledger-cmd1j, infrastructure-wk8wp]
+prior_art: [ledger-cmd1j, ledger-g6jy5, infrastructure-wk8wp]
 ---
 
 ## Why
 Dieselbe Farbe soll in Kassenbuch und Budget dasselbe heißen (Roman, Prüfliste, 2026-12-30: Punkte `w20-cmd1j-gelb-oder-rot` und
 `w27-wk8wp-kassenbuch-farbe`). Heute ist es im Kassenbuch zweimal verkehrt:
-- Lehnt BB eine Änderung ab, zeigt das neu geöffnete Detail eine gelbe Leiste (`noticeView` in `Ledger/View.fs`), obwohl es ein Fehler ist.
-- Bricht die Verbindung ab, steht rot „Nicht geändert: …“, obwohl offen ist, ob die Änderung ankam.
+- Lehnt BB eine Änderung ab, zeigt das neu geöffnete Detail eine gelbe Leiste (`noticeView`), obwohl es ein Fehler ist.
+- Bricht der Aufruf ab, steht rot „Nicht geändert: keine Verbindung zum Server“, obwohl die Änderung angekommen sein kann.
+
+## Stand im Code (2026-12-30)
+- Der Vertrag trennt beides schon: Eine Ablehnung ist `Ok (Error text)`, ein Abbruch eine Ausnahme. `Ledger/State.fs` macht im
+  Fehlerzweig von `Cmd.OfAsync.either` aus beidem `Error (Retry.failureText ex)`. Server und `src/Shared` ändern sich nicht.
+- Rückfragen trennen es bereits: `QuestionFailure` (`QuestionRejected`, `QuestionAnswerLost`), `questionFailedNote`, `rereadQuestion`.
+  Das Budget hat dafür `CallFailure` (`CallRefused`, `CallBroken`) in `Budget/Balance.fs`, das nach dem Kassenbuch kompiliert.
+- Die Zeile im Durchgehen kann Gelb schon: `LastAnswerLost`. `Feedback.rowLost` und `ErrorDisplay.inlineAttention` gibt es auch.
+- Kategorie, Memo, Betrag, Payee und Aufteilung senden den Zielwert, kein Delta. Kam die Änderung an, ist ein zweites Senden ohne Wirkung
+  („Unchanged“).
 
 ## What
-1. **Ablehnung:** Die Leiste im Detail und der Hinweis an der Zeile sind rot, wenn der Befehl abgelehnt wurde (Kategorie, Memo, Betrag,
-   Prüfvermerk, Frage). `Detail.notice` bekommt dafür einen roten Ton, mit Eintrag im Styleguide.
-2. **Abbruch:** Kategorie, Übertrag, Memo, Betrag, Payee, Aufteilung, Prüfvermerk, Löschen, Wiederherstellen und deren „Rückgängig“
-   zeigen Gelb mit „Ob … geändert wurde, ist unklar: keine Verbindung zum Server. Die Buchung wird gleich neu gelesen.“ Danach liest BB die
-   Buchung neu. Das gilt am Feld, in der Leiste, im Toast und bei Sammelaktionen.
-3. Vorbild ist das Budget: `CallFailure` (`CallRefused`, `CallBroken`) in `Budget/Balance.fs`. Einen gemeinsamen Typ nutzen, keinen
-   zweiten danebenstellen.
+**1. Ein Typ.** `CallFailure` zieht an eine Stelle, die vor beiden Bereichen kompiliert (`Client/Types.fs` oder `Retry.fs`). Budget und
+Rückfragen nutzen ihn mit, `QuestionFailure` entfällt. `SaveFailure` in Einstellungen und Kategorien bleibt, wie es ist.
 
-Gelb bleiben „doppelt?“ (`PossibleDuplicateNotice`), „Liste nicht mehr aktuell“ und die verlorene Antwort bei Fragen
-(`QuestionAnswerLost`), die schon heute so arbeitet.
+**2. Diese Befehle unterscheiden Ablehnung und Abbruch,** jeweils samt „Rückgängig“: Prüfvermerk (Knopf und Wisch), Kategorie,
+Übertrag, Memo, Betrag, Payee, Aufteilung (auch mit neuem Betrag), Buchung löschen und wiederherstellen, das Zurücknehmen einer neu
+angelegten Buchung.
+
+**3. Ablehnung: rot,** Texte wie heute. Neu rot sind die Leiste im Detail für Prüfvermerk, Kategorie, Rückfrage, Memo und Betrag und der
+Hinweis zum Prüfvermerk an der Zeile. `Detail.notice` bekommt dafür einen roten Ton.
+
+**4. Abbruch: gelb,** an demselben Platz wie heute der Fehler (am Feld, im offenen Editor, in der Zeile des Durchgehens, in der Leiste, im
+Toast). Satzbau: „Ob die Kategorie geändert ist, ist unklar: <Grund>.“, bei den anderen Befehlen entsprechend. Als Abbruch zählt jede
+Ausnahme des Aufrufs, wie im Budget, also auch ein Serverfehler mit Kennung.
+
+**5. Neu lesen nach einem Abbruch.** BB lädt dasselbe nach wie nach einem Erfolg (`afterBookingChange` mit der Art des Befehls), denn die
+Änderung kann angekommen sein. Bei Beträgen heißt das auch Kontostände, Liste und Kategorien.
+
+**6. Wann der gelbe Hinweis geht.** Er geht, sobald BB die Buchung nach dem Abbruch neu gelesen hat, egal auf welchem Weg (Neulesen der
+Buchung oder der Liste, auch bei Rückkehr in den Vordergrund). Das Feld zeigt dann den Stand des Servers. Scheitert das Lesen, bleibt er
+stehen. Eine Antwort, die vor dem Abbruch gestartet wurde, zählt nicht.
+In der Zeile des Durchgehens bleibt der Hinweis mit „Erneut“ bis zur nächsten Aktion, wie heute bei Rückfragen.
+
+**7. Offene Eingaben.** Memo, Betrag, Payee-Auswahl und Aufteilung bleiben nach Ablehnung und Abbruch mit dem Entwurf offen. Das Neulesen
+ändert die Buchung dahinter, nie den Entwurf, auch wenn schon weitergetippt wurde. Der gelbe Hinweis im Editor bleibt dabei stehen, bis
+gespeichert oder abgebrochen wird. „Speichern“ sendet den Entwurf noch einmal.
+
+Gelb bleiben „doppelt?“ (`PossibleDuplicateNotice`) und „Liste nicht mehr aktuell“. „Seite nicht gewechselt“ bleibt neutral.
+
+**Nicht hier:** Sammelaktionen, „Neue Buchung“ und die Entscheidungen im Durchgehen (ledger-v8ejy).
 
 ## Acceptance criteria
-- [ ] Je Befehl aus Punkt 2: Eine Ablehnung ergibt Rot, ein Abbruch Gelb mit „unklar“, belegt durch Tests, die vor der Änderung rot sind.
-- [ ] Nach einem Abbruch wird die Buchung neu gelesen. Kam die Änderung an, zeigt das Detail den neuen Wert und keinen Fehler mehr.
-- [ ] Scheitert auch das Neulesen, bleibt der gelbe Hinweis stehen und behauptet keinen Stand.
-- [ ] Ein offener Entwurf (Memo, Betrag, Payee, Aufteilung) bleibt bei Ablehnung und Abbruch erhalten.
-- [ ] Das neu geöffnete Detail zeigt eine Ablehnung in Rot, einen Abbruch in Gelb. „doppelt?“ bleibt gelb.
-- [ ] `/styleguide` zeigt `Detail.notice` im roten Ton, `standards/frontend/styleguide.md` nennt die Regel für beide Bereiche.
-- [ ] Eine Sammelaktion mit Abbruch nennt keine Zahl geänderter Buchungen und liest die Liste neu.
+- [ ] Es gibt einen Typ für Ablehnung und Abbruch. Kassenbuch und Budget nutzen ihn, `QuestionFailure` gibt es nicht mehr.
+- [ ] Je Befehl aus Punkt 2 und je „Rückgängig“: `Ok (Error …)` ergibt Rot, eine Ausnahme Gelb mit „unklar“. Tests in den `Ledger*ClientTests.fs`, vor der Änderung rot.
+- [ ] Ein Struktur-Wächter schlägt an, wenn ein Befehl aus Punkt 2 seine Ausnahme wieder als Ablehnung weitergibt, mit Gegenbeweis.
+- [ ] Das neu geöffnete Detail zeigt eine Ablehnung rot und einen Abbruch gelb, „doppelt?“ weiter gelb.
+- [ ] Der Hinweis zum Prüfvermerk an der Zeile der Liste ist bei einer Ablehnung rot, bei einem Abbruch gelb.
+- [ ] Nach einem Abbruch werden Buchung und, bei bewegtem Geld, Kontostände, Liste und Kategorien neu gelesen.
+- [ ] Kam die Änderung an, zeigt das Feld nach dem Neulesen den neuen Wert, und der gelbe Hinweis ist weg. Kam sie nicht an, steht der alte Wert da, ebenfalls ohne Hinweis.
+- [ ] Scheitert das Neulesen, bleibt der gelbe Hinweis. Liest BB später die Liste mit dieser Buchung, geht er.
+- [ ] Eine Leseantwort von vor dem Abbruch entfernt den Hinweis nicht.
+- [ ] Bricht das Speichern von Memo, Betrag, Payee oder Aufteilung ab und tippt der Nutzer weiter, bleibt der Entwurf beim Neulesen unverändert.
+- [ ] Kam ein Löschen trotz Abbruch an, zeigt die Liste die Buchung nach dem Neulesen nicht mehr als vorhanden, und das Detail bietet kein zweites Löschen an.
+- [ ] `/styleguide` zeigt `Detail.notice` in Rot. `standards/frontend/styleguide.md` (Regel „Aufruf gescheitert“) nennt die Farben für Kassenbuch und Budget und das Verschwinden des Hinweises.
+- [ ] Der längste gelbe Satz bricht bei 412 px um und ragt nicht heraus, auch im Memo-Editor und im Sheet „Betrag“.
+- [ ] Die Farben wirken im Detail so wie im Budget, Rot nicht zu laut. [human-eye]
 
 ## Notes
-Keine Skizze: Farben und Satzbau kommen aus dem Budget. Der genaue Wortlaut je Befehl steht im OUTCOME.
+- Keine Skizze: Farben und Satzbau kommen aus dem Budget.
+- Beim Verfeinern festgelegt, gehört nach dem Bau als Punkt (b) in die Prüfliste: Der gelbe Hinweis verschwindet nach dem Neulesen ohne eigene
+  Meldung, ob die Änderung ankam. Man sieht es am Wert.
+- Ein Teil ersetzt Zeile 22 der Kann-Sammlung ledger-k4n2s.

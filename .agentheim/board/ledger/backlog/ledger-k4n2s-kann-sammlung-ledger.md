@@ -55,7 +55,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 **Rückmeldung**
 
-22. Bricht ein Schreibaufruf im Kassenbuch ab, steht rot „Nicht geändert: keine Verbindung zum Server“, obwohl der Ausgang offen ist. Im Budget steht das seit infrastructure-wk8wp gelb. Nur Fragen und „Neue Buchung“ behandeln es im Kassenbuch schon eigens (Worker infrastructure-wk8wp).
+22. Bricht ein Schreibaufruf im Kassenbuch ab, steht rot „Nicht geändert: keine Verbindung zum Server“, obwohl der Ausgang offen ist. Im Budget steht das seit infrastructure-wk8wp gelb. Nur Fragen und „Neue Buchung“ behandeln es im Kassenbuch schon eigens (Worker infrastructure-wk8wp). Übernommen in ledger-y73w7 und ledger-v8ejy (2026-12-30).
 
 **Nur noch von Tests benutzt**
 

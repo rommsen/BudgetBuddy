@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 09:38 -- Modeling / Refined: ledger-y73w7 - Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Am Code geklärt, wie Ablehnung und Abbruch unterschieden werden (gemeinsamer Typ CallFailure), was nach einem Abbruch neu gelesen wird, wann der Hinweis geht und dass Entwürfe stehen bleiben. Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen abgetrennt.
+**Split into:** ledger-y73w7, ledger-v8ejy
+
+---
+
+## 2026-12-30 09:38 -- Modeling / Captured: ledger-v8ejy - "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** Zweiter Teil von ledger-y73w7, beim Verfeinern abgetrennt: Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen.
+
+---
+
 ## 2026-12-30 09:33 -- Modeling / Captured: design-system-wvcej - "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)"
 
 **Type:** Modeling / Capture
