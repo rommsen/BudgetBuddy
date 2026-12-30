@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 11:58 -- Batch started: [ledger-v8ejy]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-v8ejy - "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu"
+**Parallel:** no (1 worker, last ready task)
+
+---
+
 ## 2026-12-30 11:58 -- Review-Lauf: da32219c..137e145f
 
 **Type:** Review / Review-Lauf

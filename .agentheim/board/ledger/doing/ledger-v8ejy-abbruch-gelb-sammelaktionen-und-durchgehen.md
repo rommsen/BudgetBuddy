@@ -1,7 +1,7 @@
 ---
 id: ledger-v8ejy
 title: "Kassenbuch, Sammelaktionen, „Neue Buchung“ und Entscheidungen im Durchgehen: Ein Abbruch ist gelb und „unklar“, danach liest BB neu"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-30
