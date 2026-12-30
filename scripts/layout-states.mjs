@@ -2893,7 +2893,12 @@ export const STATES = [
       const unclear = editor("split-save-error").filter({ hasText: "ist unklar" });
       await unclear.waitFor();
       if (mobile) await expectWrapped(unclear, "gelber Satz im Fuß der Aufteilung");
+      // Tippen nimmt nur eine Ablehnung weg: noch einmal abgelehnt speichern stellt den Zustand wieder her.
+      await page.unroute("**/api/LedgerApi/setEntrySplits", serverError);
+      await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").first().click();
+      await editor("split-save-error").filter({ hasText: "Datenbankfehler" }).waitFor();
       await editor("split-amount-0").locator("input").fill("");
+      await editor("split-save-error").waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Zeile hinzufügen" }).locator("visible=true").first().click();
       await editor("split-line-1").waitFor();
       // ledger-ng110 (bis infrastructure-s4w7k im Zustand `kassenbuch-aufteilen-ungueltig`, derselbe Editor im Kassenbuch):
