@@ -304,6 +304,32 @@ test("Die Balken des Reports „Vermögen“ haben mindestens 3:1 gegen die Kart
   assert.deepEqual(bad, [], show(bad));
 });
 
+/** `color` mit Deckkraft `alpha` auf `base`, als Hex. */
+const tinted = (color, base, alpha) => {
+  const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [f, b] = [channels(color), channels(base)];
+  return "#" + f.map((v, i) => Math.round(v * alpha + b[i] * (1 - alpha)).toString(16).padStart(2, "0")).join("");
+};
+
+test("Das Badge der Hinweisleiste im Detail hat rot und gelb mindestens 4,5:1, am Handy und am PC", () => {
+  const source = fs.readFileSync(path.join(here, "..", "src", "Client", "DesignSystem", "Detail.fs"), "utf8");
+  const badges = fs.readFileSync(path.join(here, "..", "src", "Client", "DesignSystem", "Badge.fs"), "utf8");
+  for (const [tone, variant, token] of [["NoticeRed", "Error", "error"], ["NoticeYellow", "Warning", "attention"]]) {
+    const line = source.match(new RegExp(`\\| ${tone} -> "bg-${token}/\\[([\\d.]+)\\]", Badge\\.${variant}, (None|Some "bg-transparent!")`));
+    const fill = badges.match(new RegExp(`\\| ${variant} -> "bg-${token}/(\\d+) text-${token} `));
+    assert.ok(line && fill, `${tone}: Klassen nicht gefunden`);
+    const color = resolveHex(props, `--color-${token}`);
+    for (const surface of ["--color-surface-elevated", "--color-surface-card"]) {
+      const notice = tinted(color, resolveHex(props, surface), Number(line[1]));
+      const filled = tinted(color, notice, Number(fill[1]) / 100);
+      const ratio = contrast(color, line[2] === "None" ? filled : notice);
+      assert.ok(ratio >= 4.5, `${tone} auf ${surface}: ${ratio.toFixed(2)}`);
+      // Gegenprobe: mit Füllung fiele Rot im Sheet durch.
+      if (tone === "NoticeRed" && surface === "--color-surface-elevated") assert.ok(contrast(color, filled) < 4.5, "Gegenprobe");
+    }
+  }
+});
+
 // Gegenprobe: der Wächter rechnet richtig und meldet einen zu dunklen Wert.
 test("Gegenprobe: border-strong als Textfarbe fällt auf bg-hover unter 4,5:1 und wird gemeldet", () => {
   const probe = new Map(props);

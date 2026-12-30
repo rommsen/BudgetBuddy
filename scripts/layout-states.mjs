@@ -2886,6 +2886,14 @@ export const STATES = [
       if (shown !== 1) throw new Error(`Bug ledger-ng110: Speicherfehler ${shown}-mal statt einmal im Editor (Toast oder Leiste dazu?)`);
       await editor("split-amount-0").locator("input").fill("");
       await editor("split-save-error").waitFor({ state: "detached" });
+      // ledger-y73w7: bricht das Speichern ab, steht dort der längste gelbe Satz und bricht um.
+      await page.route("**/api/LedgerApi/setEntrySplits", serverError);
+      await editor("split-rest-button-0").click();
+      await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").first().click();
+      const unclear = editor("split-save-error").filter({ hasText: "ist unklar" });
+      await unclear.waitFor();
+      if (mobile) await expectWrapped(unclear, "gelber Satz im Fuß der Aufteilung");
+      await editor("split-amount-0").locator("input").fill("");
       await page.getByRole("button", { name: "Zeile hinzufügen" }).locator("visible=true").first().click();
       await editor("split-line-1").waitFor();
       // ledger-ng110 (bis infrastructure-s4w7k im Zustand `kassenbuch-aufteilen-ungueltig`, derselbe Editor im Kassenbuch):

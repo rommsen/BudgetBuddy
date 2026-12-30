@@ -183,7 +183,7 @@ Gemeinsame Bausteine in `DesignSystem/PickerParts.fs`, benutzt von `CategoryMult
 | Zeile | einzeilig, Name `ListRoles.primary` (15px Handy, 14px PC, 500) mit `truncate`, Betrag rechts in fester Breite |
 | Zeile unter der Maus oder per Pfeiltaste markiert | Fläche `surface-hover-strong` über `RowHover.popoverRow` (1,24:1 auf `surface-elevated`, `surface-hover` hätte dort 1,05:1), beides sieht gleich aus. Auf der Fläche steht Gedämpftes in `text-secondary`, ein Minus in `text-primary` (das Vorzeichen bleibt) und der Rand des Kästchens in `text-secondary`, weil `text-muted` (3,9:1), `error` (4,2:1) und `border-strong` (2,7:1) dort zu wenig Kontrast haben. Gewählt zeigt allein der Haken im Akzent. In der Mehrfachauswahl schaltet ein Klick überall auf der Zeile. Gilt für `CategoryPicker`, `PayeePicker` und `CategoryMultiSelect`, `FilterPopover.menuItem` nimmt dieselbe Fläche. Hover auf Karten (`surface-card`) bleibt `surface-hover` (design-system-wvcej) |
 | Gruppenkopf | `ListRoles.groupHeader`; „Alle Kategorien“ steht im Sheet nur über „Vorgeschlagen“ oder „Zuletzt verwendet“, nicht bei Suche |
-| Verfügbar-Betrag | `Money.available`: Mono 500, `tabular-nums`, kein Glow; positiv `text-primary`, 0 `text-muted`, negativ Rot |
+| Verfügbar-Betrag | `Money.available`: Mono 500, `tabular-nums`, kein Glow; positiv `text-primary`, 0 `text-muted`, negativ Rot; auf der markierten Zeile umgesetzt (oben) |
 | Zu verteilen | Optional erste Zeile im Kategorie-Picker (`ToBeBudgeted`), mit Betrag rechts in `Money.available`; die Suche findet sie. Gewählt liefert sie `ChoseToBeBudgeted`. Wer die Prop nicht setzt, sieht die Zeile nicht |
 | Suchfeld | `Input.Small`: 16px unterhalb `md`, 14px ab `md`, 36px hoch, ein Fokusrand |
 | Footer | „Zurücksetzen“ Ghost, „Übernehmen“ kompakt ohne Glow, einzeilig; Zahl nur bei Auswahl („Übernehmen (3)“) |
@@ -942,7 +942,8 @@ Dazu gilt:
 
 - **Eine Meldung.** Gleiche Aktionen hintereinander werden eine („3 geprüft“, „Rückgängig“ nimmt alle zurück), eine
   andere Aktion ersetzt sie.
-- **Kein ✕, kein Zeitlimit am Handy.** Die Meldung bleibt bis zur nächsten Aktion oder bis man die Seite verlässt.
+- **Kein ✕, kein Zeitlimit am Handy.** Die Meldung bleibt bis zur nächsten Aktion oder bis man die Seite verlässt. Ausnahme:
+  Die gelbe Meldung nach einem Abbruch an einer Buchung geht, sobald die Buchung neu gelesen ist (§8 „Aufruf gescheitert“).
 - **Fehler** stehen rot am selben Platz und bleiben bis zur nächsten Aktion; der Grund bricht dort um (höchstens drei
   Zeilen), weil am Handy kein `title` lesbar ist. Warnungen stehen gelb dort.
 - **Ein Zustand der Seite ist keine Meldung,** sondern ein Hinweis auf der Seite: mit Aktion `Feedback.stateHint`
@@ -1088,7 +1089,7 @@ Die UI spricht **Deutsch, direkt, knapp, ohne Füllwörter** — wie Roman selbs
   Kassenbuch geht der gelbe Hinweis samt Meldung in Leiste oder Toast, sobald ein nach dem Abbruch begonnenes Lesen die
   Buchung bringt, ohne eigene Meldung: man sieht es am Wert. Scheitert das Lesen, bleibt er. In einer offenen Eingabe (Memo,
   Betrag, Payee, Aufteilung) bleibt er bis zum Speichern oder Abbrechen, in der Zeile des Durchgehens bis zur nächsten
-  Aktion. Im Kassenbuch gilt das für die Befehle an einer einzelnen Buchung; Sammelaktionen zu Prüfvermerk und Kategorie,
+  Aktion. Rückfragen behalten ihren eigenen Satz („Keine Antwort vom Server“). Im Kassenbuch gilt das für die Befehle an einer einzelnen Buchung; Sammelaktionen zu Prüfvermerk und Kategorie,
   „Neue Buchung“ und die Entscheidungen im Durchgehen zeigen bis ledger-v8ejy auch einen Abbruch rot.
 - **Knapp.** Buttons als Verb oder Verb+Objekt: "Speichern", "Sync starten",
   "Kategorie wählen". Keine Höflichkeitsfloskeln ("Bitte klicken Sie hier, um …").

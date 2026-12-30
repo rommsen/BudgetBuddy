@@ -856,20 +856,21 @@ type NoticeProps = {
 /// Aktion wirkt, genau diese eine. Die Fläche ist nur getönt (ADR 0049), die Aufmerksamkeit
 /// trägt das Badge.
 let notice (props: NoticeProps) : ReactElement =
-    let surface, variant =
+    let surface, variant, badgeClass =
         match props.Tone with
-        | NoticeRed -> "bg-error/[0.07]", Badge.Error
-        | NoticeYellow -> "bg-attention/[0.07]", Badge.Warning
+        // Das Badge ohne eigene Füllung: Rot auf zwei roten Tönungen käme am Handy nur auf 4,3:1 (`contrast-guard`).
+        | NoticeRed -> "bg-error/[0.07]", Badge.Error, Some "bg-transparent!"
+        | NoticeYellow -> "bg-attention/[0.07]", Badge.Warning, None
         // Grau mit der Tönung von `Badge.Neutral`: `bg-surface-elevated` war am Handy die Fläche des Sheets selbst
         // und die Leiste damit unsichtbar.
-        | NoticeNeutral -> "bg-text-muted/10", Badge.Neutral
+        | NoticeNeutral -> "bg-text-muted/10", Badge.Neutral, None
 
     Html.div [
         prop.role (if props.Tone = NoticeRed then "alert" else "status")
         prop.custom ("data-testid", "detail-notice")
         prop.className $"px-4 py-3 border-b {Borders.subtle} {surface}"
         prop.children [
-            Badge.view { Badge.defaultProps with Text = props.Badge; Variant = variant; Size = Badge.Small }
+            Badge.view { Badge.defaultProps with Text = props.Badge; Variant = variant; Size = Badge.Small; ClassName = badgeClass }
             Html.p [
                 prop.className $"mt-2 {FontSizes.xs} {Colors.textSecondary} leading-normal"
                 prop.text props.Reason
