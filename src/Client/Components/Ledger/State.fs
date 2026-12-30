@@ -913,9 +913,10 @@ let questionRereadAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView
     let seen = model.BrokenCalls
     fun result -> QuestionReread (entryId, seen, basis, result)
 
-/// Die Antwort des Neulesens der Karte im Durchgehen, gebunden wie `entryRefreshAnswer`.
+/// Die Antwort des Neulesens der Karte im Durchgehen, gebunden an die Karte selbst: die Liste dahinter kann schon einen
+/// neueren Stand haben.
 let reviewRefreshAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView option, string> -> Msg =
-    let basis = findEntry model entryId
+    let basis = reviewCardOf model |> Option.filter (fun card -> card.Id = entryId)
     let seen = model.BrokenCalls
     fun result -> ReviewEntryRefreshed (entryId, seen, basis, result)
 
@@ -1250,34 +1251,51 @@ let private afterBookingChange (change: BookingChange) (entryId: Guid) (model: M
         if shown || (known && (listStays || change = OnlyThisEntry)) then rereadEntry entryId model
     ]
 
-/// Der abgebrochene Einzelbefehl hinter dieser Antwort (ledger-y73w7): die Buchung und was er bewegt haben kann, wenn er doch
-/// ankam. Die eine Stelle dafür, ein weiterer Befehl gehört hierher. `None` als Folge: Rückfragen lesen auch nach einer
-/// Ablehnung neu (`rereadQuestion`). `model` ist der Stand vor der Antwort.
-let private brokenCallOf (model: Model) (msg: Msg) : (Guid * BookingChange option) option =
+/// Wie die Antwort auf einen Einzelbefehl ausging (ledger-y73w7).
+type private EntryAnswer =
+    /// Der Aufruf brach ab, die Änderung kann angekommen sein.
+    | AnswerLost
+    /// Der Server hatte nichts zu ändern.
+    | AnswerUnchanged
+    | AnswerKnown
+
+let private answerOf (unchanged: 'o -> bool) (result: Result<'o, CallFailure>) : EntryAnswer =
+    match result with
+    | Error (CallBroken _) -> AnswerLost
+    | Ok outcome when unchanged outcome -> AnswerUnchanged
+    | Ok _
+    | Error (CallRefused _) -> AnswerKnown
+
+/// Die Antwort auf einen Einzelbefehl (ledger-y73w7): die Buchung, was er bewegt haben kann, wenn er ankam, und der Ausgang.
+/// Die eine Stelle dafür, ein weiterer Befehl gehört hierher. `None` als Folge: Rückfragen lesen auch nach einer Ablehnung
+/// neu (`rereadQuestion`). `model` ist der Stand vor der Antwort.
+let private entryAnswerOf (model: Model) (msg: Msg) : (Guid * BookingChange option * EntryAnswer) option =
+    let categoryUnchanged (outcome: CategoryChangeOutcome) = outcome.Change = CategoryUnchanged
     match msg with
-    | ReviewMarkSet (entryId, _, Error (CallBroken _))
-    | SwipeReviewedDone (entryId, _, Error (CallBroken _))
-    | ReviewMarkRestored (entryId, _, Error (CallBroken _))
-    | MemoSet (entryId, Error (CallBroken _))
-    | MemoRestored (entryId, Error (CallBroken _))
-    | PayeeSet (entryId, Error (CallBroken _))
-    | PayeeRestored (entryId, Error (CallBroken _)) -> Some (entryId, Some OnlyThisEntry)
+    | ReviewMarkSet (entryId, _, result)
+    | SwipeReviewedDone (entryId, _, result)
+    | ReviewMarkRestored (entryId, _, result) ->
+        Some (entryId, Some OnlyThisEntry, answerOf (fun (o: ReviewMarkOutcome) -> o.Change = ReviewMarkUnchanged) result)
+    | MemoSet (entryId, result)
+    | MemoRestored (entryId, result) -> Some (entryId, Some OnlyThisEntry, answerOf (fun o -> o.MemoChange = MemoUnchanged) result)
+    | PayeeSet (entryId, result)
+    | PayeeRestored (entryId, result) -> Some (entryId, Some OnlyThisEntry, answerOf (fun o -> o.PayeeChange = PayeeUnchanged) result)
     // War die Buchung ein Übertrag, ging mit ihm die Gegenbuchung (`afterCategoryChange`).
-    | EntryCategorySet (entryId, _, Error (CallBroken _))
-    | EntryCategoryRestored (entryId, _, Error (CallBroken _)) ->
+    | EntryCategorySet (entryId, _, result)
+    | EntryCategoryRestored (entryId, _, result) ->
         let wasTransfer = findEntry model entryId |> Option.exists (fun e -> e.IsTransfer)
-        Some (entryId, Some (if wasTransfer then MoneyMoved else OnlyThisEntry))
-    | EntryTransferSet (entryId, _, _, Error (CallBroken _))
-    | SplitsSaved (entryId, _, Error (CallBroken _))
-    | SplitsRestored (entryId, _, Error (CallBroken _))
-    | SplitsWithAmountSaved (entryId, _, _, Error (CallBroken _))
-    | AmountSet (entryId, Error (CallBroken _))
-    | AmountRestored (entryId, Error (CallBroken _)) -> Some (entryId, Some MoneyMoved)
-    | CapturedDiscarded (entryId, Error (CallBroken _))
-    | EntryDeleteFinished (entryId, Error (CallBroken _))
-    | EntryRestoreFinished (entryId, Error (CallBroken _)) -> Some (entryId, Some EntriesMoved)
-    | QuestionAnswered (entryId, _, Error (CallBroken _)) -> Some (entryId, None)
-    | QuestionUndone (undo, Error (CallBroken _)) -> Some (undo.EntryId, None)
+        Some (entryId, Some (if wasTransfer then MoneyMoved else OnlyThisEntry), answerOf categoryUnchanged result)
+    | EntryTransferSet (entryId, _, _, result)
+    | SplitsSaved (entryId, _, result)
+    | SplitsRestored (entryId, _, result)
+    | SplitsWithAmountSaved (entryId, _, _, result) -> Some (entryId, Some MoneyMoved, answerOf categoryUnchanged result)
+    | AmountSet (entryId, result)
+    | AmountRestored (entryId, result) -> Some (entryId, Some MoneyMoved, answerOf (fun o -> o.AmountChange = AmountUnchanged) result)
+    | CapturedDiscarded (entryId, result)
+    | EntryDeleteFinished (entryId, result)
+    | EntryRestoreFinished (entryId, result) -> Some (entryId, Some EntriesMoved, answerOf (fun () -> false) result)
+    | QuestionAnswered (entryId, _, result) -> Some (entryId, None, answerOf (fun _ -> false) result)
+    | QuestionUndone (undo, result) -> Some (undo.EntryId, None, answerOf (fun _ -> false) result)
     | _ -> None
 
 /// Nach einem Abbruch lädt dasselbe wie nach einem Erfolg, die Buchung selbst immer: nur ihr Stand sagt, ob die Änderung
@@ -1298,7 +1316,7 @@ let private noteBrokenCall (entryId: Guid) (external: ExternalMsg) (model: Model
         UnclearSince = model.UnclearSince |> Map.add entryId nth
         UnclearFeedback =
             match external with
-            | PostFeedback note -> Some (entryId, note)
+            | PostFeedback note -> Some { EntryId = entryId; Note = note; Instead = None }
             | _ -> model.UnclearFeedback }
 
 /// Begann dieses Lesen (`seen`) nach dem letzten Abbruch an der Buchung?
@@ -1312,6 +1330,13 @@ let private afterCategoryChange (entryId: Guid) (outcome: CategoryChangeOutcome)
     | CategoryChanged, Some _ -> afterBookingChange MoneyMoved entryId model
     | CategoryChanged, None -> afterBookingChange OnlyThisEntry entryId model
 
+/// Hat der Befehl etwas geändert? Ein Abbruch kann angekommen sein und zählt wie eine Änderung (ledger-y73w7).
+let private mayHaveChanged (changed: 'o -> bool) (result: Result<'o, CallFailure>) : bool =
+    match result with
+    | Ok outcome -> changed outcome
+    | Error (CallBroken _) -> true
+    | Error (CallRefused _) -> false
+
 /// Kann diese Antwort die Zahl der zu prüfenden Buchungen geändert haben (ledger-q8a02)? Danach liest die Wurzel die Zahl
 /// der Seitenleiste neu, der Kopf nimmt sie im einzelnen Konto auch. Prüfvermerke zählen auch ohne Änderung: dann hat ein
 /// anderes Gerät geprüft, und die Zahl hier ist alt. Übertrag und Aufteilung können eine ungeprüfte Gegenbuchung anlegen
@@ -1319,39 +1344,27 @@ let private afterCategoryChange (entryId: Guid) (outcome: CategoryChangeOutcome)
 /// Antwort ordnet die Tabelle in `LedgerChangeFollowUpsTests` ein. Rein.
 let changesReviewStand (msg: Msg) : bool =
     match msg with
-    | ReviewMarkSet (_, _, Error (CallBroken _))
-    | SwipeReviewedDone (_, _, Error (CallBroken _))
-    | ReviewMarkRestored (_, _, Error (CallBroken _))
-    | EntryCategorySet (_, _, Error (CallBroken _))
-    | EntryCategoryRestored (_, _, Error (CallBroken _))
-    | EntryTransferSet (_, _, _, Error (CallBroken _))
-    | SplitsSaved (_, _, Error (CallBroken _))
-    | SplitsRestored (_, _, Error (CallBroken _))
-    | SplitsWithAmountSaved (_, _, _, Error (CallBroken _))
-    | CapturedDiscarded (_, Error (CallBroken _))
-    | EntryDeleteFinished (_, Error (CallBroken _))
-    | EntryRestoreFinished (_, Error (CallBroken _)) -> true
-    | ReviewMarkSet (_, _, Ok _)
-    | SwipeReviewedDone (_, _, Ok _)
-    | ReviewMarkRestored (_, _, Ok _)
+    | ReviewMarkSet (_, _, result)
+    | SwipeReviewedDone (_, _, result)
+    | ReviewMarkRestored (_, _, result) -> mayHaveChanged (fun _ -> true) result
+    | CapturedDiscarded (_, result)
+    | EntryDeleteFinished (_, result)
+    | EntryRestoreFinished (_, result) -> mayHaveChanged (fun () -> true) result
+    | EntryTransferSet (_, _, _, result)
+    | SplitsSaved (_, _, result)
+    | SplitsRestored (_, _, result)
+    | SplitsWithAmountSaved (_, _, _, result) -> mayHaveChanged (fun outcome -> outcome.Change = CategoryChanged) result
+    | EntryCategorySet (_, _, result)
+    | EntryCategoryRestored (_, _, result) ->
+        result |> mayHaveChanged (fun outcome -> outcome.Change = CategoryChanged && outcome.PreviousTransferAccountId.IsSome)
     | ReviewConfirmed (_, Ok _)
     | ReviewMarkBatchDone (Ok _)
     | ReviewMarkBatchRestored (_, Ok _)
     | CaptureSubmitted (Ok _)
-    | CapturedDiscarded (_, Ok ())
-    | EntryDeleteFinished (_, Ok ())
-    | EntryRestoreFinished (_, Ok ())
     | ReviewConfirmedNew (_, Ok ())
     | ReviewDiscarded (_, Ok ())
     | DiscardedDuplicateRestored (_, Ok ())
     | CounterpartTakeoverRevoked (_, Ok ()) -> true
-    | EntryTransferSet (_, _, _, Ok outcome)
-    | SplitsSaved (_, _, Ok outcome)
-    | SplitsRestored (_, _, Ok outcome)
-    | SplitsWithAmountSaved (_, _, _, Ok outcome) -> outcome.Change = CategoryChanged
-    | EntryCategorySet (_, _, Ok outcome)
-    | EntryCategoryRestored (_, _, Ok outcome) ->
-        outcome.Change = CategoryChanged && outcome.PreviousTransferAccountId.IsSome
     | _ -> false
 
 /// Hat diese Antwort Geld oder eine Kategorie geändert (ledger-k479r)? Kommt sie erst nach einem Seitenwechsel an, zeigen
@@ -1360,32 +1373,21 @@ let changesReviewStand (msg: Msg) : bool =
 /// ordnet die Tabelle in `LedgerChangeFollowUpsTests` ein. Rein.
 let changesBudgetStand (msg: Msg) : bool =
     match msg with
-    | EntryCategorySet (_, _, Error (CallBroken _))
-    | EntryCategoryRestored (_, _, Error (CallBroken _))
-    | EntryTransferSet (_, _, _, Error (CallBroken _))
-    | SplitsSaved (_, _, Error (CallBroken _))
-    | SplitsRestored (_, _, Error (CallBroken _))
-    | SplitsWithAmountSaved (_, _, _, Error (CallBroken _))
-    | AmountSet (_, Error (CallBroken _))
-    | AmountRestored (_, Error (CallBroken _))
-    | CapturedDiscarded (_, Error (CallBroken _))
-    | EntryDeleteFinished (_, Error (CallBroken _))
-    | EntryRestoreFinished (_, Error (CallBroken _)) -> true
-    | EntryCategorySet (_, _, Ok outcome)
-    | EntryCategoryRestored (_, _, Ok outcome)
-    | EntryTransferSet (_, _, _, Ok outcome)
-    | SplitsSaved (_, _, Ok outcome)
-    | SplitsRestored (_, _, Ok outcome)
-    | SplitsWithAmountSaved (_, _, _, Ok outcome) -> outcome.Change = CategoryChanged
-    | AmountSet (_, Ok outcome)
-    | AmountRestored (_, Ok outcome) -> outcome.AmountChange = AmountChanged
+    | EntryCategorySet (_, _, result)
+    | EntryCategoryRestored (_, _, result)
+    | EntryTransferSet (_, _, _, result)
+    | SplitsSaved (_, _, result)
+    | SplitsRestored (_, _, result)
+    | SplitsWithAmountSaved (_, _, _, result) -> mayHaveChanged (fun outcome -> outcome.Change = CategoryChanged) result
+    | AmountSet (_, result)
+    | AmountRestored (_, result) -> mayHaveChanged (fun outcome -> outcome.AmountChange = AmountChanged) result
+    | CapturedDiscarded (_, result)
+    | EntryDeleteFinished (_, result)
+    | EntryRestoreFinished (_, result) -> mayHaveChanged (fun () -> true) result
     | CategoryBatchDone (_, Ok outcome) -> not (List.isEmpty outcome.Changed)
     | CategoryBatchRestored results ->
         results |> List.exists (function (_, Ok outcome) -> not (List.isEmpty outcome.Changed) | _ -> false)
     | CaptureSubmitted (Ok _)
-    | CapturedDiscarded (_, Ok ())
-    | EntryDeleteFinished (_, Ok ())
-    | EntryRestoreFinished (_, Ok ())
     | ReviewConfirmedNew (_, Ok ())
     | ReviewDiscarded (_, Ok ())
     | DiscardedDuplicateRestored (_, Ok ())
@@ -2125,12 +2127,9 @@ let endsDeletedRow (msg: Msg) : bool =
 /// `DetailFor` stehen. Das Kassenbuch schließt darüber das Detail (`closeDetail`), das Durchgehen „Details“, wo die
 /// Karte `DetailFor` bleibt (ledger-hme9k).
 let clearDetailEdits (model: Model) : Model =
-    { model with
+    { closeFieldEdits model with
         History = NotAsked
         HistoryOpenFor = None
-        MemoEdit = None
-        AmountEdit = None
-        PayeeEdit = None
         DeleteFailure = None }
 
 /// Schließt das Detail samt allem, was daran hängt: Historie, Sheet "Notiz" und Sheet "Betrag".
@@ -2238,30 +2237,17 @@ let payeeEditOpenable (model: Model) (entry: LedgerEntryView) : bool =
 let payeeShowAllClosesDetail (model: Model) : bool =
     model.DetailFor.IsSome && model.DetailForm = DetailSheet && model.Review.IsNone
 
-/// Steht an der Buchung noch ein unklarer Ausgang, oder blieb sein Hinweis beim Schließen von Memo oder Betrag zurück?
-let private standsUnclear (entryId: Guid) (model: Model) : bool =
-    model.UnclearSince.ContainsKey entryId
-    || (match model.MemoRows |> Map.tryFind entryId with
-        | Some (MemoCommandFailed line) -> FailureLine.isUnclear line
-        | _ -> false)
-    || (match model.AmountRows |> Map.tryFind entryId with
-        | Some (AmountCommandFailed line) -> FailureLine.isUnclear line
-        | _ -> false)
-
 /// Öffnet das Detail. Ist ein Ausgang an der Buchung noch unklar (das Lesen scheiterte), liest es sie gleich neu.
 let private showDetail (entry: LedgerEntryView) (model: Model) : Model * Cmd<Msg> =
-    { model with
+    { closeFieldEdits model with
         DetailFor = Some entry
         FocusedRow = Some entry.Id
         History = Loading
         HistoryOpenFor = None
-        MemoEdit = None
-        AmountEdit = None
-        PayeeEdit = None
         DeleteFailure = None },
     Cmd.batch [
         Cmd.ofMsg (LoadHistory entry.Id)
-        if standsUnclear entry.Id model then Cmd.ofMsg (RunRefreshEntry entry.Id)
+        if model.UnclearSince.ContainsKey entry.Id then Cmd.ofMsg (RunRefreshEntry entry.Id)
     ]
 
 /// Folgt ein offenes Panel der Markierung? Zeigt es eine andere Buchung als die markierte
@@ -2596,12 +2582,18 @@ let private withFilteredOutPlaced (greyed: Set<Guid>) (shown: LedgerEntryView li
     |> List.rev
     |> List.fold place fresh
 
+/// Bietet diese Meldung das Wiederherstellen einer gelöschten Buchung an?
+let private offersRestore (note: FeedbackNote) : bool =
+    match note.Act with
+    | Some { Kind = UndoDeleteEntry _ } -> true
+    | _ -> false
+
 /// Der Stand dieser Buchung ist gelesen (ledger-y73w7). Begann das Lesen nach ihrem letzten Abbruch, gehen ihre gelben
 /// Hinweise, ohne eigene Meldung: man sieht es am Wert. Stehen bleibt der Hinweis in einer offenen Eingabe (Memo, Betrag,
 /// Payee, Aufteilung) und die Zeile im Durchgehen. Bei „Fragen an dich“ räumt `settleQuestionWalk` die Rückfrage auf. Steht
 /// die Buchung nach einem unklaren Wiederherstellen wieder da, endet ihre Zeile am Platz, sonst zeigt sie wieder „gelöscht“.
 let private settleUnclear (seen: int) (entryId: Guid) (fresh: LedgerEntryView option) (model: Model) : Model =
-    if not (standsUnclear entryId model) || (model.UnclearSince.ContainsKey entryId && not (readsAfterBreak seen entryId model)) then
+    if not (readsAfterBreak seen entryId model) then
         model
     else
         let without (isUnclear: 'row -> bool) (rows: Map<Guid, 'row>) =
@@ -2613,6 +2605,12 @@ let private settleUnclear (seen: int) (entryId: Guid) (fresh: LedgerEntryView op
         let cleared =
             { model with
                 UnclearSince = model.UnclearSince |> Map.remove entryId
+                UnclearFeedback =
+                    // Blieb die Buchung nach einem unklaren Wiederherstellen gelöscht, trägt nur die Meldung „Rückgängig“.
+                    match model.UnclearFeedback, fresh with
+                    | Some unclear, Some entry when unclear.EntryId = entryId && entry.Removal.IsSome && offersRestore unclear.Note ->
+                        Some { unclear with Instead = Some (entryDeletedFeedback entry.Payee entryId) }
+                    | other, _ -> other
                 ReviewMarkRows =
                     model.ReviewMarkRows |> without (function ReviewMarkCommandFailed line -> FailureLine.isUnclear line | _ -> false)
                 CategoryRows =
@@ -2640,7 +2638,7 @@ let private settleUnclear (seen: int) (entryId: Guid) (fresh: LedgerEntryView op
 let private settleListRead (entries: LedgerEntryView list) (model: Model) : Model =
     (model, entries)
     ||> List.fold (fun m entry ->
-        if standsUnclear entry.Id m && not (isReviewCard m entry.Id) then settleUnclear m.ListReadSeen entry.Id (Some entry) m else m)
+        if m.UnclearSince.ContainsKey entry.Id && not (isReviewCard m entry.Id) then settleUnclear m.ListReadSeen entry.Id (Some entry) m else m)
 
 /// Trägt die Antwort eines Nachladens im Hintergrund ein (ledger-ct3cx). Die Zeilen stehen in der
 /// Reihenfolge des Servers: geänderte mit neuem Stand, gelöschte und nicht mehr passende fehlen, neue
@@ -4588,10 +4586,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cleared = clearRow (awaited |> Option.map snd |> Option.defaultValue model)
         match model.PayeeEdit, awaited with
         | Some edit, _ when edit.PayeeEntryId = entryId ->
-            let problem =
-                if FailureLine.isUnclear line then FieldProblem.Unclear (FailureLine.sentence line)
-                else FieldProblem.Refused line.Reason
-            { cleared with PayeeEdit = Some { edit with PayeeFieldError = Some problem } }, Cmd.none, NoOp
+            { cleared with PayeeEdit = Some { edit with PayeeFieldError = Some (failureAtField (fun l -> l.Reason) line) } },
+            Cmd.none,
+            NoOp
         // Die Auswahl über der Karte ist zu: in der Zeile mit „Erneut“ statt Toast (ledger-pz5wv).
         | _, Some (AwaitPayee (_, payee), _) ->
             let last = reviewLastFor cleared entryId LastPayeeChanged (failedLastOutcome line) (Some (LastRetry (RetryPayee (entryId, payee))))
@@ -5898,7 +5895,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 match basis with
                 | Some before ->
                     let question = if rowBusy QuestionLock model entryId then before.OpenQuestion else entry.OpenQuestion
-                    let changed = changeEntry before { entry with OpenQuestion = before.OpenQuestion } model
+                    // Summe und Filter zählen ab der Zeile der Liste, sie kann neuer sein als die Karte.
+                    let listed = findEntry model entryId |> Option.defaultValue before
+                    let changed = changeEntry listed { entry with OpenQuestion = before.OpenQuestion } model
                     let reread = setQuestion entryId question changed
                     let settled = settleUnclear seen entryId fresh reread
                     settled, Cmd.batch [ recountAfterReread model reread; reloadsAfterUnclear entryId before entry model settled ], NoOp
@@ -6498,13 +6497,20 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model
     // Brach ein Einzelbefehl ab, kann seine Änderung angekommen sein: BB merkt es und liest neu (ledger-y73w7).
+    // Jede weitere Antwort zu einer Buchung mit unklarem Stand liest sie ebenso: „unverändert“ heißt dann, dass der erste
+    // Versuch ankam, und ein laufendes Lesen gilt nicht mehr, wenn die Antwort die Buchung geändert hat. Zur Rückfrage bei
+    // „Fragen an dich“ nicht: dort räumt `settleQuestionWalk` auf.
     let model', cmd =
-        match brokenCallOf model msg with
-        | Some (entryId, change) ->
+        match entryAnswerOf model msg with
+        | Some (entryId, change, AnswerLost) ->
             let noted = noteBrokenCall entryId external model'
             noted,
             Cmd.batch [ cmd; (match change with Some change -> afterBrokenCall change entryId noted | None -> Cmd.none) ]
-        | None -> model', cmd
+        | Some (entryId, Some change, AnswerUnchanged) when model'.UnclearSince.ContainsKey entryId ->
+            model', Cmd.batch [ cmd; afterBrokenCall change entryId model' ]
+        | Some (entryId, change, _) when model'.UnclearSince.ContainsKey entryId && (change.IsSome || not (isQuestionWalk model')) ->
+            model', Cmd.batch [ cmd; rereadEntry entryId model' ]
+        | _ -> model', cmd
     let model', cmd =
         let settled, settledCmd = settleQuestionWalk msg model'
         settled, Cmd.batch [ cmd; settledCmd ]
@@ -6665,10 +6671,10 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Die gelbe Meldung in Leiste oder Toast geht mit dem Hinweis an der Buchung.
     let model', external =
         match model'.UnclearFeedback with
-        | Some (entryId, note) when not (model'.UnclearSince.ContainsKey entryId) ->
+        | Some unclear when not (model'.UnclearSince.ContainsKey unclear.EntryId) ->
             { model' with UnclearFeedback = None },
             (match external with
-             | NoOp -> WithdrawFeedback note
+             | NoOp -> WithdrawFeedback (unclear.Note, unclear.Instead)
              | other -> other)
         | _ -> model', external
     let detailId = model'.DetailFor |> Option.map (fun d -> d.Id)

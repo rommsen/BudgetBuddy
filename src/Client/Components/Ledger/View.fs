@@ -1306,11 +1306,6 @@ let detailDeleteVisible (entry: LedgerEntryView) : bool =
 let deleteFailureFor (model: Model) (entry: LedgerEntryView) : FailureLine option =
     model.DeleteFailure |> Option.filter (fun (id, _) -> id = entry.Id) |> Option.map snd
 
-/// Ein gescheiterter Befehl als Meldung an einem Feld: abgelehnt nur der Grund oder mit `refusedText`, unklar der ganze Satz.
-let failureAtField (refusedText: FailureLine -> string) (line: FailureLine) : ErrorDisplay.FieldProblem =
-    if FailureLine.isUnclear line then ErrorDisplay.FieldProblem.Unclear (FailureLine.sentence line)
-    else ErrorDisplay.FieldProblem.Refused (refusedText line)
-
 /// Ein gescheitertes Speichern als Zeile über dem Fuß eines Sheets (`Feedback.sheetLine`), nach einer Ablehnung mit
 /// `refused` vorne. Rein.
 let failureSheetLine (refused: string) (line: FailureLine) : Feedback.Message =

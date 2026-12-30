@@ -231,6 +231,8 @@ let rec private serve (server: Server) (sent: Msg list) (model: Model) : Model *
             match msg with
             | RunRefreshEntry entryId when entryIs entryId ->
                 answer (Components.Ledger.State.entryRefreshAnswer model entryId (answerWith server (Some server.Stored)))
+            | RunRereadQuestion entryId when entryIs entryId ->
+                answer (Components.Ledger.State.questionRereadAnswer model entryId (answerWith server (Some server.Stored)))
             | RunReviewRefresh entryId when entryIs entryId ->
                 answer (Components.Ledger.State.reviewRefreshAnswer model entryId (answerWith server (Some server.Stored)))
             | RefreshEntries -> answer RefreshEntries
@@ -254,7 +256,7 @@ let private breaks (command: Command) (stored: LedgerEntryView) (model: Model) :
 let private arrived (command: Command) (entry: LedgerEntryView) : LedgerEntryView =
     match command.Name with
     | "Geprüft" | "Geprüft per Wisch" -> { entry with NeedsReview = false }
-    | "Geprüft Rückgängig" -> { entry with NeedsReview = true }
+    | "Geprüft Rückgängig" | "Als ungeprüft markieren" -> { entry with NeedsReview = true }
     | "Kategorie" | "Kategorie Rückgängig" -> { entry with CategoryId = Some homeId; CategoryName = Some "Haushalt" }
     | "Übertrag" | "Übertrag Rückgängig" -> { entry with IsTransfer = true; TransferAccountId = Some toB; CategoryId = None }
     | "Memo" | "Memo Rückgängig" -> { entry with Memo = Some "Grillfest" }
@@ -264,6 +266,20 @@ let private arrived (command: Command) (entry: LedgerEntryView) : LedgerEntryVie
     | "Aufteilung Rückgängig" -> { entry with Splits = [] }
     | "Löschen" | "Anlegen Rückgängig" -> { entry with Removal = Some RemovedDeleted }
     | _ -> entry
+
+/// Die Buchung vor dem Befehl, so dass seine Änderung an ihr zu sehen ist.
+let private startOf (command: Command) : LedgerEntryView =
+    match command.Name with
+    | "Geprüft Rückgängig" | "Als ungeprüft markieren" -> { row with NeedsReview = false }
+    | "Aufteilung Rückgängig" -> { row with Splits = lines; CategoryId = None; CategoryName = None }
+    | _ -> row
+
+/// Das Modell mit diesem Stand der ersten Buchung in Liste und Detail.
+let private withStart (command: Command) (model: Model) : Model =
+    let start = startOf command
+    { model with
+        Entries = model.Entries |> RemoteData.map (List.map (fun e -> if e.Id = id then start else e))
+        DetailFor = model.DetailFor |> Option.map (fun _ -> start) }
 
 /// Der Stand der ersten Buchung in der Liste und im Detail.
 let private rowsShown (model: Model) : LedgerEntryView list =
@@ -284,7 +300,7 @@ let toneTests =
             testCase $"{command.Name}: abgelehnt steht rot da, mit dem Grund des Servers" <| fun () ->
                 for name, model in [ "Detail offen", inDetail (); "Detail zu", listed () ] do
                     let hints = refusedHints model (command.Answer refused)
-                    if name = "Detail offen" || command.Name <> "Löschen" then Expect.isNonEmpty hints $"{name}: ein Hinweis"
+                    Expect.isNonEmpty hints $"{name}: ein Hinweis"
                     for tone, text in hints do
                         Expect.equal tone FeedbackError $"{name}: rot, {text}"
                         Expect.stringContains text "Geht nicht" $"{name}: der Grund"
@@ -292,7 +308,7 @@ let toneTests =
             testCase $"{command.Name}: abgebrochen steht gelb da, was unklar ist und warum" <| fun () ->
                 for name, model in [ "Detail offen", inDetail (); "Detail zu", listed () ] do
                     let hints = refusedHints model (command.Answer broken)
-                    if name = "Detail offen" || command.Name <> "Löschen" then Expect.isNonEmpty hints $"{name}: ein Hinweis"
+                    Expect.isNonEmpty hints $"{name}: ein Hinweis"
                     for tone, text in hints do
                         Expect.equal (tone, text) (FeedbackWarning, unclearSentence command) name
 
@@ -304,6 +320,10 @@ let toneTests =
                     let money = [ LoadBalances; RefreshEntries; LoadCategories ]
                     let expected = match command.Reads with Money -> money | EntryOnly -> []
                     Expect.equal (money |> List.filter (fun m -> List.contains m sent)) expected $"{name}: Kontostände, Liste, Kategorien"
+                    let withHistory = { model with DetailFor = Some row; History = Loading }
+                    if name = "Detail offen" then
+                        let _, sent, _ = run (command.Answer broken) withHistory
+                        Expect.contains sent (LoadHistory id) $"{name}: die Historie"
                     let _, sent, _ = run (command.Answer refused) model
                     Expect.isEmpty sent $"{name}: abgelehnt liest nichts"
 
@@ -406,18 +426,23 @@ let rereadTests =
         for command in commands do
             // Orakel: der Stand am Server, einmal mit und einmal ohne die Änderung.
             testCase $"{command.Name}: der gelbe Hinweis geht mit dem Lesen, die Buchung zeigt den Stand des Servers" <| fun () ->
-                for place, model in [ "Detail offen", inDetail (); "Detail zu", listed () ] do
-                    for came, stored in [ "angekommen", arrived command row; "nicht angekommen", row ] do
+                let start = startOf command
+                // „Löschen Rückgängig“ hat einen eigenen Test: die gelöschte Buchung steht nicht in der Liste.
+                if command.Name <> "Löschen Rückgängig" then Expect.notEqual (arrived command start) start "die Änderung ist zu sehen"
+                for place, model in [ "Detail offen", withStart command (inDetail ()); "Detail zu", withStart command (listed ()) ] do
+                    for came, stored in [ "angekommen", arrived command start; "nicht angekommen", start ] do
                         let where = $"{place}, {came}"
                         let after, externals = breaks command stored model
                         Expect.isEmpty (shown after |> List.filter (fun (tone, _) -> tone <> FeedbackInfo)) $"{where}: kein Hinweis mehr"
                         for entry in rowsShown after do
                             Expect.equal entry stored $"{where}: Stand des Servers"
-                        if stored.Removal.IsNone then
-                            Expect.equal (after.Entries |> RemoteData.withDefault [] |> List.filter (fun e -> e.Id = id)) [ stored ] $"{where}: in der Liste"
+                        Expect.equal
+                            (after.Entries |> RemoteData.withDefault [] |> List.filter (fun e -> e.Id = id))
+                            (if stored.Removal.IsNone then [ stored ] else [])
+                            $"{where}: in der Liste"
                         // Die Meldung in Leiste oder Toast geht mit.
                         match externals |> List.choose (function PostFeedback note -> Some note | _ -> None) with
-                        | [ note ] -> Expect.contains externals (WithdrawFeedback note) $"{where}: die Meldung geht"
+                        | [ note ] -> Expect.contains externals (WithdrawFeedback (note, None)) $"{where}: die Meldung geht"
                         | [] -> ()
                         | more -> failtestf "%s: höchstens eine Meldung, waren %A" where more
 
@@ -462,6 +487,83 @@ let rereadTests =
             let second = first |> step (MemoSet (id, Error broken))
             Expect.equal (second |> step reading |> shown |> List.length) 2 "beide stehen noch"
             Expect.isEmpty (second |> step (Components.Ledger.State.entryRefreshAnswer second id (Ok (Some row))) |> shown) "das spätere Lesen räumt beide auf"
+
+        testCase "Im Durchgehen mit offenen „Details“ geht der Hinweis mit dem Lesen der Karte, ein früheres Lesen zählt nicht" <| fun () ->
+            for name in [ "Kategorie"; "Memo"; "Betrag"; "Übertrag"; "Payee" ] do
+                let command = commandNamed name
+                let card = onCard () |> step ReviewShowDetails
+                let before = Components.Ledger.State.reviewRefreshAnswer card id (Ok (Some row))
+                let broke, sent, _ = run (command.Answer broken) card
+                Expect.isNonEmpty (shown broke) $"{name}: steht"
+                Expect.equal (broke |> step before |> shown) (shown broke) $"{name}: das frühere Lesen lässt ihn stehen"
+                let after, _, _ = serve { Stored = arrived command row; Reads = true } sent broke
+                Expect.isEmpty (shown after) $"{name}: weg"
+                Expect.equal (reviewCardOf after) (Some (arrived command row)) $"{name}: Stand des Servers"
+
+        testCase "Die Rückfrage ohne Antwort: der gelbe Hinweis geht mit dem Lesen, samt Meldung" <| fun () ->
+            let undo : QuestionUndo = { EntryId = id; ExpectedQuestionId = None; PreviousQuestionId = None }
+            for name, lost in [ "Fragen", QuestionAnswered (id, AskUser lenaUser, Error broken); "Rückgängig", QuestionUndone (undo, Error broken) ] do
+                for place, model in [ "Detail offen", inDetail (); "Detail zu", listed () ] do
+                    let broke, sent, external = run lost model
+                    let after, _, externals = serve { Stored = row; Reads = true } sent broke
+                    Expect.isNonEmpty (shown broke) $"{name}, {place}: steht"
+                    Expect.isEmpty (shown after) $"{name}, {place}: weg"
+                    match external with
+                    | PostFeedback note -> Expect.contains externals (WithdrawFeedback (note, None)) $"{name}, {place}: die Meldung geht"
+                    | _ -> ()
+
+        // Bug aus dem Review zu ledger-y73w7: das Lesen scheiterte mit, der zweite Versuch meldet „unverändert“, und das
+        // Feld zeigte ohne Hinweis den alten Wert.
+        testCase "Meldet der zweite Versuch „unverändert“, weil der erste ankam, liest BB die Buchung neu" <| fun () ->
+            let same : CategoryChangeOutcome =
+                { Previous = None; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None
+                  ChangedEntries = None }
+            let sameMemo : MemoOutcome = { PreviousMemo = Some "Grillfest"; CurrentMemo = Some "Grillfest"; MemoChange = MemoUnchanged }
+            let sameAmount : AmountOutcome =
+                { PreviousAmount = eur -45m; CurrentAmount = eur -45m; AmountChange = AmountUnchanged; CounterpartEntryId = None }
+            for name, second in
+                [ "Kategorie", EntryCategorySet (id, Some home.CategoryId, Ok same)
+                  "Übertrag", EntryTransferSet (id, toB, false, Ok same)
+                  "Memo", MemoSet (id, Ok sameMemo)
+                  "Betrag", AmountSet (id, Ok sameAmount)
+                  "Aufteilung", SplitsSaved (id, lines, Ok same)
+                  "Aufteilung mit Betrag", SplitsWithAmountSaved (id, lines, eur -10m, Ok same) ] do
+                let command = commandNamed name
+                for place, model in [ "Detail", inDetail (); "Karte", onCard () ] do
+                    let broke, sent, _ = run (command.Answer broken) model
+                    let failed, _, _ = serve { Stored = row; Reads = false } sent broke
+                    let again, sent, _ = run second failed
+                    if command.Reads = Money then Expect.containsAll sent [ LoadBalances; LoadCategories ] $"{name}, {place}: auch das Geld"
+                    let after, _, _ = serve { Stored = arrived command row; Reads = true } sent again
+                    let now = if place = "Karte" then reviewCardOf after |> Option.toList else rowsShown after |> List.distinct
+                    Expect.equal now [ arrived command row ] $"{name}, {place}: Stand des Servers"
+                    Expect.isEmpty (shown after) $"{name}, {place}: ohne Hinweis"
+
+        // Bug aus dem Review zu ledger-y73w7: die Karte änderte sich während des Lesens, die Antwort fiel still weg.
+        testCase "Ändert ein anderer Befehl die Karte während des Lesens, liest BB sie danach noch einmal" <| fun () ->
+            let command = commandNamed "Kategorie"
+            let broke, _, _ = run (command.Answer broken) (onCard ())
+            let reading = Components.Ledger.State.reviewRefreshAnswer broke id (Ok (Some (arrived command row)))
+            let payee : PayeeOutcome = { PreviousPayee = row.Payee; CurrentPayee = Some "Rewe"; PayeeChange = PayeeChanged }
+            let changed, sent, _ = run (PayeeSet (id, Ok payee)) broke
+            let late = step reading changed
+            let stored = { arrived command row with Payee = Some "Rewe" }
+            let after, _, _ = serve { Stored = stored; Reads = true } sent late
+            Expect.equal (reviewCardOf after) (Some stored) "Kategorie und Payee vom Server"
+
+        // Bug aus dem Review zu ledger-y73w7: mit der gelben Meldung verschwand das einzige „Rückgängig“.
+        testCase "Blieb die Buchung nach einem unklaren Wiederherstellen gelöscht, bietet die Meldung wieder „Rückgängig“ an" <| fun () ->
+            let model = { listed () with Entries = Success [ other ] }
+            let broke, sent, external = run (EntryRestoreFinished (id, Error broken)) model
+            let posted = match external with PostFeedback note -> note | other -> failtestf "Meldung erwartet, war %A" other
+            let instead (stored: LedgerEntryView) =
+                let _, _, externals = serve { Stored = stored; Reads = true } sent broke
+                externals |> List.choose (function WithdrawFeedback (note, instead) when note = posted -> Some instead | _ -> None)
+            Expect.equal
+                (instead { row with Removal = Some RemovedDeleted })
+                [ Some (Components.Ledger.State.entryDeletedFeedback row.Payee id) ]
+                "gelöscht, mit Rückgängig"
+            Expect.equal (instead row) [ None ] "wieder da: die Meldung geht"
 
         testCase "Eine Ablehnung bleibt beim Neulesen stehen" <| fun () ->
             let refusedMemo = listed () |> step (MemoSet (id, Error refused)) |> step (EntryDeleteFinished (id, Error broken))
@@ -560,8 +662,13 @@ let draftTests =
             Expect.isEmpty (shown again) "beim Speichern weg"
             Expect.isEmpty (broke |> step CancelMemoEdit |> shown) "beim Abbrechen weg"
             let amount = inDetail () |> step (OpenAmountEdit id) |> step (AmountDraftChanged "45") |> step (AmountSet (id, Error broken))
-            let _, sent, _ = run (StartSaveAmount id) amount
+            let again, sent, _ = run (StartSaveAmount id) amount
             Expect.isTrue (sent |> List.exists (function RunSetAmount _ -> true | _ -> false)) "auch der Betrag"
+            Expect.isEmpty (shown again) "beim Betrag weg"
+            let payee = { inDetail () with PayeeEdit = Some { PayeeEntryId = id; PayeeFieldError = None } } |> step (PayeeSet (id, Error broken))
+            let again, sent, _ = run (StartSavePayee (id, Some "Rewe")) payee
+            Expect.equal sent [ RunSetPayee (id, Some "Rewe") ] "auch der Payee"
+            Expect.isEmpty (shown again) "beim Payee weg"
 
         testCase "Kam die Änderung an, schließt „Speichern“ den Editor ohne Aufruf und ohne Hinweis" <| fun () ->
             let memo = inDetail () |> step (StartMemoEdit id) |> step (MemoEditChanged "Grillfest")
@@ -583,14 +690,17 @@ let draftTests =
             Expect.isSome opened.SplitEditor "die Aufteilung ist offen"
             Expect.isEmpty (shown opened) "kein Hinweis"
 
-        testCase "Schließt das Detail mit offenem Memo, räumt das nächste Öffnen den Hinweis auf" <| fun () ->
+        testCase "Schließt das Detail mit offenem Memo, steht der geklärte Hinweis beim nächsten Öffnen nicht mehr da" <| fun () ->
             let broke, sent, _ =
                 inDetail () |> step (StartMemoEdit id) |> step (MemoEditChanged "Grillfest") |> run (MemoSet (id, Error broken))
             let read, _, _ = serve { Stored = row; Reads = true } sent broke
-            let closed = { read with DetailFor = None; MemoEdit = None }
-            let opened, sent, _ = run (OpenDetail row) closed
-            let after, _, _ = serve { Stored = row; Reads = true } sent opened
-            Expect.isEmpty (shown after) "weg"
+            for name, close in [ "geschlossen", CloseDetail; "andere Buchung", OpenDetail other ] do
+                // „Schließen“ mit offenem Memo beendet erst das Memo, deshalb der Weg an `CloseDetail` direkt.
+                let left = step close read
+                let opened, sent, _ = run (OpenDetail row) left
+                Expect.isEmpty (shown opened) $"{name}: schon beim Öffnen weg"
+                Expect.isFalse (sent |> List.contains (RunRefreshEntry id)) $"{name}: der Stand ist bekannt"
+            Expect.isEmpty (shown (dropEntryInput read)) "auch nach „Ansehen“"
     ]
 
 [<Tests>]
@@ -602,9 +712,26 @@ let withdrawTests =
             let note = FailureLine.note (undoFailureLine "die Buchung zurückgenommen ist" broken)
             let posted = State.update (State.ShowFeedback (FeedbackSlot.ofNote (Guid.NewGuid()) note)) root |> fst
             Expect.isSome posted.Feedback "steht"
-            Expect.isNone (State.update (State.WithdrawFeedback note) posted |> fst).Feedback "weg"
+            Expect.isNone (State.update (State.WithdrawFeedback (note, None)) posted |> fst).Feedback "weg"
             let newer = State.update (State.ShowToast ("Geprüft", ToastSuccess)) posted |> fst
-            Expect.isSome (State.update (State.WithdrawFeedback note) newer |> fst).Feedback "die neuere bleibt"
+            Expect.isSome (State.update (State.WithdrawFeedback (note, None)) newer |> fst).Feedback "die neuere bleibt"
+            let deleted = Components.Ledger.State.entryDeletedFeedback row.Payee id
+            let replaced = State.update (State.WithdrawFeedback (note, Some deleted)) posted |> fst
+            Expect.isTrue (replaced.Feedback |> Option.exists (FeedbackSlot.shows deleted)) "ersetzt"
+            Expect.equal (State.update (State.WithdrawFeedback (note, Some deleted)) newer |> fst).Feedback newer.Feedback "die neuere bleibt auch dann"
+
+        testCase "Vom Abbruch auf der Seite bis zur Wurzel: die Meldung steht und geht mit dem Lesen" <| fun () ->
+            // Führt die Nachricht und ihre Folgen aus, soweit sie den Meldungsplatz betreffen.
+            let send (msg: Msg) (root: State.Model) =
+                let next, cmd = State.update (State.LedgerMsg msg) root
+                dispatched cmd
+                |> List.choose (function State.ShowFeedback _ | State.WithdrawFeedback _ as m -> Some m | _ -> None)
+                |> List.fold (fun m msg -> State.update msg m |> fst) next
+            let root = { RootModelFixture.rootModel Ledger with Ledger = listed () }
+            let broke = send (CapturedDiscarded (id, Error broken)) root
+            Expect.isSome broke.Feedback "steht"
+            let read = send (Components.Ledger.State.entryRefreshAnswer broke.Ledger id (Ok (Some row))) broke
+            Expect.isNone read.Feedback "weg"
 
         testCase "Der Toast am PC zeigt den ganzen Satz" <| fun () ->
             let note = FailureLine.note (undoFailureLine "die Buchung zurückgenommen ist" broken)

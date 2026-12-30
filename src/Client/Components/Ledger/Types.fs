@@ -532,6 +532,11 @@ type ReviewMarkRowState =
 /// Das Wort im Badge der gelben Leiste und des Hinweises an der Zeile nach einem Abbruch (ledger-y73w7).
 let unclearHintTitle = "Unklar"
 
+/// Ein gescheiterter Befehl als Meldung an einem Feld: abgelehnt nur der Grund oder mit `refusedText`, unklar der ganze Satz.
+let failureAtField (refusedText: FailureLine -> string) (line: FailureLine) : Client.DesignSystem.ErrorDisplay.FieldProblem =
+    if FailureLine.isUnclear line then Client.DesignSystem.ErrorDisplay.FieldProblem.Unclear (FailureLine.sentence line)
+    else Client.DesignSystem.ErrorDisplay.FieldProblem.Refused (refusedText line)
+
 /// Der Hinweis an der Zeile und in der Leiste des Details zu einem gescheiterten Befehl: abgelehnt rot unter `refused`,
 /// abgebrochen gelb unter „Unklar“ mit dem ganzen Satz. Rein.
 let private commandHint (refused: string) (line: FailureLine) : FailureLine =
@@ -2020,6 +2025,14 @@ type CaptureQuestion =
     /// Sprung über `#/ledger/entry/<id>`. `PendingRouteEntry` hält die Route, solange die Frage offen ist.
     | DetailFromRoute of LedgerEntryView
 
+/// Die gelbe Meldung zu einer Buchung mit unklarem Stand (ledger-y73w7).
+type UnclearFeedback = {
+    EntryId: Guid
+    Note: FeedbackNote
+    /// Was nach dem Neulesen an ihrer Stelle steht, `None`: nichts.
+    Instead: FeedbackNote option
+}
+
 type Model = {
     /// Die Konten samt Vorauswahl des Servers.
     Accounts: RemoteData<LedgerAccountsView>
@@ -2438,7 +2451,7 @@ type Model = {
     ListReadSeen: int
     /// Die gelbe Meldung am einen Meldungsplatz zu einer Buchung mit unklarem Stand. Sie geht mit dem Hinweis
     /// (`WithdrawFeedback`).
-    UnclearFeedback: (Guid * FeedbackNote) option
+    UnclearFeedback: UnclearFeedback option
 
     /// Zählt jede Summenabfrage (`RunRefreshTotals`) und jede lokale Fortschreibung von Trefferzahl oder Summe
     /// (ledger-mmh7k). Die Antwort einer Summenabfrage trägt die Zahl ihres Starts; nur die Antwort der zuletzt
@@ -2565,9 +2578,30 @@ let inputHeldTitle (model: Model) : string option =
     elif model.PayeeEdit.IsSome then Some "Erst den Payee speichern oder abbrechen"
     else None
 
+/// Schließt Memo, Betrag und Payee ohne Speichern. Ist die Buchung seit dem Abbruch gelesen, blieb ihr gelber Hinweis nur
+/// für die offene Eingabe stehen und geht mit ihr (ledger-y73w7). Rein.
+let closeFieldEdits (model: Model) : Model =
+    let withoutSettled (entryId: Guid option) (isUnclear: 'row -> bool) (rows: Map<Guid, 'row>) =
+        match entryId with
+        | Some id when not (model.UnclearSince.ContainsKey id) && rows |> Map.tryFind id |> Option.exists isUnclear -> rows |> Map.remove id
+        | _ -> rows
+    { model with
+        MemoEdit = None
+        AmountEdit = None
+        PayeeEdit = None
+        MemoRows =
+            model.MemoRows
+            |> withoutSettled
+                (model.MemoEdit |> Option.map (fun e -> e.MemoEntryId))
+                (function MemoCommandFailed line -> FailureLine.isUnclear line | _ -> false)
+        AmountRows =
+            model.AmountRows
+            |> withoutSettled
+                (model.AmountEdit |> Option.map (fun e -> e.AmountEntryId))
+                (function AmountCommandFailed line -> FailureLine.isUnclear line | _ -> false) }
+
 /// Verwirft jede offene Eingabe an der Buchung („Ansehen“ an der Meldung „Seite nicht gewechselt“). Rein.
-let dropEntryInput (model: Model) : Model =
-    { model with MemoEdit = None; AmountEdit = None; PayeeEdit = None; SplitEditor = None }
+let dropEntryInput (model: Model) : Model = { closeFieldEdits model with SplitEditor = None }
 
 /// Hält etwas die Karte dieser Buchung fest, sodass „Später“ und „Passt“ nichts tun? Eine offene Eingabe (am PC im Panel
 /// daneben, ledger-qbt3r) oder ein laufender Aufruf der Gruppe Kategorie zur Buchung: ein Kartenwechsel verwürfe den Entwurf
@@ -3920,8 +3954,9 @@ type ExternalMsg =
     | ShowToastWithAction of string * ToastType * ToastAction
     /// Eine Meldung mit getrennter Aktion und Detail für den einen Meldungsplatz (ledger-gwr9j, ADR 0098).
     | PostFeedback of FeedbackNote
-    /// Nimmt genau diese Meldung wieder weg, wenn sie noch dasteht: der unklare Stand ist neu gelesen (ledger-y73w7).
-    | WithdrawFeedback of FeedbackNote
+    /// Nimmt genau diese Meldung wieder weg, wenn sie noch dasteht, oder ersetzt sie durch `instead`: der unklare Stand ist
+    /// neu gelesen (ledger-y73w7).
+    | WithdrawFeedback of FeedbackNote * instead: FeedbackNote option
     /// Das Durchgehen ist zu Ende oder wird verlassen: zurück zur Übersicht (ledger-v6s7c).
     | LeaveReview
     /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Das Memo braucht

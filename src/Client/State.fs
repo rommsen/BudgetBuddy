@@ -119,8 +119,8 @@ type Msg =
     | ShowToastWithAction of string * ToastType * ToastAction  // mit Schaltfläche (ledger-th36h)
     /// Eine Meldung mit getrennter Aktion und Detail (ohne `FeedbackSlot.splitText`).
     | ShowFeedback of FeedbackMessage
-    /// Nimmt die Meldung einer Seite wieder weg, wenn sie noch dasteht (ledger-y73w7).
-    | WithdrawFeedback of FeedbackNote
+    /// Nimmt die Meldung einer Seite wieder weg, wenn sie noch dasteht, oder ersetzt sie durch `instead` (ledger-y73w7).
+    | WithdrawFeedback of FeedbackNote * instead: FeedbackNote option
     /// Klick auf die Aktion der Meldung mit dieser Id: nur die aktuelle leert den Platz und führt die Aktion aus.
     | FeedbackActClicked of Guid
     // Toast am PC, zweistufiger Abgang: StartDismissToast markiert den Abgang, ToastExited blendet ihn aus.
@@ -1003,9 +1003,12 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | ShowFeedback message ->
         postFeedback message model
 
-    | WithdrawFeedback note ->
+    | WithdrawFeedback (note, instead) ->
         match model.Feedback with
-        | Some message when FeedbackSlot.shows note message -> { model with Feedback = None }, Cmd.none
+        | Some message when FeedbackSlot.shows note message ->
+            match instead with
+            | Some next -> postFeedback (FeedbackSlot.ofNote (Guid.NewGuid()) next) model
+            | None -> { model with Feedback = None }, Cmd.none
         | _ -> model, Cmd.none
 
     | FeedbackActClicked id ->
@@ -1245,7 +1248,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Components.Ledger.Types.ShowToastWithAction (message, toastType, action) ->
                 Cmd.ofMsg (ShowToastWithAction (message, toastType, action))
             | Components.Ledger.Types.PostFeedback note -> Cmd.ofMsg (ShowFeedback (FeedbackSlot.ofNote (Guid.NewGuid()) note))
-            | Components.Ledger.Types.WithdrawFeedback note -> Cmd.ofMsg (WithdrawFeedback note)
+            | Components.Ledger.Types.WithdrawFeedback (note, instead) -> Cmd.ofMsg (WithdrawFeedback (note, instead))
             | Components.Ledger.Types.LeaveReview -> Cmd.ofMsg (NavigateTo Overview)
             // „Regel anlegen“ an einer Buchung (ledger-hg5m5): das Formular der Seite „Regeln“, vorbelegt; die Auswahl
             // der Kategorie braucht die Kategorien dieser Seite.

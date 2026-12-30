@@ -211,7 +211,7 @@ let walkTests =
             Expect.equal (cardId lost, lost.Review.Value.Confirming) (Some a.Id, None) "Karte A, Knopf frei"
             Expect.equal (lineOf lost |> Option.map (fun (tone, _, _, button) -> tone, button)) (Some (FeedbackWarning, Some "Erneut")) "gelb"
             Expect.contains msgs (RunRereadQuestion a.Id) "liest neu"
-            let reread (fresh: LedgerEntryView) = lost |> step (QuestionReread (a.Id, 0, Some a, Ok (Some fresh)))
+            let reread (fresh: LedgerEntryView) = lost |> step (Components.Ledger.State.questionRereadAnswer lost a.Id (Ok (Some fresh)))
             Expect.equal (cardId (reread a)) (Some a.Id) "noch offen: A bleibt"
             let gone = reread { a with OpenQuestion = None }
             Expect.equal (cardId gone) (Some b.Id) "war erledigt: B"
@@ -233,7 +233,7 @@ let walkTests =
             let undo = (questionOutcome a.Id a.OpenQuestion None).Undo.Value
             let lost = undone |> step (QuestionUndone (undo, Error (Client.CallBroken "Netz")))
             Expect.equal (cardId lost) (Some a.Id) "bleibt bis zum Neulesen"
-            let reread = lost |> step (QuestionReread (a.Id, 0, None, Ok (Some a)))
+            let reread = lost |> step (QuestionReread (a.Id, lost.BrokenCalls, None, Ok (Some a)))
             Expect.equal (reviewCardOf reread |> Option.bind (fun e -> e.OpenQuestion)) a.OpenQuestion "die Frage ist wieder da"
 
         testCase "Kategorie und Memo auf der Karte lassen die Frage offen, das Memo meldet sich in der Zeile" <| fun () ->
@@ -374,8 +374,8 @@ let walkTests =
         // Bug (Review zu ledger-g6jy5): die Karte ging von selbst weiter und verwarf dabei Memo oder Payee im Entwurf.
         yield! [ "verlorene Antwort",
                  step ReviewConfirm >> step (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error (Client.CallBroken "Netz"))),
-                 step (QuestionReread (a.Id, 0, Some a, Ok (Some { a with OpenQuestion = None })))
-                 "anderswo erledigt", id, (fun model -> step (ReviewEntryRefreshed (a.Id, 0, model.DetailFor, Ok (Some { a with OpenQuestion = None }))) model)
+                 (fun model -> step (Components.Ledger.State.questionRereadAnswer model a.Id (Ok (Some { a with OpenQuestion = None }))) model)
+                 "anderswo erledigt", id, (fun model -> step (Components.Ledger.State.reviewRefreshAnswer model a.Id (Ok (Some { a with OpenQuestion = None }))) model)
                  "Antwort, während Erledigt läuft", step ReviewConfirm, step (resolved a) ]
                |> List.map (fun (way, before, answer) ->
                    testCase $"mit offener Eingabe geht die Karte nicht von selbst weiter, der Hauptknopf danach schon: {way}" <| fun () ->
@@ -403,11 +403,11 @@ let walkTests =
                 walking [ a ]
                 |> step ReviewConfirm
                 |> step (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error (Client.CallBroken "Netz")))
-                |> step (QuestionReread (a.Id, 0, Some a, Error "weg"))
+                |> fun lost -> step (Components.Ledger.State.questionRereadAnswer lost a.Id (Error "weg")) lost
             Expect.equal (questionsStillOpen (step ReviewSkip lost)) (Some 1) "unbekannt: zählt als offen"
             let reading, msgs, _ = run (RunReviewRefresh a.Id) lost
             Expect.equal msgs [ RunRereadQuestion a.Id ] "das Neulesen der Karte liest auch die Frage"
-            let refreshed (fresh: LedgerEntryView) = reading |> step (QuestionReread (a.Id, 0, Some a, Ok (Some fresh)))
+            let refreshed (fresh: LedgerEntryView) = reading |> step (Components.Ledger.State.questionRereadAnswer reading a.Id (Ok (Some fresh)))
             Expect.equal (questionsStillOpen (refreshed { a with OpenQuestion = None })) (Some 0) "war erledigt"
             let still = refreshed a
             Expect.isEmpty still.QuestionRows "noch offen: der Fehler ist weg"
@@ -505,8 +505,7 @@ let rec private send (msg: Msg) (model: Model, world: World) : Model * World =
     | RunUndoQuestion undo -> model, { world with Pending = world.Pending @ [ Undo undo ] }
     // Mit dem Fehler eines Befehls an der Karte geht das Neulesen durch `update` (`RunRereadQuestion`).
     | RunReviewRefresh id when not (model.QuestionRows |> Map.exists (fun row state -> row = id && state <> QuestionSending)) ->
-        let basis = model.DetailFor |> Option.filter (fun d -> d.Id = id)
-        model, { world with Pending = world.Pending @ [ Read (ReviewEntryRefreshed (id, 0, basis, Ok (entryIn world id))) ] }
+        model, { world with Pending = world.Pending @ [ Read (Components.Ledger.State.reviewRefreshAnswer model id (Ok (entryIn world id))) ] }
     | RunRereadQuestion id ->
         model, { world with Pending = world.Pending @ [ Read (Components.Ledger.State.questionRereadAnswer model id (Ok (entryIn world id))) ] }
     | RunReviewSuggestions _
