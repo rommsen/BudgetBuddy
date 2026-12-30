@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 236
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-y73w7** — "Kassenbuch: Eine Ablehnung ist überall rot, ein Verbindungsabbruch gelb und „unklar“ mit neu gelesener Buchung" (bug) — `todo/ledger-y73w7-ablehnung-rot-abbruch-gelb.md`
 <!-- todo-list:end -->
 
 ### Doing

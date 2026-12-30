@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 09:33 -- Modeling / Captured: ledger-y73w7 - "Kassenbuch: Eine Ablehnung ist überall rot, ein Verbindungsabbruch gelb und „unklar“ mit neu gelesener Buchung"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** Aus der Prüfliste, von Roman am 2026-12-30 freigegeben: Kassenbuch: Eine Ablehnung ist überall rot, ein Verbindungsabbruch gelb und „unklar“ mit neu gelesener Buchung
+
+---
+
 ## 2026-12-27 18:22 -- Work session ended
 
 **Type:** Work / Session end
