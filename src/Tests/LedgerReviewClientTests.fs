@@ -457,19 +457,19 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
           always [ ReviewMarkRestored (id, unreviewed, Ok { Previous = { IsApproved = true; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }) ],
           { w with Restoring = None }
           // Der Fehler ersetzt die Zeile (rot mit „Erneut“), auch wenn inzwischen eine andere Aktion in ihr stand.
-          "Rücknahme-Fehler", always [ ReviewMarkRestored (id, unreviewed, Error "Netz") ], { w with Restoring = None; LastUndo = None }
+          "Rücknahme-Fehler", always [ ReviewMarkRestored (id, unreviewed, Error (Client.CallRefused "Netz")) ], { w with Restoring = None; LastUndo = None }
           // Das Neulesen der zurückgeholten Karte kommt vor der Antwort der Rücknahme: der Server meldet sie noch als
           // geprüft, sie wird trotzdem nicht übersprungen.
           if current w = Some id then
               "Neulesen-noch-geprüft",
-              (fun m -> [ ReviewEntryRefreshed (id, m.DetailFor, Ok (m.DetailFor |> Option.map (fun e -> { e with NeedsReview = false }))) ]),
+              (fun m -> [ ReviewEntryRefreshed (id, 0, m.DetailFor, Ok (m.DetailFor |> Option.map (fun e -> { e with NeedsReview = false }))) ]),
               w
       | None ->
           // Nach der Antwort der Rücknahme meldet das Neulesen sie wieder als zu prüfen: sie bleibt.
           match current w with
           | Some id when not (isDup w) ->
               "Neulesen-offen",
-              (fun m -> [ ReviewEntryRefreshed (id, m.DetailFor, Ok (m.DetailFor |> Option.map (fun e -> { e with NeedsReview = true }))) ]),
+              (fun m -> [ ReviewEntryRefreshed (id, 0, m.DetailFor, Ok (m.DetailFor |> Option.map (fun e -> { e with NeedsReview = true }))) ]),
               w
           | _ -> () ]
 
@@ -567,7 +567,7 @@ let caseTests =
             let opened = step ReviewOpened typing
             let first = step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ cardA; cardB ])) opened
             Expect.equal (cardId first) (Some (idOf cardA)) "erste Karte"
-            let second = step (ReviewEntryRefreshed (idOf cardA, first.DetailFor, Ok (Some { cardA with NeedsReview = false }))) first
+            let second = step (ReviewEntryRefreshed (idOf cardA, 0, first.DetailFor, Ok (Some { cardA with NeedsReview = false }))) first
             Expect.equal (cardId second) (Some (idOf cardB)) "zweite Karte"
             let back = step ReviewLeft second
             Expect.equal back.Capture typing.Capture "dieselben Werte im Formular"
@@ -577,15 +577,15 @@ let caseTests =
         testCase "eine inzwischen geprüfte oder gelöschte Buchung wird beim Erreichen übersprungen" <| fun () ->
             let model = reviewing [ cardA; cardB ]
             let basis = model.DetailFor
-            let skipped = model |> step (ReviewEntryRefreshed (idOf cardA, basis, Ok (Some { cardA with NeedsReview = false })))
+            let skipped = model |> step (ReviewEntryRefreshed (idOf cardA, 0, basis, Ok (Some { cardA with NeedsReview = false })))
             Expect.equal (cardId skipped) (Some (idOf cardB)) "geprüft: weiter"
-            let gone = skipped |> step (ReviewEntryRefreshed (idOf cardB, skipped.DetailFor, Ok None))
+            let gone = skipped |> step (ReviewEntryRefreshed (idOf cardB, 0, skipped.DetailFor, Ok None))
             Expect.equal (indexOf gone) 2 "unbekannt: weiter zur Endansicht"
             Expect.isNone (reviewCardOf gone) "keine Karte"
 
         testCase "eine veraltete Antwort des Neulesens überschreibt die Karte nicht" <| fun () ->
             let model = reviewing [ cardB ] |> step (List.head (categorySet (idOf cardB)))
-            let stale = model |> step (ReviewEntryRefreshed (idOf cardB, Some cardA, Ok (Some { cardB with Payee = Some "alt" })))
+            let stale = model |> step (ReviewEntryRefreshed (idOf cardB, 0, Some cardA, Ok (Some { cardB with Payee = Some "alt" })))
             Expect.equal (reviewCardOf stale |> Option.bind (fun e -> e.Payee)) cardB.Payee "unverändert"
 
         // ledger-pz5wv: der Fehler steht rot in der Zeile unter „Passt, weiter“, nicht mehr als Toast.
@@ -889,7 +889,7 @@ let caseTests =
 let private lenaA = entryOf 5
 let private lenaB = entryOf 6
 let private lenaIds = [ idOf lenaA; idOf lenaB ]
-let private lenaFailed (entryId: Guid) : Msg = QuestionAnswered (entryId, AskUser lenaUser, Error (QuestionRejected "Grund"))
+let private lenaFailed (entryId: Guid) : Msg = QuestionAnswered (entryId, AskUser lenaUser, Error (Client.CallRefused "Grund"))
 
 [<Tests>]
 let lenaFailureTests =
@@ -901,7 +901,7 @@ let lenaFailureTests =
             Expect.equal (cardId asked) (Some (idOf lenaB)) "nach „Lena fragen“ steht B"
             let failed, _, external = run (lenaFailed (idOf lenaA)) asked
             Expect.equal (cardId failed) (Some (idOf lenaA)) "Karte A ist wieder sichtbar"
-            Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (QuestionRejected "Grund"))) "Fehler an A"
+            Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (Client.CallRefused "Grund"))) "Fehler an A"
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", None)) "Zeile"
 
@@ -917,7 +917,7 @@ let lenaFailureTests =
             let failed, msgs, external = run (lenaFailed (idOf lenaA)) editing
             Expect.equal (cardId failed) (Some (idOf lenaB)) "Karte B bleibt"
             Expect.equal failed.MemoEdit (Some { MemoEntryId = idOf lenaB; MemoDraft = "Entwurf" }) "der Entwurf bleibt offen"
-            Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (QuestionRejected "Grund"))) "Fehler an A"
+            Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (Client.CallRefused "Grund"))) "Fehler an A"
             Expect.isFalse (msgs |> List.exists (function RunReviewRefresh _ -> true | _ -> false)) "kein Sprung zu Karte A"
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", None)) "rot in der Zeile"
@@ -927,7 +927,7 @@ let lenaFailureTests =
             let ledger = { model with Entries = Success [ lenaA; lenaB ]; Users = withLena }
             let sending = ledger |> step (StartQuestion (idOf lenaA, AskUser lenaUser))
             let failed, msgs, external = run (lenaFailed (idOf lenaA)) sending
-            Expect.equal failed { sending with QuestionRows = sending.QuestionRows |> Map.add (idOf lenaA) (QuestionFailed (QuestionRejected "Grund")) } "nur die Zeile"
+            Expect.equal failed { sending with QuestionRows = sending.QuestionRows |> Map.add (idOf lenaA) (QuestionFailed (Client.CallRefused "Grund")) } "nur die Zeile"
             Expect.contains msgs (RunRereadQuestion (idOf lenaA)) "die Buchung liest neu"
             match external with
             | PostFeedback note -> Expect.equal (note.Tone, note.Action, note.Detail) (FeedbackError, "Frage nicht geändert", Some "Grund") "Meldung"
@@ -1051,7 +1051,7 @@ let openInputTests =
         testCase "eine inzwischen geprüfte Karte bleibt beim Neulesen mit offener Eingabe stehen, danach geht es weiter" <| fun () ->
             for name, openInput, cancel in openInputs (idOf cardA) do
                 let editing = reviewing [ cardA; cardC ] |> openInput
-                let reread fresh = step (ReviewEntryRefreshed (idOf cardA, editing.DetailFor, Ok fresh)) editing
+                let reread fresh = step (ReviewEntryRefreshed (idOf cardA, 0, editing.DetailFor, Ok fresh)) editing
                 let _, before, _ = cardAndDraft editing
                 // Anderswo geprüft und ohne Kategorie: „Passt, weiter“ darf nicht an „Erst Kategorie wählen“ hängen.
                 for fresh in [ { cardA with NeedsReview = false }; { withoutCategory cardA with NeedsReview = false } ] do
@@ -1077,7 +1077,7 @@ let openInputTests =
                 |> step (reviewed (idOf cardA))
                 |> step CancelMemoEdit
             let stored = { cardA with NeedsReview = false; Memo = Some "Entwurf" }
-            let reread = step (ReviewEntryRefreshed (idOf cardA, checked'.DetailFor, Ok (Some stored))) checked'
+            let reread = step (ReviewEntryRefreshed (idOf cardA, 0, checked'.DetailFor, Ok (Some stored))) checked'
             Expect.equal (cardId reread, (reviewCardOf reread).Value.Memo) (Some (idOf cardA), Some "Entwurf") "die Karte bleibt mit neuem Stand"
             let next, msgs, _ = run ReviewConfirm reread
             Expect.equal (cardId next) (Some (idOf cardC)) "„Passt, weiter“ führt weiter"
@@ -1086,7 +1086,7 @@ let openInputTests =
         testCase "an einer zurückgehaltenen Buchung hält eine offene Eingabe die Karte beim Neulesen nicht" <| fun () ->
             let editing = reviewing [ cardA; cardC ] |> step (OpenPayeeEdit (idOf cardA))
             let held = { cardA with NeedsReview = false; PossibleDuplicate = dupD.PossibleDuplicate }
-            let reread = step (ReviewEntryRefreshed (idOf cardA, editing.DetailFor, Ok (Some held))) editing
+            let reread = step (ReviewEntryRefreshed (idOf cardA, 0, editing.DetailFor, Ok (Some held))) editing
             Expect.equal (cardId reread) (Some (idOf cardC)) "weiter zur nächsten Karte"
 
         testCase "„Aufteilen“ auf der Karte nennt am PC die offene Eingabe, eine eigene Sperre bleibt" <| fun () ->
@@ -1113,7 +1113,7 @@ let openInputTests =
             let editing =
                 reviewing [ cardA; cardC ]
                 |> step ReviewAsk
-                |> step (QuestionAnswered (idOf cardA, AskUser lenaUser, Error QuestionAnswerLost))
+                |> step (QuestionAnswered (idOf cardA, AskUser lenaUser, Error (Client.CallBroken "Netz")))
                 |> step (OpenPayeeEdit (idOf cardA))
             Expect.equal (cardId editing) (Some (idOf cardA)) "A ist zurück"
             let after, msgs, _ = run ReviewRetryLast editing
@@ -1209,7 +1209,7 @@ let answerResultTests =
             let _, msgs, _ = run (PayeeSet (idOf cardB, Ok (changed (Some "Aldi")))) suggested
             Expect.isEmpty (asked msgs) "eine andere Buchung lädt nichts"
             let elsewhere = { cardA with Payee = Some "Aldi" }
-            let reread, msgs, _ = run (ReviewEntryRefreshed (idOf cardA, suggested.DetailFor, Ok (Some elsewhere))) suggested
+            let reread, msgs, _ = run (ReviewEntryRefreshed (idOf cardA, 0, suggested.DetailFor, Ok (Some elsewhere))) suggested
             Expect.equal (suggestionsOf reread, asked msgs) ([], [ idOf cardA, "Aldi" ]) "neu gelesen, an einem anderen Gerät geändert"
 
         testCase "scheitert das Lesen des Treffers, bleibt der Schnappschuss aus dem Ereignis" <| fun () ->
@@ -1251,7 +1251,7 @@ let lastLineTests =
                   line (LastQuestion (ResolveQuestion id)) LastDone undo, (FeedbackOk, "Frage erledigt", "REWE", Some "Rückgängig")
                   line (LastQuestion (WithdrawQuestion id)) LastDone undo, (FeedbackOk, "Frage zurückgenommen", "REWE", Some "Rückgängig")
                   line (LastQuestion (AskUser lenaUser)) (LastFailed "Netz") retry, (FeedbackError, "Frage nicht geändert", "Netz", Some "Erneut")
-                  line (LastQuestion (AskUser lenaUser)) (LastAnswerLost "offen") retry, (FeedbackWarning, "Keine Antwort vom Server", "offen", Some "Erneut")
+                  line (LastQuestion (AskUser lenaUser)) (LastAnswerLost ("Keine Antwort vom Server", "offen")) retry, (FeedbackWarning, "Keine Antwort vom Server", "offen", Some "Erneut")
                   line LastPayeeChanged (LastFailed "Netz") retry, (FeedbackError, "Payee nicht geändert", "Netz", Some "Erneut")
                   line LastUndone (LastFailed "Netz") retry, (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut") ]
             for actual, (tone, action, detail, button) in cases do
@@ -1324,7 +1324,7 @@ let lastLineTests =
                 |> step ReviewConfirm
                 |> step (reviewed (idOf cardA))
                 |> step ReviewUndoLast
-            let failed, _, external = run (ReviewMarkRestored (idOf cardA, previous, Error "Netz")) undone
+            let failed, _, external = run (ReviewMarkRestored (idOf cardA, previous, Error (Client.CallRefused "Netz"))) undone
             Expect.equal external NoOp "kein Toast"
             Expect.equal (cardId failed) (Some (idOf cardA)) "Karte bleibt"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot"
@@ -1333,7 +1333,7 @@ let lastLineTests =
             Expect.isNone (lineOf retried) "die rote Zeile geht"
             // Außerhalb des Durchgehens meldet sich der gemeinsame Handler wie im Kassenbuch (Gegentest Prüfvermerk).
             let outside, _ = Components.Ledger.State.init ()
-            let _, _, external = run (ReviewMarkRestored (idOf cardA, previous, Error "Netz")) outside
+            let _, _, external = run (ReviewMarkRestored (idOf cardA, previous, Error (Client.CallRefused "Netz"))) outside
             Expect.equal external (PostFeedback (undoFailedFeedback "Netz")) "Meldung außerhalb"
 
         testCase "Erneut nach gescheitertem Passt schickt den Prüfvermerk für dieselbe Karte noch einmal" <| fun () ->
@@ -1381,7 +1381,7 @@ let lastLineTests =
             let restored, _, external = run (QuestionUndone (undoLenaAsked (idOf lenaA), Ok (questionOutcome (idOf lenaA) (Some (toLena (idOf lenaA))) None))) undone
             Expect.equal external NoOp "kein Toast"
             Expect.isNone (lineOf restored) "Hinweis"
-            let failed, _, external = run (QuestionUndone (undoLenaAsked (idOf lenaA), Error (QuestionRejected "Netz"))) undone
+            let failed, _, external = run (QuestionUndone (undoLenaAsked (idOf lenaA), Error (Client.CallRefused "Netz"))) undone
             Expect.equal external NoOp "Fehler ohne Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot"
             let _, again, _ = run ReviewRetryLast failed
@@ -1393,7 +1393,7 @@ let lastLineTests =
             let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
             let rejected = asked |> step (lenaFailed (idOf lenaA))
             Expect.isEmpty (let _, msgs, _ = run ReviewRetryLast rejected in msgs) "abgelehnt: nichts zu wiederholen"
-            let lost = asked |> step (QuestionAnswered (idOf lenaA, AskUser lenaUser, Error QuestionAnswerLost))
+            let lost = asked |> step (QuestionAnswered (idOf lenaA, AskUser lenaUser, Error (Client.CallBroken "Netz")))
             let retried, msgs, _ = run ReviewRetryLast lost
             Expect.contains msgs (RunQuestion (idOf lenaA, AskUser lenaUser)) "dieselbe Frage"
             Expect.equal (cardId retried) (Some (idOf lenaB)) "die Karte geht wieder weiter"
@@ -1412,7 +1412,7 @@ let lastLineTests =
                 let lost =
                     reviewing [ { lenaA with OpenQuestion = before }; lenaB ]
                     |> step (ReviewQuestion command)
-                    |> step (QuestionAnswered (id, command, Error QuestionAnswerLost))
+                    |> step (QuestionAnswered (id, command, Error (Client.CallBroken "Netz")))
                 let answer = Components.Ledger.State.entryRefreshAnswer lost id (Ok (Some { lenaA with OpenQuestion = reread }))
                 let retried, msgs, _ = lost |> step answer |> run ReviewRetryLast
                 Expect.equal (lineOf retried) (Some expected) name
@@ -1433,7 +1433,7 @@ let lastLineTests =
             let id = idOf lenaA
             let card = { lenaA with OpenQuestion = Some (toMe id) }
             let model = { reviewing [ card; lenaB ] with QuestionCounts = countsOf [ withLena.Me.Value, 1 ] }
-            let fresh (m: Model) = ReviewEntryRefreshed (id, m.DetailFor, Ok (Some { card with OpenQuestion = Some (toLena id); Payee = Some "neu" }))
+            let fresh (m: Model) = ReviewEntryRefreshed (id, 0, m.DetailFor, Ok (Some { card with OpenQuestion = Some (toLena id); Payee = Some "neu" }))
             let questionOf (m: Model) = reviewCardOf m |> Option.bind (fun e -> e.OpenQuestion)
             let reread, msgs, _ = run (fresh model) model
             Expect.contains msgs RunRefreshTotals "die Summen lesen danach neu, sie können die Frage schon gezählt haben"
@@ -1471,7 +1471,7 @@ let lastLineTests =
         // Unsicherer Ausgang steht gelb, und die Karte liest neu (ledger-p2hd0).
         testCase "fehlt die Antwort auf Lena fragen, steht es gelb in der Zeile und die Buchung liest neu" <| fun () ->
             let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
-            let lost, msgs, external = run (QuestionAnswered (idOf lenaA, AskUser lenaUser, Error QuestionAnswerLost)) asked
+            let lost, msgs, external = run (QuestionAnswered (idOf lenaA, AskUser lenaUser, Error (Client.CallBroken "Netz"))) asked
             Expect.equal external NoOp "kein Toast"
             Expect.equal
                 (lineOf lost)
@@ -1507,11 +1507,11 @@ let lastLineTests =
             Expect.equal external NoOp "kein Toast"
             Expect.isNone (lineOf restored) "Hinweis"
             // Offene Auswahl: der Fehler steht am Feld (Styleguide §5), nicht in der Zeile.
-            let atField, _, external = run (PayeeSet (idOf cardA, Error "Netz")) sending
+            let atField, _, external = run (PayeeSet (idOf cardA, Error (Client.CallRefused "Netz"))) sending
             Expect.equal external NoOp "kein Toast"
             Expect.isNone (lineOf atField) "keine Zeile, der Fehler steht am Feld"
-            Expect.equal (atField.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some "Netz") "am Feld"
-            let closed, _, external = run (PayeeSet (idOf cardA, Error "Netz")) { sending with PayeeEdit = None }
+            Expect.equal (atField.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some (Client.DesignSystem.ErrorDisplay.FieldProblem.Refused "Netz")) "am Feld"
+            let closed, _, external = run (PayeeSet (idOf cardA, Error (Client.CallRefused "Netz"))) { sending with PayeeEdit = None }
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf closed) (Some (FeedbackError, "Payee nicht geändert", "Netz", Some "Erneut")) "rot"
             let _, msgs, _ = run ReviewRetryLast closed
@@ -1654,7 +1654,7 @@ let fieldNoteTests =
 
         testCase "Kategorie scheitert: alter Wert, rot unter dem Knopf, Erneut schickt sie noch einmal" <| fun () ->
             let model = reviewing [ cardB ] |> step (StartSetEntryCategory (idOf cardB, Some (YnabCategoryId food)))
-            let failed, _, external = run (EntryCategorySet (idOf cardB, Some (YnabCategoryId food), Error "Netz")) model
+            let failed, _, external = run (EntryCategorySet (idOf cardB, Some (YnabCategoryId food), Error (Client.CallRefused "Netz"))) model
             Expect.equal external NoOp "kein Toast"
             Expect.isNone (reviewCardOf failed).Value.CategoryId "alter Wert"
             Expect.isNone (fieldNoteOf failed) "keine Bestätigung"
@@ -1666,7 +1666,7 @@ let fieldNoteTests =
 
         testCase "Übertrag scheitert: rot unter dem Knopf, Erneut schickt ihn noch einmal" <| fun () ->
             let model = reviewing [ cardA ] |> step (StartSetEntryTransfer (idOf cardA, tagesgeld, false))
-            let failed, _, external = run (EntryTransferSet (idOf cardA, tagesgeld, false, Error "Netz")) model
+            let failed, _, external = run (EntryTransferSet (idOf cardA, tagesgeld, false, Error (Client.CallRefused "Netz"))) model
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Übertrag nicht gesetzt", "Netz", Some "Erneut")) "rot"
             let _, msgs, _ = run ReviewRetryLast failed
@@ -1675,7 +1675,7 @@ let fieldNoteTests =
         testCase "Rückgängig am Feld scheitert: rot unter dem Knopf, Erneut schickt die Rücknahme noch einmal" <| fun () ->
             let after, _, _ = reviewing [ cardB ] |> picked (changed None) (Some (YnabCategoryId food))
             let undoing = step ReviewUndoField after
-            let failed, _, external = run (EntryCategoryRestored (idOf cardB, None, Error "Netz")) undoing
+            let failed, _, external = run (EntryCategoryRestored (idOf cardB, None, Error (Client.CallRefused "Netz"))) undoing
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot"
             let _, msgs, _ = run ReviewRetryLast failed
@@ -1684,7 +1684,7 @@ let fieldNoteTests =
                 reviewing [ cardA ]
                 |> picked { changed (Some foodChoice) with PreviousTransferAccountId = Some tagesgeld } (Some (YnabCategoryId food))
                 |> fun (m, _, _) -> step ReviewUndoField m
-            let failed, _, external = run (EntryTransferSet (idOf cardA, tagesgeld, true, Error "Netz")) transfer
+            let failed, _, external = run (EntryTransferSet (idOf cardA, tagesgeld, true, Error (Client.CallRefused "Netz"))) transfer
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot"
             let _, msgs, _ = run ReviewRetryLast failed
@@ -1723,7 +1723,7 @@ let fieldNoteTests =
             | PostFeedback note -> Expect.isSome note.Act "Leiste mit Rückgängig"
             | other -> failtestf "Leiste erwartet: %A" other
             Expect.isNone after.Review "kein Durchgehen"
-            let failed, _, external = run (EntryCategorySet (idOf cardB, Some (YnabCategoryId food), Error "Netz")) started
+            let failed, _, external = run (EntryCategorySet (idOf cardB, Some (YnabCategoryId food), Error (Client.CallRefused "Netz"))) started
             match external with
             | PostFeedback note -> Expect.equal note.Tone FeedbackError "rot in der Leiste"
             | other -> failtestf "Leiste erwartet: %A" other
@@ -1735,7 +1735,7 @@ let fieldNoteTests =
             let restore : TransactionSplit list =
                 [ { Amount = eur -6m; Memo = None; Target = Uncategorized }; { Amount = eur -4m; Memo = None; Target = Uncategorized } ]
             let model = reviewing [ cardA; cardC ]
-            let failed, _, external = run (SplitsRestored (idOf cardA, restore, Error "Netz")) model
+            let failed, _, external = run (SplitsRestored (idOf cardA, restore, Error (Client.CallRefused "Netz"))) model
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot unter dem Knopf"
             let _, msgs, _ = run ReviewRetryLast failed

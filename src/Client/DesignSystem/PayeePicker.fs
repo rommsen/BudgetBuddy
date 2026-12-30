@@ -116,8 +116,8 @@ type PayeePickerProps = {
     Loading: bool
     /// Die Vorschläge ließen sich nicht laden (die Eingabe geht trotzdem).
     LoadError: string option
-    /// Der Feldfehler unter dem Suchfeld (leer, zu lang, vom Server abgelehnt).
-    FieldError: string option
+    /// Der Feldfehler unter dem Suchfeld (leer, zu lang, vom Server abgelehnt), gelb nach einem abgebrochenen Speichern.
+    FieldError: ErrorDisplay.FieldProblem option
     /// Fokus ins Suchfeld beim Öffnen (am PC; am Handy käme sonst die Tastatur).
     FocusSearch: bool
     /// Ein Aufruf läuft: weitere Übernahmen wirken nicht.
@@ -200,7 +200,7 @@ let View (props: PayeePickerProps) =
                             Size = Input.Small
                             AriaLabel = Some "Payee"
                             DescribedBy = (if props.FieldError.IsSome then Some fieldErrorId else None)
-                            AriaInvalid = props.FieldError.IsSome
+                            AriaInvalid = (match props.FieldError with Some (ErrorDisplay.FieldProblem.Refused _) -> true | _ -> false)
                             Combobox =
                                 Some
                                     { ListboxId = listboxId
@@ -208,12 +208,12 @@ let View (props: PayeePickerProps) =
                                       ActiveOptionId = active |> Option.filter (fun i -> i < List.length rows) |> Option.map optionId }
                             ClassName = Some "w-full" }
                     match props.FieldError with
-                    | Some message ->
+                    | Some problem ->
                         Html.div [
                             prop.id fieldErrorId
                             prop.custom ("data-testid", fieldErrorId)
                             prop.className "mt-1.5"
-                            prop.children [ ErrorDisplay.inline' message ]
+                            prop.children [ ErrorDisplay.fieldProblem problem ]
                         ]
                     | None -> ()
                 ]

@@ -500,6 +500,37 @@ type FeedbackNote = {
     Act: ToastAction option
 }
 
+/// Ein gescheiterter Befehl, wie er dasteht (ledger-y73w7): rot die Ablehnung („Kategorie nicht geändert“ und der Grund),
+/// gelb der Abbruch („Ob die Kategorie geändert ist, ist unklar“ und der Grund). Gebaut von `FailureLine.ofFailure`.
+type FailureLine = {
+    Tone: FeedbackTone
+    Title: string
+    Reason: string
+}
+
+module FailureLine =
+
+    /// `refused` steht bei einer Ablehnung da, `unclear` ist der Satzteil nach „Ob“ („die Kategorie geändert ist“).
+    let ofFailure (refused: string) (unclear: string) (failure: Client.CallFailure) : FailureLine =
+        match failure with
+        | Client.CallRefused reason -> { Tone = FeedbackError; Title = refused; Reason = reason }
+        | Client.CallBroken message ->
+            { Tone = FeedbackWarning; Title = $"Ob {unclear}, ist unklar"; Reason = message.TrimEnd '.' + "." }
+
+    /// Gelb: der Ausgang ist offen.
+    let isUnclear (line: FailureLine) : bool = line.Tone = FeedbackWarning
+
+    /// Der ganze Satz, „Kategorie nicht geändert: Grund“ bzw. „Ob die Kategorie geändert ist, ist unklar: Grund.“
+    let sentence (line: FailureLine) : string = $"{line.Title}: {line.Reason}"
+
+    /// Die Meldung für Leiste und Toast, ohne Knopf. Beim unklaren Ausgang trägt die obere Zeile den Doppelpunkt, beide
+    /// Zeilen zusammen sind der Satz.
+    let note (line: FailureLine) : FeedbackNote =
+        { Tone = line.Tone
+          Action = (if isUnclear line then line.Title + ":" else line.Title)
+          Detail = Some line.Reason
+          Act = None }
+
 /// Der eine Meldungsplatz der App: rein, damit Ersetzen und Zusammenfassen ohne Elmish testbar sind.
 module FeedbackSlot =
 
@@ -571,7 +602,7 @@ module FeedbackSlot =
           ToastHidden = false
           ToastExiting = false }
 
-    /// Eine Meldung aus der Meldung einer Seite. Am PC steht sie als „Aktion · Detail“.
+    /// Eine Meldung aus der Meldung einer Seite. Am PC steht sie als „Aktion · Detail“, nach einem Doppelpunkt als ein Satz.
     let ofNote (id: Guid) (note: FeedbackNote) : FeedbackMessage =
         { Id = id
           Tone = note.Tone
@@ -579,9 +610,13 @@ module FeedbackSlot =
           Detail = note.Detail
           Act = note.Act
           Group = groupOf note.Act
-          ToastSeparator = " · "
+          ToastSeparator = (if note.Action.EndsWith ":" then " " else " · ")
           ToastHidden = false
           ToastExiting = false }
+
+    /// Steht im Platz noch diese Meldung einer Seite, oder hat eine neuere sie ersetzt?
+    let shows (note: FeedbackNote) (message: FeedbackMessage) : bool =
+        (message.Tone, message.Action, message.Detail, message.Act) = (note.Tone, note.Action, note.Detail, note.Act)
 
     /// Text einer zusammengefassten Gruppe.
     let groupText (group: FeedbackGroup) (count: int) : string =

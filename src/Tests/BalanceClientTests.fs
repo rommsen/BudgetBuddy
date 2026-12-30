@@ -205,9 +205,9 @@ let private undoTests =
             Expect.equal (result (sheetWith sentRun)) (Some (ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", true))) "Erfolg"
             let undone = { sentRun with Undo = Some { (reportOf [ restaurant, -92m; holiday, -40m ]) with ApplicationId = "app-2" } }
             Expect.equal (result (sheetWith undone)) (Some (ResultDone ("Rückgängig: 132,00 € zurück in 2 Kategorien", false))) "zurück"
-            Expect.equal (result { openSheet monthKey with Failure = Some (CallRefused "Monat nicht lesbar") }) (Some (ResultRefused "Nicht zurückgenommen: Monat nicht lesbar")) "abgelehnt"
+            Expect.equal (result { openSheet monthKey with Failure = Some (Client.CallRefused "Monat nicht lesbar") }) (Some (ResultRefused "Nicht zurückgenommen: Monat nicht lesbar")) "abgelehnt"
             Expect.equal
-                (result { sheetWith sentRun with Run = Some { sentRun with FollowUp = Some (CallRefused "Monat nicht lesbar") } })
+                (result { sheetWith sentRun with Run = Some { sentRun with FollowUp = Some (Client.CallRefused "Monat nicht lesbar") } })
                 (Some (ResultRefused "Nicht zurückgeholt: Monat nicht lesbar"))
                 "Rückgängig abgelehnt"
         }
@@ -277,7 +277,7 @@ let private flowTests =
             match stepsWith (ctxAt 2) [ UndoRun; UndoLost (2, "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."); UndoRun ] (fst (steps [ Submit; written ] filled)) with
             | Some sheet, effects ->
                 Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgeholt wurde: Die Antwort des Servers ließ sich nicht lesen. BB neu laden.")) "Ergebnis"
-                Expect.equal (sheet.Run |> Option.bind (fun r -> r.FollowUp)) (Some (CallBroken "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.")) "Grund am Lauf"
+                Expect.equal (sheet.Run |> Option.bind (fun r -> r.FollowUp)) (Some (Client.CallBroken "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.")) "Grund am Lauf"
                 Expect.equal (undos effects) 1 "kein zweites Rückgängig"
                 Expect.isTrue (stale effects) "neu lesen"
                 Expect.equal sheet.Call BalanceIdle "Knopf frei"

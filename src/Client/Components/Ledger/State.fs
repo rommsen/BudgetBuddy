@@ -16,6 +16,8 @@ open Client
 module DateField = Client.DesignSystem.DateField
 module ListKeys = Client.DesignSystem.ListKeys
 
+type private FieldProblem = Client.DesignSystem.ErrorDisplay.FieldProblem
+
 // ============================================
 // Gemerkte Konto-Wahl (ledger-ybmqc)
 // ============================================
@@ -424,6 +426,10 @@ let init () : Model * Cmd<Msg> =
         OrderStale = false
         EntriesGeneration = 0
         RefreshGeneration = 0
+        BrokenCalls = 0
+        UnclearSince = Map.empty
+        ListReadSeen = 0
+        UnclearFeedback = None
         TotalsGeneration = 0
         TotalsPending = false
         ListActivity = ListIdle
@@ -469,6 +475,7 @@ let private resetEntries (model: Model) : Model = {
         TotalsPending = false
         // „Weitere laden“ und ein laufendes oder wartendes Nachladen gehören zur alten Liste (ledger-ct3cx).
         ListActivity = ListIdle
+        ListReadSeen = model.BrokenCalls
 }
 
 /// Die Antwort von „Weitere laden“ beendet es; ein Nachladen im Hintergrund läuft weiter.
@@ -897,12 +904,20 @@ let private categoryOfId (model: Model) (id: YnabCategoryId option) : YnabCatego
 /// Abfrage-Zweig unter .NET nicht läuft (infrastructure-r3tw7).
 let entryRefreshAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView option, string> -> Msg =
     let basis = findEntry model entryId
-    fun result -> EntryRefreshed (entryId, basis, result)
+    let seen = model.BrokenCalls
+    fun result -> EntryRefreshed (entryId, seen, basis, result)
 
 /// Die Antwort des Neulesens nach einem gescheiterten Befehl zur Rückfrage, gebunden wie `entryRefreshAnswer`.
 let questionRereadAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView option, string> -> Msg =
     let basis = findEntry model entryId
-    fun result -> QuestionReread (entryId, basis, result)
+    let seen = model.BrokenCalls
+    fun result -> QuestionReread (entryId, seen, basis, result)
+
+/// Die Antwort des Neulesens der Karte im Durchgehen, gebunden wie `entryRefreshAnswer`.
+let reviewRefreshAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView option, string> -> Msg =
+    let basis = findEntry model entryId
+    let seen = model.BrokenCalls
+    fun result -> ReviewEntryRefreshed (entryId, seen, basis, result)
 
 /// Die Antwort einer Summen-Abfrage, gebunden an die Liste und an die Summen-Nummer beim Start der Abfrage
 /// (ledger-mmh7k).
@@ -1201,6 +1216,24 @@ type private BookingChange =
     /// Nur Kategorie oder Memo dieser Buchung.
     | OnlyThisEntry
 
+/// Was nach einer Änderung dieser Art außer der Buchung selbst neu lädt: die Historie im offenen Detail, bei bewegtem Geld
+/// Kontostände, Liste und Kategorien.
+let private reloadsAfter (change: BookingChange) (entryId: Guid) (model: Model) : Cmd<Msg> =
+    Cmd.batch [
+        afterEntryChange entryId model
+        match change with
+        | MoneyMoved
+        | EntriesMoved ->
+            Cmd.ofMsg LoadBalances
+            if change = MoneyMoved then refreshUnlessStale model else Cmd.ofMsg RefreshEntries
+            Cmd.ofMsg LoadCategories
+        | OnlyThisEntry -> ()
+    ]
+
+/// Liest diese Buchung neu, als Karte des Durchgehens über deren Weg.
+let private rereadEntry (entryId: Guid) (model: Model) : Cmd<Msg> =
+    Cmd.ofMsg (if isReviewCard model entryId then RunReviewRefresh entryId else RunRefreshEntry entryId)
+
 /// Die Folgen einer gelungenen Änderung an einer Buchung (ledger-etfe2), die eine Stelle für alle Antworten auf
 /// Kategorie, Memo, Übertrag, Aufteilung, Betrag, Anlegen, Löschen, Dubletten und Gegenbuchung. Bewegt sie Geld, laden
 /// Kontostände, Liste und Kategorien (Available). Sonst liest nur die Buchung neu: was der Server ableitet („aus
@@ -1212,18 +1245,65 @@ let private afterBookingChange (change: BookingChange) (entryId: Guid) (model: M
     let shown = model.DetailFor |> Option.exists (fun d -> d.Id = entryId)
     let known = (findEntry model entryId).IsSome
     let listStays = change = MoneyMoved && model.OrderStale
-    let reread = if isReviewCard model entryId then RunReviewRefresh entryId else RunRefreshEntry entryId
     Cmd.batch [
-        afterEntryChange entryId model
-        match change with
-        | MoneyMoved
-        | EntriesMoved ->
-            Cmd.ofMsg LoadBalances
-            if change = MoneyMoved then refreshUnlessStale model else Cmd.ofMsg RefreshEntries
-            Cmd.ofMsg LoadCategories
-        | OnlyThisEntry -> ()
-        if shown || (known && (listStays || change = OnlyThisEntry)) then Cmd.ofMsg reread
+        reloadsAfter change entryId model
+        if shown || (known && (listStays || change = OnlyThisEntry)) then rereadEntry entryId model
     ]
+
+/// Der abgebrochene Einzelbefehl hinter dieser Antwort (ledger-y73w7): die Buchung und was er bewegt haben kann, wenn er doch
+/// ankam. Die eine Stelle dafür, ein weiterer Befehl gehört hierher. `None` als Folge: Rückfragen lesen auch nach einer
+/// Ablehnung neu (`rereadQuestion`). `model` ist der Stand vor der Antwort.
+let private brokenCallOf (model: Model) (msg: Msg) : (Guid * BookingChange option) option =
+    match msg with
+    | ReviewMarkSet (entryId, _, Error (CallBroken _))
+    | SwipeReviewedDone (entryId, _, Error (CallBroken _))
+    | ReviewMarkRestored (entryId, _, Error (CallBroken _))
+    | MemoSet (entryId, Error (CallBroken _))
+    | MemoRestored (entryId, Error (CallBroken _))
+    | PayeeSet (entryId, Error (CallBroken _))
+    | PayeeRestored (entryId, Error (CallBroken _)) -> Some (entryId, Some OnlyThisEntry)
+    // War die Buchung ein Übertrag, ging mit ihm die Gegenbuchung (`afterCategoryChange`).
+    | EntryCategorySet (entryId, _, Error (CallBroken _))
+    | EntryCategoryRestored (entryId, _, Error (CallBroken _)) ->
+        let wasTransfer = findEntry model entryId |> Option.exists (fun e -> e.IsTransfer)
+        Some (entryId, Some (if wasTransfer then MoneyMoved else OnlyThisEntry))
+    | EntryTransferSet (entryId, _, _, Error (CallBroken _))
+    | SplitsSaved (entryId, _, Error (CallBroken _))
+    | SplitsRestored (entryId, _, Error (CallBroken _))
+    | SplitsWithAmountSaved (entryId, _, _, Error (CallBroken _))
+    | AmountSet (entryId, Error (CallBroken _))
+    | AmountRestored (entryId, Error (CallBroken _)) -> Some (entryId, Some MoneyMoved)
+    | CapturedDiscarded (entryId, Error (CallBroken _))
+    | EntryDeleteFinished (entryId, Error (CallBroken _))
+    | EntryRestoreFinished (entryId, Error (CallBroken _)) -> Some (entryId, Some EntriesMoved)
+    | QuestionAnswered (entryId, _, Error (CallBroken _)) -> Some (entryId, None)
+    | QuestionUndone (undo, Error (CallBroken _)) -> Some (undo.EntryId, None)
+    | _ -> None
+
+/// Nach einem Abbruch lädt dasselbe wie nach einem Erfolg, die Buchung selbst immer: nur ihr Stand sagt, ob die Änderung
+/// ankam. Steht sie nicht mehr in der Liste (weggewischt), bringt die Liste sie zurück.
+let private afterBrokenCall (change: BookingChange) (entryId: Guid) (model: Model) : Cmd<Msg> =
+    Cmd.batch [
+        reloadsAfter change entryId model
+        rereadEntry entryId model
+        if change = OnlyThisEntry && (findEntry model entryId).IsNone then Cmd.ofMsg RefreshEntries
+    ]
+
+/// Merkt den Abbruch an der Buchung und an ihrer Meldung (`external`), damit nur ein später gestartetes Lesen beides
+/// wegnimmt.
+let private noteBrokenCall (entryId: Guid) (external: ExternalMsg) (model: Model) : Model =
+    let nth = model.BrokenCalls + 1
+    { model with
+        BrokenCalls = nth
+        UnclearSince = model.UnclearSince |> Map.add entryId nth
+        UnclearFeedback =
+            match external with
+            | PostFeedback note -> Some (entryId, note)
+            | _ -> model.UnclearFeedback }
+
+/// Begann dieses Lesen (`seen`) nach dem letzten Abbruch an der Buchung?
+let private readsAfterBreak (seen: int) (entryId: Guid) (model: Model) : bool =
+    model.UnclearSince |> Map.tryFind entryId |> Option.exists (fun nth -> seen >= nth)
 
 /// Die Folgen eines Befehls auf der Zeile „Kategorie“: war die Buchung ein Übertrag, ging mit ihm die Gegenbuchung.
 let private afterCategoryChange (entryId: Guid) (outcome: CategoryChangeOutcome) (model: Model) : Cmd<Msg> =
@@ -1235,9 +1315,22 @@ let private afterCategoryChange (entryId: Guid) (outcome: CategoryChangeOutcome)
 /// Kann diese Antwort die Zahl der zu prüfenden Buchungen geändert haben (ledger-q8a02)? Danach liest die Wurzel die Zahl
 /// der Seitenleiste neu, der Kopf nimmt sie im einzelnen Konto auch. Prüfvermerke zählen auch ohne Änderung: dann hat ein
 /// anderes Gerät geprüft, und die Zahl hier ist alt. Übertrag und Aufteilung können eine ungeprüfte Gegenbuchung anlegen
-/// oder wegnehmen. Eine neue Antwort ordnet die Tabelle in `LedgerChangeFollowUpsTests` ein. Rein.
+/// oder wegnehmen. Nach einem Abbruch kann die Änderung angekommen sein, er zählt wie ein Erfolg (ledger-y73w7). Eine neue
+/// Antwort ordnet die Tabelle in `LedgerChangeFollowUpsTests` ein. Rein.
 let changesReviewStand (msg: Msg) : bool =
     match msg with
+    | ReviewMarkSet (_, _, Error (CallBroken _))
+    | SwipeReviewedDone (_, _, Error (CallBroken _))
+    | ReviewMarkRestored (_, _, Error (CallBroken _))
+    | EntryCategorySet (_, _, Error (CallBroken _))
+    | EntryCategoryRestored (_, _, Error (CallBroken _))
+    | EntryTransferSet (_, _, _, Error (CallBroken _))
+    | SplitsSaved (_, _, Error (CallBroken _))
+    | SplitsRestored (_, _, Error (CallBroken _))
+    | SplitsWithAmountSaved (_, _, _, Error (CallBroken _))
+    | CapturedDiscarded (_, Error (CallBroken _))
+    | EntryDeleteFinished (_, Error (CallBroken _))
+    | EntryRestoreFinished (_, Error (CallBroken _)) -> true
     | ReviewMarkSet (_, _, Ok _)
     | SwipeReviewedDone (_, _, Ok _)
     | ReviewMarkRestored (_, _, Ok _)
@@ -1262,11 +1355,22 @@ let changesReviewStand (msg: Msg) : bool =
     | _ -> false
 
 /// Hat diese Antwort Geld oder eine Kategorie geändert (ledger-k479r)? Kommt sie erst nach einem Seitenwechsel an, zeigen
-/// Budget und Übersicht noch den Stand davor, und die Wurzel lädt sie nach. Nicht nach einer Antwort ohne Änderung, einem
-/// Fehler, Memo, Payee, Rückfrage oder Prüfvermerk. Eine neue Antwort ordnet die Tabelle in `LedgerChangeFollowUpsTests`
-/// ein. Rein.
+/// Budget und Übersicht noch den Stand davor, und die Wurzel lädt sie nach. Nicht nach einer Antwort ohne Änderung, einer
+/// Ablehnung, Memo, Payee, Rückfrage oder Prüfvermerk. Ein Abbruch zählt wie ein Erfolg (ledger-y73w7). Eine neue Antwort
+/// ordnet die Tabelle in `LedgerChangeFollowUpsTests` ein. Rein.
 let changesBudgetStand (msg: Msg) : bool =
     match msg with
+    | EntryCategorySet (_, _, Error (CallBroken _))
+    | EntryCategoryRestored (_, _, Error (CallBroken _))
+    | EntryTransferSet (_, _, _, Error (CallBroken _))
+    | SplitsSaved (_, _, Error (CallBroken _))
+    | SplitsRestored (_, _, Error (CallBroken _))
+    | SplitsWithAmountSaved (_, _, _, Error (CallBroken _))
+    | AmountSet (_, Error (CallBroken _))
+    | AmountRestored (_, Error (CallBroken _))
+    | CapturedDiscarded (_, Error (CallBroken _))
+    | EntryDeleteFinished (_, Error (CallBroken _))
+    | EntryRestoreFinished (_, Error (CallBroken _)) -> true
     | EntryCategorySet (_, _, Ok outcome)
     | EntryCategoryRestored (_, _, Ok outcome)
     | EntryTransferSet (_, _, _, Ok outcome)
@@ -1482,29 +1586,38 @@ let private whenRowIdle
     : Model * Cmd<Msg> * ExternalMsg =
     if rowBusy lock model entryId then model, Cmd.none, NoOp else start ()
 
-/// Nimmt den abgelehnten Speicherversuch des offenen Sheets „Betrag“ zurück; ein laufender Aufruf bleibt.
+/// Nimmt den abgelehnten Speicherversuch des offenen Sheets „Betrag“ zurück; ein laufender Aufruf und ein unklarer Ausgang
+/// bleiben (bis zum Speichern oder Abbrechen, ledger-y73w7).
 let private clearAmountSaveFailure (model: Model) : Model =
     match model.AmountEdit with
     | Some edit ->
         match model.AmountRows |> Map.tryFind edit.AmountEntryId with
-        | Some (AmountCommandFailed _) -> { model with AmountRows = model.AmountRows |> Map.remove edit.AmountEntryId }
+        | Some (AmountCommandFailed line) when not (FailureLine.isUnclear line) -> { model with AmountRows = model.AmountRows |> Map.remove edit.AmountEntryId }
         | _ -> model
     | None -> model
 
-/// Ändert den Entwurf des offenen Editors. Jede Eingabe nimmt einen Speicherfehler zurück (ledger-ng110).
+/// Ändert den Entwurf des offenen Editors. Jede Eingabe nimmt eine Ablehnung zurück (ledger-ng110), ein unklarer Ausgang bleibt
+/// (ledger-y73w7).
 let private editSplit (f: SplitEditor.SplitEditorState -> SplitEditor.SplitEditorState) (model: Model) : Model =
     match model.SplitEditor with
-    | Some editor when not (rowBusy CategoryLock model editor.EntryId) -> { model with SplitEditor = Some (f { editor with SaveError = None }) }
+    | Some editor when not (rowBusy CategoryLock model editor.EntryId) ->
+        { model with SplitEditor = Some (f { editor with SaveError = editor.SaveError |> Option.filter FailureLine.isUnclear }) }
     | _ -> model
 
-/// Ein abgelehntes Speichern (ledger-ng110, §7.13): steht der Editor der Buchung noch offen, kommt die Meldung in
+/// Ein gescheiterter Befehl als Toast bzw. Meldung der Leiste, wo es keinen genaueren Platz gibt: die Ablehnung als Satz
+/// wie bisher, der unklare Ausgang gelb.
+let private failureToast (line: FailureLine) : ExternalMsg =
+    if FailureLine.isUnclear line then PostFeedback (FailureLine.note line)
+    else ShowToast (FailureLine.sentence line, ToastError)
+
+/// Ein gescheitertes Speichern (ledger-ng110, §7.13): steht der Editor der Buchung noch offen, kommt die Meldung in
 /// den Editor und kein Toast; ist er zur Antwort schon zu, meldet sie der Toast.
-let private splitSaveFailed (entryId: Guid) (text: string) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let private splitSaveFailed (entryId: Guid) (line: FailureLine) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let cleared = { model with CategoryRows = model.CategoryRows |> Map.remove entryId }
     match cleared.SplitEditor with
     | Some editor when editor.EntryId = entryId ->
-        { cleared with SplitEditor = Some { editor with SaveError = Some text } }, Cmd.none, NoOp
-    | _ -> cleared, Cmd.none, ShowToast (text, ToastError)
+        { cleared with SplitEditor = Some { editor with SaveError = Some line } }, Cmd.none, NoOp
+    | _ -> cleared, Cmd.none, failureToast line
 
 /// Setzt die Bestätigung am Feld (ersetzt eine stehende, ledger-p5y9s) und beendet ihr Leuchten nach
 /// `detailNoteFlashMs`.
@@ -1572,7 +1685,7 @@ let private restoredAtField
     model, cmd, (if changed && route = NoteInBar then ShowToast (closedText, ToastSuccess) else NoOp)
 
 /// Ein Befehl auf Memo, Betrag, Payee oder Rückfrage scheiterte (ledger-enjex, Muster `categoryCommandFailed`). Im offenen
-/// Detail steht der rote Fehler `note` unter dem Feld, ohne Toast und ohne zweite Zeile in der Hinweisleiste
+/// Detail steht `note` (rot abgelehnt, gelb unklar) unter dem Feld, ohne Toast und ohne zweite Zeile in der Hinweisleiste
 /// (`clearRow`). Sonst trägt die Zeile den Fehler (`failRow`) und die Leiste meldet ihn (am PC der Toast); die Karte des
 /// Durchgehens ohne „Details“ meldet wie bisher (`onCard`, ledger-pz5wv).
 let private fieldCommandFailed
@@ -1918,10 +2031,10 @@ let entryDeletedFeedback (payee: string option) (entryId: Guid) : FeedbackNote =
       Detail = Some (payee |> Option.defaultValue "ohne Payee")
       Act = Some { Label = undoToastLabel; Kind = UndoDeleteEntry entryId } }
 
-/// Das Wiederherstellen ist gescheitert und es gibt keine Zeile am Platz: rot am Meldungsplatz, „Rückgängig“ bleibt
-/// zum erneuten Versuch (ledger-k68sd).
-let entryRestoreFailedFeedback (reason: string) (entryId: Guid) : FeedbackNote =
-    { failedFeedback "Nicht wiederhergestellt" reason with
+/// Das Wiederherstellen ist gescheitert und es gibt keine Zeile am Platz: rot oder gelb am Meldungsplatz, „Rückgängig“
+/// bleibt zum erneuten Versuch (ledger-k68sd).
+let entryRestoreFailedFeedback (line: FailureLine) (entryId: Guid) : FeedbackNote =
+    { FailureLine.note line with
         Act = Some { Label = undoToastLabel; Kind = UndoDeleteEntry entryId } }
 
 /// Die Zeile am Platz für diese Buchung, wenn sie in der geladenen Liste steht, sonst `None` (dann meldet die Leiste
@@ -2125,6 +2238,17 @@ let payeeEditOpenable (model: Model) (entry: LedgerEntryView) : bool =
 let payeeShowAllClosesDetail (model: Model) : bool =
     model.DetailFor.IsSome && model.DetailForm = DetailSheet && model.Review.IsNone
 
+/// Steht an der Buchung noch ein unklarer Ausgang, oder blieb sein Hinweis beim Schließen von Memo oder Betrag zurück?
+let private standsUnclear (entryId: Guid) (model: Model) : bool =
+    model.UnclearSince.ContainsKey entryId
+    || (match model.MemoRows |> Map.tryFind entryId with
+        | Some (MemoCommandFailed line) -> FailureLine.isUnclear line
+        | _ -> false)
+    || (match model.AmountRows |> Map.tryFind entryId with
+        | Some (AmountCommandFailed line) -> FailureLine.isUnclear line
+        | _ -> false)
+
+/// Öffnet das Detail. Ist ein Ausgang an der Buchung noch unklar (das Lesen scheiterte), liest es sie gleich neu.
 let private showDetail (entry: LedgerEntryView) (model: Model) : Model * Cmd<Msg> =
     { model with
         DetailFor = Some entry
@@ -2135,7 +2259,10 @@ let private showDetail (entry: LedgerEntryView) (model: Model) : Model * Cmd<Msg
         AmountEdit = None
         PayeeEdit = None
         DeleteFailure = None },
-    Cmd.ofMsg (LoadHistory entry.Id)
+    Cmd.batch [
+        Cmd.ofMsg (LoadHistory entry.Id)
+        if standsUnclear entry.Id model then Cmd.ofMsg (RunRefreshEntry entry.Id)
+    ]
 
 /// Folgt ein offenes Panel der Markierung? Zeigt es eine andere Buchung als die markierte
 /// Zeile, wechselt es auf diese und lädt deren Historie. Gleicher Stand, Sheet oder keine
@@ -2418,30 +2545,37 @@ let private postReviewFieldNote (entryId: Guid) (text: string, available: string
         Cmd.OfAsync.perform (fun () -> async { do! Async.Sleep detailNoteFlashMs }) () (fun () -> ReviewFieldFlashEnded stamp)
     | None -> model, Cmd.none
 
-/// Ein Befehl am Feld der Karte scheiterte: das Feld behält den alten Wert, rot in der Zeile unter dem Knopf mit
-/// „Erneut“, kein Toast. Die Zeile der Buchung trägt den Befehlsfehler wie bisher (Hinweisleiste in „Details“).
-let private reviewFieldFailed (entryId: Guid) (reason: string) (kind: ReviewLastKind) (retry: ReviewRetry) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
-    let failedRow = { model with CategoryRows = model.CategoryRows |> Map.add entryId (CategoryCommandFailed reason) }
-    setReviewLast (Some (reviewLastFor failedRow entryId kind (LastFailed reason) (Some (LastRetry retry)))) failedRow, Cmd.none, NoOp
+/// Der Ausgang eines gescheiterten Befehls in der Zeile unter dem Knopf: rot mit Grund oder gelb mit dem ganzen Satz.
+let private failedLastOutcome (line: FailureLine) : ReviewLastOutcome =
+    if FailureLine.isUnclear line then LastAnswerLost (line.Title + ":", line.Reason) else LastFailed line.Reason
 
-/// Ein Befehl auf Kategorie, Übertrag oder Aufteilung scheiterte (`note` ist der rote Fehler). Im offenen Detail steht
-/// er rot unter dem Feld, ohne Toast und ohne zweite Zeile in der Hinweisleiste. Sonst trägt die Zeile den
+/// Ein Befehl am Feld der Karte scheiterte: das Feld behält den alten Wert, rot bzw. gelb in der Zeile unter dem Knopf mit
+/// „Erneut“, kein Toast. Die Zeile der Buchung trägt den Befehlsfehler wie bisher (Hinweisleiste in „Details“).
+let private reviewFieldFailed (entryId: Guid) (line: FailureLine) (kind: ReviewLastKind) (retry: ReviewRetry) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    let failedRow = { model with CategoryRows = model.CategoryRows |> Map.add entryId (CategoryCommandFailed line) }
+    setReviewLast (Some (reviewLastFor failedRow entryId kind (failedLastOutcome line) (Some (LastRetry retry)))) failedRow, Cmd.none, NoOp
+
+/// Ein Befehl auf Kategorie, Übertrag oder Aufteilung scheiterte (`line`, abgelehnt rot, unklar gelb; `fieldText` steht nach
+/// einer Ablehnung am Feld). Im offenen Detail steht er unter dem Feld, ohne Toast und ohne zweite Zeile in der
+/// Hinweisleiste. Sonst trägt die Zeile den
 /// Befehlsfehler (die Hinweisleiste zeigt ihn beim nächsten Öffnen) und die Leiste meldet ihn (am PC der Toast). Auf der
-/// Karte des Durchgehens ohne „Details“ steht er rot unter dem Knopf mit „Erneut“ (`onCard`, `reviewFieldFailed`), kein
+/// Karte des Durchgehens ohne „Details“ steht er unter dem Knopf mit „Erneut“ (`onCard`, `reviewFieldFailed`), kein
 /// Toast (ledger-pz5wv Abschnitt 5).
 let private categoryCommandFailed
     (entryId: Guid)
-    (reason: string)
-    (note: DetailNote)
+    (field: DetailNoteField)
+    (fieldText: string)
+    (line: FailureLine)
     (onCard: ReviewLastKind * ReviewRetry)
     (model: Model)
     : Model * Cmd<Msg> * ExternalMsg =
-    let failedRow = { model with CategoryRows = model.CategoryRows |> Map.add entryId (CategoryCommandFailed reason) }
+    let note = commandFailedNote entryId field fieldText line
+    let failedRow = { model with CategoryRows = model.CategoryRows |> Map.add entryId (CategoryCommandFailed line) }
     match detailNoteRoute model entryId with
     | NoteAtField ->
         let model', timer = postDetailNote note { model with CategoryRows = model.CategoryRows |> Map.remove entryId }
         model', timer, NoOp
-    | NoteOnReviewCard -> reviewFieldFailed entryId reason (fst onCard) (snd onCard) model
+    | NoteOnReviewCard -> reviewFieldFailed entryId line (fst onCard) (snd onCard) model
     | NoteInBar -> failedRow, Cmd.none, PostFeedback (detailNoteBar note)
 
 /// Die zurückgeholte Karte kommt von dieser Seite herein, falls sie jetzt gezeigt wird.
@@ -2461,6 +2595,52 @@ let private withFilteredOutPlaced (greyed: Set<Guid>) (shown: LedgerEntryView li
     |> List.filter (fun (_, e) -> greyed.Contains e.Id)
     |> List.rev
     |> List.fold place fresh
+
+/// Der Stand dieser Buchung ist gelesen (ledger-y73w7). Begann das Lesen nach ihrem letzten Abbruch, gehen ihre gelben
+/// Hinweise, ohne eigene Meldung: man sieht es am Wert. Stehen bleibt der Hinweis in einer offenen Eingabe (Memo, Betrag,
+/// Payee, Aufteilung) und die Zeile im Durchgehen. Bei „Fragen an dich“ räumt `settleQuestionWalk` die Rückfrage auf. Steht
+/// die Buchung nach einem unklaren Wiederherstellen wieder da, endet ihre Zeile am Platz, sonst zeigt sie wieder „gelöscht“.
+let private settleUnclear (seen: int) (entryId: Guid) (fresh: LedgerEntryView option) (model: Model) : Model =
+    if not (standsUnclear entryId model) || (model.UnclearSince.ContainsKey entryId && not (readsAfterBreak seen entryId model)) then
+        model
+    else
+        let without (isUnclear: 'row -> bool) (rows: Map<Guid, 'row>) =
+            match rows |> Map.tryFind entryId with
+            | Some row when isUnclear row -> rows |> Map.remove entryId
+            | _ -> rows
+        let editsMemo = model.MemoEdit |> Option.exists (fun e -> e.MemoEntryId = entryId)
+        let editsAmount = model.AmountEdit |> Option.exists (fun e -> e.AmountEntryId = entryId)
+        let cleared =
+            { model with
+                UnclearSince = model.UnclearSince |> Map.remove entryId
+                ReviewMarkRows =
+                    model.ReviewMarkRows |> without (function ReviewMarkCommandFailed line -> FailureLine.isUnclear line | _ -> false)
+                CategoryRows =
+                    model.CategoryRows |> without (function CategoryCommandFailed line -> FailureLine.isUnclear line | _ -> false)
+                QuestionRows =
+                    model.QuestionRows
+                    |> without (function QuestionFailed (CallBroken _) -> not (isQuestionWalk model) | _ -> false)
+                MemoRows =
+                    model.MemoRows |> without (function MemoCommandFailed line -> not editsMemo && FailureLine.isUnclear line | _ -> false)
+                AmountRows =
+                    model.AmountRows |> without (function AmountCommandFailed line -> not editsAmount && FailureLine.isUnclear line | _ -> false)
+                DetailNote = model.DetailNote |> Option.filter (fun note -> note.EntryId <> entryId || note.Tone <> FeedbackWarning)
+                DeleteFailure = model.DeleteFailure |> Option.filter (fun (id, line) -> id <> entryId || not (FailureLine.isUnclear line)) }
+        match cleared.DeletedRow, fresh with
+        | Some ({ Phase = DeletedRowRestoreFailed line } as row), fresh when row.Entry.Id = entryId && FailureLine.isUnclear line ->
+            match fresh with
+            | Some entry when entry.Removal.IsNone ->
+                { cleared with
+                    DeletedRow = None
+                    Entries = cleared.Entries |> RemoteData.map (withDeletedPlaced (Some { row with Entry = entry })) }
+            | _ -> { cleared with DeletedRow = Some { row with Phase = DeletedRowShown } }
+        | _ -> cleared
+
+/// `settleUnclear` für die Buchungen einer gelesenen Seite. Die Karte des Durchgehens liest nur ihr eigener Weg.
+let private settleListRead (entries: LedgerEntryView list) (model: Model) : Model =
+    (model, entries)
+    ||> List.fold (fun m entry ->
+        if standsUnclear entry.Id m && not (isReviewCard m entry.Id) then settleUnclear m.ListReadSeen entry.Id (Some entry) m else m)
 
 /// Trägt die Antwort eines Nachladens im Hintergrund ein (ledger-ct3cx). Die Zeilen stehen in der
 /// Reihenfolge des Servers: geänderte mit neuem Stand, gelöschte und nicht mehr passende fehlen, neue
@@ -2518,6 +2698,7 @@ let private applyEntriesRefresh (page: LedgerEntryPage) (model: Model) : Model *
             TotalsPending = false
             TotalsGeneration = model.TotalsGeneration + 1
             ListActivity = ListIdle }
+        |> settleListRead page.Entries
     let history =
         match model.Review, detail with
         | None, Some d -> afterEntryChange d.Id refreshed
@@ -2569,7 +2750,7 @@ let private settleQuestionWalk (msg: Msg) (model: Model) : Model * Cmd<Msg> =
             | Ok outcome -> released |> noteQuestionStand entryId outcome.Question |> leaveIfAnswered fromCard entryId
             | Error _ -> released, Cmd.none
         | QuestionUndone (undo, Ok outcome) -> model |> noteQuestionStand undo.EntryId outcome.Question |> leaveIfAnswered false undo.EntryId
-        | QuestionReread (entryId, basis, Ok fresh) when not (rowBusy QuestionLock model entryId) ->
+        | QuestionReread (entryId, _, basis, Ok fresh) when not (rowBusy QuestionLock model entryId) ->
             let questionIn (entry: LedgerEntryView option) = entry |> Option.bind (fun e -> e.OpenQuestion)
             let current = questionIn (review.Snapshots |> Map.tryFind entryId) = questionIn basis || basis.IsNone
             let noted = if current then noteQuestionStand entryId (questionIn fresh) model else model
@@ -2581,10 +2762,10 @@ let private settleQuestionWalk (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     | _ -> model, Cmd.none
 
 /// Der Ausgang eines gescheiterten Befehls zur Rückfrage in der Zeile des Durchgehens: ohne Antwort offen (gelb).
-let private questionLastOutcome (failure: QuestionFailure) : ReviewLastOutcome =
+let private questionLastOutcome (failure: CallFailure) : ReviewLastOutcome =
     match failure with
-    | QuestionRejected reason -> LastFailed reason
-    | QuestionAnswerLost -> LastAnswerLost questionAnswerLostReason
+    | CallRefused reason -> LastFailed reason
+    | CallBroken _ -> LastAnswerLost (questionAnswerLostTitle, questionAnswerLostReason)
 
 /// Ein Befehl zur Rückfrage oder sein „Rückgängig“ scheiterte außerhalb der Karte (Muster `fieldCommandFailed`): im offenen
 /// Detail steht es am Platz der Aktion, sonst in der Leiste (am PC im Toast), und die Buchung trägt den Hinweis.
@@ -2592,7 +2773,7 @@ let private questionFailedAt
     (entryId: Guid)
     (field: DetailNoteField)
     (failedText: string)
-    (failure: QuestionFailure)
+    (failure: CallFailure)
     (model: Model)
     : Model * Cmd<Msg> * ExternalMsg =
     let note = questionFailedNote entryId field failedText failure
@@ -2612,12 +2793,26 @@ let private rereadQuestion (entryId: Guid) (model: Model) : Cmd<Msg> =
 /// Trägt die neu gelesene Buchung ein. Hat sich die Zeile seit dem Start der Abfrage geändert, ist die Antwort veraltet
 /// (`Retry.reading` verlängert das Fenster, infrastructure-r3tw7). Prüfvermerk und Rückfrage zählen dabei nicht: läuft ihr
 /// Aufruf, kennt die Antwort sein Ergebnis vielleicht schon oder noch nicht (`withMarksOf`). Die Rückfrage gilt aus der
-/// Antwort, wenn an ihr seit dem Start nichts lief: ein anderes Gerät kann umgefragt haben (ledger-p2hd0). Rein.
-let private applyEntryReread (entryId: Guid) (basis: LedgerEntryView option) (fresh: LedgerEntryView option) (model: Model) : Model =
+/// Antwort, wenn an ihr seit dem Start nichts lief: ein anderes Gerät kann umgefragt haben (ledger-p2hd0). Der Prüfvermerk
+/// gilt aus der Antwort unter derselben Bedingung, aber nur nach einem Abbruch (ledger-y73w7). Rein.
+let private applyEntryReread
+    (entryId: Guid)
+    (seen: int)
+    (basis: LedgerEntryView option)
+    (fresh: LedgerEntryView option)
+    (model: Model)
+    : Model =
     match findEntry model entryId, basis, fresh with
     // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
     | Some shown, Some basis, Some view when withMarksOf shown basis = shown ->
         let changed = changeEntry shown (withMarksOf shown view) model
+        let changed = if view.Removal.IsSome then withoutFilteredOut entryId changed else changed
+        let markUntouched = shown.NeedsReview = basis.NeedsReview && not (rowBusy ReviewMarkLock model entryId)
+        let changed =
+            if markUntouched && view.NeedsReview <> shown.NeedsReview && readsAfterBreak seen entryId model then
+                applyReviewMarkResult entryId view.NeedsReview changed
+            else
+                changed
         let questionUntouched = shown.OpenQuestion = basis.OpenQuestion && not (rowBusy QuestionLock model entryId)
         if questionUntouched then setQuestion entryId view.OpenQuestion changed else changed
     | _ -> model
@@ -2626,6 +2821,45 @@ let private applyEntryReread (entryId: Guid) (basis: LedgerEntryView option) (fr
 /// vielleicht schon, dann hat `setQuestion` sie ein zweites Mal gezählt.
 let private recountAfterReread (before: Model) (after: Model) : Cmd<Msg> =
     if before.QuestionCounts <> after.QuestionCounts then Cmd.ofMsg RunRefreshTotals else Cmd.none
+
+/// Brachte das Lesen nach einem Abbruch einen anderen Prüfvermerk oder eine andere Kategorie, lädt nach, was die Antwort des
+/// Befehls sonst selbst fortschreibt: die Zähler, bei der Kategorie auch das Verfügbare. War die Buchung ausgegraut und ist
+/// jetzt weggenommen, lädt die Liste noch einmal, sonst bliebe sie stehen. `before` und `after` sind der Stand
+/// vor und nach dem Lesen, `model` und `settled` die Modelle dazu.
+let private reloadsAfterUnclear (entryId: Guid) (before: LedgerEntryView) (after: LedgerEntryView) (model: Model) (settled: Model) : Cmd<Msg> =
+    let settledNow = model.UnclearSince.ContainsKey entryId && not (settled.UnclearSince.ContainsKey entryId)
+    let categoryMoved = before.CategoryId <> after.CategoryId
+    Cmd.batch [
+        if settledNow && (categoryMoved || before.NeedsReview <> after.NeedsReview) then Cmd.ofMsg RunRefreshTotals
+        if settledNow && categoryMoved then Cmd.ofMsg LoadCategories
+        if settledNow && after.Removal.IsSome && model.FilteredOut.Contains entryId then Cmd.ofMsg RefreshEntries
+    ]
+
+/// Trägt die Antwort eines Neulesens ein (`applyEntryReread`) und räumt den unklaren Stand auf. Eine veraltete Antwort zählt
+/// nicht; steht der Stand noch aus, liest BB noch einmal, sonst bliebe der gelbe Hinweis stehen. Bei „Fragen an dich“ nicht:
+/// dort räumt `settleQuestionWalk` auf.
+let private takeReread
+    (entryId: Guid)
+    (seen: int)
+    (basis: LedgerEntryView option)
+    (fresh: LedgerEntryView option)
+    (model: Model)
+    : Model * Cmd<Msg> =
+    let shown = findEntry model entryId
+    let current =
+        match shown, basis with
+        | Some shown, Some basis -> withMarksOf shown basis = shown
+        | None, None -> true
+        | _ -> false
+    let reread = applyEntryReread entryId seen basis fresh model
+    if current then
+        let settled = settleUnclear seen entryId fresh reread
+        settled,
+        (match shown, fresh with
+         | Some before, Some after -> reloadsAfterUnclear entryId before after model settled
+         | _ -> Cmd.none)
+    else
+        reread, (if readsAfterBreak seen entryId model && not (isQuestionWalk model) then Cmd.ofMsg (RunRefreshEntry entryId) else Cmd.none)
 
 /// Läuft ein Befehl, dessen Antwort einen Zähler selbst fortschreibt: zur Rückfrage oder zum Prüfvermerk, einzeln, für eine
 /// Auswahl oder „Passt, weiter“? Ein Zähler vom Server kennt sein Ergebnis dann vielleicht schon, und die Antwort des Befehls
@@ -3052,15 +3286,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             entryPage.Entries
             |> List.filter (fun e -> model.FilteredOut.Contains e.Id)
             |> List.fold (fun m e -> withoutFilteredOut e.Id (replaceEntry e m)) model
-        let entries =
+        let loaded, fresh =
             if page = 0 then
-                entryPage.Entries
+                [], entryPage.Entries
             else
                 // Wird eine ausgegraute Zeile nach einem Nachladen wieder zum Treffer, bringt die Seite eine geladene Zeile
                 // noch einmal (ledger-etfe2).
                 let loaded = model.Entries |> RemoteData.withDefault []
                 let known = loaded |> List.map (fun e -> e.Id) |> Set.ofList
-                loaded @ (entryPage.Entries |> List.filter (fun e -> not (known.Contains e.Id)))
+                loaded, entryPage.Entries |> List.filter (fun e -> not (known.Contains e.Id))
+        let entries = loaded @ fresh
         { model with
             Entries = Success entries
             EntriesLoadedAt = (if page = 0 then Some DateTime.Now else model.EntriesLoadedAt)
@@ -3085,7 +3320,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             // Die geladenen Zeilen bleiben, die Zähler sind neu: läuft gerade ein Befehl, der sie fortschreibt, lesen sie danach noch
             // einmal (`countedCommandRunning`).
             TotalsPending = model.TotalsPending || countedCommandRunning model
-            ListActivity = afterPage model.ListActivity },
+            ListActivity = afterPage model.ListActivity }
+        |> settleListRead fresh,
         // Ein Nachladen, das auf diese Seite gewartet hat, holt jetzt den ganzen Ausschnitt (ledger-ct3cx).
         refreshAfterPage model,
         NoOp
@@ -3110,7 +3346,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         if model.ListActivity <> ListIdle || model.OrderStale || not model.HasMoreEntries || not (RemoteData.isSuccess model.Entries) then
             model, Cmd.none, NoOp
         else
-            { model with ListActivity = LoadingMorePage }, Cmd.ofMsg (RunLoadEntriesPage model.NextPage), NoOp
+            { model with ListActivity = LoadingMorePage; ListReadSeen = model.BrokenCalls },
+            Cmd.ofMsg (RunLoadEntriesPage model.NextPage),
+            NoOp
 
     | RefreshEntries ->
         match model.SelectedFilter, model.Entries with
@@ -3119,7 +3357,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             // Erst die laufende Seite abwarten, dann den ganzen Ausschnitt samt ihr holen.
             { model with ListActivity = LoadingMoreThenRefresh }, Cmd.none, NoOp
         | Some _, Success rows ->
-            { model with RefreshGeneration = model.RefreshGeneration + 1; ListActivity = Refreshing rows },
+            { model with
+                RefreshGeneration = model.RefreshGeneration + 1
+                ListActivity = Refreshing rows
+                ListReadSeen = model.BrokenCalls },
             Cmd.ofMsg RunRefreshEntries,
             NoOp
         | Some _, _ ->
@@ -3526,12 +3767,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp)
 
     | RunSetReviewMark (entryId, target) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setReviewMark entryId)
-                target
-                (fun result -> ReviewMarkSet (entryId, target, result))
-                (fun ex -> ReviewMarkSet (entryId, target, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setReviewMark entryId) target (fun result -> ReviewMarkSet (entryId, target, result))
         model, cmd, NoOp
 
     | ReviewMarkSet (entryId, target, Ok outcome) ->
@@ -3541,8 +3777,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let model' = applyReviewMarkResult entryId (target = Unreviewed) model
         model', afterEntryChange entryId model', NoOp
 
-    | ReviewMarkSet (entryId, _, Error message) ->
-        { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed message) },
+    | ReviewMarkSet (entryId, target, Error failure) ->
+        let unclear = if target = Unreviewed then "der Prüfvermerk aufgehoben ist" else "der Prüfvermerk gesetzt ist"
+        let line = FailureLine.ofFailure "Prüfvermerk nicht gesetzt" unclear failure
+        { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed line) },
         Cmd.none,
         NoOp
 
@@ -3570,12 +3808,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             match model.Entries with
             | Success entries -> entries |> List.tryFind (fun e -> e.Id = entryId) |> Option.bind (fun e -> e.Payee)
             | _ -> None
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setReviewMark entryId)
-                Reviewed
-                (fun result -> SwipeReviewedDone (entryId, payee, result))
-                (fun ex -> SwipeReviewedDone (entryId, payee, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setReviewMark entryId) Reviewed (fun result -> SwipeReviewedDone (entryId, payee, result))
         model, cmd, NoOp
 
     | SwipeReviewedDone (entryId, payee, Ok outcome) ->
@@ -3586,10 +3819,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | ReviewMarkChanged -> PostFeedback (swipeReviewedFeedback payee entryId outcome.Previous)
         model', afterEntryChange entryId model', external
 
-    | SwipeReviewedDone (entryId, _, Error message) ->
-        { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed message) },
+    | SwipeReviewedDone (entryId, _, Error failure) ->
+        let line = FailureLine.ofFailure "Nicht geprüft" "der Prüfvermerk gesetzt ist" failure
+        { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed line) },
         Cmd.none,
-        PostFeedback (failedFeedback "Nicht geprüft" message)
+        PostFeedback (FailureLine.note line)
 
     | StartUndoReviewMark (entryId, previous) ->
         whenRowIdle ReviewMarkLock entryId model (fun () ->
@@ -3598,12 +3832,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp)
 
     | RunUndoReviewMark (entryId, previous) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.restoreReviewMark entryId)
-                previous
-                (fun result -> ReviewMarkRestored (entryId, previous, result))
-                (fun ex -> ReviewMarkRestored (entryId, previous, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.restoreReviewMark entryId) previous (fun result -> ReviewMarkRestored (entryId, previous, result))
         model, cmd, NoOp
 
     | ReviewMarkRestored (entryId, previous, Ok outcome) ->
@@ -3613,16 +3842,17 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let model' = applyUndoReviewMark entryId previous settled
         model', afterEntryChange entryId model', NoOp
 
-    | ReviewMarkRestored (entryId, previous, Error message) ->
-        let failed = { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed message) }
+    | ReviewMarkRestored (entryId, previous, Error failure) ->
+        let line = undoFailureLine "der Prüfvermerk zurückgesetzt ist" failure
+        let failed = { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed line) }
         let undo = UndoConfirmed (entryId, previous)
         match takeAwait ((=) (AwaitUndo undo)) failed with
-        // Die Karte bleibt stehen, die Zeile zeigt rot „Rückgängig nicht möglich“ mit „Erneut“.
+        // Die Karte bleibt stehen, die Zeile zeigt „Rückgängig nicht möglich“ (rot) oder den unklaren Ausgang mit „Erneut“.
         | Some (_, settled) ->
-            setReviewLast (Some (reviewLastFor settled entryId LastUndone (LastFailed message) (Some (LastRetry (RetryUndo undo))))) settled,
+            setReviewLast (Some (reviewLastFor settled entryId LastUndone (failedLastOutcome line) (Some (LastRetry (RetryUndo undo))))) settled,
             Cmd.none,
             NoOp
-        | None -> failed, Cmd.none, PostFeedback (undoFailedFeedback message)
+        | None -> failed, Cmd.none, PostFeedback (FailureLine.note line)
 
     // ============================================
     // Kategorie ändern im Detail (ledger-sfab0, ADR 0055)
@@ -3687,12 +3917,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | _ -> model, Cmd.none, NoOp)
 
     | RunSetEntryCategory (entryId, newId) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryCategory entryId)
-                newId
-                (fun result -> EntryCategorySet (entryId, newId, result))
-                (fun ex -> EntryCategorySet (entryId, newId, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryCategory entryId) newId (fun result -> EntryCategorySet (entryId, newId, result))
         model, cmd, NoOp
 
     | EntryCategorySet (entryId, newId, Ok outcome) ->
@@ -3723,11 +3948,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 noted, Cmd.batch [ cmd; timer ], NoOp
             | _ -> reportDetailNote route (categoryChangedNote entryId payee newId.IsNone undo) NoOp (model', cmd)
 
-    | EntryCategorySet (entryId, newId, Error message) ->
+    | EntryCategorySet (entryId, newId, Error failure) ->
         categoryCommandFailed
             entryId
-            message
-            (failedDetailNote entryId AtCategory "Nicht geändert" "Kategorie nicht geändert" message)
+            AtCategory
+            "Nicht geändert"
+            (FailureLine.ofFailure "Kategorie nicht geändert" "die Kategorie geändert ist" failure)
             (LastCategoryChanged, RetryCategory (entryId, newId))
             model
 
@@ -3739,12 +3965,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp)
 
     | RunUndoCategory (entryId, previous) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryCategory entryId)
-                (previous |> Option.map (fun p -> p.CategoryId))
-                (fun result -> EntryCategoryRestored (entryId, previous, result))
-                (fun ex -> EntryCategoryRestored (entryId, previous, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryCategory entryId) (previous |> Option.map (fun p -> p.CategoryId)) (fun result -> EntryCategoryRestored (entryId, previous, result))
         model, cmd, NoOp
 
     | EntryCategoryRestored (entryId, previous, Ok outcome) ->
@@ -3767,11 +3988,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (categoryRestoredToastText name)
                 (clearDetailNote entryId model', cmd)
 
-    | EntryCategoryRestored (entryId, previous, Error message) ->
+    | EntryCategoryRestored (entryId, previous, Error failure) ->
+        let line = undoFailureLine "die Kategorie zurückgesetzt ist" failure
         categoryCommandFailed
             entryId
-            message
-            (undoFailedDetailNote entryId AtCategory message)
+            AtCategory
+            line.Title
+            line
             (LastUndone, RetryFieldUndo (UndoCategory (entryId, previous)))
             model
 
@@ -3790,12 +4013,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | _ -> model, Cmd.none, NoOp)
 
     | RunSetEntryTransfer (entryId, account, undo) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryTransfer entryId)
-                account
-                (fun result -> EntryTransferSet (entryId, account, undo, result))
-                (fun ex -> EntryTransferSet (entryId, account, undo, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryTransfer entryId) account (fun result -> EntryTransferSet (entryId, account, undo, result))
         model, cmd, NoOp
 
     | EntryTransferSet (entryId, account, undo, Ok outcome) ->
@@ -3821,13 +4039,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
             reportDetailNote route (transferSetNote entryId name payee outcome.LinkedCounterpartDate kind) NoOp (model', cmd)
 
-    | EntryTransferSet (entryId, account, undo, Error message) ->
-        let note, onCard =
-            if undo then undoFailedDetailNote entryId AtCategory message, (LastUndone, RetryFieldUndo (UndoTransfer (entryId, account)))
-            else
-                failedDetailNote entryId AtCategory "Nicht gesetzt" "Übertrag nicht gesetzt" message,
-                (LastTransferSet, RetryTransfer (entryId, account))
-        categoryCommandFailed entryId message note onCard model
+    | EntryTransferSet (entryId, account, true, Error failure) ->
+        let line = undoFailureLine "der Übertrag zurückgesetzt ist" failure
+        categoryCommandFailed entryId AtCategory line.Title line (LastUndone, RetryFieldUndo (UndoTransfer (entryId, account))) model
+
+    | EntryTransferSet (entryId, account, false, Error failure) ->
+        let line = FailureLine.ofFailure "Übertrag nicht gesetzt" "der Übertrag gesetzt ist" failure
+        categoryCommandFailed entryId AtCategory "Nicht gesetzt" line (LastTransferSet, RetryTransfer (entryId, account)) model
 
     // ============================================
     // Rückfrage an einen Nutzer (ledger-p2hd0)
@@ -3861,12 +4079,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | AskUser user -> Api.ledger.askUser entryId user.Id
             | WithdrawQuestion questionId -> Api.ledger.withdrawQuestion entryId questionId
             | ResolveQuestion questionId -> Api.ledger.resolveQuestion entryId questionId
-        let cmd =
-            Cmd.OfAsync.either
-                call
-                ()
-                (fun result -> QuestionAnswered (entryId, command, Result.mapError QuestionRejected result))
-                (fun _ -> QuestionAnswered (entryId, command, Error QuestionAnswerLost))
+        let cmd = Retry.sending call () (fun result -> QuestionAnswered (entryId, command, result))
         model, cmd, NoOp
 
     | QuestionAnswered (entryId, command, Ok outcome) ->
@@ -3903,8 +4116,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             // Eine Ablehnung bliebe beim zweiten Mal dieselbe: „Erneut“ steht nur nach verlorener Antwort da.
             let retry =
                 match failure with
-                | QuestionAnswerLost -> Some (LastRetry (RetryQuestion (entryId, command)))
-                | QuestionRejected _ -> None
+                | CallBroken _ -> Some (LastRetry (RetryQuestion (entryId, command)))
+                | CallRefused _ -> None
             setReviewLast (Some (reviewLastFor failed entryId (LastQuestion command) (questionLastOutcome failure) retry)) failed,
             Cmd.batch [ showCmd; rereadQuestion entryId failed ],
             NoOp
@@ -3922,12 +4135,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp)
 
     | RunUndoQuestion undo ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.undoQuestion
-                undo
-                (fun result -> QuestionUndone (undo, Result.mapError QuestionRejected result))
-                (fun _ -> QuestionUndone (undo, Error QuestionAnswerLost))
+        let cmd = Retry.sending Api.ledger.undoQuestion undo (fun result -> QuestionUndone (undo, result))
         model, cmd, NoOp
 
     | QuestionUndone (undo, Ok outcome) ->
@@ -3984,9 +4192,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | MemoEditChanged text ->
         match model.MemoEdit with
         | Some edit ->
-            { model with
-                MemoEdit = Some { edit with MemoDraft = memoDraftOfInput text }
-                MemoRows = model.MemoRows |> Map.remove edit.MemoEntryId },
+            // Tippen nimmt eine Ablehnung zurück, ein unklarer Ausgang bleibt bis zum Speichern oder Abbrechen (ledger-y73w7).
+            let rows =
+                match model.MemoRows |> Map.tryFind edit.MemoEntryId with
+                | Some (MemoCommandFailed line) when FailureLine.isUnclear line -> model.MemoRows
+                | _ -> model.MemoRows |> Map.remove edit.MemoEntryId
+            { model with MemoEdit = Some { edit with MemoDraft = memoDraftOfInput text }; MemoRows = rows },
             Cmd.none,
             NoOp
         | None -> model, Cmd.none, NoOp
@@ -4010,17 +4221,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     Cmd.ofMsg (RunSetMemo (entryId, edit.MemoDraft)),
                     NoOp
                 else
-                    // Gleiches Memo: nichts zu speichern, das Feld schließt ohne Aufruf.
-                    { model with MemoEdit = None }, Cmd.none, NoOp
+                    // Gleiches Memo: nichts zu speichern, das Feld schließt ohne Aufruf und ohne alten Hinweis.
+                    { model with MemoEdit = None; MemoRows = model.MemoRows |> Map.remove entryId }, Cmd.none, NoOp
             | _ -> model, Cmd.none, NoOp)
 
     | RunSetMemo (entryId, text) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryMemo entryId)
-                text
-                (fun result -> MemoSet (entryId, result))
-                (fun ex -> MemoSet (entryId, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryMemo entryId) text (fun result -> MemoSet (entryId, result))
         model, cmd, NoOp
 
     | MemoSet (entryId, Ok outcome) ->
@@ -4045,19 +4251,20 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | route, _ -> reportDetailNote route note onCard (model', cmd)
 
     // Das Eingabefeld bleibt mit dem Entwurf offen, der Grund steht im Editor (`Problem`), kein Toast (ledger-enjex).
-    // Ist der Editor zur Antwort schon zu, steht er rot unter „Memo“, bei geschlossenem Detail in der Leiste.
-    | MemoSet (entryId, Error message) ->
-        let failRow (m: Model) = { m with MemoRows = m.MemoRows |> Map.add entryId (MemoCommandFailed message) }
+    // Ist der Editor zur Antwort schon zu, steht er unter „Memo“, bei geschlossenem Detail in der Leiste.
+    | MemoSet (entryId, Error failure) ->
+        let line = FailureLine.ofFailure "Memo nicht geändert" "das Memo geändert ist" failure
+        let failRow (m: Model) = { m with MemoRows = m.MemoRows |> Map.add entryId (MemoCommandFailed line) }
         let editorOpen = model.MemoEdit |> Option.exists (fun e -> e.MemoEntryId = entryId)
         if editorOpen && (detailShows model entryId || isReviewCard model entryId) then
             failRow model, Cmd.none, NoOp
         else
             fieldCommandFailed
                 entryId
-                (failedDetailNote entryId AtMemo "Nicht geändert" "Memo nicht geändert" message)
+                (commandFailedNote entryId AtMemo "Nicht geändert" line)
                 failRow
                 (fun m -> { m with MemoRows = m.MemoRows |> Map.remove entryId })
-                (ShowToast ($"Memo nicht geändert: {message}", ToastError))
+                (failureToast line)
                 model
 
     | StartUndoMemo (entryId, previous) ->
@@ -4067,12 +4274,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp)
 
     | RunUndoMemo (entryId, previous) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryMemo entryId)
-                (previous |> Option.defaultValue "")
-                (fun result -> MemoRestored (entryId, result))
-                (fun ex -> MemoRestored (entryId, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryMemo entryId) (previous |> Option.defaultValue "") (fun result -> MemoRestored (entryId, result))
         model, cmd, NoOp
 
     | MemoRestored (entryId, Ok outcome) ->
@@ -4087,13 +4289,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             memoRestoredToastText
             (clearDetailNote entryId model', (if changed then afterBookingChange OnlyThisEntry entryId model' else Cmd.none))
 
-    | MemoRestored (entryId, Error message) ->
+    | MemoRestored (entryId, Error failure) ->
+        let line = undoFailureLine "das Memo zurückgesetzt ist" failure
         fieldCommandFailed
             entryId
-            (undoFailedDetailNote entryId AtMemo message)
-            (fun m -> { m with MemoRows = m.MemoRows |> Map.add entryId (MemoCommandFailed message) })
+            (commandFailedNote entryId AtMemo line.Title line)
+            (fun m -> { m with MemoRows = m.MemoRows |> Map.add entryId (MemoCommandFailed line) })
             (fun m -> { m with MemoRows = m.MemoRows |> Map.remove entryId })
-            (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
+            (failureToast line)
             model
 
     // ============================================
@@ -4143,12 +4346,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     { model with AmountEdit = Some { edit with AmountFieldError = Some amountMissingText } },
                     Cmd.ofMsg RevealAmountFieldError,
                     NoOp
-                | AmountSaveUnchanged -> { model with AmountEdit = None }, Cmd.none, NoOp
+                | AmountSaveUnchanged ->
+                    { model with AmountEdit = None; AmountRows = model.AmountRows |> Map.remove entryId }, Cmd.none, NoOp
                 | AmountSaveOpensSplitEditor newAmount ->
                     // Erst das Speichern einer gültigen Aufteilung schickt etwas (ADR 0092 Punkt 3).
                     let loadTargets = loadTransferTargets model
                     { model with
                         AmountEdit = None
+                        AmountRows = model.AmountRows |> Map.remove entryId
                         SplitEditor = Some (SplitEditor.startStateWithAmount entry newAmount)
                         CategoryPickerFor = None
                         CategorySuggestions = []
@@ -4169,12 +4374,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         NoOp
 
     | RunSetAmount (entryId, request) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryAmount entryId)
-                request
-                (fun result -> AmountSet (entryId, result))
-                (fun ex -> AmountSet (entryId, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryAmount entryId) request (fun result -> AmountSet (entryId, result))
         model, cmd, NoOp
 
     | AmountSet (entryId, Ok outcome) ->
@@ -4193,19 +4393,20 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 Client.DesignSystem.Money.formatAmountText false true outcome.CurrentAmount.Amount outcome.CurrentAmount.Currency
             reportDetailNote (detailNoteRoute model entryId) (amountChangedNote entryId amountText (Some undo)) onCard (model', cmd)
 
-    // Das Sheet bleibt mit dem Entwurf offen, der Grund steht rot im Sheet über dem Fuß (R3 Platz 2), kein Toast
-    // (ledger-enjex). Ist das Sheet zur Antwort schon zu, steht er rot am Betrag, bei geschlossenem Detail in der Leiste.
-    | AmountSet (entryId, Error message) ->
-        let failRow (m: Model) = { m with AmountRows = m.AmountRows |> Map.add entryId (AmountCommandFailed message) }
+    // Das Sheet bleibt mit dem Entwurf offen, der Grund steht im Sheet über dem Fuß (R3 Platz 2), kein Toast
+    // (ledger-enjex). Ist das Sheet zur Antwort schon zu, steht er am Betrag, bei geschlossenem Detail in der Leiste.
+    | AmountSet (entryId, Error failure) ->
+        let line = FailureLine.ofFailure "Betrag nicht geändert" "der Betrag geändert ist" failure
+        let failRow (m: Model) = { m with AmountRows = m.AmountRows |> Map.add entryId (AmountCommandFailed line) }
         if model.AmountEdit |> Option.exists (fun e -> e.AmountEntryId = entryId) then
             failRow model, Cmd.none, NoOp
         else
             fieldCommandFailed
                 entryId
-                (failedDetailNote entryId AtAmount "Nicht geändert" "Betrag nicht geändert" message)
+                (commandFailedNote entryId AtAmount "Nicht geändert" line)
                 failRow
                 (fun m -> { m with AmountRows = m.AmountRows |> Map.remove entryId })
-                (ShowToast ($"Betrag nicht geändert: {message}", ToastError))
+                (failureToast line)
                 model
 
     | StartUndoAmount (entryId, previous) ->
@@ -4215,12 +4416,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp)
 
     | RunUndoAmount (entryId, previous) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryAmount entryId)
-                (amountRequestOf previous)
-                (fun result -> AmountRestored (entryId, result))
-                (fun ex -> AmountRestored (entryId, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryAmount entryId) (amountRequestOf previous) (fun result -> AmountRestored (entryId, result))
         model, cmd, NoOp
 
     | AmountRestored (entryId, Ok outcome) ->
@@ -4235,13 +4431,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             amountRestoredToastText
             (clearDetailNote entryId model', (if changed then afterBookingChange MoneyMoved entryId model' else Cmd.none))
 
-    | AmountRestored (entryId, Error message) ->
+    | AmountRestored (entryId, Error failure) ->
+        let line = undoFailureLine "der Betrag zurückgesetzt ist" failure
         fieldCommandFailed
             entryId
-            (undoFailedDetailNote entryId AtAmount message)
-            (fun m -> { m with AmountRows = m.AmountRows |> Map.add entryId (AmountCommandFailed message) })
+            (commandFailedNote entryId AtAmount line.Title line)
+            (fun m -> { m with AmountRows = m.AmountRows |> Map.add entryId (AmountCommandFailed line) })
             (fun m -> { m with AmountRows = m.AmountRows |> Map.remove entryId })
-            (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
+            (failureToast line)
             model
 
     // ============================================
@@ -4314,7 +4511,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | PayeeSearchEdited ->
         match model.PayeeEdit with
-        | Some edit when edit.PayeeFieldError.IsSome ->
+        // Ein unklarer Ausgang bleibt bis zum Speichern oder Abbrechen (ledger-y73w7).
+        | Some ({ PayeeFieldError = Some (FieldProblem.Refused _) } as edit) ->
             { model with PayeeEdit = Some { edit with PayeeFieldError = None } }, Cmd.none, NoOp
         | _ -> model, Cmd.none, NoOp
 
@@ -4326,7 +4524,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             match payeeSaveStep target entry with
             | PayeeSaveRejected reason ->
                 // Die Meldung steht unter dem Suchfeld, kein Toast (Styleguide §5).
-                { model with PayeeEdit = Some { edit with PayeeFieldError = Some reason } }, Cmd.none, NoOp
+                { model with PayeeEdit = Some { edit with PayeeFieldError = Some (FieldProblem.Refused reason) } }, Cmd.none, NoOp
             | PayeeSaveUnchanged -> { model with PayeeEdit = None }, Cmd.ofMsg RestorePayeeRowFocus, NoOp
             | PayeeSaveSends payee ->
                 // Der Payee auf der Karte (nicht in „Details“) meldet sich in der Zeile unter „Passt, weiter“
@@ -4346,12 +4544,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | _ -> model, Cmd.none, NoOp
 
     | RunSetPayee (entryId, payee) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryPayee entryId)
-                payee
-                (fun result -> PayeeSet (entryId, result))
-                (fun ex -> PayeeSet (entryId, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryPayee entryId) payee (fun result -> PayeeSet (entryId, result))
         model, cmd, NoOp
 
     | PayeeSet (entryId, Ok outcome) ->
@@ -4386,26 +4579,30 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 onCard
                 (model', cmd)
 
-    // Die Auswahl bleibt offen, der Grund steht als Feldfehler unter dem Suchfeld. Ist sie inzwischen zu, steht er rot
+    // Die Auswahl bleibt offen, der Grund steht als Feldfehler unter dem Suchfeld. Ist sie inzwischen zu, steht er
     // unter „Payee“ im Detail, bei geschlossenem Detail in der Leiste (ledger-enjex).
-    | PayeeSet (entryId, Error message) ->
+    | PayeeSet (entryId, Error failure) ->
+        let line = FailureLine.ofFailure "Payee nicht geändert" "der Payee geändert ist" failure
         let awaited = takeAwait (function AwaitPayee (id, _) -> id = entryId | _ -> false) model
         let clearRow (m: Model) = { m with PayeeRows = m.PayeeRows |> Map.remove entryId }
         let cleared = clearRow (awaited |> Option.map snd |> Option.defaultValue model)
         match model.PayeeEdit, awaited with
         | Some edit, _ when edit.PayeeEntryId = entryId ->
-            { cleared with PayeeEdit = Some { edit with PayeeFieldError = Some message } }, Cmd.none, NoOp
-        // Die Auswahl über der Karte ist zu: rot in der Zeile mit „Erneut“ statt Toast (ledger-pz5wv).
+            let problem =
+                if FailureLine.isUnclear line then FieldProblem.Unclear (FailureLine.sentence line)
+                else FieldProblem.Refused line.Reason
+            { cleared with PayeeEdit = Some { edit with PayeeFieldError = Some problem } }, Cmd.none, NoOp
+        // Die Auswahl über der Karte ist zu: in der Zeile mit „Erneut“ statt Toast (ledger-pz5wv).
         | _, Some (AwaitPayee (_, payee), _) ->
-            let line = reviewLastFor cleared entryId LastPayeeChanged (LastFailed message) (Some (LastRetry (RetryPayee (entryId, payee))))
-            setReviewLast (Some line) cleared, Cmd.none, NoOp
+            let last = reviewLastFor cleared entryId LastPayeeChanged (failedLastOutcome line) (Some (LastRetry (RetryPayee (entryId, payee))))
+            setReviewLast (Some last) cleared, Cmd.none, NoOp
         | _ ->
             fieldCommandFailed
                 entryId
-                (failedDetailNote entryId AtPayee "Nicht geändert" "Payee nicht geändert" message)
+                (commandFailedNote entryId AtPayee "Nicht geändert" line)
                 clearRow
                 clearRow
-                (ShowToast ($"Payee nicht geändert: {message}", ToastError))
+                (failureToast line)
                 model
 
     | StartUndoPayee (entryId, previous) ->
@@ -4418,12 +4615,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp
 
     | RunUndoPayee (entryId, previous) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntryPayee entryId)
-                previous
-                (fun result -> PayeeRestored (entryId, result))
-                (fun ex -> PayeeRestored (entryId, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntryPayee entryId) previous (fun result -> PayeeRestored (entryId, result))
         model, cmd, NoOp
 
     | PayeeRestored (entryId, Ok outcome) ->
@@ -4444,20 +4636,21 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 payeeRestoredToastText
                 (clearDetailNote entryId model', (if changed then afterEntryChange entryId model' else Cmd.none))
 
-    | PayeeRestored (entryId, Error message) ->
+    | PayeeRestored (entryId, Error failure) ->
+        let line = undoFailureLine "der Payee zurückgesetzt ist" failure
         let clearRow (m: Model) = { m with PayeeRows = m.PayeeRows |> Map.remove entryId }
         match takeAwait (function AwaitUndo (UndoPayeeChanged (id, _)) -> id = entryId | _ -> false) (clearRow model) with
         | Some (AwaitUndo undo, settled) ->
-            setReviewLast (Some (reviewLastFor settled entryId LastUndone (LastFailed message) (Some (LastRetry (RetryUndo undo))))) settled,
+            setReviewLast (Some (reviewLastFor settled entryId LastUndone (failedLastOutcome line) (Some (LastRetry (RetryUndo undo))))) settled,
             Cmd.none,
             NoOp
         | _ ->
             fieldCommandFailed
                 entryId
-                (undoFailedDetailNote entryId AtPayee message)
+                (commandFailedNote entryId AtPayee line.Title line)
                 clearRow
                 clearRow
-                (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
+                (failureToast line)
                 model
 
     // ============================================
@@ -4725,13 +4918,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp
 
     | RunDiscardCaptured entryId ->
-        model,
-        Cmd.OfAsync.either
-            Api.ledger.discardCapturedBooking
-            entryId
-            (fun result -> CapturedDiscarded (entryId, result))
-            (fun ex -> CapturedDiscarded (entryId, Error (Retry.failureText ex))),
-        NoOp
+        model, Retry.sending Api.ledger.discardCapturedBooking entryId (fun result -> CapturedDiscarded (entryId, result)), NoOp
 
     | CapturedDiscarded (entryId, Ok ()) ->
         let model = withoutFilteredOut entryId { model with DiscardingCaptured = model.DiscardingCaptured.Remove entryId }
@@ -4742,9 +4929,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Keine Meldung: die Zeile ist weg, die Leiste ist seit dem Tipp auf „Rückgängig“ leer (ledger-gwr9j).
         model', afterBookingChange EntriesMoved entryId model', NoOp
 
-    | CapturedDiscarded (entryId, Error message) ->
+    | CapturedDiscarded (entryId, Error failure) ->
         { model with DiscardingCaptured = model.DiscardingCaptured.Remove entryId },
-        Cmd.none, PostFeedback (undoFailedFeedback message)
+        Cmd.none, PostFeedback (FailureLine.note (undoFailureLine "die Buchung zurückgenommen ist" failure))
 
     | StartDeleteEntry entryId ->
         // Ein zweiter Tipp auf "Buchung löschen" schickt nichts, solange das Löschen läuft.
@@ -4756,13 +4943,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp
 
     | RunDeleteEntry entryId ->
-        model,
-        Cmd.OfAsync.either
-            Api.ledger.deleteEntry
-            entryId
-            (fun result -> EntryDeleteFinished (entryId, result))
-            (fun ex -> EntryDeleteFinished (entryId, Error (Retry.failureText ex))),
-        NoOp
+        model, Retry.sending Api.ledger.deleteEntry entryId (fun result -> EntryDeleteFinished (entryId, result)), NoOp
 
     | EntryDeleteFinished (entryId, Ok ()) ->
         // Nach Erfolg schließt das Detail (ADR 0092 Punkt 2). Steht die Buchung in der Liste, hinterlässt sie dort die
@@ -4786,11 +4967,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
          | Some _ -> NoOp
          | None -> PostFeedback (entryDeletedFeedback payee entryId))
 
-    | EntryDeleteFinished (entryId, Error message) ->
-        // Das Detail bleibt offen, der Grund steht rot unter „Buchung löschen“ (Fehler am Ort, ledger-k68sd).
+    | EntryDeleteFinished (entryId, Error failure) ->
+        // Das Detail bleibt offen, der Grund steht unter „Buchung löschen“ (Fehler am Ort, ledger-k68sd).
+        let line = FailureLine.ofFailure "Nicht gelöscht" "die Buchung gelöscht ist" failure
         { model with
             DeletingEntries = model.DeletingEntries.Remove entryId
-            DeleteFailure = Some (entryId, message) },
+            DeleteFailure = Some (entryId, line) },
         Cmd.none, NoOp
 
     | StartRestoreDeletedEntry entryId ->
@@ -4806,13 +4988,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp
 
     | RunRestoreDeletedEntry entryId ->
-        model,
-        Cmd.OfAsync.either
-            Api.ledger.restoreDeletedEntry
-            entryId
-            (fun result -> EntryRestoreFinished (entryId, result))
-            (fun ex -> EntryRestoreFinished (entryId, Error (Retry.failureText ex))),
-        NoOp
+        model, Retry.sending Api.ledger.restoreDeletedEntry entryId (fun result -> EntryRestoreFinished (entryId, result)), NoOp
 
     | EntryRestoreFinished (entryId, Ok ()) ->
         // Die Buchung steht sofort wieder an ihrem Platz, ohne Meldung; das Nachladen bringt danach den Stand des
@@ -4827,13 +5003,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | _ -> model
         model', afterBookingChange EntriesMoved entryId model', NoOp
 
-    | EntryRestoreFinished (entryId, Error message) ->
-        // Rot in der Zeile am Platz, „Rückgängig“ bleibt; ohne Zeile rot am Meldungsplatz (ledger-k68sd).
+    | EntryRestoreFinished (entryId, Error failure) ->
+        // In der Zeile am Platz, „Rückgängig“ bleibt; ohne Zeile am Meldungsplatz (ledger-k68sd).
+        let line = FailureLine.ofFailure "Nicht wiederhergestellt" "die Buchung wiederhergestellt ist" failure
         let model = { model with RestoringEntries = model.RestoringEntries.Remove entryId }
         match model.DeletedRow with
         | Some row when row.Entry.Id = entryId ->
-            { model with DeletedRow = Some { row with Phase = DeletedRowRestoreFailed message } }, Cmd.none, NoOp
-        | _ -> model, Cmd.none, PostFeedback (entryRestoreFailedFeedback message entryId)
+            { model with DeletedRow = Some { row with Phase = DeletedRowRestoreFailed line } }, Cmd.none, NoOp
+        | _ -> model, Cmd.none, PostFeedback (entryRestoreFailedFeedback line entryId)
 
     | LedgerLeft ->
         // Die Zeile am Platz nimmt `update` vorher über `endsDeletedRow` weg. Die Bestätigung am Feld endet still: sonst
@@ -4920,12 +5097,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | None -> model, Cmd.none, NoOp
 
     | RunSaveSplits (entryId, lines) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntrySplits entryId)
-                lines
-                (fun result -> SplitsSaved (entryId, lines, result))
-                (fun ex -> SplitsSaved (entryId, lines, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntrySplits entryId) lines (fun result -> SplitsSaved (entryId, lines, result))
         model, cmd, NoOp
 
     | SplitsSaved (entryId, lines, Ok outcome) ->
@@ -4945,12 +5117,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | CategoryUnchanged, _ -> model', cmd, NoOp
 
     | RunSaveSplitsWithAmount (entryId, lines, amount) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntrySplitsWithAmount entryId)
-                { Amount = amountRequestOf amount.Amount; Lines = lines }
-                (fun result -> SplitsWithAmountSaved (entryId, lines, amount, result))
-                (fun ex -> SplitsWithAmountSaved (entryId, lines, amount, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntrySplitsWithAmount entryId) { Amount = amountRequestOf amount.Amount; Lines = lines } (fun result -> SplitsWithAmountSaved (entryId, lines, amount, result))
         model, cmd, NoOp
 
     // Betrag und Aufteilung zusammen (ADR 0092 Punkt 3). Kein "Rückgängig": die alte Aufteilung
@@ -4967,10 +5134,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         else model'', cmd, NoOp
 
     // Der Editor bleibt offen: der Entwurf geht nicht verloren.
-    | SplitsWithAmountSaved (entryId, _, _, Error message) ->
-        splitSaveFailed entryId $"Betrag nicht geändert: {message}" model
+    | SplitsWithAmountSaved (entryId, _, _, Error failure) ->
+        splitSaveFailed entryId (FailureLine.ofFailure "Betrag nicht geändert" "Betrag und Aufteilung gespeichert sind" failure) model
 
-    | SplitsSaved (entryId, _, Error message) -> splitSaveFailed entryId $"Aufteilung nicht gespeichert: {message}" model
+    | SplitsSaved (entryId, _, Error failure) ->
+        splitSaveFailed entryId (FailureLine.ofFailure "Aufteilung nicht gespeichert" "die Aufteilung gespeichert ist" failure) model
 
     | StartUndoSplit (entryId, lines) ->
         whenRowIdle CategoryLock entryId model (fun () ->
@@ -4979,12 +5147,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp)
 
     | RunUndoSplit (entryId, lines) ->
-        let cmd =
-            Cmd.OfAsync.either
-                (Api.ledger.setEntrySplits entryId)
-                lines
-                (fun result -> SplitsRestored (entryId, lines, result))
-                (fun ex -> SplitsRestored (entryId, lines, Error (Retry.failureText ex)))
+        let cmd = Retry.sending (Api.ledger.setEntrySplits entryId) lines (fun result -> SplitsRestored (entryId, lines, result))
         model, cmd, NoOp
 
     | SplitsRestored (entryId, lines, Ok outcome) ->
@@ -4998,11 +5161,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             "Aufteilung zurückgenommen"
             (clearDetailNote entryId model', follow)
 
-    | SplitsRestored (entryId, lines, Error message) ->
+    | SplitsRestored (entryId, lines, Error failure) ->
+        let line = undoFailureLine "die Aufteilung zurückgenommen ist" failure
         categoryCommandFailed
             entryId
-            message
-            (undoFailedDetailNote entryId (detailNoteFieldOf model entryId) message)
+            (detailNoteFieldOf model entryId)
+            line.Title
+            line
             (LastUndone, RetryFieldUndo (UndoSplit (entryId, lines)))
             model
 
@@ -5020,18 +5185,18 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (fun ex -> answer (Error (Retry.failureText ex))),
         NoOp
 
-    | EntryRefreshed (entryId, basis, Ok fresh) ->
-        let reread = applyEntryReread entryId basis fresh model
-        reread, recountAfterReread model reread, NoOp
+    | EntryRefreshed (entryId, seen, basis, Ok fresh) ->
+        let reread, cmd = takeReread entryId seen basis fresh model
+        reread, Cmd.batch [ recountAfterReread model reread; cmd ], NoOp
     | EntryRefreshed _ -> model, Cmd.none, NoOp
 
     // Die Summen lesen immer danach, auch wenn das Lesen der Buchung scheiterte: der Befehl kann gespeichert sein.
-    | QuestionReread (entryId, basis, result) ->
-        let reread =
+    | QuestionReread (entryId, seen, basis, result) ->
+        let reread, cmd =
             match result with
-            | Ok fresh -> applyEntryReread entryId basis fresh model
-            | Error _ -> model
-        reread, Cmd.ofMsg RunRefreshTotals, NoOp
+            | Ok fresh -> takeReread entryId seen basis fresh model
+            | Error _ -> model, Cmd.none
+        reread, Cmd.batch [ Cmd.ofMsg RunRefreshTotals; cmd ], NoOp
 
     // Sprung aus dem Kategorie-Detail (budgeting-m1bce).
     | OpenRouteEntry entryId ->
@@ -5416,12 +5581,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             match command with
             | BatchAsk user -> Api.ledger.askUserBatch selection user.Id
             | BatchWithdraw -> Api.ledger.withdrawQuestionBatch selection
-        let cmd =
-            Cmd.OfAsync.either
-                call
-                ()
-                (fun result -> QuestionBatchDone (command, Result.mapError QuestionRejected result))
-                (fun _ -> QuestionBatchDone (command, Error QuestionAnswerLost))
+        let cmd = Retry.sending call () (fun result -> QuestionBatchDone (command, result))
         model, cmd, NoOp
 
     | QuestionBatchDone (command, Ok outcome) ->
@@ -5430,7 +5590,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | QuestionBatchDone (_, Error failure) ->
         { model with BatchRunning = None },
-        (if failure = QuestionAnswerLost then Cmd.ofMsg RefreshEntries else Cmd.none),
+        (match failure with CallBroken _ -> Cmd.ofMsg RefreshEntries | CallRefused _ -> Cmd.none),
         PostFeedback (questionBatchFailedFeedback questionNotChangedText failure)
 
     | StartUndoQuestionBatch items ->
@@ -5440,12 +5600,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             { model with BatchRunning = Some QuestionBatchRun }, Cmd.ofMsg (RunUndoQuestionBatch items), NoOp
 
     | RunUndoQuestionBatch items ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.undoQuestionBatch
-                items
-                (fun result -> QuestionBatchUndone (Result.mapError QuestionRejected result))
-                (fun _ -> QuestionBatchUndone (Error QuestionAnswerLost))
+        let cmd = Retry.sending Api.ledger.undoQuestionBatch items QuestionBatchUndone
         model, cmd, NoOp
 
     | QuestionBatchUndone (Ok outcome) ->
@@ -5458,7 +5613,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | QuestionBatchUndone (Error failure) ->
         { model with BatchRunning = None },
-        (if failure = QuestionAnswerLost then Cmd.ofMsg RefreshEntries else Cmd.none),
+        (match failure with CallBroken _ -> Cmd.ofMsg RefreshEntries | CallRefused _ -> Cmd.none),
         PostFeedback (questionBatchFailedFeedback "Rückgängig nicht möglich" failure)
 
     // ============================================
@@ -5707,17 +5862,17 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         model, Cmd.ofMsg (RunRereadQuestion entryId), NoOp
 
     | RunReviewRefresh entryId ->
-        let basis = findEntry model entryId
+        let answer = reviewRefreshAnswer model entryId
         model,
         Cmd.OfAsync.either
             (Retry.reading Api.ledger.getLedgerEntry)
             entryId
-            (fun result -> ReviewEntryRefreshed (entryId, basis, Ok result))
-            (fun ex -> ReviewEntryRefreshed (entryId, basis, Error (Retry.failureText ex))),
+            (Ok >> answer)
+            (fun ex -> answer (Error (Retry.failureText ex))),
         NoOp
 
     // Nur für die gezeigte Karte und nur, wenn sie sich seit dem Start der Abfrage nicht geändert hat.
-    | ReviewEntryRefreshed (entryId, basis, Ok fresh) when isReviewCard model entryId && model.DetailFor = basis ->
+    | ReviewEntryRefreshed (entryId, seen, basis, Ok fresh) when isReviewCard model entryId && model.DetailFor = basis ->
         // Läuft für die Karte ein Prüfvermerk (die Rücknahme nach „Passt“, ledger-pz5wv), meldet der Server sie noch als
         // geprüft: sie wird nicht übersprungen und behält ihren Stand, bis die Antwort ihn setzt. Bei „Fragen an dich“ gilt
         // dasselbe für einen Befehl zur Frage. Unter offenen „Details“ geht dort auch eine erledigte Karte nicht weiter, das
@@ -5726,7 +5881,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // ein Klick kurz nach dem Speichern die nächste Buchung.
         let kind = model.Review |> Option.map (fun r -> r.Kind) |> Option.defaultValue ReviewWalk
         let staysUnderDetails = kind = QuestionWalk && detailShows model entryId
-        let stoodReviewed = kind = ReviewWalk && basis |> Option.exists (fun shown -> not shown.NeedsReview)
+        // Ebenso, wenn an ihr ein Prüfvermerk scheiterte: die Zeile unter dem Knopf meint diese Karte (ledger-y73w7).
+        let stoodReviewed =
+            kind = ReviewWalk
+            && (basis |> Option.exists (fun shown -> not shown.NeedsReview) || model.ReviewMarkRows.ContainsKey entryId)
         if rowBusy ReviewMarkLock model entryId || (kind = QuestionWalk && rowBusy QuestionLock model entryId) then
             model, Cmd.none, NoOp
         else
@@ -5742,10 +5900,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     let question = if rowBusy QuestionLock model entryId then before.OpenQuestion else entry.OpenQuestion
                     let changed = changeEntry before { entry with OpenQuestion = before.OpenQuestion } model
                     let reread = setQuestion entryId question changed
-                    reread, recountAfterReread model reread, NoOp
-                | None -> replaceEntry entry model, Cmd.none, NoOp
+                    let settled = settleUnclear seen entryId fresh reread
+                    settled, Cmd.batch [ recountAfterReread model reread; reloadsAfterUnclear entryId before entry model settled ], NoOp
+                | None -> settleUnclear seen entryId fresh (replaceEntry entry model), Cmd.none, NoOp
             | _ ->
-                let model', cmd = advanceReview model
+                let model', cmd = advanceReview (settleUnclear seen entryId fresh model)
                 noteQuestionStand entryId (fresh |> Option.bind (fun entry -> entry.OpenQuestion)) model', cmd, NoOp
 
     // Absichtlich still: eine Antwort für eine andere oder inzwischen geänderte Karte ist veraltet, und
@@ -6338,6 +6497,14 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Die Zeile am Platz einer gelöschten Buchung bleibt bis zur nächsten Aktion (ledger-k68sd).
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model
+    // Brach ein Einzelbefehl ab, kann seine Änderung angekommen sein: BB merkt es und liest neu (ledger-y73w7).
+    let model', cmd =
+        match brokenCallOf model msg with
+        | Some (entryId, change) ->
+            let noted = noteBrokenCall entryId external model'
+            noted,
+            Cmd.batch [ cmd; (match change with Some change -> afterBrokenCall change entryId noted | None -> Cmd.none) ]
+        | None -> model', cmd
     let model', cmd =
         let settled, settledCmd = settleQuestionWalk msg model'
         settled, Cmd.batch [ cmd; settledCmd ]
@@ -6495,6 +6662,15 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
             { model' with DetailNote = None }
         | _ -> model'
     let model', external = handOverDetailNote (model', external)
+    // Die gelbe Meldung in Leiste oder Toast geht mit dem Hinweis an der Buchung.
+    let model', external =
+        match model'.UnclearFeedback with
+        | Some (entryId, note) when not (model'.UnclearSince.ContainsKey entryId) ->
+            { model' with UnclearFeedback = None },
+            (match external with
+             | NoOp -> WithdrawFeedback note
+             | other -> other)
+        | _ -> model', external
     let detailId = model'.DetailFor |> Option.map (fun d -> d.Id)
     let pickerStays = model'.CategoryPickerFor.IsNone || model'.CategoryPickerFor = detailId
     let cardStays = model'.CategoryCard |> Option.forall (fun c -> Some c.EntryId = detailId)

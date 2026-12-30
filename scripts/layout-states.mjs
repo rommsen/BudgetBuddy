@@ -574,6 +574,26 @@ const expectNoToast = async (page, where) => {
   if (toasts !== 0) throw new Error(`${where}: ${toasts} Toast statt der Bestätigung am Feld`);
 };
 
+/// Ein Serverfehler mit Kennung: der längste Grund, den BB nach einem abgebrochenen Aufruf zeigt (ledger-y73w7).
+const serverError = (r) =>
+  r.fulfill({
+    status: 500,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "Interner Fehler im Server (Kennung 3f9a1c2e), Details stehen im Server-Log." }),
+  });
+
+/// Der Text dieser Meldung bricht auf mehrere Zeilen um und ragt nicht aus dem Bild.
+const expectWrapped = async (locator, where) => {
+  const box = await locator.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const { left, right, height } = range.getBoundingClientRect();
+    return { left, right, height, overflow: el.scrollWidth - el.clientWidth, width: document.documentElement.clientWidth };
+  });
+  if (box.left < 0 || box.right > box.width + 0.5 || box.overflow > 0) throw new Error(`${where} ragt heraus: ${JSON.stringify(box)}`);
+  if (box.height < 30) throw new Error(`${where} steht auf einer Zeile (${box.height} px)`);
+};
+
 /// Wischt per Touch nach rechts über die Zeile eines Payees (CDP, wie `scripts/ledger-review-mark.test.mjs`): der
 /// Wisch prüft die Buchung.
 export const swipeReviewed = async (page, payee) => {
@@ -2124,6 +2144,8 @@ export const STATES = [
   // seit infrastructure-s4w7k nur noch `kassenbuch-erfassen-feldfehler` (Erfassen-Sheet), hier nicht mehr.
   // ledger-enjex (R3 Platz 2): lehnt der Server das Speichern ab, steht der Grund rot im Sheet über dem Fuß, das Sheet
   // bleibt mit dem Entwurf offen, kein Toast, nichts in der Leiste.
+  // ledger-y73w7: bricht der Aufruf ab, steht der längste gelbe Satz da, im Memo-Editor davor und am Ende im Sheet
+  // „Betrag“. Er bricht um und bleibt im Bild, der Entwurf bleibt.
   {
     name: "kassenbuch-betrag-feldfehler",
     route: "/ledger",
@@ -2131,9 +2153,20 @@ export const STATES = [
     mock: async (page) => {
       await mockLedger(page);
       await page.route("**/api/LedgerApi/setEntryAmount", (r) => json(r, { Error: "Datenbankfehler" }));
+      await page.route("**/api/LedgerApi/setEntryMemo", serverError);
     },
     open: async (page) => {
       const sheet = await openLedgerDetail(page, "Bauhaus");
+      await sheet.locator('[data-testid="detail-memo-action"]').tap();
+      const memo = page.locator('.bottom-sheet.active [data-testid="detail-memo-editor"]');
+      await memo.locator("textarea").fill("Regal");
+      await memo.getByRole("button", { name: "Speichern", exact: true }).tap();
+      const problem = memo.getByTestId("detail-memo-problem");
+      await problem.getByText("Ob das Memo geändert ist, ist unklar:").waitFor();
+      await expectWrapped(problem, "gelber Satz im Memo");
+      if ((await memo.locator("textarea").inputValue()) !== "Regal") throw new Error("der Entwurf des Memos ging verloren");
+      await memo.getByRole("button", { name: "Abbrechen", exact: true }).tap();
+      await memo.waitFor({ state: "detached" });
       await sheet.locator('[data-testid="detail-amount-edit"]').tap();
       const field = page.locator('.bottom-sheet.active [data-testid="amount-input"] input');
       const save = page.locator(".bottom-sheet.active").first().getByRole("button", { name: "Speichern", exact: true });
@@ -2177,6 +2210,13 @@ export const STATES = [
       await expectNoToast(page, "Betrag nicht geändert");
       const inBar = await page.locator('[data-testid="feedback-bar"] [data-testid="feedback-action"]').filter({ visible: true }).count();
       if (inBar !== 0) throw new Error("Fehler im Sheet steht zusätzlich in der Leiste");
+      // Zuletzt bricht das Speichern ab (ledger-y73w7).
+      await page.route("**/api/LedgerApi/setEntryAmount", serverError);
+      await save.tap();
+      const unclear = page.locator('.bottom-sheet.active [data-testid="feedback-sheet-line"][data-tone="warning"]');
+      await unclear.getByText("Ob der Betrag geändert ist, ist unklar:").waitFor();
+      await expectWrapped(unclear, "gelber Satz im Sheet „Betrag“");
+      if ((await field.inputValue()) !== "45") throw new Error("der Entwurf ging verloren");
       await page.waitForFunction((el) => !el.matches(":active"), await save.elementHandle());
     },
     primary: (page) => page.locator(".bottom-sheet.active").first().getByRole("button", { name: "Speichern", exact: true }),

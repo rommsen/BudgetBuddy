@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 10:45 -- Task verified and completed: ledger-y73w7 - "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu"
+
+**Type:** Work / Task completion
+**Task:** ledger-y73w7 - "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu"
+**Summary:** Befehle an einer einzelnen Buchung zeigen eine Ablehnung rot und einen Abbruch gelb als „Ob …, ist unklar: <Grund>.“; nach einem Abbruch liest BB die Buchung neu, und der gelbe Hinweis geht mit diesem Lesen. Kassenbuch und Budget teilen den Typ CallFailure, QuestionFailure ist entfallen.
+**Duration:** rund 59m (Worker 51m, Verifier, Nachbesserung durch den Conductor)
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 42
+**Tests added:** 155
+**ADRs written:** none
+**README length:** ledger README now 698 lines (ADR-0041 trigger: ~600), consider `modeling` CONSOLIDATE
+
+---
+
+## 2026-12-30 10:43 -- Verification failed: ledger-y73w7 - Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu
+
+**Type:** Work / Verification failure
+**Task:** ledger-y73w7
+**Iteration:** 1 of 3
+**Reasons:** Nach „Speichern“ ohne Unterschied taucht der gelbe Hinweis zu Memo oder Betrag wieder auf, obwohl die Buchung neu gelesen ist
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor behoben (zwei Tests, vorher rot), Verifier prüft nur diese Stelle
+
+---
+
 ## 2026-12-30 10:13 -- Task verified and completed: design-system-wvcej - "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)"
 
 **Type:** Work / Task completion

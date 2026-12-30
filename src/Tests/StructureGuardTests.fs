@@ -1634,6 +1634,60 @@ let settingRemovalWiringTests =
     ]
 
 // ============================================================================
+// Einzelbefehle des Kassenbuchs trennen Ablehnung und Abbruch (ledger-y73w7)
+// ============================================================================
+
+/// Die Befehle an einer Buchung, deren Aufruf über `Retry.sending` läuft. ledger-v8ejy ergänzt Sammelaktionen, „Neue
+/// Buchung“ und die Entscheidungen im Durchgehen.
+let private entryCommands =
+    [ "setReviewMark"; "restoreReviewMark"; "setEntryCategory"; "setEntryTransfer"; "setEntryMemo"; "setEntryAmount"
+      "setEntryPayee"; "setEntrySplits"; "setEntrySplitsWithAmount"; "discardCapturedBooking"; "deleteEntry"
+      "restoreDeletedEntry"; "undoQuestion" ]
+
+/// Noch nicht umgestellt: „Passt, weiter“ im Durchgehen (ledger-v8ejy).
+let private notYetSeparated = [ "RunReviewConfirm: setReviewMark" ]
+
+/// Aufrufe eines Einzelbefehls ohne `Retry.sending`, als „Zweig: Befehl“, und jede Stelle, die den Text einer Ausnahme als
+/// Ablehnung weitergibt.
+let mergedBrokenCalls (source: string) : string list =
+    let code, _ = lex source
+    let mutable branch = ""
+    [ for line in code.Split '\n' do
+          let start = Regex.Match(line, @"^\s*\|\s*(Run\w+)")
+          if start.Success then branch <- start.Groups[1].Value
+          for m in Regex.Matches(line, @"Api\.ledger\.(\w+)") do
+              if List.contains m.Groups[1].Value entryCommands && not (Regex.IsMatch(line, @"Retry\.sending\s+\(?Api\.ledger\.")) then
+                  $"{branch}: {m.Groups[1].Value}"
+      for m in Regex.Matches(code, @"CallRefused\s*(\(|<\||\$)?\s*\(?Retry\.failureText|Retry\.failureText[^\n]*\|>\s*CallRefused") do
+          $"Ausnahme als Ablehnung: {m.Value}" ]
+
+[<Tests>]
+let brokenCallTests =
+    testList "Struktur-Wächter: Einzelbefehle des Kassenbuchs trennen Ablehnung und Abbruch (ledger-y73w7)" [
+        testCase "jeder Einzelbefehl läuft über Retry.sending, keine Ausnahme wird zur Ablehnung" <| fun () ->
+            let source = File.ReadAllText(Path.Combine(repoRoot, "src", "Client", "Components", "Ledger", "State.fs"))
+            for command in entryCommands do
+                Expect.stringContains source $"Api.ledger.{command}" "der Wächter sieht den Befehl"
+            Expect.equal (mergedBrokenCalls source) notYetSeparated "Aufruf über Retry.sending"
+            Expect.isEmpty (mergedBrokenCalls (File.ReadAllText(Path.Combine(repoRoot, "src", "Client", "Retry.fs")))) "Retry.sending selbst"
+
+        testCase "Gegenbeweis: ein Aufruf über Cmd.OfAsync.either und eine Ausnahme als Ablehnung werden gemeldet" <| fun () ->
+            let either =
+                "    | RunSetMemo (entryId, text) ->\n        Cmd.OfAsync.either\n            (Api.ledger.setEntryMemo entryId)\n            text\n"
+                + "            (Result.mapError CallRefused >> answer)\n            (fun ex -> answer (Error (CallRefused (Retry.failureText ex))))"
+            Expect.equal
+                (mergedBrokenCalls either)
+                [ "RunSetMemo: setEntryMemo"; "Ausnahme als Ablehnung: CallRefused (Retry.failureText" ]
+                "beides"
+            for good in
+                [ "    | RunSetMemo (entryId, text) ->\n        model, Retry.sending (Api.ledger.setEntryMemo entryId) text answer, NoOp"
+                  "    | RunDeleteEntry entryId ->\n        model, Retry.sending Api.ledger.deleteEntry entryId answer, NoOp"
+                  "    // Cmd.OfAsync.either (Api.ledger.setEntryMemo entryId)"
+                  "            (fun ex -> answer (Error (CallBroken (failureText ex))))" ] do
+                Expect.isEmpty (mergedBrokenCalls good) $"erlaubt: {good}"
+    ]
+
+// ============================================================================
 // Roher Text einer Ausnahme im Client (infrastructure-wk8wp)
 // ============================================================================
 

@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 2
-- **Doing:** 1
-- **Done:** 236
+- **Doing:** 0
+- **Done:** 237
 <!-- task-counts:end -->
 
 ### Todo
@@ -24,11 +24,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-y73w7** — "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu" (bug) — `doing/ledger-y73w7-ablehnung-rot-abbruch-gelb.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-y73w7** — "Kassenbuch, einzelne Buchung: Eine Ablehnung ist überall rot, ein Abbruch gelb und „unklar“, danach liest BB die Buchung neu" (bug) — `done/ledger-y73w7-ablehnung-rot-abbruch-gelb.md`
 - **ledger-t5qsd** — "Betrag oder Payee öffnen verwirft ein offenes Memo ohne Meldung" (bug) — `done/ledger-t5qsd-payee-oder-betrag-oeffnen-verwirft-memo.md`
 - **ledger-k479r** — "Zahlen, Ziele und Schlangen bleiben nach einer Änderung alt" (bug) — `done/ledger-k479r-anzeige-bleibt-nach-aenderung-alt.md`
 - **ledger-qbt3r** — "Angefangene Eingaben gehen ohne Meldung verloren" (bug) — `done/ledger-qbt3r-angefangene-eingaben-gehen-verloren.md`

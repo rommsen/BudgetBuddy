@@ -43,6 +43,18 @@ module ErrorDisplay =
             ]
         ]
 
+    /// Die Meldung an einem Eingabefeld: abgelehnt (rot) oder unklar, weil der Aufruf abbrach (gelb, ledger-y73w7).
+    [<RequireQualifiedAccess>]
+    type FieldProblem =
+        | Refused of string
+        | Unclear of string
+
+    /// `inline'` bzw. `inlineAttention` zu einem `FieldProblem`.
+    let fieldProblem (problem: FieldProblem) =
+        match problem with
+        | FieldProblem.Refused message -> inline' message
+        | FieldProblem.Unclear message -> inlineAttention message
+
     /// Wo `pinnedMessages` steht.
     type PinnedPlace =
         /// Am Handy im festen Bereich unter dem Kopf eines Sheets (`BottomSheet.withHeadPinned`, `.sheet-pinned` gibt den

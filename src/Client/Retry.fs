@@ -1,10 +1,18 @@
 namespace Client
 
+open Elmish
 open Fable.Remoting.Client
 #if FABLE_COMPILER
 open Fable.Core
 open Fable.Core.JsInterop
 #endif
+
+/// Warum ein schreibender Aufruf nicht gelang (Kassenbuch und Budget, ledger-y73w7): abgelehnt (der Server hat geantwortet,
+/// nichts ist geschrieben, rot) oder abgebrochen (jede Ausnahme, auch ein Serverfehler mit Kennung: ob geschrieben wurde,
+/// ist unklar, gelb, danach wird neu gelesen).
+type CallFailure =
+    | CallRefused of reason: string
+    | CallBroken of message: string
 
 /// Wiederholt lesende Abfragen und Befehle mit Befehls-Id, wenn der Browser die Verbindung abbricht.
 /// Befund 2026-10-24 (Firefox, nach einem Deploy): "Http error (0)", obwohl der Server
@@ -61,6 +69,15 @@ module Retry =
             |> Option.filter (fun sentence -> sentence.Trim() <> "")
             |> Option.defaultValue $"Der Server antwortet mit Fehler {answered.StatusCode}"
         | _ -> "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."
+
+    /// Ein schreibender Aufruf ohne Wiederholung: Ablehnung und Abbruch kommen getrennt an (`CallFailure`). Der Weg der
+    /// Einzelbefehle des Kassenbuchs (Wächter in `StructureGuardTests`).
+    let sending (call: 'arg -> Async<Result<'a, string>>) (arg: 'arg) (answer: Result<'a, CallFailure> -> 'msg) : Cmd<'msg> =
+        Cmd.OfAsync.either
+            call
+            arg
+            (Result.mapError CallRefused >> answer)
+            (fun ex -> answer (Error (CallBroken (failureText ex))))
 
     /// Führt `run` aus und wiederholt es nach jeder Pause aus `delaysMs`, solange der
     /// Fehler als Netzwerkfehler gilt. Ergebnisse (auch fachliche Error-Werte) kommen

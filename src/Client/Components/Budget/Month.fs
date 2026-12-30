@@ -367,7 +367,7 @@ let balanceStaleHint (model: Model) : StaleHint option =
     let waitsForRead (sheet: Components.Budget.Balance.BalanceSheet) =
         match sheet.Run with
         | None -> true
-        | Some { FollowUp = Some (Components.Budget.Balance.CallBroken _) } -> true
+        | Some { FollowUp = Some (Client.CallBroken _) } -> true
         | Some _ -> false
     if model.StaleAmounts.IsSome && model.Balance |> Option.exists waitsForRead then staleHint model else None
 

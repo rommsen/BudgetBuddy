@@ -286,7 +286,7 @@ let private ways : Way list =
         Miss = Some reviewChip
         Hit = None }
       { Name = "Neuholung"
-        Answer = fun e -> EntryRefreshed (e.Id, Some e, Ok (Some { e with Amount = eur -80m; Memo = Some "Milch" }))
+        Answer = fun e -> EntryRefreshed (e.Id, 0, Some e, Ok (Some { e with Amount = eur -80m; Memo = Some "Milch" }))
         After = fun e -> { e with Amount = eur -80m; Memo = Some "Milch" }
         Miss = Some amountUpTo50
         Hit = Some amountFrom50 } ]
@@ -759,7 +759,7 @@ let regressions =
         // Bug N5: `EntryRefreshed` ersetzte nur die Zeile.
         testCase "Neuholung mit neuem Betrag: die Summe geht mit" <| fun () ->
             let fresh = { rowA with Amount = eur -80m }
-            let model, _ = single rowA (EntryRefreshed (rowA.Id, Some rowA, Ok (Some fresh))) id
+            let model, _ = single rowA (EntryRefreshed (rowA.Id, 0, Some rowA, Ok (Some fresh))) id
             Expect.equal model.TotalAmount.Amount (-500m - 37.20m) "Summe"
 
         // Bug N1: eine Buchung nur im Detail zählte beim Filter wie eine geladene; Trefferzahl und Versatz der

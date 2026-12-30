@@ -199,7 +199,7 @@ let walkTests =
             let ended = walking [ a ] |> step ReviewAsk
             Expect.equal (cardId ended, questionsStillOpen ended) (None, None) "noch offen, ob sie zurück ist"
             Expect.equal (questionsStillOpen (ended |> step (askedBack a))) (Some 0) "zurückgegeben"
-            let failed = ended |> step (QuestionAnswered (a.Id, AskUser lenaUser, Error (QuestionRejected "Grund")))
+            let failed = ended |> step (QuestionAnswered (a.Id, AskUser lenaUser, Error (Client.CallRefused "Grund")))
             Expect.equal (cardId failed) (Some a.Id) "Karte wieder da"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", None)) "rot"
 
@@ -207,11 +207,11 @@ let walkTests =
             let lost, msgs, _ =
                 walking [ a; b ]
                 |> step ReviewConfirm
-                |> run (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error QuestionAnswerLost))
+                |> run (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error (Client.CallBroken "Netz")))
             Expect.equal (cardId lost, lost.Review.Value.Confirming) (Some a.Id, None) "Karte A, Knopf frei"
             Expect.equal (lineOf lost |> Option.map (fun (tone, _, _, button) -> tone, button)) (Some (FeedbackWarning, Some "Erneut")) "gelb"
             Expect.contains msgs (RunRereadQuestion a.Id) "liest neu"
-            let reread (fresh: LedgerEntryView) = lost |> step (QuestionReread (a.Id, Some a, Ok (Some fresh)))
+            let reread (fresh: LedgerEntryView) = lost |> step (QuestionReread (a.Id, 0, Some a, Ok (Some fresh)))
             Expect.equal (cardId (reread a)) (Some a.Id) "noch offen: A bleibt"
             let gone = reread { a with OpenQuestion = None }
             Expect.equal (cardId gone) (Some b.Id) "war erledigt: B"
@@ -219,7 +219,7 @@ let walkTests =
 
         testCase "solange Rückgängig läuft, überspringt das Neulesen die zurückgeholte Karte nicht" <| fun () ->
             let undone = walking [ a; b ] |> step ReviewConfirm |> step (resolved a) |> step ReviewUndoLast
-            let read = undone |> step (ReviewEntryRefreshed (a.Id, undone.DetailFor, Ok (Some { a with OpenQuestion = None })))
+            let read = undone |> step (ReviewEntryRefreshed (a.Id, 0, undone.DetailFor, Ok (Some { a with OpenQuestion = None })))
             Expect.equal (cardId read) (Some a.Id) "A bleibt"
             let undo = (questionOutcome a.Id a.OpenQuestion None).Undo.Value
             let back = read |> step (QuestionUndone (undo, Ok (questionOutcome a.Id None a.OpenQuestion)))
@@ -231,9 +231,9 @@ let walkTests =
             let undone = walking [ a; b ] |> step ReviewConfirm |> step (resolved a) |> step ReviewUndoLast
             Expect.equal (cardId undone) (Some a.Id) "A ist zurück"
             let undo = (questionOutcome a.Id a.OpenQuestion None).Undo.Value
-            let lost = undone |> step (QuestionUndone (undo, Error QuestionAnswerLost))
+            let lost = undone |> step (QuestionUndone (undo, Error (Client.CallBroken "Netz")))
             Expect.equal (cardId lost) (Some a.Id) "bleibt bis zum Neulesen"
-            let reread = lost |> step (QuestionReread (a.Id, None, Ok (Some a)))
+            let reread = lost |> step (QuestionReread (a.Id, 0, None, Ok (Some a)))
             Expect.equal (reviewCardOf reread |> Option.bind (fun e -> e.OpenQuestion)) a.OpenQuestion "die Frage ist wieder da"
 
         testCase "Kategorie und Memo auf der Karte lassen die Frage offen, das Memo meldet sich in der Zeile" <| fun () ->
@@ -263,9 +263,9 @@ let walkTests =
                 |> step (StartMemoEdit a.Id)
                 |> step (MemoEditChanged "Geschenk")
                 |> step (StartSaveMemo a.Id)
-                |> run (MemoSet (a.Id, Error "Grund"))
+                |> run (MemoSet (a.Id, Error (Client.CallRefused "Grund")))
             Expect.equal (failed.MemoEdit |> Option.map (fun e -> e.MemoDraft), external) (Some "Geschenk", NoOp) "Entwurf, kein Toast"
-            Expect.equal (failed.MemoRows |> Map.tryFind a.Id) (Some (MemoCommandFailed "Grund")) "Grund im Feld"
+            Expect.equal (failed.MemoRows |> Map.tryFind a.Id) (Some (MemoCommandFailed { Tone = FeedbackError; Title = "Memo nicht geändert"; Reason = "Grund" })) "Grund im Feld"
 
         // Bug (Bestandsreview 2026-12-24, ledger-qbt3r): bei offenem Memo, Betrag oder Payee wechselten „Später“ und die Rückfrage
         // die Karte und verwarfen den Entwurf.
@@ -321,12 +321,12 @@ let walkTests =
         testCase "Erledigt unter offenen Details lässt sie stehen, nach dem Schließen geht es weiter" <| fun () ->
             let detailed = walking [ a; b ] |> step ReviewShowDetails |> step (StartQuestion (a.Id, ResolveQuestion (questionIdOf a)))
             let answered = detailed |> step (resolved a)
-            let stale = answered |> step (ReviewEntryRefreshed (a.Id, answered.DetailFor, Ok (Some { a with OpenQuestion = None })))
+            let stale = answered |> step (ReviewEntryRefreshed (a.Id, 0, answered.DetailFor, Ok (Some { a with OpenQuestion = None })))
             for name, model in [ "Antwort", answered; "Neulesen", stale ] do
                 Expect.equal (cardId model, model.Review.Value.DetailShown) (Some a.Id, true) name
             let closed, msgs, _ = run CloseDetail answered
             Expect.contains msgs (RunReviewRefresh a.Id) "liest neu"
-            let next = closed |> step (ReviewEntryRefreshed (a.Id, closed.DetailFor, Ok (Some { a with OpenQuestion = None })))
+            let next = closed |> step (ReviewEntryRefreshed (a.Id, 0, closed.DetailFor, Ok (Some { a with OpenQuestion = None })))
             Expect.equal (cardId next) (Some b.Id) "die nächste"
             let further, msgs, _ = run ReviewConfirm answered
             Expect.equal (cardId further) (Some b.Id) "der Hauptknopf geht weiter"
@@ -348,7 +348,7 @@ let walkTests =
                   "zurückgehalten", Some { a with PossibleDuplicate = Some duplicate }, false
                   "unbekannt", None, false
                   "geprüft", Some { a with NeedsReview = false }, true ] do
-                let read = model |> step (ReviewEntryRefreshed (a.Id, model.DetailFor, Ok fresh))
+                let read = model |> step (ReviewEntryRefreshed (a.Id, 0, model.DetailFor, Ok fresh))
                 Expect.equal (cardId read) (Some (if stays then a.Id else b.Id)) name
 
         // Bug (Review zu ledger-g6jy5): die geladene Liste des Kassenbuchs kannte die Frage noch nicht und verdeckte sie auf der
@@ -373,9 +373,9 @@ let walkTests =
 
         // Bug (Review zu ledger-g6jy5): die Karte ging von selbst weiter und verwarf dabei Memo oder Payee im Entwurf.
         yield! [ "verlorene Antwort",
-                 step ReviewConfirm >> step (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error QuestionAnswerLost)),
-                 step (QuestionReread (a.Id, Some a, Ok (Some { a with OpenQuestion = None })))
-                 "anderswo erledigt", id, (fun model -> step (ReviewEntryRefreshed (a.Id, model.DetailFor, Ok (Some { a with OpenQuestion = None }))) model)
+                 step ReviewConfirm >> step (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error (Client.CallBroken "Netz"))),
+                 step (QuestionReread (a.Id, 0, Some a, Ok (Some { a with OpenQuestion = None })))
+                 "anderswo erledigt", id, (fun model -> step (ReviewEntryRefreshed (a.Id, 0, model.DetailFor, Ok (Some { a with OpenQuestion = None }))) model)
                  "Antwort, während Erledigt läuft", step ReviewConfirm, step (resolved a) ]
                |> List.map (fun (way, before, answer) ->
                    testCase $"mit offener Eingabe geht die Karte nicht von selbst weiter, der Hauptknopf danach schon: {way}" <| fun () ->
@@ -394,7 +394,7 @@ let walkTests =
             let duplicate =
                 { Reason = "x"; MatchDate = DateTime(2026, 12, 1); MatchAmount = a.Amount; MatchPayee = None; MatchCategoryName = None; MatchEntryId = None }
             for name, fresh in [ "gelöscht", { a with Removal = Some RemovedDeleted }; "zurückgehalten", { a with PossibleDuplicate = Some duplicate } ] do
-                Expect.equal (cardId (editing |> step (ReviewEntryRefreshed (a.Id, editing.DetailFor, Ok (Some fresh))))) (Some b.Id) name
+                Expect.equal (cardId (editing |> step (ReviewEntryRefreshed (a.Id, 0, editing.DetailFor, Ok (Some fresh))))) (Some b.Id) name
 
         // Bug (Review zu ledger-g6jy5): der Fehler des Befehls blieb nach einem gelungenen Neulesen der Karte stehen, das Ende
         // zählte die Frage noch als offen.
@@ -402,12 +402,12 @@ let walkTests =
             let lost =
                 walking [ a ]
                 |> step ReviewConfirm
-                |> step (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error QuestionAnswerLost))
-                |> step (QuestionReread (a.Id, Some a, Error "weg"))
+                |> step (QuestionAnswered (a.Id, ResolveQuestion (questionIdOf a), Error (Client.CallBroken "Netz")))
+                |> step (QuestionReread (a.Id, 0, Some a, Error "weg"))
             Expect.equal (questionsStillOpen (step ReviewSkip lost)) (Some 1) "unbekannt: zählt als offen"
             let reading, msgs, _ = run (RunReviewRefresh a.Id) lost
             Expect.equal msgs [ RunRereadQuestion a.Id ] "das Neulesen der Karte liest auch die Frage"
-            let refreshed (fresh: LedgerEntryView) = reading |> step (QuestionReread (a.Id, Some a, Ok (Some fresh)))
+            let refreshed (fresh: LedgerEntryView) = reading |> step (QuestionReread (a.Id, 0, Some a, Ok (Some fresh)))
             Expect.equal (questionsStillOpen (refreshed { a with OpenQuestion = None })) (Some 0) "war erledigt"
             let still = refreshed a
             Expect.isEmpty still.QuestionRows "noch offen: der Fehler ist weg"
@@ -492,7 +492,7 @@ let private execute (pending: Pending) (world: World) : World * Result<QuestionO
 
 /// Die Nachricht zur Antwort. `lost`: die Antwort geht verloren.
 let private answerOf (pending: Pending) (lost: bool) (result: Result<QuestionOutcome, string>) : Msg =
-    let result = if lost then Error QuestionAnswerLost else Result.mapError QuestionRejected result
+    let result = if lost then Error (Client.CallBroken "Netz") else Result.mapError Client.CallRefused result
     match pending with
     | Command (id, command) -> QuestionAnswered (id, command, result)
     | Undo undo -> QuestionUndone (undo, result)
@@ -506,7 +506,7 @@ let rec private send (msg: Msg) (model: Model, world: World) : Model * World =
     // Mit dem Fehler eines Befehls an der Karte geht das Neulesen durch `update` (`RunRereadQuestion`).
     | RunReviewRefresh id when not (model.QuestionRows |> Map.exists (fun row state -> row = id && state <> QuestionSending)) ->
         let basis = model.DetailFor |> Option.filter (fun d -> d.Id = id)
-        model, { world with Pending = world.Pending @ [ Read (ReviewEntryRefreshed (id, basis, Ok (entryIn world id))) ] }
+        model, { world with Pending = world.Pending @ [ Read (ReviewEntryRefreshed (id, 0, basis, Ok (entryIn world id))) ] }
     | RunRereadQuestion id ->
         model, { world with Pending = world.Pending @ [ Read (Components.Ledger.State.questionRereadAnswer model id (Ok (entryIn world id))) ] }
     | RunReviewSuggestions _

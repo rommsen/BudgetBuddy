@@ -83,6 +83,7 @@ module Borders =
     // Rollenränder
     let accent = "border-accent"
     let error = "border-error"
+    let attention = "border-attention"
 
 /// Glow nur an der Hauptaktion und an Rückmeldungen (ADR 0087 Punkt 6).
 module Glows =

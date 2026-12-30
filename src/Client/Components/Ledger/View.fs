@@ -531,18 +531,24 @@ let private phoneCategory (isOnBudget: Guid -> bool) (entry: LedgerEntryView) =
     else
         Truncate.text $"{categoryClassName isOnBudget entry} {Tokens.ListRoles.mobileCategoryYielding}" label
 
-/// Der Hinweis an der Zeile, wenn der Befehl zum Prüfvermerk selbst scheiterte (ADR 0050). Ein Wort in Gelb und der
-/// Grund gedämpft: er fällt auf, ohne die ruhige Liste (ADR 0049) zu stören.
-let private reviewMarkHintView (hint: ReviewMarkHint) : ReactElement =
+/// Der Hinweis an der Zeile, wenn der Befehl zum Prüfvermerk selbst scheiterte (ADR 0050): das Wort rot nach einer
+/// Ablehnung, gelb bei unklarem Ausgang (ledger-y73w7), der Grund gedämpft und umbrechend. Er fällt auf, ohne die ruhige
+/// Liste (ADR 0049) zu stören.
+let private reviewMarkHintView (hint: FailureLine) : ReactElement =
+    let color = if FailureLine.isUnclear hint then Tokens.Colors.attention else Tokens.Colors.error
     Html.div [
         prop.role "status"
-        prop.className "flex items-center gap-2 min-w-0"
+        prop.custom ("data-testid", "review-mark-hint")
+        prop.className "flex items-baseline gap-2 min-w-0"
         prop.children [
             Html.span [
-                prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.attention} font-medium shrink-0"
+                prop.className $"{Tokens.FontSizes.xs} {color} font-medium shrink-0"
                 prop.text hint.Title
             ]
-            Truncate.text Tokens.ListRoles.muted (ErrorDisplay.sentenceStart hint.Reason)
+            Html.span [
+                prop.className $"min-w-0 break-words {Tokens.ListRoles.muted}"
+                prop.text (ErrorDisplay.sentenceStart hint.Reason)
+            ]
         ]
     ]
 
@@ -1062,16 +1068,13 @@ type DetailNotice =
     | RemovedNotice of removal: EntryRemovalView * reason: string
     /// Gelb, ohne Aktion: die Buchung wartet als unsicheres Duplikat (ADR 0093 Punkt 3).
     | PossibleDuplicateNotice
-    /// Gelb, ohne Aktion: der Befehl zum Prüfvermerk scheiterte.
-    | ReviewMarkNotice of ReviewMarkHint
-    /// Gelb, ohne Aktion: der Befehl zur Kategorie scheiterte.
-    | CategoryNotice of CategoryHint
-    /// Gelb, ohne Aktion: der Befehl zur Rückfrage scheiterte oder blieb ohne Antwort.
-    | QuestionNotice of QuestionHint
-    /// Gelb, ohne Aktion: der Befehl zum Memo scheiterte.
-    | MemoNotice of MemoHint
-    /// Gelb, ohne Aktion: der Befehl zum Betrag scheiterte.
-    | AmountNotice of AmountHint
+    /// Ohne Aktion, wie die vier darunter: ein gescheiterter Befehl, abgelehnt rot, unklar gelb (ledger-y73w7). Hier der zum
+    /// Prüfvermerk.
+    | ReviewMarkNotice of FailureLine
+    | CategoryNotice of FailureLine
+    | QuestionNotice of FailureLine
+    | MemoNotice of FailureLine
+    | AmountNotice of FailureLine
 
 /// Die gelbe Leiste einer wartenden Buchung (Abweichung (e) zum Prototyp Version 17). Das unsichere Duplikat heißt
 /// überall „Vielleicht doppelt“, in der Zeile kurz „doppelt?“ (Entscheidung Roman, 2026-12-12, banking-import-zm271).
@@ -1160,6 +1163,20 @@ let detailNoticeWithAmount
     | Some notice -> Some notice
     | None -> amountHintFor amountRow |> Option.map AmountNotice
 
+/// Die Hinweisleiste dieser Buchung (höchstens eine). Steht Memo oder Betrag dieser Buchung offen, nennt der Editor seinen
+/// Fehler selbst, die Leiste zeigt ihn nicht ein zweites Mal. Rein.
+let detailNoticeOf (model: Model) (entry: LedgerEntryView) : DetailNotice option =
+    let editsMemo = model.MemoEdit |> Option.exists (fun e -> e.MemoEntryId = entry.Id)
+    let editsAmount = model.AmountEdit |> Option.exists (fun e -> e.AmountEntryId = entry.Id)
+    detailNoticeWithAmount
+        (model.ReviewMarkRows |> Map.tryFind entry.Id)
+        (model.CategoryRows |> Map.tryFind entry.Id)
+        (model.QuestionRows |> Map.tryFind entry.Id)
+        (if editsMemo then None else model.MemoRows |> Map.tryFind entry.Id)
+        (if editsAmount then None else model.AmountRows |> Map.tryFind entry.Id)
+        model.History
+        entry
+
 /// Die Nachricht des Prüf-Knopfs im Detail: an setzt `Reviewed`, aus `Unreviewed`, über denselben
 /// Weg wie die Schaltfläche an der Zeile (`StartSetReviewMark`).
 let reviewedSwitchMsg (entryId: Guid) (on: bool) : Msg =
@@ -1184,18 +1201,23 @@ let detailReviewButtonFor (model: Model) (entry: LedgerEntryView) : DetailReview
     else
         { Label = "Als ungeprüft markieren"; Primary = false; Msg = reviewedSwitchMsg entry.Id false }
 
-let private noticeView (notice: DetailNotice) : ReactElement =
-    let yellow (title: string) (reason: string) =
-        Detail.notice { Tone = Detail.NoticeYellow; Badge = title; Reason = ErrorDisplay.sentenceStart reason; Action = None }
+/// Ton, Badge und Satz der Hinweisleiste: eine Ablehnung rot, ein unklarer Ausgang und „Vielleicht doppelt“ gelb, eine
+/// weggenommene Buchung grau. Rein.
+let detailNoticeProps (notice: DetailNotice) : Detail.NoticeProps =
     match notice with
     | RemovedNotice (removal, reason) ->
-        Detail.notice { Tone = Detail.NoticeNeutral; Badge = removalWordAtStart removal; Reason = reason; Action = None }
-    | PossibleDuplicateNotice -> yellow possibleDuplicateNoticeBadge possibleDuplicateNoticeReason
-    | ReviewMarkNotice hint -> yellow hint.Title hint.Reason
-    | CategoryNotice hint -> yellow hint.Title hint.Reason
-    | QuestionNotice hint -> yellow hint.Title hint.Reason
-    | MemoNotice hint -> yellow hint.Title hint.Reason
-    | AmountNotice hint -> yellow hint.Title hint.Reason
+        { Tone = Detail.NoticeNeutral; Badge = removalWordAtStart removal; Reason = reason; Action = None }
+    | PossibleDuplicateNotice ->
+        { Tone = Detail.NoticeYellow; Badge = possibleDuplicateNoticeBadge; Reason = possibleDuplicateNoticeReason; Action = None }
+    | ReviewMarkNotice hint
+    | CategoryNotice hint
+    | QuestionNotice hint
+    | MemoNotice hint
+    | AmountNotice hint ->
+        { Tone = (if FailureLine.isUnclear hint then Detail.NoticeYellow else Detail.NoticeRed)
+          Badge = hint.Title
+          Reason = ErrorDisplay.sentenceStart hint.Reason
+          Action = None }
 
 /// Die Beschriftung einer Split-Zeile: Kategorie, Übertrag oder offen.
 ///
@@ -1280,12 +1302,21 @@ let detailReviewSwitchVisible (entry: LedgerEntryView) : bool =
 let detailDeleteVisible (entry: LedgerEntryView) : bool =
     entry.Removal.IsNone && not entry.Reconciled && (heldLockReason entry).IsNone
 
-/// Der Grund, aus dem „Buchung löschen“ für diese Buchung scheiterte, oder `None` (ledger-k68sd).
-let deleteFailureFor (model: Model) (entry: LedgerEntryView) : string option =
+/// Warum „Buchung löschen“ für diese Buchung scheiterte, oder `None` (ledger-k68sd).
+let deleteFailureFor (model: Model) (entry: LedgerEntryView) : FailureLine option =
     model.DeleteFailure |> Option.filter (fun (id, _) -> id = entry.Id) |> Option.map snd
 
-/// Der Satz unter „Buchung löschen“ nach einem Fehler.
-let deleteFailureText (reason: string) : string = $"Nicht gelöscht: {reason}"
+/// Ein gescheiterter Befehl als Meldung an einem Feld: abgelehnt nur der Grund oder mit `refusedText`, unklar der ganze Satz.
+let failureAtField (refusedText: FailureLine -> string) (line: FailureLine) : ErrorDisplay.FieldProblem =
+    if FailureLine.isUnclear line then ErrorDisplay.FieldProblem.Unclear (FailureLine.sentence line)
+    else ErrorDisplay.FieldProblem.Refused (refusedText line)
+
+/// Ein gescheitertes Speichern als Zeile über dem Fuß eines Sheets (`Feedback.sheetLine`), nach einer Ablehnung mit
+/// `refused` vorne. Rein.
+let failureSheetLine (refused: string) (line: FailureLine) : Feedback.Message =
+    let note = FailureLine.note line
+    if FailureLine.isUnclear line then { Tone = Feedback.Tone.Warning; Action = note.Action; Detail = note.Detail; Act = None }
+    else { Tone = Feedback.Tone.Error; Action = refused; Detail = note.Detail; Act = None }
 
 /// Der Grund am gesperrten Payee: die eigene Sperre, sonst die offene Eingabe (ledger-t5qsd). Rein.
 let payeeLockHint (model: Model) (entry: LedgerEntryView) : string option =
@@ -1783,8 +1814,8 @@ let private memoEditorFor
     : ReactElement =
     let problem =
         match memoDraftProblem edit.MemoDraft, memoRow with
-        | Some problem, _ -> Some problem
-        | None, Some (MemoCommandFailed message) -> Some (ErrorDisplay.sentenceStart message)
+        | Some problem, _ -> Some (ErrorDisplay.FieldProblem.Refused problem)
+        | None, Some (MemoCommandFailed line) -> Some (failureAtField (fun l -> ErrorDisplay.sentenceStart l.Reason) line)
         | None, _ -> None
     let busy = (memoRow = Some MemoSending)
     Detail.memoEditor
@@ -1900,10 +1931,7 @@ let private ruleFormHead (form: EntryRuleForm) : ReactElement =
 /// löschen“. Panel und Sheet teilen ihn; den Kopf mit dem Payee stellt die Hülle.
 let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) : ReactElement list =
     let rowState = model.ReviewMarkRows |> Map.tryFind entry.Id
-    let categoryRow = model.CategoryRows |> Map.tryFind entry.Id
-    let questionRow = model.QuestionRows |> Map.tryFind entry.Id
     let memoRow = model.MemoRows |> Map.tryFind entry.Id
-    let amountRow = model.AmountRows |> Map.tryFind entry.Id
     let muted = detailReadOnly entry
     let textColor = if muted then Tokens.Colors.textMuted else Tokens.Colors.textPrimary
     let payeeOpenMsg = payeeEditMsg model entry
@@ -1911,8 +1939,8 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 
     [ detailAmountRow dispatch model entry
 
-      match detailNoticeWithAmount rowState categoryRow questionRow memoRow amountRow model.History entry with
-      | Some notice -> noticeView notice
+      match detailNoticeOf model entry with
+      | Some notice -> Detail.notice (detailNoticeProps notice)
       | None -> ()
 
       questionBlock dispatch model entry
@@ -2010,12 +2038,12 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                       ClassName = Some "w-full"
                       OnClick = fun () -> dispatch (StartDeleteEntry entry.Id)
               }
-              // Scheitert das Löschen, steht der Grund rot unter dem Knopf, das Detail bleibt offen (ledger-k68sd).
+              // Scheitert das Löschen, steht der Grund unter dem Knopf, das Detail bleibt offen (ledger-k68sd).
               match deleteFailureFor model entry with
-              | Some reason ->
+              | Some line ->
                   Html.div [
                       prop.custom ("data-testid", "detail-delete-error")
-                      prop.children [ ErrorDisplay.inline' (deleteFailureText reason) ]
+                      prop.children [ ErrorDisplay.fieldProblem (failureAtField FailureLine.sentence line) ]
                   ]
               | None -> ()
           ] ]
@@ -2024,6 +2052,10 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 // ============================================
 // Split-Editor (ledger-pafkp, ADR 0058, Handoff Ablauf 4)
 // ============================================
+
+/// Das gescheiterte Speichern der Aufteilung als Zeile über "Speichern".
+let private splitSaveMessage (editor: SplitLogic.SplitEditorState) : Feedback.Message option =
+    editor.SaveError |> Option.map (fun line -> failureSheetLine line.Title line)
 
 let private isSavingSplit (model: Model) (editor: SplitLogic.SplitEditorState) : bool =
     (model.CategoryRows |> Map.tryFind editor.EntryId) = Some CategorySending
@@ -2256,16 +2288,15 @@ let private amountButtons (dispatch: Msg -> unit) (busy: bool) (entry: LedgerEnt
         ]
     ]
 
-/// Der Fuß des Sheets "Betrag". Lehnt der Server das Speichern ab, steht der Grund rot über den Knöpfen (R3 Platz 2,
-/// `Feedback.sheetLine`, ledger-enjex), ohne Toast; das Sheet bleibt mit dem Entwurf offen.
+/// Der Fuß des Sheets "Betrag". Scheitert das Speichern, steht der Grund über den Knöpfen (R3 Platz 2, `Feedback.sheetLine`,
+/// ledger-enjex), abgelehnt rot, unklar gelb, ohne Toast; das Sheet bleibt mit dem Entwurf offen.
 let private amountFooter (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) : ReactElement =
     let row = model.AmountRows |> Map.tryFind entry.Id
     Html.div [
         prop.className "flex w-full flex-col gap-2"
         prop.children [
             match row with
-            | Some (AmountCommandFailed message) ->
-                Feedback.sheetLine { Tone = Feedback.Tone.Error; Action = "Nicht geändert"; Detail = Some message; Act = None }
+            | Some (AmountCommandFailed line) -> Feedback.sheetLine (failureSheetLine "Nicht geändert" line)
             | _ -> ()
             amountButtons dispatch (row = Some AmountSending) entry
         ]
@@ -2312,7 +2343,7 @@ let private detailPanelView (today: DateTime) (dispatch: Msg -> unit) (model: Mo
                     yield! splitEditorBody dispatch model entry editor
                     yield
                         SplitUi.footer
-                            editor.SaveError
+                            (splitSaveMessage editor)
                             (SplitLogic.canSave editor)
                             saving
                             (fun () -> dispatch CloseSplitEditor)
@@ -2446,7 +2477,7 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
              | _, Some e, Some _, _ -> Some (footerWithNotice notice (amountFooter dispatch model e))
              | _, _, None, Some ed ->
                  let saving = isSavingSplit model ed
-                 Some (footerWithNotice notice (SplitUi.sheetFooter ed.SaveError (SplitLogic.canSave ed) saving (fun () -> dispatch StartSaveSplits)))
+                 Some (footerWithNotice notice (SplitUi.sheetFooter (splitSaveMessage ed) (SplitLogic.canSave ed) saving (fun () -> dispatch StartSaveSplits)))
              | _ -> None) }
         // Der Inhalt steht nur im DOM, solange das Sheet offen ist: ein geschlossenes Sheet bliebe
         // sonst als verstecktes Doppel neben dem Panel stehen.
@@ -2779,7 +2810,8 @@ let deletedRowPhase (undo: Feedback.Act) (phase: DeletedRowPhase) : Feedback.Rem
     match phase with
     | DeletedRowShown -> Feedback.RemovedPhase.Removed undo
     | DeletedRowRestoring -> Feedback.RemovedPhase.Restoring
-    | DeletedRowRestoreFailed reason -> Feedback.RemovedPhase.RestoreFailed (reason, undo)
+    | DeletedRowRestoreFailed line when FailureLine.isUnclear line -> Feedback.RemovedPhase.RestoreUnclear (FailureLine.sentence line, undo)
+    | DeletedRowRestoreFailed line -> Feedback.RemovedPhase.RestoreFailed (line.Reason, undo)
 
 /// Die Zeile „„Payee“ gelöscht · Rückgängig“ am Platz der Buchung (`Feedback.removedRowIn`, Regel R3).
 let private deletedEntryRow (dispatch: Msg -> unit) (row: DeletedEntryRow) : ReactElement =

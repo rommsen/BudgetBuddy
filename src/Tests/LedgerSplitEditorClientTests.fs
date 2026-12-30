@@ -709,7 +709,7 @@ let reducerTests =
             let saved, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice)))) model
             let restore = saved.DetailNote.Value.Undo |> Option.bind detailNoteUndoMsg |> Option.get
             let started, _, _ = update restore saved
-            let failed, _, external = update (SplitsRestored (idOf 1, [], Error "YNAB weg")) started
+            let failed, _, external = update (SplitsRestored (idOf 1, [], Error (Client.CallRefused "YNAB weg"))) started
             Expect.equal external NoOp "kein Toast"
             Expect.equal
                 (failed.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text))
@@ -719,7 +719,7 @@ let reducerTests =
         testCase "Speicherfehler bei schon geschlossenem Editor: die Leiste (am PC der Toast) meldet ihn" <| fun () ->
             let model = { opened (entryOf 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
             let editorClosed = { model with SplitEditor = None }
-            let _, _, external = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Error "YNAB weg")) editorClosed
+            let _, _, external = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Error (Client.CallRefused "YNAB weg"))) editorClosed
             Expect.equal external (ShowToast ("Aufteilung nicht gespeichert: YNAB weg", ToastError)) "rot in der Leiste"
 
         testCase "wechselt das Detail auf eine andere Buchung, endet der Editor" <| fun () ->
@@ -1013,12 +1013,12 @@ let private saveWays : SaveWay list =
     [ { Name = "Aufteilen"
         Base = ready
         Ok = SplitsSaved (idOf 1, lines, ok)
-        Fail = SplitsSaved (idOf 1, lines, Error "weg")
+        Fail = SplitsSaved (idOf 1, lines, Error (Client.CallRefused "weg"))
         Prefix = "Aufteilung nicht gespeichert" }
       { Name = "Betrag mit Aufteilung"
         Base = { ready with SplitEditor = ready.SplitEditor |> Option.map (fun e -> { e with AmountFrom = Some (eur -90m) }) }
         Ok = SplitsWithAmountSaved (idOf 1, lines, eur -81.90m, ok)
-        Fail = SplitsWithAmountSaved (idOf 1, lines, eur -81.90m, Error "weg")
+        Fail = SplitsWithAmountSaved (idOf 1, lines, eur -81.90m, Error (Client.CallRefused "weg"))
         Prefix = "Betrag nicht geändert" } ]
 
 /// Welche Schritte das Orakel im Zustand zulässt: Speichern, Eingabe und Schließen nur bei offenem Editor, eine
@@ -1080,7 +1080,7 @@ let saveErrorTests =
                             match model'.SplitEditor with
                             | Some editor ->
                                 if o'.Error then
-                                    Expect.equal editor.SaveError (Some $"{way.Prefix}: weg") $"Fehler im Editor: {where}"
+                                    Expect.equal editor.SaveError (Some { Tone = FeedbackError; Title = way.Prefix; Reason = "weg" }) $"Fehler im Editor: {where}"
                                     inEditor <- inEditor + 1
                                 else
                                     Expect.isNone editor.SaveError $"kein Fehler im Editor: {where}"

@@ -297,7 +297,7 @@ let private answersOf (call: BatchCall) : (string * Msg) list =
           "Kategorie Error", CategoryBatchDone (Some batchCategory, Error "weg") ]
     | AskCall ->
         [ "Lena Ok", QuestionBatchDone (BatchAsk lenaUser, Ok questionBatch)
-          "Lena Error", QuestionBatchDone (BatchAsk lenaUser, Error (QuestionRejected "weg")) ]
+          "Lena Error", QuestionBatchDone (BatchAsk lenaUser, Error (Client.CallRefused "weg")) ]
     | UndoReviewCall ->
         [ "Rückgängig Geprüft Ok", ReviewMarkBatchRestored ([], Ok (outcomeOf [ change 1 ] 0 0))
           "Rückgängig Geprüft Error", ReviewMarkBatchRestored ([], Error "weg") ]
@@ -306,7 +306,7 @@ let private answersOf (call: BatchCall) : (string * Msg) list =
           "Rückgängig Kategorie Error", CategoryBatchRestored [ None, Error "weg" ] ]
     | UndoAskCall ->
         [ "Rückgängig Lena Ok", QuestionBatchUndone (Ok questionBatch)
-          "Rückgängig Lena Error", QuestionBatchUndone (Error (QuestionRejected "weg")) ]
+          "Rückgängig Lena Error", QuestionBatchUndone (Error (Client.CallRefused "weg")) ]
 
 /// Drei geladene Zeilen auf einem Konto, Zeile 1 gewählt, Lena als zweite Nutzerin.
 let private batchBase () : Model =

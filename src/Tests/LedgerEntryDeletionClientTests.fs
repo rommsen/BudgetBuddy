@@ -114,11 +114,11 @@ let deleteUpdateTests =
 
         testCase "ein Fehler steht unter dem Knopf, das Detail bleibt offen, kein Toast" <| fun () ->
             let started, _, _ = run (StartDeleteEntry (idOf 1)) (modelWith [ entryOf 1 ])
-            let model, sent, external = run (EntryDeleteFinished (idOf 1, Error "YNAB nicht erreichbar")) started
+            let model, sent, external = run (EntryDeleteFinished (idOf 1, Error (Client.CallRefused "YNAB nicht erreichbar"))) started
             Expect.equal (model.DetailFor |> Option.map (fun d -> d.Id)) (Some (idOf 1)) "Detail offen"
             Expect.isEmpty sent "nichts neu geladen"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (Components.Ledger.View.deleteFailureFor model (entryOf 1)) (Some "YNAB nicht erreichbar") "Grund am Knopf"
+            Expect.equal (Components.Ledger.View.deleteFailureFor model (entryOf 1)) (Some { Tone = FeedbackError; Title = "Nicht gelöscht"; Reason = "YNAB nicht erreichbar" }) "Grund am Knopf"
             Expect.isNone (Components.Ledger.View.deleteFailureFor model (entryOf 2)) "nur bei dieser Buchung"
             Expect.isFalse (model.DeletingEntries.Contains (idOf 1)) "Sperre frei"
             let again, _, _ = run (StartDeleteEntry (idOf 1)) model
@@ -219,12 +219,12 @@ let deletedRowTests =
 
         testCase "scheitert das Wiederherstellen, wird die Zeile rot mit Grund, Rückgängig bleibt" <| fun () ->
             let restoring, _, _ = run (StartRestoreDeletedEntry (idOf 2)) (deletedSecond ())
-            let failed, _, external = run (EntryRestoreFinished (idOf 2, Error "Zeitüberschreitung")) restoring
+            let failed, _, external = run (EntryRestoreFinished (idOf 2, Error (Client.CallRefused "Zeitüberschreitung"))) restoring
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (failed.DeletedRow |> Option.map (fun r -> r.Phase)) (Some (DeletedRowRestoreFailed "Zeitüberschreitung")) "rot mit Grund"
+            Expect.equal (failed.DeletedRow |> Option.map (fun r -> r.Phase)) (Some (DeletedRowRestoreFailed { Tone = FeedbackError; Title = "Nicht wiederhergestellt"; Reason = "Zeitüberschreitung" })) "rot mit Grund"
             Expect.isFalse (failed.RestoringEntries.Contains (idOf 2)) "Sperre frei"
             let undo : Client.DesignSystem.Feedback.Act = { Label = "Rückgängig"; OnClick = ignore }
-            match Components.Ledger.View.deletedRowPhase undo (DeletedRowRestoreFailed "Zeitüberschreitung") with
+            match Components.Ledger.View.deletedRowPhase undo (DeletedRowRestoreFailed { Tone = FeedbackError; Title = "Nicht wiederhergestellt"; Reason = "Zeitüberschreitung" }) with
             | Client.DesignSystem.Feedback.RemovedPhase.RestoreFailed (reason, act) ->
                 Expect.equal reason "Zeitüberschreitung" "Grund"
                 Expect.equal act.Label "Rückgängig" "Rückgängig zum erneuten Versuch"
@@ -235,7 +235,7 @@ let deletedRowTests =
 
         testCase "ohne Zeile meldet ein gescheitertes Wiederherstellen rot am Meldungsplatz" <| fun () ->
             let started, _, _ = run (StartRestoreDeletedEntry (idOf 1)) (modelWith [ entryOf 2 ])
-            let _, _, external = run (EntryRestoreFinished (idOf 1, Error "Zeitüberschreitung")) started
+            let _, _, external = run (EntryRestoreFinished (idOf 1, Error (Client.CallRefused "Zeitüberschreitung"))) started
             Expect.equal
                 external
                 (PostFeedback

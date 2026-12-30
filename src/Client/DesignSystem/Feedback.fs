@@ -432,7 +432,9 @@ let rowLost (text: string) : ReactElement =
 /// eine Zeile, 12 px. Zeichen (✓ `success`, ! `attention` bei Warnung, ! `error` bei Fehler), die Aktion halbfett und
 /// nie gekürzt (in `text-primary`, bei Fehler in `error`), danach Name oder Grund in `text-secondary`, gekürzt mit „…“
 /// und dem ganzen Text als `title`, rechts der Knopf im Akzent mit 48 px Trefferfläche. `role="status"` für ok und
-/// Warnung, `role="alert"` für Fehler. Die Höhe setzt der Aufrufer (`ReviewCard.foot`).
+/// Warnung, `role="alert"` für Fehler. Die Höhe setzt der Aufrufer (`ReviewCard.foot`). Eine Warnung trägt einen ganzen Satz
+/// („Ob die Kategorie geändert ist, ist unklar: …“, ledger-y73w7): Aktion und Grund laufen als ein Text und brechen auf bis zu
+/// drei Zeilen um, die in die feste Höhe passen.
 let line (message: Message) : ReactElement =
     let p = parts message
     let actionTone = if message.Tone = Tone.Error then Colors.error else Colors.textPrimary
@@ -447,18 +449,35 @@ let line (message: Message) : ReactElement =
             | Some symbol ->
                 Html.span [ prop.className $"flex-none {markColor message.Tone}"; prop.ariaHidden true; prop.text symbol ]
             | None -> Html.none
-            Html.span [
-                prop.custom ("data-testid", "feedback-line-action")
-                prop.className $"flex-none {FontWeights.semibold} {actionTone}"
-                prop.text message.Action
-            ]
+            let action =
+                Html.span [
+                    prop.custom ("data-testid", "feedback-line-action")
+                    prop.className $"flex-none {FontWeights.semibold} {actionTone}"
+                    prop.text message.Action
+                ]
             match message.Detail with
+            | Some detail when message.Tone = Tone.Warning ->
+                Html.span [
+                    prop.className "min-w-0 flex-1 whitespace-normal break-words leading-tight line-clamp-3"
+                    prop.title $"{message.Action} {detail}"
+                    prop.children [
+                        action
+                        Html.span [
+                            prop.custom ("data-testid", "feedback-line-detail")
+                            prop.className Colors.textSecondary
+                            prop.text $" {detail}"
+                        ]
+                    ]
+                ]
             | Some detail ->
+                action
                 Html.span (
                     prop.custom ("data-testid", "feedback-line-detail")
                     :: Truncate.textProps $"min-w-0 flex-1 {Colors.textSecondary}" detail
                 )
-            | None -> Html.span [ prop.className "flex-1" ]
+            | None ->
+                action
+                Html.span [ prop.className "flex-1" ]
             match message.Act with
             | Some act when p.ShowsAct -> actButton ActColor.Accent act
             | _ -> Html.none
@@ -522,10 +541,16 @@ let fieldNoteWith (tone: Tone) (text: string) (act: Act option) : ReactElement =
         if tone = Tone.Error then prop.role "alert" else prop.custom ("aria-live", "polite")
         prop.className $"flex flex-wrap items-center gap-x-2 gap-y-0.5 {FontSizes.xs} {fieldNoteColor tone}"
         prop.children [
-            match markSymbol tone with
-            | Some symbol -> Html.span [ prop.className $"flex-none {markColor tone}"; prop.ariaHidden true; prop.text symbol ]
-            | None -> Html.none
-            Html.span [ prop.className "min-w-0 break-words"; prop.text text ]
+            // Zeichen und Text in einer eigenen Zeile ohne Umbruch: ein langer Satz schöbe das Zeichen sonst allein nach oben.
+            Html.span [
+                prop.className "flex min-w-0 items-baseline gap-x-2"
+                prop.children [
+                    match markSymbol tone with
+                    | Some symbol -> Html.span [ prop.className $"flex-none {markColor tone}"; prop.ariaHidden true; prop.text symbol ]
+                    | None -> Html.none
+                    Html.span [ prop.className "min-w-0 break-words"; prop.text text ]
+                ]
+            ]
             match act with
             | Some a ->
                 Html.button [
@@ -614,41 +639,47 @@ let savedLine (text: string option) : ReactElement =
 
 /// Wie weit das Gelöschte ist. `Removing`: das Löschen läuft („wird gelöscht …“, ohne Knopf, damit die Liste nicht
 /// springt, wenn die Antwort kommt). `Removed`: gelöscht, mit „Rückgängig“. `Restoring`: das Zurückholen läuft.
-/// `RestoreFailed`: rot, darunter der Grund, rechts „Erneut“ (Fehler am selben Platz, R3).
+/// `RestoreFailed`: rot, darunter der Grund, rechts „Erneut“ (Fehler am selben Platz, R3). `RestoreUnclear`: gelb, der
+/// Aufruf brach ab, darunter der ganze Satz, der Knopf bleibt (ledger-y73w7).
 [<RequireQualifiedAccess>]
 type RemovedPhase =
     | Removing
     | Removed of undo: Act
     | Restoring
     | RestoreFailed of reason: string * retry: Act
+    | RestoreUnclear of text: string * retry: Act
 
 /// Was hinter dem Namen steht; es wird nie gekürzt, nur der Name.
 let removedRowText (phase: RemovedPhase) : string =
     match phase with
     | RemovedPhase.Removing -> "wird gelöscht …"
-    | RemovedPhase.Removed _ -> "gelöscht"
+    | RemovedPhase.Removed _
+    | RemovedPhase.RestoreUnclear _ -> "gelöscht"
     | RemovedPhase.Restoring -> "wird wiederhergestellt …"
     | RemovedPhase.RestoreFailed _ -> "nicht wiederhergestellt"
 
 /// Was in einer Liste gelöscht wurde, hinterlässt an seinem Platz diese Zeile bis zur nächsten Aktion, in jeder Phase
 /// gleich hoch: „„Regel drei“ gelöscht · Rückgängig“. Der Name wird mit „…“ gekürzt, der Rest und der Knopf nie.
-/// Scheitert das Zurückholen, wird die Zeile rot (Rand und Text in der Fehlerrolle), der Grund bricht darunter um.
+/// Scheitert das Zurückholen, wird die Zeile rot (Rand und Text in der Fehlerrolle), bei unklarem Ausgang gelb, der Grund
+/// bricht darunter um.
 let private removedRowWith (title: ReactElement) (phase: RemovedPhase) : ReactElement =
-    let failed, act =
+    let calm = $"{Borders.default'} {Colors.textSecondary}"
+    let tone, reason, act =
         match phase with
-        | RemovedPhase.Removed undo -> false, Some undo
-        | RemovedPhase.RestoreFailed (_, retry) -> true, Some retry
+        | RemovedPhase.Removed undo -> calm, None, Some undo
+        | RemovedPhase.RestoreFailed (reason, retry) -> $"{Borders.error} {Colors.error}", Some reason, Some retry
+        | RemovedPhase.RestoreUnclear (text, retry) -> $"{Borders.attention} {Colors.attention}", Some text, Some retry
         | RemovedPhase.Removing
-        | RemovedPhase.Restoring -> false, None
-    let tone = if failed then $"{Borders.error} {Colors.error}" else $"{Borders.default'} {Colors.textSecondary}"
+        | RemovedPhase.Restoring -> calm, None, None
     Html.div [
         prop.custom ("data-testid", "feedback-removed-row")
         prop.custom ("data-phase", (match phase with
                                     | RemovedPhase.Removing -> "removing"
                                     | RemovedPhase.Removed _ -> "removed"
                                     | RemovedPhase.Restoring -> "restoring"
-                                    | RemovedPhase.RestoreFailed _ -> "failed"))
-        if failed then prop.role "alert" else prop.custom ("aria-live", "polite")
+                                    | RemovedPhase.RestoreFailed _ -> "failed"
+                                    | RemovedPhase.RestoreUnclear _ -> "unclear"))
+        if reason.IsSome then prop.role "alert" else prop.custom ("aria-live", "polite")
         prop.className (
             $"flex items-center justify-between gap-2 min-h-[48px] lg:min-h-[44px] border border-dashed {tone} "
             + $"{Radius.lg} pl-3 pr-1.5 {FontSizes.compact}"
@@ -664,14 +695,14 @@ let private removedRowWith (title: ReactElement) (phase: RemovedPhase) : ReactEl
                             Html.span [ prop.className "flex-none"; prop.text (removedRowText phase) ]
                         ]
                     ]
-                    match phase with
-                    | RemovedPhase.RestoreFailed (reason, _) ->
+                    match reason with
+                    | Some reason ->
                         Html.span [
                             prop.custom ("data-testid", "feedback-removed-reason")
                             prop.className $"{FontSizes.xs} {Colors.textSecondary} break-words"
                             prop.text (ErrorDisplay.sentenceStart reason)
                         ]
-                    | _ -> Html.none
+                    | None -> Html.none
                 ]
             ]
             match act with

@@ -39,9 +39,9 @@ type SplitEditorState = {
     /// Änderung. `Total` ist dann der neue Betrag, und "Speichern" schickt Betrag und Zeilen
     /// zusammen (`setEntrySplitsWithAmount`). `None` beim gewöhnlichen Aufteilen.
     AmountFrom: Money option
-    /// Ein abgelehntes Speichern, solange der Editor offen ist (ledger-ng110): steht über dem Fuß. Die
-    /// nächste Eingabe oder das nächste Speichern nimmt es zurück.
-    SaveError: string option
+    /// Ein gescheitertes Speichern, solange der Editor offen ist (ledger-ng110): steht über dem Fuß. Das nächste Speichern
+    /// nimmt es zurück, eine Ablehnung schon die nächste Eingabe; ein unklarer Ausgang bleibt beim Tippen (ledger-y73w7).
+    SaveError: Types.FailureLine option
 }
 
 let emptyLine : SplitDraftLine = { Target = None; AmountText = ""; Memo = "" }

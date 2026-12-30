@@ -268,31 +268,23 @@ let cancelButton (saving: bool) (onCancel: unit -> unit) : ReactElement =
             ClassName = Some "w-full"
             OnClick = onCancel }
 
-/// Die Meldung eines abgelehnten Speicherns als Zeile über "Speichern" (§7.13 Platz 2), aufgebaut wie „Nicht
-/// geändert“ im Sheet „Betrag“: vorne, was nicht geschah („Aufteilung nicht gespeichert“), dahinter der Grund. Der
-/// Text kommt als „Was: Grund“ aus dem Kassenbuch; ohne Doppelpunkt steht er ganz vorne.
-let saveErrorMessage (text: string) : Feedback.Message =
-    match text.IndexOf(": ", System.StringComparison.Ordinal) with
-    | i when i > 0 ->
-        { Tone = Feedback.Tone.Error; Action = text.Substring(0, i); Detail = Some (text.Substring(i + 2)); Act = None }
-    | _ -> { Tone = Feedback.Tone.Error; Action = text; Detail = None; Act = None }
-
-/// Ein abgelehntes Speichern bei offenem Editor (ledger-ng110, design-system-bh4kx): `Feedback.sheetLine` mit Ton
-/// Fehler direkt über "Speichern", im Fuß des Panels wie im Fuß des Sheets, damit es ohne Scrollen im Bild steht.
-/// Ohne Fehler nichts.
-let saveError (message: string option) : ReactElement =
+/// Ein gescheitertes Speichern bei offenem Editor (ledger-ng110, design-system-bh4kx): `Feedback.sheetLine` direkt über
+/// "Speichern" (§7.13 Platz 2), rot die Ablehnung, gelb der unklare Ausgang, im Fuß des Panels wie im Fuß des Sheets,
+/// damit es ohne Scrollen im Bild steht. Vorne, was nicht geschah („Aufteilung nicht gespeichert“), dahinter der Grund.
+/// Ohne Meldung nichts.
+let saveError (message: Feedback.Message option) : ReactElement =
     match message with
-    | Some text ->
+    | Some message ->
         Html.div [
             prop.custom ("data-testid", "split-save-error")
-            prop.children [ Feedback.sheetLine (saveErrorMessage text) ]
+            prop.children [ Feedback.sheetLine message ]
         ]
     | None -> Html.none
 
 /// Die Fußleiste im Seitenpanel (PC): "Abbrechen" und "Speichern", haftend am unteren Rand des
 /// scrollenden Bereichs (der Aufrufer stellt sie als letztes Kind hinein), darüber ein Speicherfehler.
 /// Am Handy steht nur `saveButton` im Footer des Sheets, der Rückweg läuft über das Sheet.
-let footer (error: string option) (canSave: bool) (saving: bool) (onCancel: unit -> unit) (onSave: unit -> unit) : ReactElement =
+let footer (error: Feedback.Message option) (canSave: bool) (saving: bool) (onCancel: unit -> unit) (onSave: unit -> unit) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "split-footer")
         prop.className $"sticky bottom-0 flex flex-col gap-2 border-t {Borders.default'} {Backgrounds.dark} px-4 py-3"
@@ -310,7 +302,7 @@ let footer (error: string option) (canSave: bool) (saving: bool) (onCancel: unit
     ]
 
 /// Der Fuß des Sheets am Handy: "Speichern" über die volle Breite, darüber ein Speicherfehler.
-let sheetFooter (error: string option) (canSave: bool) (saving: bool) (onSave: unit -> unit) : ReactElement =
+let sheetFooter (error: Feedback.Message option) (canSave: bool) (saving: bool) (onSave: unit -> unit) : ReactElement =
     Html.div [
         prop.className "flex w-full flex-col gap-2"
         prop.children [ saveError error; saveButton true canSave saving onSave ]

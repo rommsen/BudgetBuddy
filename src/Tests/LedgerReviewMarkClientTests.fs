@@ -96,11 +96,11 @@ let reviewMarkReducerTests =
 
         testCase "Fehler des Befehls: Zeile bleibt unverändert und zeigt den Fehler" <| fun () ->
             let a = entryView 1 true
-            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Error "Die Buchung ist gelöscht")) (modelWith false [ a ])
+            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Error (Client.CallRefused "Die Buchung ist gelöscht"))) (modelWith false [ a ])
             Expect.isTrue (entriesOf model |> List.head).NeedsReview "unverändert"
             Expect.equal
                 (model.ReviewMarkRows |> Map.tryFind a.Id)
-                (Some (ReviewMarkCommandFailed "Die Buchung ist gelöscht"))
+                (Some (ReviewMarkCommandFailed { Tone = FeedbackError; Title = "Prüfvermerk nicht gesetzt"; Reason = "Die Buchung ist gelöscht" }))
                 "Fehler an der Zeile"
             let hint = reviewMarkHintFor (model.ReviewMarkRows |> Map.tryFind a.Id)
             Expect.equal
@@ -164,13 +164,13 @@ let swipeReviewedTests =
 
         testCase "Fehler der Geste: „Nicht geprüft“ rot mit Grund, die Zeile bleibt zu prüfen" <| fun () ->
             let e = entryView 1 true
-            let model, _, external = update (SwipeReviewedDone (e.Id, e.Payee, Error "YNAB antwortet nicht")) (modelWith false [ e ])
+            let model, _, external = update (SwipeReviewedDone (e.Id, e.Payee, Error (Client.CallRefused "YNAB antwortet nicht"))) (modelWith false [ e ])
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Nicht geprüft"; Detail = Some "YNAB antwortet nicht"; Act = None }) "Meldung"
             Expect.isTrue (entriesOf model |> List.head).NeedsReview "zu prüfen"
 
         testCase "Rückgängig gescheitert: „Rückgängig nicht möglich“ rot mit Grund" <| fun () ->
             let e = entryView 1 true
-            let _, _, external = update (ReviewMarkRestored (e.Id, uncleared, Error "weg")) (modelWith false [ e ])
+            let _, _, external = update (ReviewMarkRestored (e.Id, uncleared, Error (Client.CallRefused "weg"))) (modelWith false [ e ])
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Rückgängig nicht möglich"; Detail = Some "weg"; Act = None }) "Meldung"
 
         testCase "Drei Wische: eine Meldung „3 geprüft“ ohne zweite Zeile, Rückgängig nimmt alle drei zurück (ledger-gwr9j)" <| fun () ->

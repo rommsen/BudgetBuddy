@@ -104,14 +104,14 @@ let memoBuildingBlockTests =
             Expect.equal (memoToastText (Some "a") None) "Memo entfernt" "entfernt"
 
         testCase "Hinweis Memo nicht geändert nach gescheitertem Befehl; in der Leiste hat die Rückfrage Vorrang" <| fun () ->
-            let failedRow = Some (MemoCommandFailed "Netz")
+            let failedRow = Some (MemoCommandFailed { Tone = FeedbackError; Title = "Memo nicht geändert"; Reason = "Netz" })
             let hint = memoHintFor failedRow |> Option.get
             Expect.equal (hint.Title, hint.Reason) ("Memo nicht geändert", "Netz") "Titel und Grund"
             Expect.isNone (memoHintFor None) "ohne Befehlsfehler kein Hinweis"
             match Components.Ledger.View.detailNoticeWithMemo None None None failedRow NotAsked (withMemo 1 "Lampe") with
             | Some (Components.Ledger.View.MemoNotice _) -> ()
             | other -> failtest $"erwartet MemoNotice, war {other}"
-            match Components.Ledger.View.detailNoticeWithMemo None None (Some (QuestionFailed (QuestionRejected "abgelehnt"))) failedRow NotAsked (withMemo 1 "Lampe") with
+            match Components.Ledger.View.detailNoticeWithMemo None None (Some (QuestionFailed (Client.CallRefused "abgelehnt"))) failedRow NotAsked (withMemo 1 "Lampe") with
             | Some (Components.Ledger.View.QuestionNotice _) -> ()
             | other -> failtest $"die Rückfrage hat Vorrang, war {other}"
 
@@ -243,8 +243,8 @@ let memoReducerTests =
         testCase "MemoSet Error: der Befehlsfehler steht an der Zeile, das Feld bleibt mit dem Entwurf offen" <| fun () ->
             let opened, _, _ = run (StartMemoEdit (idOf 1)) (modelWith [ entryOf 1 ])
             let typed, _, _ = run (MemoEditChanged "Entwurf") opened
-            let model', _, external = run (MemoSet (idOf 1, Error "Buchung nicht gefunden")) typed
-            Expect.equal (model'.MemoRows |> Map.tryFind (idOf 1)) (Some (MemoCommandFailed "Buchung nicht gefunden")) "Zeilenzustand"
+            let model', _, external = run (MemoSet (idOf 1, Error (Client.CallRefused "Buchung nicht gefunden"))) typed
+            Expect.equal (model'.MemoRows |> Map.tryFind (idOf 1)) (Some (MemoCommandFailed { Tone = FeedbackError; Title = "Memo nicht geändert"; Reason = "Buchung nicht gefunden" })) "Zeilenzustand"
             Expect.equal (model'.MemoEdit |> Option.map (fun e -> e.MemoDraft)) (Some "Entwurf") "Entwurf bleibt"
             Expect.isNone (rowOf 1 model').Memo "Memo unverändert"
             Expect.equal external NoOp "nur im Editor (`Problem`), kein Toast (ledger-enjex)"
@@ -252,7 +252,7 @@ let memoReducerTests =
 
         testCase "Weitertippen nach einem Befehlsfehler nimmt den Hinweis zurück" <| fun () ->
             let opened, _, _ = run (StartMemoEdit (idOf 1)) (modelWith [ entryOf 1 ])
-            let failed, _, _ = run (MemoSet (idOf 1, Error "Netz")) opened
+            let failed, _, _ = run (MemoSet (idOf 1, Error (Client.CallRefused "Netz"))) opened
             let typed, _, _ = run (MemoEditChanged "weiter") failed
             Expect.isEmpty typed.MemoRows "kein Fehlerzustand mehr"
 
@@ -321,23 +321,23 @@ let memoDetailNoteTests =
         testCase "Rückgängig gescheitert: rot unter „Memo“, ohne Zeile in der Hinweisleiste und ohne Toast" <| fun () ->
             let model = saved (modelWith [ entryOf 1 ])
             let restoring, _, _ = run (StartUndoMemo (idOf 1, None)) model
-            let failed, _, external = run (MemoRestored (idOf 1, Error "YNAB weg")) restoring
+            let failed, _, external = run (MemoRestored (idOf 1, Error (Client.CallRefused "YNAB weg"))) restoring
             Expect.equal external NoOp "kein Toast"
             Expect.isEmpty failed.MemoRows "keine zweite rote Zeile"
             Expect.equal
                 (failed.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text))
                 (Some (AtMemo, FeedbackError, "Rückgängig nicht möglich: YNAB weg"))
                 "rot am Feld"
-            let _, _, closedExternal = run (MemoRestored (idOf 1, Error "YNAB weg")) { restoring with DetailFor = None }
+            let _, _, closedExternal = run (MemoRestored (idOf 1, Error (Client.CallRefused "YNAB weg"))) { restoring with DetailFor = None }
             match closedExternal with
             | PostFeedback note -> Expect.equal (note.Tone, note.Action) (FeedbackError, "Rückgängig nicht möglich") "Detail zu: Leiste rot"
             | other -> failtest $"erwartet Leiste, war {other}"
 
         testCase "Memo nicht geändert bei schon geschlossenem Editor: rot unter „Memo“; bei geschlossenem Detail rot in der Leiste" <| fun () ->
-            let failed, _, external = run (MemoSet (idOf 1, Error "Netz")) (modelWith [ entryOf 1 ])
+            let failed, _, external = run (MemoSet (idOf 1, Error (Client.CallRefused "Netz"))) (modelWith [ entryOf 1 ])
             Expect.equal external NoOp "kein Toast"
             Expect.equal (failed.DetailNote |> Option.map (fun n -> n.Tone, n.Text)) (Some (FeedbackError, "Nicht geändert: Netz")) "rot am Feld"
-            let _, _, closedExternal = run (MemoSet (idOf 1, Error "Netz")) { modelWith [ entryOf 1 ] with DetailFor = None }
+            let _, _, closedExternal = run (MemoSet (idOf 1, Error (Client.CallRefused "Netz"))) { modelWith [ entryOf 1 ] with DetailFor = None }
             match closedExternal with
             | PostFeedback note ->
                 Expect.equal (note.Tone, note.Action, note.Detail) (FeedbackError, "Memo nicht geändert", Some "Netz") "Leiste rot"

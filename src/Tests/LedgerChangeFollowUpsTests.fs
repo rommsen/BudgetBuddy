@@ -88,7 +88,7 @@ let private answerRereads (stored: LedgerEntryView) (sent: Msg list) (model: Mod
         match msg with
         | RunRefreshEntry id when id = stored.Id ->
             step (Components.Ledger.State.entryRefreshAnswer m id (Ok (Some stored))) m
-        | RunReviewRefresh id when id = stored.Id -> step (ReviewEntryRefreshed (id, m.DetailFor, Ok (Some stored))) m
+        | RunReviewRefresh id when id = stored.Id -> step (ReviewEntryRefreshed (id, 0, m.DetailFor, Ok (Some stored))) m
         | _ -> m)
 
 // ============================================
@@ -678,22 +678,22 @@ let reviewCountTests =
         testCase "Eine gescheiterte Änderung lässt die Zahl stehen" <| fun () ->
             let id = row.Id
             for answer in
-                [ ReviewMarkSet (id, Reviewed, Error "weg")
-                  SwipeReviewedDone (id, None, Error "weg")
-                  ReviewMarkRestored (id, markState, Error "weg")
+                [ ReviewMarkSet (id, Reviewed, Error (Client.CallRefused "weg"))
+                  SwipeReviewedDone (id, None, Error (Client.CallRefused "weg"))
+                  ReviewMarkRestored (id, markState, Error (Client.CallRefused "weg"))
                   ReviewConfirmed (id, Error "weg")
                   ReviewMarkBatchDone (Error "weg")
                   ReviewMarkBatchRestored ([], Error "weg")
                   CaptureSubmitted (Error "weg")
-                  CapturedDiscarded (id, Error "weg")
-                  EntryDeleteFinished (id, Error "weg")
-                  EntryRestoreFinished (id, Error "weg")
+                  CapturedDiscarded (id, Error (Client.CallRefused "weg"))
+                  EntryDeleteFinished (id, Error (Client.CallRefused "weg"))
+                  EntryRestoreFinished (id, Error (Client.CallRefused "weg"))
                   ReviewConfirmedNew (id, Error "weg")
                   ReviewDiscarded (id, Error "weg")
                   DiscardedDuplicateRestored (id, Error "weg")
                   CounterpartTakeoverRevoked (id, Error "weg")
-                  EntryTransferSet (id, LedgerAccountId accountB, false, Error "weg")
-                  SplitsSaved (id, lines, Error "weg") ] do
+                  EntryTransferSet (id, LedgerAccountId accountB, false, Error (Client.CallRefused "weg"))
+                  SplitsSaved (id, lines, Error (Client.CallRefused "weg")) ] do
                 let after, cmd = State.update (ledgerMsg answer) (onOneAccount ())
                 Expect.equal (dispatched cmd |> timesSent countsNeeded) 0 $"{answer}: nicht neu gelesen"
                 Expect.equal (shownCount after) 5 $"{answer}: Zahl steht"
@@ -732,6 +732,30 @@ let reviewCountTests =
             Expect.equal (afterBoth |> answer (second, 3) |> answer (first, 4) |> shownCount) 3 "die alte zuletzt"
     ]
 
+/// Jeder Befehl aus `changeAnswers`, der Ablehnung und Abbruch trennt (ledger-y73w7), einmal abgebrochen.
+let private brokenAnswers : (Msg * bool * bool) list =
+    let id = row.Id
+    let broken () = Error (Client.CallBroken "Netz")
+    // Antwort, zählt „zu prüfen“ neu, liest Budget und Übersicht neu
+    [ ReviewMarkSet (id, Reviewed, broken ()), true, false
+      SwipeReviewedDone (id, None, broken ()), true, false
+      ReviewMarkRestored (id, markState, broken ()), true, false
+      EntryCategorySet (id, None, broken ()), true, true
+      EntryCategoryRestored (id, Some food, broken ()), true, true
+      EntryTransferSet (id, toB, false, broken ()), true, true
+      SplitsSaved (id, lines, broken ()), true, true
+      SplitsRestored (id, lines, broken ()), true, true
+      SplitsWithAmountSaved (id, lines, eur -40m, broken ()), true, true
+      AmountSet (id, broken ()), false, true
+      AmountRestored (id, broken ()), false, true
+      CapturedDiscarded (id, broken ()), true, true
+      EntryDeleteFinished (id, broken ()), true, true
+      EntryRestoreFinished (id, broken ()), true, true
+      MemoSet (id, broken ()), false, false
+      MemoRestored (id, broken ()), false, false
+      PayeeSet (id, broken ()), false, false
+      PayeeRestored (id, broken ()), false, false ]
+
 let private quietMonth = State.BudgetMsg Components.Budget.Types.QuietReloadRequested
 
 [<Tests>]
@@ -758,7 +782,15 @@ let lateAnswerTests =
             Expect.equal (sentBy (ledgerMsg partly) (rootOn Budget) |> timesSent quietMonth) 1 "der Monat"
             Expect.equal (sentBy (ledgerMsg partly) (rootOn Overview) |> timesSent overviewReload) 1 "die Übersicht"
 
-        testCase "Ohne Änderung und nach einem Fehler lädt nichts nach" <| fun () ->
+        // Nach einem Abbruch kann die Änderung angekommen sein: dieselben Folgen wie nach einem Erfolg (ledger-y73w7).
+        testCase "Nach einem Abbruch laden Budget, Übersicht und die Zahl zu prüfen wie nach einem Erfolg" <| fun () ->
+            for answer, counts, month in brokenAnswers do
+                let onBudget = sentBy (ledgerMsg answer) (rootOn Budget)
+                Expect.equal (timesSent quietMonth onBudget) (if month then 1 else 0) $"Budget: {answer}"
+                Expect.equal (timesSent countsNeeded onBudget) (if counts then 1 else 0) $"Zahl: {answer}"
+                Expect.equal (sentBy (ledgerMsg answer) (rootOn Overview) |> timesSent overviewReload) (if month then 1 else 0) $"Übersicht: {answer}"
+
+        testCase "Ohne Änderung und nach einer Ablehnung lädt nichts nach" <| fun () ->
             let id = row.Id
             let unchanged = { plain with Change = CategoryUnchanged }
             let sameAmount = { amountOutcome -40m with AmountChange = AmountUnchanged }
@@ -774,16 +806,16 @@ let lateAnswerTests =
                   AmountRestored (id, Ok sameAmount)
                   CategoryBatchDone (Some home.CategoryId, Ok emptyBatch)
                   CategoryBatchRestored [ Some home, Ok emptyBatch; None, Error "weg" ]
-                  EntryCategorySet (id, None, Error "weg")
-                  EntryCategoryRestored (id, Some food, Error "weg")
-                  EntryTransferSet (id, toB, false, Error "weg")
-                  SplitsSaved (id, lines, Error "weg")
-                  SplitsRestored (id, lines, Error "weg")
-                  AmountSet (id, Error "weg")
-                  AmountRestored (id, Error "weg")
+                  EntryCategorySet (id, None, Error (Client.CallRefused "weg"))
+                  EntryCategoryRestored (id, Some food, Error (Client.CallRefused "weg"))
+                  EntryTransferSet (id, toB, false, Error (Client.CallRefused "weg"))
+                  SplitsSaved (id, lines, Error (Client.CallRefused "weg"))
+                  SplitsRestored (id, lines, Error (Client.CallRefused "weg"))
+                  AmountSet (id, Error (Client.CallRefused "weg"))
+                  AmountRestored (id, Error (Client.CallRefused "weg"))
                   CategoryBatchDone (None, Error "weg")
-                  EntryDeleteFinished (id, Error "weg")
-                  EntryRestoreFinished (id, Error "weg") ] do
+                  EntryDeleteFinished (id, Error (Client.CallRefused "weg"))
+                  EntryRestoreFinished (id, Error (Client.CallRefused "weg")) ] do
                 Expect.equal (sentBy (ledgerMsg answer) (rootOn Budget) |> timesSent quietMonth) 0 $"Budget: {answer}"
                 Expect.equal (sentBy (ledgerMsg answer) (rootOn Overview) |> timesSent overviewReload) 0 $"Übersicht: {answer}"
     ]
@@ -914,7 +946,7 @@ let overviewUndoTests =
         let discarded = ledgerMsg (CapturedDiscarded (row.Id, Ok ()))
         Expect.contains (sentBy discarded (rootOn Overview)) reload "auf der Übersicht"
         Expect.isFalse (List.contains reload (sentBy discarded (rootOn Ledger))) "im Kassenbuch nicht"
-        Expect.isFalse (List.contains reload (sentBy (ledgerMsg (CapturedDiscarded (row.Id, Error "Netz"))) (rootOn Overview))) "nach einem Fehler nicht"
+        Expect.isFalse (List.contains reload (sentBy (ledgerMsg (CapturedDiscarded (row.Id, Error (Client.CallRefused "Netz")))) (rootOn Overview))) "nach einem Fehler nicht"
 
 [<Tests>]
 let foregroundTests =

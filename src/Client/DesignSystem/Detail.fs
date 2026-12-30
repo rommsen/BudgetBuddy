@@ -826,8 +826,10 @@ let head
 // Hinweisleiste mit Grund und Aktion
 // ============================================
 
-/// Ton der Hinweisleiste nach Farbrolle (ADR 0087): Gelb braucht dich, Grau ein Stand ohne Wertung.
+/// Ton der Hinweisleiste nach Farbrolle (ADR 0087): Rot ein Fehler, Gelb braucht dich, Grau ein Stand ohne Wertung.
 type NoticeTone =
+    /// Rot: ein abgelehnter Befehl („Kategorie nicht geändert“, ledger-y73w7).
+    | NoticeRed
     /// Gelb: braucht dich, kein Fehler, auf jeder Seite.
     | NoticeYellow
     /// Grau: ein Stand ohne Wertung, etwa eine gelöschte, verworfene oder zusammengelegte Buchung (ledger-k2p9w).
@@ -856,13 +858,14 @@ type NoticeProps = {
 let notice (props: NoticeProps) : ReactElement =
     let surface, variant =
         match props.Tone with
+        | NoticeRed -> "bg-error/[0.07]", Badge.Error
         | NoticeYellow -> "bg-attention/[0.07]", Badge.Warning
         // Grau mit der Tönung von `Badge.Neutral`: `bg-surface-elevated` war am Handy die Fläche des Sheets selbst
         // und die Leiste damit unsichtbar.
         | NoticeNeutral -> "bg-text-muted/10", Badge.Neutral
 
     Html.div [
-        prop.role "status"
+        prop.role (if props.Tone = NoticeRed then "alert" else "status")
         prop.custom ("data-testid", "detail-notice")
         prop.className $"px-4 py-3 border-b {Borders.subtle} {surface}"
         prop.children [
@@ -1186,8 +1189,8 @@ type MemoEditorProps = {
     OnSave: unit -> unit
     OnCancel: unit -> unit
     Busy: bool
-    /// Warum Speichern gesperrt ist (zu lang) oder der Befehl scheiterte; `None`: nichts zu melden.
-    Problem: string option
+    /// Warum Speichern gesperrt ist (zu lang) oder der Befehl scheiterte, gelb nach einem Abbruch; `None`: nichts zu melden.
+    Problem: ErrorDisplay.FieldProblem option
     /// Die Grenze von YNAB in Zeichen, für den Zähler.
     MaxLength: int
     /// Speichern ist gesperrt (Problem, oder der Aufruf läuft).
@@ -1219,7 +1222,7 @@ let memoEditor (props: MemoEditorProps) : ReactElement =
                 { Value = props.Value
                   OnChange = props.OnChange
                   Placeholder = "Memo"
-                  State = (if props.Problem.IsSome then Input.Error "" else Input.Normal)
+                  State = (match props.Problem with Some (ErrorDisplay.FieldProblem.Refused _) -> Input.Error "" | _ -> Input.Normal)
                   ReadOnly = props.Busy
                   OnEnter = save
                   AriaLabel = Some "Memo" }
@@ -1259,11 +1262,15 @@ let memoEditor (props: MemoEditorProps) : ReactElement =
             ]
             match props.Problem with
             | Some problem ->
+                let color, text =
+                    match problem with
+                    | ErrorDisplay.FieldProblem.Refused text -> Colors.error, text
+                    | ErrorDisplay.FieldProblem.Unclear text -> Colors.attention, text
                 Html.p [
                     prop.custom ("data-testid", "detail-memo-problem")
                     prop.role "alert"
-                    prop.className $"{FontSizes.sm} text-error"
-                    prop.text problem
+                    prop.className $"break-words {FontSizes.sm} {color}"
+                    prop.text text
                 ]
             | None -> ()
         ]

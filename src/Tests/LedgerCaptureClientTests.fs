@@ -538,7 +538,7 @@ let submitTests =
 
         testCase "Verwerfen gescheitert: „Rückgängig nicht möglich“ rot mit Grund" <| fun () ->
             let id = created.EntryId
-            let _, _, external = run (CapturedDiscarded (id, Error "weg")) (baseModel None)
+            let _, _, external = run (CapturedDiscarded (id, Error (Client.CallRefused "weg"))) (baseModel None)
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Rückgängig nicht möglich"; Detail = Some "weg"; Act = None }) "Meldung"
     ]
 
@@ -638,7 +638,7 @@ let defaultsOrderTests =
 let discardOrderTests =
     let id = created.EntryId
     let ways =
-        [ for answer in [ CapturedDiscarded (id, Ok ()); CapturedDiscarded (id, Error "kaputt") ] do
+        [ for answer in [ CapturedDiscarded (id, Ok ()); CapturedDiscarded (id, Error (Client.CallRefused "kaputt")) ] do
               yield! permutations [ StartDiscardCaptured id; StartDiscardCaptured id; answer ] ]
         |> List.distinct
     testList "Neue Buchung: Sperre während Rückgängig (ledger-at63w)" [

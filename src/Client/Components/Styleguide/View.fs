@@ -2138,6 +2138,7 @@ let private FeedbackDemo () =
                                 [ msg Feedback.Tone.Ok "Passt" (Some "Stadtwerke Leipzig") (Some undo)
                                   msg Feedback.Tone.Ok "Passt" (Some "REWE Markt GmbH Filiale Leipzig-Gohlis Georg-Schumann-Straße") (Some undo)
                                   msg Feedback.Tone.Error "Nicht geprüft" (Some "Buchung nicht gefunden") (Some retry)
+                                  msg Feedback.Tone.Warning "Ob die Kategorie geändert ist, ist unklar:" (Some "keine Verbindung zum Server.") (Some retry)
                                   msg Feedback.Tone.Ok "Als neu übernommen" (Some "Bäckerei Schmidt") None ] ->
                                 ReviewCard.foot "review" (ReviewCard.FootLast m)
                         ]
@@ -2191,6 +2192,9 @@ let private FeedbackDemo () =
                             Feedback.removedRowIn
                                 "Regel drei"
                                 (Feedback.RemovedPhase.RestoreFailed ("Datenbankfehler bei restore_rule: gesperrt", { undo with Label = "Erneut" }))
+                            Feedback.removedRowIn
+                                "Rewe"
+                                (Feedback.RemovedPhase.RestoreUnclear ("Ob die Buchung wiederhergestellt ist, ist unklar: keine Verbindung zum Server.", undo))
                         ]
                     ]
                 ]
@@ -2780,7 +2784,7 @@ let private CategoryPickerSingleDemo () =
 [<ReactComponent>]
 let private PayeePickerDemo () =
     let chosen, setChosen = React.useState<string option> (Some "REWE SAGT DANKE 4711")
-    let error, setError = React.useState<string option> None
+    let error, setError = React.useState<ErrorDisplay.FieldProblem option> None
     section "Payee-Auswahl" [
         note "Ein Auswahl-Dialog nach §7.9 für einen frei wählbaren Text: oben die Suche, vorbelegt mit dem heutigen Payee. Passt die Eingabe zu keinem vorhandenen Payee, steht „„Eingabe“ übernehmen“ als erste Zeile. Ein leerer oder zu langer Payee steht als Feldfehler unter dem Suchfeld. Hat die Buchung einen Payee, steht unter den Vorschlägen „Payee entfernen“ in ruhigem Text."
         Html.div [
@@ -2801,7 +2805,7 @@ let private PayeePickerDemo () =
                             | Ok trimmed ->
                                 setError None
                                 setChosen trimmed
-                            | Error reason -> setError (Some reason)
+                            | Error reason -> setError (Some (ErrorDisplay.FieldProblem.Refused reason))
                       OnSearchChanged = fun () -> setError None
                       OnClose = ignore }
             ]
@@ -2842,6 +2846,17 @@ let private SplitEditorDemo () =
               Name = name
               GroupName = "Alltag"
               Available = Some { Amount = 120m; Currency = "EUR" } })
+
+    let refused : Feedback.Message =
+        { Tone = Feedback.Tone.Error
+          Action = "Aufteilung nicht gespeichert"
+          Detail = Some "Die Buchung ist inzwischen gelöscht."
+          Act = None }
+    let unclear : Feedback.Message =
+        { Tone = Feedback.Tone.Warning
+          Action = "Ob die Aufteilung gespeichert ist, ist unklar:"
+          Detail = Some "Interner Fehler im Server (Kennung 3f9a1c2e), Details stehen im Server-Log."
+          Act = None }
 
     let targetProps (close: unit -> unit) : CategoryPicker.CategoryPickerProps =
         { Categories = categories
@@ -2942,19 +2957,20 @@ let private SplitEditorDemo () =
                 SplitEditor.footer None true true ignore ignore
             ]
         ]
-        // design-system-bh4kx: ein abgelehntes Speichern als Feedback.sheetLine über „Speichern“ im Fuß des Panels (PC).
+        // design-system-bh4kx: ein gescheitertes Speichern als Feedback.sheetLine über „Speichern“, im Fuß des Panels (PC) eine
+        // Ablehnung, im Fuß des Sheets ein unklarer Ausgang (ledger-y73w7).
         Html.div [
             prop.custom ("data-ds-demo", "split-editor-save-error")
             prop.className "max-w-md rounded-xl border border-border-subtle overflow-hidden"
             prop.children [
-                SplitEditor.footer (Some "Aufteilung nicht gespeichert: Interner Fehler im Server (Kennung 3f9a1c2e), Details stehen im Server-Log.") true false ignore ignore
+                SplitEditor.footer (Some refused) true false ignore ignore
             ]
         ]
         Html.div [
             prop.custom ("data-ds-demo", "split-editor-mobile-save")
             prop.className "max-w-sm"
             prop.children [
-                SplitEditor.sheetFooter (Some "Aufteilung nicht gespeichert: Interner Fehler im Server (Kennung 3f9a1c2e), Details stehen im Server-Log.") balanced false ignore
+                SplitEditor.sheetFooter (Some unclear) balanced false ignore
             ]
         ]
     ]
@@ -3582,13 +3598,13 @@ let private DetailDemo () =
               Prüf-Knopf, Feldzeilen mit „alle zeigen“, offene Frage, Knopfzeile Aufteilen und Fragen, aufklappbare Historie nach \
               §7.11, Herkunft. Farbe nur für Hinweis und Prüfstand (ADR 0049, ADR 0053, Prototyp Version 17)."
 
-        card "components-detail-notice" "Detail: Hinweisleiste" "Neutral ohne Aktion, Gelb ohne Aktion, Gelb mit Aktion" [
+        card "components-detail-notice" "Detail: Hinweisleiste" "Neutral ohne Aktion, Gelb ohne Aktion, Rot ohne Aktion, Gelb mit Aktion" [
             Detail.notice
                 { Tone = Detail.NoticeNeutral
                   Badge = removalWordAtStart RemovedDeleted
                   Reason = "Gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
                   Action = None }
-            // Gelb ohne Aktion: die wartende Buchung (ADR 0093) und ein gescheiterter Befehl im Kassenbuch.
+            // Gelb ohne Aktion: die wartende Buchung (ADR 0093) und ein Befehl im Kassenbuch, dessen Ausgang unklar ist.
             Detail.notice
                 { Tone = Detail.NoticeYellow
                   Badge = Components.Ledger.View.possibleDuplicateNoticeBadge
@@ -3596,6 +3612,12 @@ let private DetailDemo () =
                   Action = None }
             Detail.notice
                 { Tone = Detail.NoticeYellow
+                  Badge = Components.Ledger.Types.unclearHintTitle
+                  Reason = "Ob die Kategorie geändert ist, ist unklar: keine Verbindung zum Server."
+                  Action = None }
+            // Rot ohne Aktion: ein abgelehnter Befehl im Kassenbuch (ledger-y73w7).
+            Detail.notice
+                { Tone = Detail.NoticeRed
                   Badge = "Kategorie nicht geändert"
                   Reason = "Unbekannte Kategorie"
                   Action = None }
@@ -3822,7 +3844,7 @@ let private DetailDemo () =
                   OnSave = ignore
                   OnCancel = ignore
                   Busy = false
-                  Problem = Some memoTooLongReason
+                  Problem = Some (ErrorDisplay.FieldProblem.Refused memoTooLongReason)
                   MaxLength = ynabMemoMaxLength
                   SaveDisabled = true }
             // design-system-bh4kx: beim Speichern ist das Feld ReadOnly (der Fokus bleibt, am Handy die Tastatur), Speichern dreht.
@@ -3835,8 +3857,17 @@ let private DetailDemo () =
                   Problem = None
                   MaxLength = ynabMemoMaxLength
                   SaveDisabled = false }
+            Detail.memoEditor
+                { Value = "Werkzeug + Lampe"
+                  OnChange = ignore
+                  OnSave = ignore
+                  OnCancel = ignore
+                  Busy = false
+                  Problem = Some (ErrorDisplay.FieldProblem.Unclear "Ob das Memo geändert ist, ist unklar: keine Verbindung zum Server.")
+                  MaxLength = ynabMemoMaxLength
+                  SaveDisabled = false }
             Detail.notice
-                { Tone = Detail.NoticeYellow
+                { Tone = Detail.NoticeRed
                   Badge = "Memo nicht geändert"
                   Reason = "Buchung nicht gefunden"
                   Action = None }

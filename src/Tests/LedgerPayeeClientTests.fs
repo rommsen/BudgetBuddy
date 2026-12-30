@@ -229,11 +229,11 @@ let reducerTests =
 
         testCase "ein leerer oder zu langer Payee wird zum Feldfehler, ohne Aufruf; Tippen nimmt ihn zurück" <| fun () ->
             let rejected, msgs, external = run (StartSavePayee (idOf 1, Some "  ")) (opened ())
-            Expect.equal (rejected.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some payeeEmptyReason) "Feldfehler"
+            Expect.equal (rejected.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some (Client.DesignSystem.ErrorDisplay.FieldProblem.Refused payeeEmptyReason)) "Feldfehler"
             Expect.isEmpty msgs "kein Aufruf"
             Expect.equal external NoOp "kein Toast"
             let tooLong, _, _ = run (StartSavePayee (idOf 1, Some (String('x', ynabPayeeMaxLength + 1)))) (opened ())
-            Expect.equal (tooLong.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some payeeTooLongReason) "zu lang"
+            Expect.equal (tooLong.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some (Client.DesignSystem.ErrorDisplay.FieldProblem.Refused payeeTooLongReason)) "zu lang"
             let typed, _, _ = run PayeeSearchEdited rejected
             Expect.equal (typed.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) None "zurückgenommen"
 
@@ -313,8 +313,8 @@ let reducerTests =
 
         testCase "PayeeSet Error: der Grund steht als Feldfehler unter dem Suchfeld, die Auswahl bleibt offen" <| fun () ->
             let sending, _, _ = run (StartSavePayee (idOf 1, Some "Rewe")) (opened ())
-            let model, _, external = run (PayeeSet (idOf 1, Error payeeTransferReason)) sending
-            Expect.equal (model.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some payeeTransferReason) "Feldfehler"
+            let model, _, external = run (PayeeSet (idOf 1, Error (Client.CallRefused payeeTransferReason))) sending
+            Expect.equal (model.PayeeEdit |> Option.bind (fun e -> e.PayeeFieldError)) (Some (Client.DesignSystem.ErrorDisplay.FieldProblem.Refused payeeTransferReason)) "Feldfehler"
             Expect.isEmpty model.PayeeRows "Sperre gelöst"
             Expect.equal external NoOp "kein Toast"
 
@@ -341,14 +341,14 @@ let reducerTests =
         testCase "PayeeSet Error bei geschlossenem Detail: die Leiste nennt den Grund rot; bei geschlossener Auswahl rot unter „Payee“" <| fun () ->
             let sending, _, _ = run (StartSavePayee (idOf 1, Some "Rewe")) (opened ())
             let closed, _, _ = run CloseDetail sending
-            let model, _, external = run (PayeeSet (idOf 1, Error "YNAB weg")) closed
+            let model, _, external = run (PayeeSet (idOf 1, Error (Client.CallRefused "YNAB weg"))) closed
             Expect.equal
                 external
                 (PostFeedback { Tone = FeedbackError; Action = "Payee nicht geändert"; Detail = Some "YNAB weg"; Act = None })
                 "Leiste mit Grund (am PC der Toast)"
             Expect.isEmpty model.PayeeRows "Sperre gelöst"
             Expect.equal (rowOf 1 model).Payee (Some "REWE SAGT DANKE 4711") "Payee unverändert"
-            let pickerClosed, _, pickerExternal = run (PayeeSet (idOf 1, Error "YNAB weg")) { sending with PayeeEdit = None }
+            let pickerClosed, _, pickerExternal = run (PayeeSet (idOf 1, Error (Client.CallRefused "YNAB weg"))) { sending with PayeeEdit = None }
             Expect.equal pickerExternal NoOp "Detail offen: kein Toast"
             Expect.equal
                 (pickerClosed.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text))
@@ -405,7 +405,7 @@ let payeeDetailNoteTests =
         testCase "Rückgängig gescheitert: rot unter „Payee“, kein Toast" <| fun () ->
             let changed = modelWith [ { entryOf 1 with Payee = Some "Rewe" } ]
             let undoing, _, _ = run (StartUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711")) changed
-            let failed, _, external = run (PayeeRestored (idOf 1, Error "weg")) undoing
+            let failed, _, external = run (PayeeRestored (idOf 1, Error (Client.CallRefused "weg"))) undoing
             Expect.equal external NoOp "kein Toast"
             Expect.equal (failed.DetailNote |> Option.map (fun n -> n.Field, n.Text)) (Some (AtPayee, "Rückgängig nicht möglich: weg")) "rot"
 
@@ -451,10 +451,10 @@ let private payeeEvents (model: Model) (pending: PayeeCall option) : (string * M
       match pending with
       | Some (SaveCall payee) ->
           "Antwort", PayeeSet (id, Ok (outcomeTo current.Payee payee))
-          "Fehler", PayeeSet (id, Error "weg")
+          "Fehler", PayeeSet (id, Error (Client.CallRefused "weg"))
       | Some (UndoCall payee) ->
           "Antwort", PayeeRestored (id, Ok (outcomeTo current.Payee payee))
-          "Fehler", PayeeRestored (id, Error "weg")
+          "Fehler", PayeeRestored (id, Error (Client.CallRefused "weg"))
       | None -> () ]
 
 [<Tests>]

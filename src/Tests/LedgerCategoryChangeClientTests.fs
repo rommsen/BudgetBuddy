@@ -298,7 +298,7 @@ let changeTests =
             Expect.isNone next.CategoryCard "nächste Änderung"
 
         testCase "Ein Befehlsfehler lässt die Kategorie stehen und steht rot unter dem Feld, ohne Toast" <| fun () ->
-            let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 3), Error "nicht erreichbar")) (defaultModel ())
+            let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 3), Error (Client.CallRefused "nicht erreichbar"))) (defaultModel ())
             Expect.equal (rowOf 1 model).CategoryId (Some (catGuid 1)) "unverändert"
             Expect.equal external NoOp "kein Toast, keine Leiste"
             match model.DetailNote with
@@ -312,8 +312,8 @@ let changeTests =
 
         testCase "Ein Befehlsfehler bei geschlossenem Detail geht in die Leiste und bleibt an der Zeile" <| fun () ->
             let closed = { defaultModel () with DetailFor = None }
-            let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 3), Error "nicht erreichbar")) closed
-            Expect.equal (model.CategoryRows |> Map.tryFind (idOf 1)) (Some (CategoryCommandFailed "nicht erreichbar")) "Befehlsfehler"
+            let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 3), Error (Client.CallRefused "nicht erreichbar"))) closed
+            Expect.equal (model.CategoryRows |> Map.tryFind (idOf 1)) (Some (CategoryCommandFailed { Tone = FeedbackError; Title = "Kategorie nicht geändert"; Reason = "nicht erreichbar" })) "Befehlsfehler"
             Expect.equal external (PostFeedback (failedFeedback "Kategorie nicht geändert" "nicht erreichbar")) "rot in der Leiste"
             Expect.isNone model.DetailNote "kein Feld"
     ]
@@ -369,14 +369,14 @@ let undoTests =
             Expect.equal closedExternal (ShowToast ("Kategorie zurückgesetzt: ohne Kategorie", ToastSuccess)) "Detail zu: Leiste wie bisher"
 
         testCase "Die Hinweisleiste nennt nach einem gescheiterten Befehl Titel und Grund, der Prüfvermerk hat Vorrang" <| fun () ->
-            let failedRow = Some (CategoryCommandFailed "nicht erreichbar")
+            let failedRow = Some (CategoryCommandFailed { Tone = FeedbackError; Title = "Kategorie nicht geändert"; Reason = "nicht erreichbar" })
             match Components.Ledger.View.detailNoticeWithCategory None failedRow NotAsked (entryOf 1) with
             | Some (Components.Ledger.View.CategoryNotice hint) ->
                 Expect.equal (hint.Title, hint.Reason) ("Kategorie nicht geändert", "nicht erreichbar") "Titel und Grund"
             | other -> failtestf "Hinweis erwartet: %A" other
             Expect.isNone (Components.Ledger.View.detailNoticeWithCategory None None NotAsked (entryOf 1)) "ohne Befehlsfehler keine Leiste"
             // Der Prüfvermerk-Hinweis behält den Vorrang (höchstens eine Leiste).
-            match Components.Ledger.View.detailNoticeWithCategory (Some (ReviewMarkCommandFailed "Prüfvermerk")) failedRow NotAsked (entryOf 1) with
+            match Components.Ledger.View.detailNoticeWithCategory (Some (ReviewMarkCommandFailed { Tone = FeedbackError; Title = "Nicht geprüft"; Reason = "Prüfvermerk" })) failedRow NotAsked (entryOf 1) with
             | Some (Components.Ledger.View.ReviewMarkNotice _) -> ()
             | other -> failtestf "Vorrang des Prüfvermerks: %A" other
     ]
@@ -796,14 +796,14 @@ let transferClientTests =
 
         testCase "ein abgelehnter Übertrag nennt den Grund rot am Feld und lässt die Zeile stehen" <| fun () ->
             let account = LedgerAccountId targetId
-            let model, _, external = run (EntryTransferSet (idOf 1, account, false, Error "Ein Übertrag auf das eigene Konto geht nicht.")) (defaultModel ())
+            let model, _, external = run (EntryTransferSet (idOf 1, account, false, Error (Client.CallRefused "Ein Übertrag auf das eigene Konto geht nicht."))) (defaultModel ())
             Expect.equal (rowOf 1 model) (entryOf 1) "Zeile unverändert"
             Expect.equal external NoOp "kein Toast"
             Expect.equal
                 (model.DetailNote |> Option.map (fun n -> n.Tone, n.Text))
                 (Some (FeedbackError, "Nicht gesetzt: Ein Übertrag auf das eigene Konto geht nicht."))
                 "rot unter Kategorie"
-            let undoFailed, _, _ = run (EntryTransferSet (idOf 1, account, true, Error "YNAB weg")) (defaultModel ())
+            let undoFailed, _, _ = run (EntryTransferSet (idOf 1, account, true, Error (Client.CallRefused "YNAB weg"))) (defaultModel ())
             Expect.equal (undoFailed.DetailNote |> Option.map (fun n -> n.Text)) (Some "Rückgängig nicht möglich: YNAB weg") "Rücknahme rot am Feld"
     ]
 
@@ -863,7 +863,7 @@ let detailNoteTests =
             Expect.equal reviewExternal NoOp "Durchgehen: keine Leiste"
 
         testCase "Ohne Rückgängig (Fehler) endet die Bestätigung beim Schließen still" <| fun () ->
-            let failed, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Error "nicht erreichbar")) (defaultModel ())
+            let failed, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Error (Client.CallRefused "nicht erreichbar"))) (defaultModel ())
             let closed, _, external = update CloseDetail failed
             Expect.isNone closed.DetailNote "weg"
             Expect.equal external NoOp "nichts in der Leiste"
@@ -921,7 +921,7 @@ let detailNoteTests =
 
         testCase "Rückgängig gescheitert: rot unter Kategorie" <| fun () ->
             let model = changedInDetail (defaultModel ())
-            let failed, _, external = update (EntryCategoryRestored (idOf 1, Some lebensmittel, Error "YNAB weg")) model
+            let failed, _, external = update (EntryCategoryRestored (idOf 1, Some lebensmittel, Error (Client.CallRefused "YNAB weg"))) model
             Expect.equal external NoOp "kein Toast"
             Expect.equal (failed.DetailNote |> Option.map (fun n -> n.Tone, n.Text, n.Undo)) (Some (FeedbackError, "Rückgängig nicht möglich: YNAB weg", None)) "rot"
 

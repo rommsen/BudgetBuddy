@@ -7,6 +7,7 @@ module Components.Budget.Balance
 open System
 open Shared.Domain
 open Shared.Budgeting
+open Client
 open Client.DesignSystem
 
 // ============================================
@@ -129,12 +130,6 @@ let availableLine (row: BalanceRow) (text: string) : string =
 // ============================================
 // Lauf und Rückgängig
 // ============================================
-
-/// Warum ein Aufruf keinen Bericht brachte: der Server lehnte ab (nichts geschrieben) oder der Aufruf brach ab (ob
-/// geschrieben wurde, ist unklar, der Monat wird neu gelesen).
-type CallFailure =
-    | CallRefused of reason: string
-    | CallBroken of message: string
 
 /// Ein gesendeter Lauf und was danach geschah.
 type BalanceRun = {

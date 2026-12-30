@@ -9,6 +9,7 @@ open System
 open Fable.Core
 open Shared.Domain
 open Types
+open Client
 
 module ListKeys = Client.DesignSystem.ListKeys
 
@@ -525,17 +526,17 @@ let categoryChipText (names: string list) : string =
 type ReviewMarkRowState =
     /// Der Befehl ist unterwegs.
     | ReviewMarkSending
-    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
-    /// zum eigenen Server). Der Vermerk blieb unverändert.
-    | ReviewMarkCommandFailed of message: string
+    /// Der Befehl selbst scheiterte: abgelehnt (unbekannte Buchung oder eine, die nicht mehr zählt) oder abgebrochen.
+    | ReviewMarkCommandFailed of FailureLine
 
-/// Der Hinweis an einer Zeile, wenn der Befehl zum Prüfvermerk selbst scheiterte (ADR 0050). Seit ledger-cmd1j gibt es
-/// keinen Hinweis „Prüfvermerk nicht in YNAB“ mit „Erneut senden“ mehr (ADR 0119).
-type ReviewMarkHint = {
-    Title: string
-    /// Die Meldung des gescheiterten Befehls.
-    Reason: string
-}
+/// Das Wort im Badge der gelben Leiste und des Hinweises an der Zeile nach einem Abbruch (ledger-y73w7).
+let unclearHintTitle = "Unklar"
+
+/// Der Hinweis an der Zeile und in der Leiste des Details zu einem gescheiterten Befehl: abgelehnt rot unter `refused`,
+/// abgebrochen gelb unter „Unklar“ mit dem ganzen Satz. Rein.
+let private commandHint (refused: string) (line: FailureLine) : FailureLine =
+    if FailureLine.isUnclear line then { line with Title = unclearHintTitle; Reason = FailureLine.sentence line }
+    else { line with Title = refused }
 
 /// Ist die Buchung mit diesem Prüfvermerk noch zu prüfen? Dieselbe Regel wie am Server
 /// (`Ledger.Domain.needsReview`): nicht bestätigt oder noch offen (`Uncleared`).
@@ -575,6 +576,10 @@ let swipeReviewedFeedback (payee: string option) (entryId: Guid) (previous: Shar
 let failedFeedback (action: string) (reason: string) : FeedbackNote =
     feedbackNote FeedbackError action (Some reason)
 
+/// Was nach einem gescheiterten „Rückgängig“ dasteht; `unclear` wie in `FailureLine.ofFailure`.
+let undoFailureLine (unclear: string) (failure: CallFailure) : FailureLine =
+    FailureLine.ofFailure "Rückgängig nicht möglich" unclear failure
+
 /// „Rückgängig nicht möglich“ mit Grund, rot.
 let undoFailedFeedback (reason: string) : FeedbackNote =
     failedFeedback "Rückgängig nicht möglich" reason
@@ -591,9 +596,9 @@ let swipeAppliesTo (entry: LedgerEntryView) : bool =
     entry.NeedsReview && entry.Removal.IsNone && (heldLockReason entry).IsNone
 
 /// Welchen Hinweis trägt die Zeile? Nur ein Befehlsfehler (`ReviewMarkCommandFailed`).
-let reviewMarkHintFor (rowState: ReviewMarkRowState option) : ReviewMarkHint option =
+let reviewMarkHintFor (rowState: ReviewMarkRowState option) : FailureLine option =
     match rowState with
-    | Some (ReviewMarkCommandFailed message) -> Some { Title = "Prüfvermerk nicht gesetzt"; Reason = message }
+    | Some (ReviewMarkCommandFailed line) -> Some (commandHint "Prüfvermerk nicht gesetzt" line)
     | _ -> None
 
 // ============================================
@@ -608,20 +613,13 @@ type CategoryChangeHintRow = { Label: string; OldText: string option; NewText: s
 type CategoryRowState =
     /// Der Befehl (Ändern oder Rückgängig) ist unterwegs.
     | CategorySending
-    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
-    /// zum eigenen Server). Die Kategorie blieb unverändert.
-    | CategoryCommandFailed of message: string
-
-/// Der Hinweis im Detail, wenn der Befehl zur Kategorie selbst scheiterte (Muster `ReviewMarkHint`).
-type CategoryHint = {
-    Title: string
-    Reason: string
-}
+    /// Der Befehl selbst scheiterte: abgelehnt (unbekannte Buchung oder eine, die nicht mehr zählt) oder abgebrochen.
+    | CategoryCommandFailed of FailureLine
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `reviewMarkHintFor`.
-let categoryHintFor (rowState: CategoryRowState option) : CategoryHint option =
+let categoryHintFor (rowState: CategoryRowState option) : FailureLine option =
     match rowState with
-    | Some (CategoryCommandFailed message) -> Some { Title = "Kategorie nicht geändert"; Reason = message }
+    | Some (CategoryCommandFailed line) -> Some (commandHint "Kategorie nicht geändert" line)
     | _ -> None
 
 // ============================================
@@ -694,6 +692,14 @@ let failedDetailNote (entryId: Guid) (field: DetailNoteField) (fieldText: string
 let undoFailedDetailNote (entryId: Guid) (field: DetailNoteField) (reason: string) : DetailNote =
     failedDetailNote entryId field "Rückgängig nicht möglich" "Rückgängig nicht möglich" reason
 
+/// Ein gescheiterter Befehl am Feld: abgelehnt wie `failedDetailNote`, abgebrochen gelb mit dem ganzen Satz.
+let commandFailedNote (entryId: Guid) (field: DetailNoteField) (fieldText: string) (line: FailureLine) : DetailNote =
+    if FailureLine.isUnclear line then
+        let bar = FailureLine.note line
+        { changeNote entryId field line.Tone (FailureLine.sentence line) None bar.Action bar.Detail with Flashing = false }
+    else
+        failedDetailNote entryId field fieldText line.Title line.Reason
+
 /// Nach einer Änderung: „✓ <ok>“, in der Leiste mit dem Payee.
 let private changedNote entryId field (okText: string) (barAction: string) (payee: string option) undo : DetailNote =
     changeNote entryId field FeedbackOk okText undo barAction (notePayee payee)
@@ -749,31 +755,25 @@ type QuestionCommand =
     | WithdrawQuestion of questionId: Guid
     | ResolveQuestion of questionId: Guid
 
-/// Warum ein Befehl nicht wie erwartet ausging: vom Server abgelehnt, oder ohne Antwort, dann ist der Ausgang offen.
-type QuestionFailure =
-    | QuestionRejected of reason: string
-    | QuestionAnswerLost
-
 /// Der Zustand der Rückfrage einer Buchung, solange ein Aufruf läuft oder nachdem er scheiterte.
 type QuestionRowState =
     | QuestionSending
-    | QuestionFailed of QuestionFailure
+    | QuestionFailed of CallFailure
 
 let questionNotChangedText = "Frage nicht geändert"
 let questionAnswerLostTitle = "Keine Antwort vom Server"
 let questionAnswerLostReason = "Ob die Frage gespeichert ist, zeigt der neu gelesene Stand."
 
-/// Der Hinweis im Detail, wenn ein Befehl zur Rückfrage scheiterte (Muster `CategoryHint`).
-type QuestionHint = {
-    Title: string
-    Reason: string
-}
+/// Was nach einem gescheiterten Befehl zur Rückfrage dasteht: `failedText` mit Grund, ohne Antwort ein eigener Satz.
+let questionFailureLine (failedText: string) (failure: CallFailure) : FailureLine =
+    match failure with
+    | CallRefused reason -> { Tone = FeedbackError; Title = failedText; Reason = reason }
+    | CallBroken _ -> { Tone = FeedbackWarning; Title = questionAnswerLostTitle; Reason = questionAnswerLostReason }
 
 /// Welchen Hinweis trägt die Buchung? Nur einen gescheiterten Befehl. Rein, wie `categoryHintFor`.
-let questionHintFor (rowState: QuestionRowState option) : QuestionHint option =
+let questionHintFor (rowState: QuestionRowState option) : FailureLine option =
     match rowState with
-    | Some (QuestionFailed (QuestionRejected reason)) -> Some { Title = questionNotChangedText; Reason = reason }
-    | Some (QuestionFailed QuestionAnswerLost) -> Some { Title = questionAnswerLostTitle; Reason = questionAnswerLostReason }
+    | Some (QuestionFailed failure) -> Some (questionFailureLine questionNotChangedText failure)
     | Some QuestionSending
     | None -> None
 
@@ -928,12 +928,9 @@ let questionNote (entryId: Guid) (command: QuestionCommand) (undo: QuestionUndo)
 
 /// Ein gescheiterter Befehl oder ein gescheitertes „Rückgängig“ (`failedText`) im Detail: rot mit Grund, ohne Antwort gelb,
 /// denn der Ausgang ist offen.
-let questionFailedNote (entryId: Guid) (field: DetailNoteField) (failedText: string) (failure: QuestionFailure) : DetailNote =
-    match failure with
-    | QuestionRejected reason -> failedDetailNote entryId field failedText failedText reason
-    | QuestionAnswerLost ->
-        { failedDetailNote entryId field questionAnswerLostTitle questionAnswerLostTitle questionAnswerLostReason with
-            Tone = FeedbackWarning }
+let questionFailedNote (entryId: Guid) (field: DetailNoteField) (failedText: string) (failure: CallFailure) : DetailNote =
+    let line = questionFailureLine failedText failure
+    { failedDetailNote entryId field line.Title line.Title line.Reason with Tone = line.Tone }
 
 /// Wo die Auswahl „Fragen“ gerade offen steht (ab drei Nutzern).
 type AskMenuPlace =
@@ -955,9 +952,9 @@ type QuestionBatchCommand =
 type MemoRowState =
     /// Der Befehl (Speichern oder Rückgängig) ist unterwegs.
     | MemoSending
-    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, zu langes
-    /// Memo, Netz zum eigenen Server). Das Memo blieb unverändert.
-    | MemoCommandFailed of message: string
+    /// Der Befehl selbst scheiterte: abgelehnt (unbekannte Buchung oder eine, die nicht mehr zählt, zu langes Memo) oder
+    /// abgebrochen.
+    | MemoCommandFailed of FailureLine
 
 /// Das offene Eingabefeld des Memos im Detail: die Buchung und der Text, den Roman gerade tippt.
 type MemoEdit = {
@@ -965,16 +962,10 @@ type MemoEdit = {
     MemoDraft: string
 }
 
-/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `QuestionHint`).
-type MemoHint = {
-    Title: string
-    Reason: string
-}
-
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
-let memoHintFor (rowState: MemoRowState option) : MemoHint option =
+let memoHintFor (rowState: MemoRowState option) : FailureLine option =
     match rowState with
-    | Some (MemoCommandFailed message) -> Some { Title = "Memo nicht geändert"; Reason = message }
+    | Some (MemoCommandFailed line) -> Some (commandHint "Memo nicht geändert" line)
     | _ -> None
 
 /// Das Memo der Buchung als Text im Eingabefeld und in der Zeile: Leerraum zählt als "kein Memo".
@@ -1061,7 +1052,7 @@ let entryOutsideBudget (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : boo
 /// scheiterte.
 type AmountRowState =
     | AmountSending
-    | AmountCommandFailed of message: string
+    | AmountCommandFailed of FailureLine
 
 /// Das offene Sheet "Betrag": die Buchung, die Richtung, der Betrag ohne Vorzeichen, wie
 /// Roman ihn tippt, und der Feldfehler unter dem Betragsfeld nach einem abgelehnten Speichern
@@ -1073,16 +1064,10 @@ type AmountEdit = {
     AmountFieldError: string option
 }
 
-/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `MemoHint`).
-type AmountHint = {
-    Title: string
-    Reason: string
-}
-
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
-let amountHintFor (rowState: AmountRowState option) : AmountHint option =
+let amountHintFor (rowState: AmountRowState option) : FailureLine option =
     match rowState with
-    | Some (AmountCommandFailed message) -> Some { Title = "Betrag nicht geändert"; Reason = message }
+    | Some (AmountCommandFailed line) -> Some (commandHint "Betrag nicht geändert" line)
     | _ -> None
 
 /// Der Grund am Betrag einer aufgeteilten Buchung auf einem Konto außerhalb des Budgets (ledger-hhgab).
@@ -1177,10 +1162,11 @@ type PayeeRowState =
     | PayeeSending
 
 /// Die offene Payee-Auswahl: die Buchung und der Feldfehler unter dem Suchfeld nach einem
-/// abgelehnten Payee (leer, zu lang, vom Server abgelehnt). Den Suchtext hält die Komponente.
+/// abgelehnten Payee (leer, zu lang, vom Server abgelehnt) oder einem abgebrochenen Speichern (gelb). Den Suchtext hält
+/// die Komponente.
 type PayeeEdit = {
     PayeeEntryId: Guid
-    PayeeFieldError: string option
+    PayeeFieldError: Client.DesignSystem.ErrorDisplay.FieldProblem option
 }
 
 /// Warum sich der Payee nicht ändern lässt, oder `None` (dieselbe Regel wie der Befehl:
@@ -1510,11 +1496,12 @@ type ReviewLastKind =
     /// kam: Aktion und zweiter Teil wie in der Leiste (`detailNoteBar`), immer ein Erfolg (Fehler wandern nicht mit).
     | LastFromDetail of action: string * detail: string
 
-/// Wie die Aktion ausging: erledigt, gescheitert (rot, mit Grund) oder ohne Antwort (gelb, der Ausgang ist offen).
+/// Wie die Aktion ausging: erledigt, abgelehnt (rot, mit Grund) oder abgebrochen (gelb, der Ausgang ist offen, mit eigenem
+/// Satz).
 type ReviewLastOutcome =
     | LastDone
     | LastFailed of reason: string
-    | LastAnswerLost of reason: string
+    | LastAnswerLost of title: string * reason: string
 
 /// Die letzte Aktion im Durchgehen (ledger-pz5wv, ADR 0098 Ausnahme Durchgehen): sie steht unter „Passt, weiter“, bis
 /// zur nächsten Aktion oder bis man die Seite verlässt. Gleiche Aktionen werden nicht zusammengefasst.
@@ -1705,8 +1692,8 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         { Tone = FeedbackOk; Action = doneText; Detail = last.Payee |> Option.defaultValue "ohne Payee"; Button = button }
     | _, LastFailed reason ->
         { Tone = FeedbackError; Action = failedText; Detail = reason; Button = button }
-    | _, LastAnswerLost reason ->
-        { Tone = FeedbackWarning; Action = questionAnswerLostTitle; Detail = reason; Button = button }
+    | _, LastAnswerLost (title, reason) ->
+        { Tone = FeedbackWarning; Action = title; Detail = reason; Button = button }
 
 /// Die Zeile der letzten Aktion in der Endansicht „Alles geprüft“: ohne Knopf, weil dort nichts mehr zurückgenommen
 /// oder wiederholt wird (Roman am 20.11.), und nur, wenn ihr Ton nicht grün ist, damit ein Fehler nicht verloren geht.
@@ -1992,12 +1979,12 @@ type CategoriesFetch =
     | CategoriesFetching of generation: int
 
 /// Wie weit die Zeile am Platz einer gelöschten Buchung ist (ledger-k68sd, Regel R3). `DeletedRowShown`: gelöscht,
-/// mit „Rückgängig“. `DeletedRowRestoring`: das Wiederherstellen läuft. `DeletedRowRestoreFailed`: rot mit Grund,
-/// „Rückgängig“ bleibt zum erneuten Versuch.
+/// mit „Rückgängig“. `DeletedRowRestoring`: das Wiederherstellen läuft. `DeletedRowRestoreFailed`: abgelehnt (rot) oder
+/// unklar (gelb), „Rückgängig“ bleibt zum erneuten Versuch.
 type DeletedRowPhase =
     | DeletedRowShown
     | DeletedRowRestoring
-    | DeletedRowRestoreFailed of reason: string
+    | DeletedRowRestoreFailed of FailureLine
 
 /// Die Zeile am Platz einer in BB gelöschten Buchung, bis zur nächsten Aktion (ledger-k68sd). `Entry` ist der Stand
 /// vor dem Löschen; die Zeile steht vor `Before` (der Buchung, die in der Liste danach kam) oder, fehlt sie, an
@@ -2378,8 +2365,9 @@ type Model = {
     /// (`State.endsDeletedRow`), einem Neuaufbau der Liste und beim Verlassen der Seite.
     DeletedRow: DeletedEntryRow option
 
-    /// Warum „Buchung löschen“ scheiterte, rot unter dem Knopf im offenen Detail dieser Buchung (ledger-k68sd).
-    DeleteFailure: (Guid * string) option
+    /// Warum „Buchung löschen“ scheiterte, unter dem Knopf im offenen Detail dieser Buchung (ledger-k68sd): abgelehnt rot,
+    /// abgebrochen gelb.
+    DeleteFailure: (Guid * FailureLine) option
 
     /// Die Vorschläge zum Payee für den offenen Picker (höchstens drei, häufigste zuerst).
     /// Leer, bis die Antwort da ist, bei einem Fehler und ohne Payee.
@@ -2440,6 +2428,17 @@ type Model = {
     /// späteres Nachladen oder ein Neuaufbau macht sie ungültig. Eine eigene Zahl, weil ein
     /// Hochzählen der Generation laufende Summen- und Payee-Abfragen verwerfen würde.
     RefreshGeneration: int
+
+    /// Wie viele Einzelbefehle bisher abgebrochen sind (`CallBroken`, ledger-y73w7). Jedes Lesen einer Buchung und der Liste
+    /// merkt sich die Zahl seines Starts: nur ein nach dem Abbruch gestartetes Lesen nimmt den gelben Hinweis weg.
+    BrokenCalls: int
+    /// Der letzte Abbruch je Buchung (`BrokenCalls` danach), bis ein später gestartetes Lesen sie bringt.
+    UnclearSince: Map<Guid, int>
+    /// `BrokenCalls` beim Start des laufenden Lesens der Liste (Seite oder Nachladen; es gilt immer nur das jüngste).
+    ListReadSeen: int
+    /// Die gelbe Meldung am einen Meldungsplatz zu einer Buchung mit unklarem Stand. Sie geht mit dem Hinweis
+    /// (`WithdrawFeedback`).
+    UnclearFeedback: (Guid * FeedbackNote) option
 
     /// Zählt jede Summenabfrage (`RunRefreshTotals`) und jede lokale Fortschreibung von Trefferzahl oder Summe
     /// (ledger-mmh7k). Die Antwort einer Summenabfrage trägt die Zahl ihres Starts; nur die Antwort der zuletzt
@@ -3003,10 +3002,10 @@ let questionBatchUndoneFeedback (outcome: Shared.Domain.QuestionBatchOutcome) : 
       Act = None }
 
 /// Ein Sammelbefehl zur Rückfrage oder sein „Rückgängig“ (`failedText`) scheiterte: rot mit Grund, ohne Antwort gelb.
-let questionBatchFailedFeedback (failedText: string) (failure: QuestionFailure) : FeedbackNote =
+let questionBatchFailedFeedback (failedText: string) (failure: CallFailure) : FeedbackNote =
     match failure with
-    | QuestionRejected reason -> failedFeedback failedText reason
-    | QuestionAnswerLost -> feedbackNote FeedbackWarning questionAnswerLostTitle (Some "Die Liste wird neu gelesen.")
+    | CallRefused reason -> failedFeedback failedText reason
+    | CallBroken _ -> feedbackNote FeedbackWarning questionAnswerLostTitle (Some "Die Liste wird neu gelesen.")
 
 /// Die Meldung nach dem gemeinsamen "Rückgängig" einer Sammelaktion (ledger-gwr9j): „✓ Zurückgesetzt“, darunter
 /// was („Kategorie“) bei wie vielen Buchungen.
@@ -3283,11 +3282,11 @@ type Msg =
     /// "Speichern": ein zu langer Text und ein unveränderter Text rufen den Server nicht.
     | StartSaveMemo of Guid
     | RunSetMemo of Guid * string
-    | MemoSet of Guid * Result<MemoOutcome, string>
+    | MemoSet of Guid * Result<MemoOutcome, CallFailure>
     /// "Rückgängig" im Toast: stellt das Memo vor dem Speichern wieder her.
     | StartUndoMemo of Guid * string option
     | RunUndoMemo of Guid * string option
-    | MemoRestored of Guid * Result<MemoOutcome, string>
+    | MemoRestored of Guid * Result<MemoOutcome, CallFailure>
 
     // ============================================
     // Betrag bearbeiten im Detail (ledger-m7mye, ADR 0092)
@@ -3304,11 +3303,11 @@ type Msg =
     /// "Einnahme", und der Feldfehler rollt ins Bild (ledger-q42pg).
     | RevealAmountFieldError
     | RunSetAmount of Guid * AmountChangeRequest
-    | AmountSet of Guid * Result<AmountOutcome, string>
+    | AmountSet of Guid * Result<AmountOutcome, CallFailure>
     /// "Rückgängig" im Toast: der Betrag vor dem Speichern (mit Vorzeichen).
     | StartUndoAmount of Guid * decimal
     | RunUndoAmount of Guid * decimal
-    | AmountRestored of Guid * Result<AmountOutcome, string>
+    | AmountRestored of Guid * Result<AmountOutcome, CallFailure>
 
     // ============================================
     // Payee ändern im Detail (ledger-fxt09)
@@ -3328,14 +3327,14 @@ type Msg =
     /// sofort (§7.1).
     | StartSavePayee of Guid * string option
     | RunSetPayee of Guid * string option
-    | PayeeSet of Guid * Result<PayeeOutcome, string>
+    | PayeeSet of Guid * Result<PayeeOutcome, CallFailure>
     /// "Rückgängig" im Toast: derselbe Befehl mit dem alten Payee.
     | StartUndoPayee of Guid * string option
     | RunUndoPayee of Guid * string option
-    | PayeeRestored of Guid * Result<PayeeOutcome, string>
+    | PayeeRestored of Guid * Result<PayeeOutcome, CallFailure>
     /// Speichern im Split-Editor nach dem Sheet "Betrag": Betrag und Zeilen zusammen.
     | RunSaveSplitsWithAmount of Guid * TransactionSplit list * Money
-    | SplitsWithAmountSaved of Guid * TransactionSplit list * Money * Result<CategoryChangeOutcome, string>
+    | SplitsWithAmountSaved of Guid * TransactionSplit list * Money * Result<CategoryChangeOutcome, CallFailure>
     /// Die Ansicht meldet, wie die Liste bei Breite und Eingabegerät bedient wird (ledger-m6zpd).
     | ListInteractionChanged of ListInteraction
     /// Klick auf „Alle Kürzel“ in der Tastenleiste: klappt die zweite Zeile auf oder zu (ledger-dxxj7).
@@ -3431,7 +3430,7 @@ type Msg =
     /// Klick auf "Geprüft" oder "Ungeprüft": Zeile auf "sendet", dann `RunSetReviewMark`.
     | StartSetReviewMark of Guid * ReviewMarkTarget
     | RunSetReviewMark of Guid * ReviewMarkTarget
-    | ReviewMarkSet of Guid * ReviewMarkTarget * Result<ReviewMarkOutcome, string>
+    | ReviewMarkSet of Guid * ReviewMarkTarget * Result<ReviewMarkOutcome, CallFailure>
 
     // ============================================
     // Wisch nach rechts: geprüft, mit Rückgängig (ledger-th36h)
@@ -3442,11 +3441,11 @@ type Msg =
     | RunSwipeReviewed of Guid
     /// Antwort auf die Geste; der Payee ist festgehalten, bevor die Zeile die Liste
     /// verlässt (zweite Zeile der Meldung).
-    | SwipeReviewedDone of Guid * payee: string option * Result<ReviewMarkOutcome, string>
+    | SwipeReviewedDone of Guid * payee: string option * Result<ReviewMarkOutcome, CallFailure>
     /// Klick auf "Rückgängig" im Toast: stellt den Vorzustand aus der Antwort wieder her.
     | StartUndoReviewMark of Guid * ReviewMarkState
     | RunUndoReviewMark of Guid * ReviewMarkState
-    | ReviewMarkRestored of Guid * ReviewMarkState * Result<ReviewMarkOutcome, string>
+    | ReviewMarkRestored of Guid * ReviewMarkState * Result<ReviewMarkOutcome, CallFailure>
 
     // ============================================
     // Kategorie ändern im Detail (ledger-sfab0, ADR 0055)
@@ -3463,16 +3462,16 @@ type Msg =
     /// Klick im Picker.
     | StartSetEntryCategory of Guid * YnabCategoryId option
     | RunSetEntryCategory of Guid * YnabCategoryId option
-    | EntryCategorySet of Guid * YnabCategoryId option * Result<CategoryChangeOutcome, string>
+    | EntryCategorySet of Guid * YnabCategoryId option * Result<CategoryChangeOutcome, CallFailure>
     /// "Rückgängig" im Toast: der alte Stand geht über denselben Schreibweg zurück.
     | StartUndoCategory of Guid * CategoryChoice option
     | RunUndoCategory of Guid * CategoryChoice option
-    | EntryCategoryRestored of Guid * CategoryChoice option * Result<CategoryChangeOutcome, string>
+    | EntryCategoryRestored of Guid * CategoryChoice option * Result<CategoryChangeOutcome, CallFailure>
     /// Ein Konto im Picker des Details (ledger-qvjvs): die Buchung wird ein Übertrag auf dieses
     /// Konto. `undo` heißt: der Aufruf ist die Rücknahme aus dem Toast, ohne neues "Rückgängig".
     | StartSetEntryTransfer of Guid * LedgerAccountId * undo: bool
     | RunSetEntryTransfer of Guid * LedgerAccountId * undo: bool
-    | EntryTransferSet of Guid * LedgerAccountId * undo: bool * Result<CategoryChangeOutcome, string>
+    | EntryTransferSet of Guid * LedgerAccountId * undo: bool * Result<CategoryChangeOutcome, CallFailure>
 
     // ============================================
     // Split-Editor im Detail (ledger-pafkp, ADR 0058)
@@ -3533,15 +3532,15 @@ type Msg =
     /// "Rückgängig" an der Rückmeldung nach dem Anlegen.
     | StartDiscardCaptured of Guid
     | RunDiscardCaptured of Guid
-    | CapturedDiscarded of Guid * Result<unit, string>
+    | CapturedDiscarded of Guid * Result<unit, CallFailure>
     /// "Buchung löschen" im Detail (ledger-z6sya, ADR 0092).
     | StartDeleteEntry of Guid
     | RunDeleteEntry of Guid
-    | EntryDeleteFinished of Guid * Result<unit, string>
+    | EntryDeleteFinished of Guid * Result<unit, CallFailure>
     /// "Rückgängig" an der Rückmeldung nach dem Löschen.
     | StartRestoreDeletedEntry of Guid
     | RunRestoreDeletedEntry of Guid
-    | EntryRestoreFinished of Guid * Result<unit, string>
+    | EntryRestoreFinished of Guid * Result<unit, CallFailure>
     /// Das Kassenbuch ist verlassen (andere Seite als Liste, Buchung und Regeln): die Zeile am Platz endet (ledger-k68sd).
     | LedgerLeft
     | TransferTargetsLoaded of generation: int * Result<TransferTargetView list, string>
@@ -3564,20 +3563,21 @@ type Msg =
     /// "Speichern" im Editor.
     | StartSaveSplits
     | RunSaveSplits of Guid * TransactionSplit list
-    | SplitsSaved of Guid * TransactionSplit list * Result<CategoryChangeOutcome, string>
+    | SplitsSaved of Guid * TransactionSplit list * Result<CategoryChangeOutcome, CallFailure>
     /// "Rückgängig" im Toast: stellt über denselben Schreibweg die Zeilen vor dem Speichern her.
     | StartUndoSplit of Guid * TransactionSplit list
     | RunUndoSplit of Guid * TransactionSplit list
-    | SplitsRestored of Guid * TransactionSplit list * Result<CategoryChangeOutcome, string>
+    | SplitsRestored of Guid * TransactionSplit list * Result<CategoryChangeOutcome, CallFailure>
     /// Holt eine Buchung neu, wenn der Server mehr geändert hat, als der Client selbst einträgt (Übertrag, andere
     /// Seite, „Ist neu“).
     | RunRefreshEntry of Guid
     /// `basis` ist die Zeile beim Start der Abfrage. Hat sie sich seitdem geändert, ist die
-    /// Antwort veraltet.
-    | EntryRefreshed of Guid * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
+    /// Antwort veraltet. `seen` ist `BrokenCalls` beim Start: nur ein nach dem Abbruch begonnenes Lesen klärt ihn
+    /// (ledger-y73w7).
+    | EntryRefreshed of Guid * seen: int * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
     /// Liest die Buchung nach einem gescheiterten Befehl zur Rückfrage neu, erst nach der Antwort die Zähler (ledger-p2hd0).
     | RunRereadQuestion of Guid
-    | QuestionReread of Guid * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
+    | QuestionReread of Guid * seen: int * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
     /// Die Route `#/ledger/entry/<id>` wurde betreten: Buchung holen, auch wenn sie nicht in der
     /// geladenen Liste steht (budgeting-m1bce).
     | OpenRouteEntry of Guid
@@ -3599,19 +3599,19 @@ type Msg =
     /// Fragen, „Erledigt“ oder „Frage zurücknehmen“ an einer Buchung.
     | StartQuestion of Guid * QuestionCommand
     | RunQuestion of Guid * QuestionCommand
-    | QuestionAnswered of Guid * QuestionCommand * Result<QuestionOutcome, QuestionFailure>
+    | QuestionAnswered of Guid * QuestionCommand * Result<QuestionOutcome, CallFailure>
     /// „Rückgängig“: die frühere Frage gilt wieder.
     | StartUndoQuestion of QuestionUndo
     | RunUndoQuestion of QuestionUndo
-    | QuestionUndone of QuestionUndo * Result<QuestionOutcome, QuestionFailure>
+    | QuestionUndone of QuestionUndo * Result<QuestionOutcome, CallFailure>
     /// Fragen bzw. „Frage zurücknehmen“ für die Auswahl: sperrt die Sammelaktionen und stößt den Aufruf an.
     | StartQuestionBatch of QuestionBatchCommand
     | RunQuestionBatch of ReviewMarkBatchSelection * QuestionBatchCommand
-    | QuestionBatchDone of QuestionBatchCommand * Result<QuestionBatchOutcome, QuestionFailure>
+    | QuestionBatchDone of QuestionBatchCommand * Result<QuestionBatchOutcome, CallFailure>
     /// Das gemeinsame „Rückgängig“ der Auswahl.
     | StartUndoQuestionBatch of QuestionUndo list
     | RunUndoQuestionBatch of QuestionUndo list
-    | QuestionBatchUndone of Result<QuestionBatchOutcome, QuestionFailure>
+    | QuestionBatchUndone of Result<QuestionBatchOutcome, CallFailure>
     /// Die Karte "Budget nach dem Wechsel" läuft ab (nur die mit dieser Version).
     | CategoryCardExpired of version: int
     /// Das Leuchten des Felds der Bestätigung mit dieser Nummer ist vorbei (ledger-p5y9s).
@@ -3732,7 +3732,7 @@ type Msg =
     | NewQuestionsLoaded of generation: int * basis: Map<Guid, Guid option> * Result<LedgerEntryView list, string>
     /// Die gezeigte Karte wird neu gelesen; eine inzwischen geprüfte oder gelöschte übersprungen.
     | RunReviewRefresh of Guid
-    | ReviewEntryRefreshed of Guid * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
+    | ReviewEntryRefreshed of Guid * seen: int * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
     | RunReviewSuggestions of Guid * string
     | ReviewSuggestionsLoaded of Guid * payee: string * Result<YnabCategoryId list, string>
     /// Die schon vorhandene Buchung zur Duplikat-Karte wird gelesen.
@@ -3920,6 +3920,8 @@ type ExternalMsg =
     | ShowToastWithAction of string * ToastType * ToastAction
     /// Eine Meldung mit getrennter Aktion und Detail für den einen Meldungsplatz (ledger-gwr9j, ADR 0098).
     | PostFeedback of FeedbackNote
+    /// Nimmt genau diese Meldung wieder weg, wenn sie noch dasteht: der unklare Stand ist neu gelesen (ledger-y73w7).
+    | WithdrawFeedback of FeedbackNote
     /// Das Durchgehen ist zu Ende oder wird verlassen: zurück zur Übersicht (ledger-v6s7c).
     | LeaveReview
     /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Das Memo braucht

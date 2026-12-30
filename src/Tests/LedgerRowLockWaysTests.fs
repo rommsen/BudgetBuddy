@@ -195,17 +195,17 @@ let private categoryGroup : LockGroup =
       CallOf =
         function
         | RunSetEntryCategory (id, newId) ->
-            Some { Entry = id; Ok = EntryCategorySet (id, newId, Ok changedCategory); Error = EntryCategorySet (id, newId, Error "weg") }
+            Some { Entry = id; Ok = EntryCategorySet (id, newId, Ok changedCategory); Error = EntryCategorySet (id, newId, Error (Client.CallRefused "weg")) }
         | RunUndoCategory (id, previous) ->
-            Some { Entry = id; Ok = EntryCategoryRestored (id, previous, Ok changedCategory); Error = EntryCategoryRestored (id, previous, Error "weg") }
+            Some { Entry = id; Ok = EntryCategoryRestored (id, previous, Ok changedCategory); Error = EntryCategoryRestored (id, previous, Error (Client.CallRefused "weg")) }
         | RunSetEntryTransfer (id, target, undo) ->
-            Some { Entry = id; Ok = EntryTransferSet (id, target, undo, Ok changedCategory); Error = EntryTransferSet (id, target, undo, Error "weg") }
+            Some { Entry = id; Ok = EntryTransferSet (id, target, undo, Ok changedCategory); Error = EntryTransferSet (id, target, undo, Error (Client.CallRefused "weg")) }
         | RunSaveSplits (id, lines) ->
-            Some { Entry = id; Ok = SplitsSaved (id, lines, Ok changedCategory); Error = SplitsSaved (id, lines, Error "weg") }
+            Some { Entry = id; Ok = SplitsSaved (id, lines, Ok changedCategory); Error = SplitsSaved (id, lines, Error (Client.CallRefused "weg")) }
         | RunSaveSplitsWithAmount (id, lines, amount) ->
-            Some { Entry = id; Ok = SplitsWithAmountSaved (id, lines, amount, Ok changedCategory); Error = SplitsWithAmountSaved (id, lines, amount, Error "weg") }
+            Some { Entry = id; Ok = SplitsWithAmountSaved (id, lines, amount, Ok changedCategory); Error = SplitsWithAmountSaved (id, lines, amount, Error (Client.CallRefused "weg")) }
         | RunUndoSplit (id, lines) ->
-            Some { Entry = id; Ok = SplitsRestored (id, lines, Ok changedCategory); Error = SplitsRestored (id, lines, Error "weg") }
+            Some { Entry = id; Ok = SplitsRestored (id, lines, Ok changedCategory); Error = SplitsRestored (id, lines, Error (Client.CallRefused "weg")) }
         | _ -> None }
 
 /// Aufteilen von der Karte (ledger-cyd1t) als weiterer Weg der Gruppe Kategorie: im Durchgehen auf einer aufgeteilten
@@ -240,11 +240,11 @@ let private reviewMarkGroup : LockGroup =
       CallOf =
         function
         | RunSetReviewMark (id, target) ->
-            Some { Entry = id; Ok = ReviewMarkSet (id, target, Ok reviewMarkOutcome); Error = ReviewMarkSet (id, target, Error "weg") }
+            Some { Entry = id; Ok = ReviewMarkSet (id, target, Ok reviewMarkOutcome); Error = ReviewMarkSet (id, target, Error (Client.CallRefused "weg")) }
         | RunSwipeReviewed id ->
-            Some { Entry = id; Ok = SwipeReviewedDone (id, Some "Geprüft", Ok reviewMarkOutcome); Error = SwipeReviewedDone (id, Some "Geprüft", Error "weg") }
+            Some { Entry = id; Ok = SwipeReviewedDone (id, Some "Geprüft", Ok reviewMarkOutcome); Error = SwipeReviewedDone (id, Some "Geprüft", Error (Client.CallRefused "weg")) }
         | RunUndoReviewMark (id, previous) ->
-            Some { Entry = id; Ok = ReviewMarkRestored (id, previous, Ok reviewMarkOutcome); Error = ReviewMarkRestored (id, previous, Error "weg") }
+            Some { Entry = id; Ok = ReviewMarkRestored (id, previous, Ok reviewMarkOutcome); Error = ReviewMarkRestored (id, previous, Error (Client.CallRefused "weg")) }
         | RunReviewConfirm id ->
             Some { Entry = id; Ok = ReviewConfirmed (id, Ok reviewMarkOutcome); Error = ReviewConfirmed (id, Error "weg") }
         | _ -> None }
@@ -262,10 +262,10 @@ let private lenaGroup : LockGroup =
       CallOf =
         function
         | RunQuestion (id, command) ->
-            Some { Entry = id; Ok = QuestionAnswered (id, command, Ok (lenaAsked id)); Error = QuestionAnswered (id, command, Error (QuestionRejected "weg")) }
+            Some { Entry = id; Ok = QuestionAnswered (id, command, Ok (lenaAsked id)); Error = QuestionAnswered (id, command, Error (Client.CallRefused "weg")) }
         | RunUndoQuestion undo ->
             let withdrawn = questionOutcome undo.EntryId (Some (toLena undo.EntryId)) None
-            Some { Entry = undo.EntryId; Ok = QuestionUndone (undo, Ok withdrawn); Error = QuestionUndone (undo, Error (QuestionRejected "weg")) }
+            Some { Entry = undo.EntryId; Ok = QuestionUndone (undo, Ok withdrawn); Error = QuestionUndone (undo, Error (Client.CallRefused "weg")) }
         | _ -> None }
 
 let private memoOutcome : MemoOutcome =
@@ -281,8 +281,8 @@ let private memoGroup : LockGroup =
           on b "Zweite Buchung" (StartUndoMemo (b, Some "alt")) ]
       CallOf =
         function
-        | RunSetMemo (id, _) -> Some { Entry = id; Ok = MemoSet (id, Ok memoOutcome); Error = MemoSet (id, Error "weg") }
-        | RunUndoMemo (id, _) -> Some { Entry = id; Ok = MemoRestored (id, Ok memoOutcome); Error = MemoRestored (id, Error "weg") }
+        | RunSetMemo (id, _) -> Some { Entry = id; Ok = MemoSet (id, Ok memoOutcome); Error = MemoSet (id, Error (Client.CallRefused "weg")) }
+        | RunUndoMemo (id, _) -> Some { Entry = id; Ok = MemoRestored (id, Ok memoOutcome); Error = MemoRestored (id, Error (Client.CallRefused "weg")) }
         | _ -> None }
 
 let private amountOutcome : AmountOutcome =
@@ -299,8 +299,8 @@ let private amountGroup : LockGroup =
           on b "Zweite Buchung" (StartUndoAmount (b, -42.80m)) ]
       CallOf =
         function
-        | RunSetAmount (id, _) -> Some { Entry = id; Ok = AmountSet (id, Ok amountOutcome); Error = AmountSet (id, Error "weg") }
-        | RunUndoAmount (id, _) -> Some { Entry = id; Ok = AmountRestored (id, Ok amountOutcome); Error = AmountRestored (id, Error "weg") }
+        | RunSetAmount (id, _) -> Some { Entry = id; Ok = AmountSet (id, Ok amountOutcome); Error = AmountSet (id, Error (Client.CallRefused "weg")) }
+        | RunUndoAmount (id, _) -> Some { Entry = id; Ok = AmountRestored (id, Ok amountOutcome); Error = AmountRestored (id, Error (Client.CallRefused "weg")) }
         | _ -> None }
 
 /// Läuft die Aufzählung einer Gruppe und prüft, dass jeder Start-Zweig mindestens einmal startete und jede

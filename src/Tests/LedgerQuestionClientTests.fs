@@ -101,7 +101,7 @@ let rec private settle (next: Msg list -> Msg) (server: LedgerEntryView list) (m
         let started, more = startReads server after msgs
         settle next server (started, (answers |> List.filter (fun a -> not (obj.ReferenceEquals (a, answer)))) @ more)
 
-let private rejected = Error (QuestionRejected "Inzwischen steht an der Buchung eine andere Frage.")
+let private rejected = Error (Client.CallRefused "Inzwischen steht an der Buchung eine andere Frage.")
 
 [<Tests>]
 let actionTests =
@@ -140,11 +140,11 @@ let actionTests =
             Expect.equal (text withLenaAndMax (questionBetween maxUser lenaUser (idOf 1))) ("Max hat Lena gefragt", "an Lena") "unter anderen"
 
         testCase "Hinweisleiste nach einem gescheiterten Befehl: die Kategorie hat Vorrang vor der Rückfrage" <| fun () ->
-            let failed = Some (QuestionFailed (QuestionRejected "abgelehnt"))
+            let failed = Some (QuestionFailed (Client.CallRefused "abgelehnt"))
             match detailNoticeWithQuestion None None failed NotAsked (entryOf 1) with
             | Some (QuestionNotice hint) -> Expect.equal (hint.Title, hint.Reason) ("Frage nicht geändert", "abgelehnt") "Hinweis"
             | other -> failtest $"QuestionNotice erwartet, war {other}"
-            match detailNoticeWithQuestion None (Some (CategoryCommandFailed "weg")) failed NotAsked (entryOf 1) with
+            match detailNoticeWithQuestion None (Some (CategoryCommandFailed { Tone = FeedbackError; Title = "Kategorie nicht geändert"; Reason = "weg" })) failed NotAsked (entryOf 1) with
             | Some (CategoryNotice _) -> ()
             | other -> failtest $"Kategorie zuerst, war {other}"
 
@@ -373,16 +373,16 @@ let reducerTests =
 
         // Unsicherer Ausgang steht gelb: die Frage kann gespeichert sein.
         testCase "ohne Antwort: gelb im Detail, sonst in der Leiste, und die Buchung liest neu" <| fun () ->
-            let lost = QuestionAnswered (idOf 1, AskUser lenaUser, Error QuestionAnswerLost)
+            let lost = QuestionAnswered (idOf 1, AskUser lenaUser, Error (Client.CallBroken "Netz"))
             let inDetail, msgs, external = run lost (modelWith [ entryOf 1 ])
             Expect.equal (inDetail.DetailNote |> Option.map (fun n -> n.Tone), external) (Some FeedbackWarning, NoOp) "gelb im Detail"
             Expect.contains msgs (RunRereadQuestion (idOf 1)) "liest neu"
             match run lost (closed (modelWith [ entryOf 1 ])) with
             | model, _, PostFeedback note ->
                 Expect.equal (note.Tone, note.Action) (FeedbackWarning, "Keine Antwort vom Server") "gelb in der Leiste"
-                Expect.equal (model.QuestionRows |> Map.tryFind (idOf 1)) (Some (QuestionFailed QuestionAnswerLost)) "Hinweis an der Buchung"
+                Expect.equal (model.QuestionRows |> Map.tryFind (idOf 1)) (Some (QuestionFailed (Client.CallBroken "Netz"))) "Hinweis an der Buchung"
             | _, _, other -> failtestf "Meldung erwartet: %A" other
-            let undoLost = run (QuestionUndone (undoLenaAsked (idOf 1), Error QuestionAnswerLost)) (modelWith [ lenaQuestion 1 ])
+            let undoLost = run (QuestionUndone (undoLenaAsked (idOf 1), Error (Client.CallBroken "Netz"))) (modelWith [ lenaQuestion 1 ])
             let model, msgs, _ = undoLost
             Expect.equal model.DetailNote.Value.Tone FeedbackWarning "auch beim Rückgängig"
             Expect.contains msgs (RunRereadQuestion (idOf 1)) "liest neu"
@@ -485,7 +485,7 @@ let batchTests =
         testCase "abgelehnt rot, ohne Antwort gelb mit Nachladen, die Sperre ist frei und die Auswahl bleibt" <| fun () ->
             let model = modelWith [ entryOf 1 ] |> selecting [ 1 ] |> running
             for answer in [ (fun failure -> QuestionBatchDone (BatchAsk lenaUser, Error failure)); (fun failure -> QuestionBatchUndone (Error failure)) ] do
-                for failure, tone, reloads in [ QuestionRejected "weg", FeedbackError, false; QuestionAnswerLost, FeedbackWarning, true ] do
+                for failure, tone, reloads in [ Client.CallRefused "weg", FeedbackError, false; (Client.CallBroken "Netz"), FeedbackWarning, true ] do
                     let after, msgs, external = run (answer failure) model
                     Expect.equal (after.BatchRunning, after.Selection) (None, model.Selection) "Sperre frei, Auswahl bleibt"
                     Expect.equal (msgs |> List.contains RefreshEntries) reloads "Nachladen"

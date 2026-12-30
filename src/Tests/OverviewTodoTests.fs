@@ -849,11 +849,11 @@ let captureTests =
             let undo = undoLenaAsked id
             let answers =
                 [ Components.Ledger.Types.QuestionAnswered (id, Components.Ledger.Types.AskUser lenaUser, Ok outcome)
-                  Components.Ledger.Types.QuestionAnswered (id, Components.Ledger.Types.AskUser lenaUser, Error Components.Ledger.Types.QuestionAnswerLost)
+                  Components.Ledger.Types.QuestionAnswered (id, Components.Ledger.Types.AskUser lenaUser, Error (Client.CallBroken "Netz"))
                   Components.Ledger.Types.QuestionUndone (undo, Ok outcome)
-                  Components.Ledger.Types.QuestionUndone (undo, Error (Components.Ledger.Types.QuestionRejected "Grund"))
-                  Components.Ledger.Types.QuestionBatchDone (Components.Ledger.Types.BatchAsk lenaUser, Error Components.Ledger.Types.QuestionAnswerLost)
-                  Components.Ledger.Types.QuestionBatchUndone (Error Components.Ledger.Types.QuestionAnswerLost) ]
+                  Components.Ledger.Types.QuestionUndone (undo, Error (Client.CallRefused "Grund"))
+                  Components.Ledger.Types.QuestionBatchDone (Components.Ledger.Types.BatchAsk lenaUser, Error (Client.CallBroken "Netz"))
+                  Components.Ledger.Types.QuestionBatchUndone (Error (Client.CallBroken "Netz")) ]
             for answer in answers do
                 let reloads (page: Page) =
                     State.update (State.LedgerMsg answer) (rootModel page) |> snd |> dispatched |> List.contains (State.OverviewMsg ReloadRequested)

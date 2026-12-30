@@ -298,7 +298,7 @@ let noticeTests =
         let linked = entry 1
 
         testCase "gelöscht schlägt den Hinweis zum gescheiterten Prüfvermerk" <| fun () ->
-            let failedRow = Some (ReviewMarkCommandFailed "Netz")
+            let failedRow = Some (ReviewMarkCommandFailed { Tone = FeedbackError; Title = "Prüfvermerk nicht gesetzt"; Reason = "Netz" })
             match noticeOf failedRow NotAsked { linked with Removal = Some RemovedDeleted } with
             | Some (RemovedNotice (RemovedDeleted, _)) -> ()
             | other -> failtestf "Erwartet RemovedNotice, war %A" other

@@ -141,7 +141,7 @@ let amountBuildingBlockTests =
             Expect.equal (amountRequestOf 7m) { Amount = Some 7m; Direction = AmountDirectionInflow } "Einnahme"
 
         testCase "Hinweis Betrag nicht geändert nach gescheitertem Befehl, als Leiste im Detail" <| fun () ->
-            let failedRow = Some (AmountCommandFailed "Abgeglichen")
+            let failedRow = Some (AmountCommandFailed { Tone = FeedbackError; Title = "Betrag nicht geändert"; Reason = "Abgeglichen" })
             match Components.Ledger.View.detailNoticeWithAmount None None None None failedRow NotAsked (entryOf 1) with
             | Some (Components.Ledger.View.AmountNotice hint) ->
                 Expect.equal (hint.Title, hint.Reason) ("Betrag nicht geändert", "Abgeglichen") "Titel und Grund"
@@ -332,16 +332,16 @@ let amountReducerTests =
 
         testCase "AmountSet Error: das Sheet bleibt offen, der Grund steht im Sheet über dem Fuß, kein Toast" <| fun () ->
             let before, _, _ = run (StartSaveAmount (idOf 1)) (typed [ entryOf 1 ] "45")
-            let model, _, external = run (AmountSet (idOf 1, Error "Abgeglichen")) before
+            let model, _, external = run (AmountSet (idOf 1, Error (Client.CallRefused "Abgeglichen"))) before
             Expect.isSome model.AmountEdit "Entwurf bleibt"
-            Expect.equal (model.AmountRows |> Map.tryFind (idOf 1)) (Some (AmountCommandFailed "Abgeglichen")) "Befehlsfehler für die Zeile im Sheet"
+            Expect.equal (model.AmountRows |> Map.tryFind (idOf 1)) (Some (AmountCommandFailed { Tone = FeedbackError; Title = "Betrag nicht geändert"; Reason = "Abgeglichen" })) "Befehlsfehler für die Zeile im Sheet"
             Expect.equal external NoOp "kein Toast (ledger-enjex)"
             Expect.isNone model.DetailNote "nicht zusätzlich am Betrag"
             let retyped, _, _ = run (AmountDraftChanged "46") model
             Expect.isEmpty retyped.AmountRows "eine neue Eingabe nimmt die rote Zeile weg"
             let switched, _, _ = run (AmountDirectionChanged false) model
             Expect.isEmpty switched.AmountRows "auch die Richtung"
-            let _, _, closedExternal = run (AmountSet (idOf 1, Error "Abgeglichen")) { before with AmountEdit = None; DetailFor = None }
+            let _, _, closedExternal = run (AmountSet (idOf 1, Error (Client.CallRefused "Abgeglichen"))) { before with AmountEdit = None; DetailFor = None }
             match closedExternal with
             | PostFeedback note -> Expect.equal (note.Tone, note.Action) (FeedbackError, "Betrag nicht geändert") "Detail zu: Leiste rot"
             | other -> failtest $"erwartet Leiste, war {other}"
@@ -405,7 +405,7 @@ let amountReducerTests =
 
         testCase "Rückgängig gescheitert: Sperre frei, rot am Betrag, kein Toast, Betrag unverändert" <| fun () ->
             let started, _, _ = run (StartUndoAmount (idOf 1, -42.80m)) (modelWith [ { entryOf 1 with Amount = eur -45m } ])
-            let model, _, external = run (AmountRestored (idOf 1, Error "YNAB weg")) started
+            let model, _, external = run (AmountRestored (idOf 1, Error (Client.CallRefused "YNAB weg"))) started
             Expect.isNone (model.AmountRows |> Map.tryFind (idOf 1)) "nicht mehr AmountSending, keine zweite rote Zeile"
             Expect.isSome (Components.Ledger.View.amountEditMsg model (rowOf 1 model)) "Knopf wieder frei"
             Expect.equal external NoOp "kein Toast (ledger-enjex)"
@@ -414,8 +414,8 @@ let amountReducerTests =
                 (Some (AtAmount, FeedbackError, "Rückgängig nicht möglich: YNAB weg"))
                 "rot am Betrag"
             Expect.equal (rowOf 1 model).Amount (eur -45m) "Betrag unverändert"
-            let closed, _, closedExternal = run (AmountRestored (idOf 1, Error "YNAB weg")) { started with DetailFor = None }
-            Expect.equal (closed.AmountRows |> Map.tryFind (idOf 1)) (Some (AmountCommandFailed "YNAB weg")) "Detail zu: der Grund an der Zeile"
+            let closed, _, closedExternal = run (AmountRestored (idOf 1, Error (Client.CallRefused "YNAB weg"))) { started with DetailFor = None }
+            Expect.equal (closed.AmountRows |> Map.tryFind (idOf 1)) (Some (AmountCommandFailed { Tone = FeedbackError; Title = "Rückgängig nicht möglich"; Reason = "YNAB weg" })) "Detail zu: der Grund an der Zeile"
             match closedExternal with
             | PostFeedback note -> Expect.equal (note.Tone, note.Action) (FeedbackError, "Rückgängig nicht möglich") "Leiste rot"
             | other -> failtest $"erwartet Leiste, war {other}"

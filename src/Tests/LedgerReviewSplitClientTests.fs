@@ -283,10 +283,10 @@ let escapeTests =
             Expect.equal (step (ReviewKey KeyLeave) saving) saving "Model unverändert"
     ]
 
-let private changedOk : Result<CategoryChangeOutcome, string> =
+let private changedOk : Result<CategoryChangeOutcome, Client.CallFailure> =
     Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
-let private unchangedOk : Result<CategoryChangeOutcome, string> =
+let private unchangedOk : Result<CategoryChangeOutcome, Client.CallFailure> =
     Ok { Previous = None; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
 /// Die Zeile unter „Passt, weiter“, wie die Karte sie zeigt.
@@ -364,9 +364,9 @@ let backToCardTests =
         testCase "Speichern scheitert: Editor und Detail bleiben, der Fehler steht im Editor" <| fun () ->
             let card = (splitEntry 1).Id
             let saving = reviewing [ splitEntry 1; entryOf 2 ] |> step ReviewOpenSplit |> step StartSaveSplits
-            let failed, _, external = run (SplitsSaved (card, splitLines, Error "weg")) saving
+            let failed, _, external = run (SplitsSaved (card, splitLines, Error (Client.CallRefused "weg"))) saving
             Expect.isTrue (detailShown failed) "Detail bleibt"
-            Expect.equal (failed.SplitEditor |> Option.bind (fun e -> e.SaveError)) (Some "Aufteilung nicht gespeichert: weg") "Fehler im Editor"
+            Expect.equal (failed.SplitEditor |> Option.bind (fun e -> e.SaveError)) (Some { Tone = FeedbackError; Title = "Aufteilung nicht gespeichert"; Reason = "weg" }) "Fehler im Editor"
             Expect.equal external NoOp "kein Toast"
             // Der zweite Versuch gelingt: auch dann schließt das Detail mit.
             let saved = failed |> step StartSaveSplits |> step (SplitsSaved (card, splitLines, changedOk))
@@ -416,7 +416,7 @@ let backToCardTests =
                 reviewing [ splitEntry 1; entryOf 2 ]
                 |> step ReviewOpenSplit
                 |> step StartSaveSplits
-                |> step (SplitsSaved (card, splitLines, Error "weg"))
+                |> step (SplitsSaved (card, splitLines, Error (Client.CallRefused "weg")))
             Expect.equal (failed.Review |> Option.bind (fun r -> r.SplitFromCard)) (Some card) "nach dem Fehler gilt die Herkunft weiter"
             // Detail schließen beendet die Herkunft; danach öffnet „Details“, dort „Aufteilen“ den Rückweg ins Detail.
             let again = failed |> step CloseDetail |> step ReviewShowDetails |> step (OpenSplitEditor card)
@@ -431,7 +431,7 @@ let private pendingOf (msg: Msg) : Pending option =
     match msg with
     | RunSaveSplits (id, lines) ->
         Some { Ok = SplitsSaved (id, lines, Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None })
-               Error = SplitsSaved (id, lines, Error "weg") }
+               Error = SplitsSaved (id, lines, Error (Client.CallRefused "weg")) }
     | RunReviewConfirm id ->
         let outcome : ReviewMarkOutcome =
             { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }
