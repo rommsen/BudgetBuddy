@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-30 11:58 -- Review-Lauf: da32219c..137e145f
+
+**Type:** Review / Review-Lauf
+**Bereich:** da32219c..137e145f (ledger-nhaa2)
+**Agents:** review-backend, review-frontend, review-design, review-tests (review-complexity entfällt, 81 neue Zeilen)
+**Funde:** behoben 4, verworfen 0, Rückfrage 0 (zwei Punkte gehen in die Prüfliste), Ticket 0, Kann-Sammlung 1
+**Commits:** 3964e4a7, 2e51cb94
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 7847 grün, node 600 grün, dotnet build, npm run build, guard:classes, guard:tokens grün) auf 2e51cb94, Sweeps 64/64
+
+---
+
 ## 2026-12-30 11:49 -- Task verified and completed: ledger-nhaa2 - "Kassenbuch: sechs kleine Änderungen aus der Prüfliste (Historie der Bewertung, Panel am Depot, doppelte Buchung, Durchgehen, Herkunft, „Neu laden“)"
 
 **Type:** Work / Task completion
