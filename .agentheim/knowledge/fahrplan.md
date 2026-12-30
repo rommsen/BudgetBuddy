@@ -71,8 +71,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   in den Auswahllisten sichtbar, aa5a572e), ledger-y73w7 (Kassenbuch: Ablehnung rot, Abbruch gelb und „unklar“ an einer Buchung, aed113db),
   ledger-nhaa2 (sechs kleine Änderungen im Kassenbuch, 137e145f) und ledger-v8ejy (dasselbe Gelb für Sammelaktionen, „Neue Buchung“ und das
   Durchgehen, 3e784efd). ADR 0098 (Rückmeldung am Handy ohne Toast) per Nachtrag geändert. Nach jeder Welle ein Review-Lauf mit Fixes,
-  darunter Fehler nur nach einem Abbruch mit zweitem Versuch: alter Wert ohne Hinweis, „Rückgängig“ verschwand oder hing rot fest. Endstand
-  bc7839ec: VERIFY: PASS (dotnet 7959, node 600), Sweeps 64/64. Prüfliste: Gruppe 92 mit zehn Punkten, davon vier Fragen. Seit dem
+  darunter Fehler nur nach einem Abbruch mit zweitem Versuch: alter Wert ohne Hinweis, „Rückgängig“ verschwand oder hing rot fest. Danach
+  Variante A auf Romans Entscheidung (ecaddf02): Steht die Buchung schon im Kassenbuch, zeigt „Neue Buchung“ nur den Satz des Servers, ohne
+  „Nicht angelegt“; andere Ablehnungen behalten es. Endstand ecaddf02: VERIFY: PASS (dotnet 7959, node 600), Sweeps 64/64. Prüfliste:
+  Gruppe 92 mit zehn Punkten, davon drei offene Fragen. Seit dem
   28.12. liegen auf `main` auch neue Basis-Images (Python 3.15 im FinTS-Sidecar, tinyproxy 1.11.3), der nächste Deploy bringt sie mit.
   **Nächster Schritt:** Deploy auf Romans Auftrag, danach Gruppe 92 durchsehen. Im Backlog liegen nur die Kann-Sammlungen und
   banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
