@@ -4,7 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-30. Zuletzt deployt am 2026-12-30 14:13 auf Romans Auftrag (Stand 8be44a76, Code wie ecaddf02, über
+Zuletzt aktualisiert: 2026-12-30. Zuletzt deployt am 2026-12-30 14:40 auf Romans Auftrag (Stand de739bd7, Code wie b48061de, über
+`scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung): der Satz „Neu laden verwirft die offene Eingabe.“ im Durchgehen.
+Keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion`
+liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:13 auf Romans Auftrag (Stand 8be44a76, Code wie ecaddf02, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, `Persistence.fs` unverändert): die fünf Tasks aus „2026-12-30“ samt
 Review-Fixes und Variante A. Messzeilen gesichert (49 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261230-1409.log`), alle
 Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach
@@ -81,7 +84,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   „Nicht angelegt“; andere Ablehnungen behalten es. Endstand ecaddf02: VERIFY: PASS (dotnet 7959, node 600), Sweeps 64/64. Prüfliste:
   Gruppe 92 mit zehn Punkten, die drei
   Fragen darin nach Pareto entschieden (Roman: „folge deinen Empfehlungen“): Wisch und „Verwerfen“ bleiben, „Durchgehen nicht neu geladen“
-  sagt jetzt „Neu laden verwirft die offene Eingabe.“ (b48061de, VERIFY: PASS, Sweeps 64/64, noch nicht deployt, geht mit dem nächsten mit).
+  sagt jetzt „Neu laden verwirft die offene Eingabe.“ (b48061de, VERIFY: PASS, Sweeps 64/64, deployt um 14:40).
   **Nächster Schritt:** Roman sieht die übrigen Punkte der Gruppe 92 durch. Im Backlog liegen nur die Kann-Sammlungen und
   banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 - **2026-12-26 (Report „Ausgabenentwicklung“, deployt am 28.12. um 00:20):** Auftrag Roman. Aus sechs Report-Ideen eine gewählt, skizziert und gebaut:
