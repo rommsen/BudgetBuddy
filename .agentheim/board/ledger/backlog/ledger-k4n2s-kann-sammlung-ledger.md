@@ -90,6 +90,8 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 42. Scheitert ein Wisch und die Zeile bleibt stehen, wird die Seite in der Handy-Emulation breiter als 412 px (464 px), bis zum nächsten Neuzeichnen: `.tx-swipe-content` ragt heraus, `.tx-swipe-wrap` schneidet nicht ab. Am echten Gerät nicht geprüft (Worker ledger-y73w7).
 43. Nach einem Abbruch bei Betrag, Übertrag oder Aufteilung starten Liste und Buchung gleichzeitig. Kommt die Buchung zuerst, lädt die Liste ein zweites Mal, bei geänderter Kategorie auch die Kategorien. Kein falscher Stand (Review ledger-y73w7).
 44. „Als ungeprüft markieren“ abgelehnt heißt rot „Prüfvermerk nicht gesetzt“, der Abbruch nennt die Richtung („aufgehoben“). Beim Wisch heißt dieselbe Ablehnung an der Zeile „Prüfvermerk nicht gesetzt“ und in der Leiste „Nicht geprüft“ (Review ledger-y73w7).
+45. Am Depot steht über der Liste weiter der Filter „Ohne Kategorie“, obwohl dort keine Buchung eine Kategorie haben kann (Worker ledger-nhaa2).
+46. `HistoryList` trennt jeden Text am Zeilenumbruch. Ein Memo von Bob kann einen enthalten (`/bot/` trimmt nur), dann steht „Memo geändert: …“ in zwei Blöcken. In den Memo-Sätzen von `Ledger/QueryHandlers.fs` Umbrüche durch Leerzeichen ersetzen (Review ledger-nhaa2).
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
