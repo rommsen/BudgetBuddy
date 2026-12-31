@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 22:10 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2026-12-31 17:32 bis 22:10
+**Completed:** 3 (first-try PASS: 1, Nachbesserung durch den Conductor: 2, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** banking-import-x8aj9: 1, banking-import-khyrs: 1, banking-import-nqgt0: 1 (FAIL in Iteration 1 bei x8aj9 und nqgt0, vom Conductor behoben, kein neuer Worker)
+**Commits:** 26 vor diesem Eintrag
+**Review-Läufe:** drei, je einer nach jeder Task: banking-import-x8aj9, banking-import-khyrs (review-backend, review-tests, review-complexity, review-frontend, behoben 19), banking-import-nqgt0 (review-frontend, review-design, review-tests, review-complexity, behoben 26). Einzelheiten in den Einträgen darunter
+**Endstand:** VERIFY: PASS (dotnet 8176, node 607), Sweeps 64/64 auf 152b5598, danach nur Protokoll, Outcome und Fahrplan. Nicht deployt, nicht gepusht
+**Rückfragen an Roman:** drei, in der Prüfliste Gruppe 96 (Sperre bei „Abrufen“, Depotabruf der ING ohne Dokument, Status ohne gewähltes Depot)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (3 tasks)
+**Carry-over:** none — working tree clean. RESULT-Dateien unter .worktrees/.results/ nicht gelöscht (Bilder und Gate-Protokolle liegen dort)
+
+---
+
 ## 2026-12-31 22:09 -- Review-Lauf: banking-import-nqgt0
 
 **Type:** Review / Review-Lauf
