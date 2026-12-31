@@ -6,10 +6,10 @@ type: feature
 context: banking-import
 created: 2026-12-31
 completed:
-depends_on: [design-system-001-styleguide]
+depends_on: [design-system-001-styleguide, banking-import-khyrs]
 blocks: []
 tags: [consors, fints, sidecar, depot, tan, einstellungen, skizze]
-related_adrs: [0117, 0102, 0103, 0114, 0071]
+related_adrs: [0126, 0117, 0102, 0103, 0114, 0071]
 related_research: [consors-depot-und-kursquellen-2026-12-18]
 prior_art: [banking-import-krjey, banking-import-vypb5, banking-import-h6qw5, banking-import-rrvwj, banking-import-g8j9q]
 ---
@@ -20,38 +20,29 @@ FinTS liefert. Roman (2026-12-31): „ich will auf jeden Fall A oder B“, also 
 Weglassen (D) entfallen.
 
 ## What
-Ein Bau für A und B. BB speichert die Kundensystem-ID verschlüsselt, meldet sich damit an und liest den Depotbestand. Verlangt die Bank eine TAN
-(0030), fragt BB danach; Roman erzeugt sie in der Consorsbank-App und tippt sie ein. Verlangt sie keine (3076), läuft der Abruf ohne Zutun durch.
-Ob Consors im automatischen Abruf mitläuft (A) oder nur auf Knopfdruck (B), hängt daran, wie lange die Bank nach einer TAN ohne weitere auskommt.
+Der sichtbare Teil: Karte „Consors-Verbindung“ in den Einstellungen mit der TAN-Eingabe, die Zeile „Consors“ im Sheet „Abrufen“ und der Eintrag in „Zu tun“.
+Ein Bau für Abruf im Hintergrund (A) und von Hand (B): ADR 0126 Punkt 4. Den Rest tragen banking-import-x8aj9 (Sidecar und Egress) und
+banking-import-khyrs (Server).
 
-Teile, beim Verfeinern zu schneiden:
-- **Sidecar:** Consors als zweite Bank, gewählt per Schlüssel, nie per URL (ADR 0117 Punkt 10). Signaturkopf mit PIN:2, HKWPD 6 ohne HKTAN, Depot aus der
-  UPD statt aus `get_sepa_accounts`, TAN-Aufforderung aus der ganzen Antwort. Zwischen Login und TAN bleibt ein Dialog offen, heute ist der Sidecar
-  zustandslos.
-- **Egress:** `brokerage-hbci.consorsbank.de:443` im Filter von `fints-egress` und in `scripts/fints-egress-probe.sh`.
-- **Server:** Zugangsdaten und Kundensystem-ID verschlüsselt, `DepotBank` um Consors erweitern, Abruf im Abruflauf, Sperre nach abgelehnter Anmeldung
-  wie bei der ING, Zustand „TAN nötig“.
-- **Client:** Karte für Consors in den Einstellungen und die TAN-Eingabe.
+Entscheidungen Roman (2026-12-31): A oder B, nur das Depot, außerhalb des Budgets.
 
 ## Acceptance criteria
-- [ ] Ein ADR entscheidet, wie der Sidecar eine zweite Bank kennt, wo der offene Dialog zwischen Login und TAN liegt und wann Consors im automatischen
-      Abruf mitläuft.
-- [ ] Mit gespeicherter Kundensystem-ID und Antwort 3076 liest BB den Depotbestand ohne Eingabe und schreibt ihn wie den der ING ins Kassenbuch.
-- [ ] Bei 0030 zeigt BB, dass eine TAN nötig ist, nimmt sie an und liest danach den Bestand. Der automatische Abruf wartet nie auf eine TAN und bricht
-      den Dialog ab, ING und Comdirect laufen weiter.
-- [ ] Eine abgelehnte PIN (9942) führt zu genau einem Anmeldeversuch und sperrt weitere, bis Roman die Zugangsdaten neu speichert.
-- [ ] Kundensystem-ID, PIN, TAN, Kennung und Depotnummer stehen in keinem Log und keinem Fehlertext, die ersten vier gehen nie an den Client.
-- [ ] Der Egress-Proxy lässt genau zwei Hosts durch, die Probe prüft beide und einen fremden.
-- [ ] Dieselbe Depotnummer bei zwei Banken geht, Konten gehören nur zur Bank ihres Depots.
-- [ ] Einstellungen und TAN-Eingabe folgen einer von Roman freigegebenen Skizze.
+Skizze `design/skizzen/banking-import-nqgt0/`, sechs Ansichten:
+- [ ] **Zugang:** Felder „Kontonummer mit Berechtigtennummer“ und „Passwort“ mit den Hinweisen der Skizze, Fehler des Servers am Feld. Leer behält den Wert.
+- [ ] **TAN:** Status „TAN nötig“ (gelb), Hinweis, Feld „TAN aus der Consorsbank-App“ mit Zifferntastatur, „Mit TAN anmelden“. Leeres Feld sperrt den Knopf,
+      eine abgelehnte TAN steht am Feld. Das Feld ist nach jedem Versuch leer. Der einzige Ort für die Eingabe.
+- [ ] **Depot wählen:** Häkchen, Name mit „Consors-Depot“ vorbelegt, „Depot speichern“.
+- [ ] **Lesen:** Status, Kennung und Passwort als „gesetzt“, gewähltes Depot mit Konto. Nach einer abgelehnten PIN Status „Gesperrt“ und Hinweis wie bei der ING.
+- [ ] **Abrufen, TAN nötig:** gelbe Zeile „TAN nötig“ mit Satz und Knopf „TAN eingeben“, der zur Karte führt. Neue Variante von `Card.sheetResult`, im
+      Styleguide eingetragen. Die Meldung bei geschlossenem Sheet wird davon nicht rot.
+- [ ] **Abrufen, alles gelaufen:** Consors zeigt „Bestand aktuell“. Untertitel „ING, Consors und Comdirect“, je nach Einrichtung.
+- [ ] „Zu tun“ zeigt „Consors braucht eine TAN“ und führt zur Karte, gebaut wie „ING-Abruf gesperrt“. Der Eintrag verschwindet nach der Anmeldung.
+- [ ] `npm run skizze:vergleich -- banking-import-nqgt0` endet mit Exit 0, Abweichungen nur die genannten.
+- [ ] Bei 412 px: Wechsel in die Consorsbank-App und zurück, auch mit Neuladen, zeigt die Karte wieder mit dem TAN-Feld. [human-eye]
 
 ## Notes
-Technische Eigenheiten: README von `banking-import`, „Live-Befund Consorsbank per FinTS“. BBs MT535-Leser liest das Dokument schon unverändert, seine
-Fehlertexte nennen aber „der ING“.
+Skizze ohne eigene Ansicht: „Gesperrt“ und „Zu tun“, beide sind in BB als Karte ING und „ING-Abruf gesperrt“ schon da.
 
-Offen, für das Verfeinern:
-- **Wie lange geht es ohne TAN?** Gemessen sind fünf Minuten. `consors.sh --wieder` etwa am 7. Januar und Ende Januar. Blockiert den Bau nicht,
-  entscheidet nur über den automatischen Abruf.
-- **Nur das Depot, oder auch die Consors-Konten?** HKSAL und HKKAZ sind dort erlaubt, laut python-fints PR 218 aber nur mit HKTAN. Nicht gemessen.
-- **Gehört das Depot ganz außerhalb des Budgets**, wie das ING-Direkt-Depot?
-- **Signaturkopf:** eigener Eingriff im Sidecar oder eine neue Version von python-fints, falls sie die Änderung (PR 214) enthält.
+Offen:
+- **Freigabe der Skizze** durch Roman.
+- **Wie lange geht es ohne TAN?** `consors.sh --wieder` etwa am 7. Januar und Ende Januar. Entscheidet nichts am Bau.

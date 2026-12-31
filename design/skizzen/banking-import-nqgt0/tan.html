@@ -1,0 +1,19 @@
+<!doctype html>
+<!--
+  Skizze banking-import-nqgt0 (Consors-Depot in BB abrufen), Ansicht „TAN“. Die Bank verlangt eine TAN: beim ersten Verbinden und immer, wenn sie wieder eine will. Einziger Ort für die Eingabe; „Zu tun“ und das Sheet „Abrufen“ führen hierher.
+  Rahmen, Zeilen, Felder und Knöpfe sind aus BB übernommen (Karte ING, Sheet „Abrufen“). Alle Daten sind erfunden.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze banking-import-nqgt0: TAN</title>
+  <link rel="stylesheet" href="../skizze.css">
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+<main class="p-4 max-w-3xl mx-auto"><section id="consors-verbindung" data-testid="settings-consors-card" data-ds="frei" aria-label="Consors-Verbindung" class="scroll-mt-20"><div class="rounded-xl bg-surface-card border border-border-default p-4 md:p-6 hover:border-border-default hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
+<div class="flex items-center justify-between gap-3 p-4 border-b border-border-subtle"><h2 id="consors-verbindung-kopf" tabindex="-1" class="text-sm font-semibold font-display">Consors-Verbindung</h2><span data-testid="settings-consors-status" data-ds="frei" class="status-label text-attention"><span class="status-dot attention"></span>TAN nötig</span></div>
+<div class="flex flex-col gap-4 p-4" data-testid="settings-consors-tan" data-ds="frei"><div data-testid="settings-consors-tan-notice" data-ds="ErrorDisplay.notice" class="rounded-lg bg-attention/5 border border-attention/20 px-4 py-3 flex items-start gap-3" role="alert"><svg class="w-6 h-6 text-attention inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"></path></svg><p class="flex-1 text-text-secondary text-sm">Die Consorsbank verlangt eine TAN. Öffne die Consorsbank-App, melde dich an und tippe auf Profil, dann TAN.</p></div><div class="space-y-1.5"><label for="consors-tan" class="block text-sm font-medium text-text-secondary">TAN aus der Consorsbank-App</label><input data-testid="settings-consors-tan" data-ds="Input.text" class="input-field text-base px-4 py-3 min-h-[48px] md:min-h-[44px] w-full" id="consors-tan" type="text" inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done"><p class="text-xs text-text-secondary">Bis dahin ruft BB das Depot nicht ab.</p></div><div class="flex gap-3" data-form-pair="true"><button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-transparent border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm px-3 py-2.5 min-h-[48px] md:min-h-0   disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 flex-auto md:flex-1"><span>Bearbeiten</span></button><button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-accent text-on-accent [&_svg]:text-on-accent border-none shadow-glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] text-sm px-3 py-2.5 min-h-[48px] md:min-h-0   disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 flex-auto md:flex-1"><span>Mit TAN anmelden</span></button></div></div>
+</div></section></main>
+</body>
+</html>

@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 17:17 -- Modeling / Refined: banking-import-nqgt0 - Consors-Depot in BB abrufen
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** backlog
+**Summary:** Nur das Depot, außerhalb des Budgets (Roman). Skizze mit sechs Ansichten gebaut, ADR 0126 vorgeschlagen, in Sidecar, Server und Client geschnitten. Vor dem Promoten: Skizze und ADR freigeben, prüfen, ob eine vor dem Login erzeugte TAN gilt.
+**Split into:** banking-import-x8aj9, banking-import-khyrs, banking-import-nqgt0
+**ADRs written:** 0126 (proposed)
+
+---
+
 ## 2026-12-31 17:04 -- Work session ended
 
 **Type:** Work / Session end

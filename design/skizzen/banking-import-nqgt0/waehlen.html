@@ -1,0 +1,21 @@
+<!doctype html>
+<!--
+  Skizze banking-import-nqgt0 (Consors-Depot in BB abrufen), Ansicht „Depot wählen“. Nach dem Verbinden. Häkchen und Name wie bei den Depots der ING, der Name ist mit „Consors-Depot“ vorbelegt (die Bank nennt es nur „Depot“).
+  Rahmen, Zeilen, Felder und Knöpfe sind aus BB übernommen (Karte ING, Sheet „Abrufen“). Alle Daten sind erfunden.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze banking-import-nqgt0: Depot wählen</title>
+  <link rel="stylesheet" href="../skizze.css">
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+<main class="p-4 max-w-3xl mx-auto"><section id="consors-verbindung" data-testid="settings-consors-card" data-ds="frei" aria-label="Consors-Verbindung" class="scroll-mt-20"><div class="rounded-xl bg-surface-card border border-border-default p-4 md:p-6 hover:border-border-default hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
+<div class="flex items-center justify-between gap-3 p-4 border-b border-border-subtle"><h2 id="consors-verbindung-kopf" tabindex="-1" class="text-sm font-semibold font-display">Consors-Verbindung</h2><span data-testid="settings-consors-status" data-ds="frei" class="status-label text-success"><span class="status-dot connected"></span>Eingerichtet</span></div>
+<div class="flex flex-col gap-3 p-4" data-testid="settings-consors-pick" data-ds="frei"><div data-testid="feedback-saved-line" data-ds="Feedback.savedLine" role="status" class="flex items-center min-h-[40px] text-[13px] text-text-primary"><span class="flex-none mr-1.5 text-success" aria-hidden="true">✓</span><span>Verbunden. Die Consorsbank liefert 1 Depot.</span></div><h3 class="text-base text-text-primary">Depots</h3><div class="flex flex-col gap-3 rounded-2xl border border-border-default px-3.5 py-3" data-testid="settings-consors-depot-draft" data-ds="frei">
+<label class="flex items-center gap-3 min-h-[48px] md:min-h-0 cursor-pointer"><input type="checkbox" checked><span class="flex flex-col"><span class="text-base text-text-primary">Depot …4321</span><span class="text-[13px] text-text-secondary">Bestand abrufen</span></span></label>
+<div class="space-y-1.5"><label for="consors-depot-name-4321" class="block text-sm font-medium text-text-secondary">Name im Kassenbuch</label><input data-testid="settings-consors-depot-name" data-ds="Input.text" class="input-field text-base px-4 py-3 min-h-[48px] md:min-h-[44px] w-full" enterkeyhint="done" id="consors-depot-name-4321" type="text" value="Consors-Depot"><p class="text-xs text-text-secondary">Neues Konto außerhalb des Budgets</p></div></div><p data-testid="settings-consors-depot-note" data-ds="frei" class="text-[13px] text-text-secondary">BB holt beim Abrufen den Bestand des Depots. Ohne Häkchen endet nur der Abruf, das Konto bleibt im Kassenbuch.</p><div class="flex gap-3" data-form-pair="true"><button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-transparent border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm px-3 py-2.5 min-h-[48px] md:min-h-0   disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 flex-auto md:flex-1"><span>Abbrechen</span></button><button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-accent text-on-accent [&_svg]:text-on-accent border-none shadow-glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] text-sm px-3 py-2.5 min-h-[48px] md:min-h-0   disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 flex-auto md:flex-1"><span>Depot speichern</span></button></div></div>
+</div></section></main>
+</body>
+</html>
