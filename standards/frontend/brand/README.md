@@ -44,7 +44,7 @@ Rot mindestens 1024 px, sonst bricht das Skript mit einer Meldung ab.
 
 In der Leiste unten am Handy und in der Rail (768 bis 1023 px) steht der Kopf an der Übersicht statt eines Symbols, 36 px groß
 und ohne Kachel, auch in Ruhe (Roman, 2026-12-31, design-system-jynde, Styleguide §7.4). Größe und Gesicht folgen dem Zuschnitt
-der Kachel, Farben und Form bleiben die der Master. Beim Halten zittert er und hebt sich über den Finger. Vorlage ist die Skizze
+der Kachel, Farben und Form bleiben die der Master. Hält ihn der Finger, zittert er und weicht aus: in der Leiste nach oben, in der Rail nach rechts. Vorlage ist die Skizze
 unter `design/skizzen/design-system-jynde/`. Die Kachel bleibt überall sonst.
 
 ## Ausnahme: der Wechsel des Gesichts

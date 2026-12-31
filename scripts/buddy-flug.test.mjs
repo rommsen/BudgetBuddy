@@ -137,9 +137,9 @@ function watch({ key, remembered, noWebgl, faceKey, face }) {
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
 }
 
-/// Hält die gestellte Uhr eine Stunde nach dem Start an. Playwright verliert diesen Stand selten wieder (gemessen am 2026-12-31:
-/// etwa jeder zehnte Lauf, am PC wie am Handy), die Uhr steht dann kurz nach dem Start, und kein Bild wird mehr gezeichnet. Der
-/// Grund ist offen. Dann rückt sie hier erneut vor.
+/// Hält die gestellte Uhr eine Stunde nach dem Start an. Playwright 1.56.1 verliert diesen Stand selten wieder (gemessen am
+/// 2026-12-31: etwa jeder zehnte Lauf, am PC wie am Handy): Ein noch laufender Takt endet nach `pauseAt` und setzt die Zeit auf
+/// seinen alten Wert (`_advanceNow` in `ClockController`). Dann wird kein Bild mehr gezeichnet, und sie rückt hier erneut vor.
 async function holdClock(page) {
   for (let hour = 1; hour < 6; hour++) {
     if ((await page.evaluate(() => Date.now())) >= START.getTime() + 3600_000) return;
@@ -151,8 +151,8 @@ async function holdClock(page) {
 /// `face` ist das gemerkte Gesicht, `budget.face` der Status, den der Server gerade liefert (`null`: nicht lesbar). Ohne
 /// `budget` kommt der Monat der Übersicht. `failOnce`: die erste Anfrage auf diesen Pfad scheitert.
 /// `realClock`: die Uhr der Seite bleibt echt, für Fälle, die nur auf Bedingungen warten. Am 2026-12-31 stand die gestellte Uhr
-/// dort unter Last wieder auf der Startzeit, Zeitgeber von BB liefen nicht mehr ab, und das Gate war rot. Der Grund in
-/// Playwright ist offen.
+/// dort unter Last wieder auf der Startzeit, Zeitgeber von BB liefen nicht mehr ab, und das Gate war rot. Der Grund ist
+/// wahrscheinlich derselbe wie bei `holdClock`.
 async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, failOnce, realClock = false, route = "/budget", touch = false, height = 720 }) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion, serviceWorkers: "block", hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
@@ -500,9 +500,43 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
       await turned(turnedPhone.page, count);
       assert.equal(await tileFace(turnedPhone.page), next, `${width} px: neues Gesicht`);
     }
+
+    // Verschwindet der Kopf mitten im Wechsel, endet der Wechsel sofort. Der dann sichtbare Kopf trägt das neue Gesicht.
+    lean.face = "gelb";
+    await holdTurn(turnedPhone.page);
+    await comeBack(turnedPhone.page);
+    await turnedPhone.page.waitForFunction(() => window.__turns === 4);
+    await turnedPhone.page.setViewportSize({ width: 412, height: 915 });
+    await turnedPhone.page.clock.runFor(100);
+    await turned(turnedPhone.page, 4);
+    assert.equal(await tileFace(turnedPhone.page), "gelb", "Leiste nach dem abgebrochenen Wechsel");
+    await expectQuiet(turnedPhone.page);
     assert.deepEqual(turnedPhone.errors, []);
   } finally {
     await turnedPhone.context.close();
+  }
+
+  // Verschwindet die Leiste, während die Bilder des Wechsels laden, erscheint der große Kopf nicht. Bis zum Review am 2026-12-31
+  // blitzte er dann oben links auf.
+  const slow = { face: "gelb" };
+  const loading = await openApp({ version: null, face: "gelb", budget: slow, width: 412, height: 915 });
+  try {
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    await loading.page.route("**/wechsel-kopf*", async (r) => (await released, r.continue()));
+    slow.face = "rot";
+    const asked = loading.page.waitForRequest(/wechsel-kopf/);
+    await comeBack(loading.page);
+    await asked;
+    await loading.page.evaluate(() => (location.hash = "#/review"));
+    await loading.page.clock.runFor(100);
+    await tileOf(loading.page).waitFor({ state: "hidden" });
+    release();
+    await loading.page.waitForFunction((key) => localStorage.getItem(key) === "rot", FACE_KEY);
+    assert.equal(await turns(loading.page), 0, "ohne Kopf kein großer Kopf");
+    assert.deepEqual(loading.errors, []);
+  } finally {
+    await loading.context.close();
   }
 });
 
@@ -568,6 +602,18 @@ test("[flow:buddy-handy] Am Handy eine Sekunde auf „Übersicht“ halten start
     await page.clock.runFor(2000);
     assert.equal(await flights(page), 0, "der Browser scrollt");
     onBudget();
+
+    // Dreht jemand das Handy beim Halten, verschwindet der gehaltene Kopf. Bis zum Review am 2026-12-31 flog Buddy dann aus dem
+    // Kopf der Rail los, den niemand hielt.
+    await touch.down(place);
+    await prepared(page);
+    await page.clock.runFor(300);
+    await page.setViewportSize({ width: 915, height: 412 });
+    await page.clock.runFor(2000);
+    assert.equal(await flights(page), 0, "das Handy gedreht");
+    await touch.up();
+    await page.setViewportSize({ width: 412, height: 915 });
+    await go("/budget");
 
     // Beim Halten auf der Beschriftung öffnet sich kein Menü und nichts wird markiert. Der Kopf ist unruhig.
     await touch.down(place, 0.85);
@@ -662,8 +708,22 @@ test("[layout] Der große Kopf bleibt am Handy ganz im Bild, und Buddy startet u
       await turned(page, 1);
 
       const box = await tileOf(page).boundingBox();
+      if (width < 768) assert.ok(height - box.y - box.height >= 34, `${what}: die Safe-Area liegt unter dem Kopf`);
       const touch = await finger(page);
       await touch.down(page.getByTestId("buddy-ort").filter({ visible: true }));
+      // Beim Halten weicht der Kopf dem Finger aus und bleibt im Bild. In der Rail hob er sich bis zum Review am 2026-12-31 oben hinaus.
+      const held = await tileOf(page).evaluate((el) => {
+        const [tremble] = el.getAnimations();
+        tremble.pause();
+        return Array.from({ length: 40 }, (_, i) => {
+          tremble.currentTime = i * 25;
+          const { left, top, right, bottom } = el.getBoundingClientRect();
+          return [left, top, right, bottom];
+        });
+      });
+      for (const [left, top, right, bottom] of held) {
+        assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height, `${what}: Kopf beim Halten bei ${[left, top, right, bottom].map(Math.round)}`);
+      }
       await page.clock.runFor(300);
       await prepared(page);
       await page.clock.runFor(800);

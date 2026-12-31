@@ -11,9 +11,9 @@ open Client.DesignSystem.Icons
 // Fünf Orte: Übersicht, Kassenbuch, Budget, Reports (budgeting-jjy6p) und Steckbrief (factsheets-rxszj, ADR 0116). Erfasst wird über „+ Buchung“ in Übersicht und Kassenbuch
 // (ledger-ea70s). Die Einstellungen liegen hinter dem Zahnrad.
 //   - unter 768 px: Leiste unten (Prototyp `nav`, `.nav`)
-//   Leiste und Rail tragen an der Übersicht Buddys Kopf statt des Hauses (design-system-jynde).
 //   - 768 bis 1023 px: schmale Rail links ohne Konten (Abweichung vom Prototyp, Roman 2026-11-11)
 //   - ab 1024 px: Seitenleiste links mit Marke, Orten, Konten und Einstellungen (Prototyp `sidebar`, `.side`)
+// Leiste und Rail tragen an der Übersicht Buddys Kopf statt des Hauses (design-system-jynde).
 
 /// Die Orte der Navigation. Spiegelt `Types.Place`, steht hier, weil das DS vor `Types.fs` kompiliert.
 type NavPage =
@@ -245,7 +245,6 @@ let private freeHead (face: BuddyFace.Face) (trigger: IReactProperty list) =
         prop.children [
             Html.img [
                 prop.src (BuddyFace.freeImage face)
-                prop.custom ("sizes", $"{BrandMark.freePx}px")
                 prop.alt ""
                 prop.draggable false
                 prop.className "block w-full h-full"
@@ -325,10 +324,9 @@ let private useHead () : HeadParts =
       Click =
         fun onClick event ->
             calm ()
-            // Eine Taste (`detail` 0) hat nie gehalten.
-            let releasedAfterStart = started.current && event.detail > 0.0
+            let navigates = BuddyFlight.clickNavigates started.current event.detail
             started.current <- false
-            if not releasedAfterStart then onClick () }
+            if navigates then onClick () }
 
 /// Die Marke der Seitenleiste mit Auslöser für die Maus. Ihr Gesicht zeigt den Budgetstatus.
 [<ReactComponent>]

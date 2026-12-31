@@ -61,6 +61,10 @@ let triggerTests =
             Expect.isFalse (BuddyFlight.pulledAway (100.0, 800.0) (110.0, 800.0)) "genau 10 px"
             Expect.isTrue (BuddyFlight.pulledAway (100.0, 800.0) (100.0, 789.0)) "11 px nach oben"
             Expect.isTrue (BuddyFlight.pulledAway (100.0, 800.0) (92.0, 808.0)) "schräg, je 8 px"
+        testCase "nur das Loslassen nach dem Start eines Flugs führt nicht zur Übersicht" <| fun () ->
+            Expect.isTrue (BuddyFlight.clickNavigates false 1.0) "ein Tipp"
+            Expect.isFalse (BuddyFlight.clickNavigates true 1.0) "Loslassen nach dem Start"
+            Expect.isTrue (BuddyFlight.clickNavigates true 0.0) "eine Taste nach dem Start"
     ]
 
 [<Tests>]

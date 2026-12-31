@@ -1,7 +1,6 @@
 // Der Wechsel von Buddys Gesicht in der Kachel (design-system-de2yr), aus der freigegebenen Skizze
-// design/skizzen/design-system-de2yr/gesichter.html, aus der Leiste am Handy nach design/skizzen/design-system-jynde/handy.html: Der
-// Kopf wächst aus der Kachel, blinzelt, tauscht das Gesicht, reagiert
-// kurz und schrumpft zurück. Der Client lädt dieses Modul und seine Bilder erst vor dem ersten Wechsel, es steht nicht im
+// design/skizzen/design-system-de2yr/gesichter.html, aus der Leiste am Handy nach design/skizzen/design-system-jynde/handy.html:
+// Der Kopf wächst aus der Kachel, blinzelt, tauscht das Gesicht, reagiert kurz und schrumpft zurück. Der Client lädt dieses Modul und seine Bilder erst vor dem ersten Wechsel, es steht nicht im
 // Precache (vite.config.js). Die Bilder schreibt scripts/brand-icons.mjs. Wann gewechselt wird, entscheidet F#
 // (BuddyFace.fs, BuddyFlight.fs).
 
@@ -38,6 +37,7 @@ export const turn = async (stage, tile, from, to, paint) => {
     if (!image.naturalWidth) image.src = url; // auch ein gescheitertes Bild lädt beim nächsten Wechsel neu
     return image.decode();
   }));
+  if (!tile.getClientRects().length) return; // beim Laden verschwunden, das neue Bild setzt BuddyFlight.fs
   const head = tile.querySelector("img"), figure = big(stage), runs = [];
   const r = tile.getBoundingClientRect(), x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
   const x1 = Math.max(x0, BIG / 2 + 10), y1 = y0 > innerHeight / 2 ? y0 - 64 : y0 + 44, small = r.width / BIG;

@@ -61,9 +61,14 @@ let holdStarts (pointerType: string) (trigger: Trigger) (allowed: bool) : bool =
 let pulledAway (startX: float, startY: float) (x: float, y: float) : bool =
     (x - startX) ** 2.0 + (y - startY) ** 2.0 > pullLimit ** 2.0
 
-/// Die Haltung `i` von 0 bis 24 des unruhigen Kopfs beim Halten: Maßstab und Drehung in Grad, wachsend. Unter dem Finger hebt
-/// er sich dabei, sonst verdeckt ihn der Daumen.
-let private tremblePose (trigger: Trigger) (i: int) =
+/// Führt der Klick zum Ziel? Nicht, wenn er das Loslassen nach dem Start eines Flugs ist. `detail` ist 0 bei einer Taste, die
+/// nie gehalten hat.
+let clickNavigates (startedFlight: bool) (detail: float) : bool = not startedFlight || detail = 0.0
+
+/// Die Haltung `i` von 0 bis 24 des unruhigen Kopfs beim Halten: Maßstab und Drehung in Grad, wachsend. Unter dem Finger weicht
+/// er dabei aus, sonst verdeckt ihn der Daumen: in der Leiste unten nach oben, in der Rail (`atTop`) nach rechts, dort ist
+/// über ihm kein Platz.
+let private tremblePose (trigger: Trigger) (atTop: bool) (i: int) =
     let u = float i / 24.0
     let k = u ** 2.0
     let turn = (if i % 2 = 1 then 7.0 else -7.0) * k
@@ -71,7 +76,8 @@ let private tremblePose (trigger: Trigger) (i: int) =
     | Rests -> createObj [ "transform" ==> $"scale({1.0 + 0.2 * k}) rotate({turn}deg)" ]
     | Presses ->
         let up = System.Math.Sin (System.Math.PI * min 1.0 (u * 1.02))
-        createObj [ "transform" ==> $"translateY({-34.0 * up}px) scale({1.0 + 0.5 * up}) rotate({turn}deg)" ]
+        let x, y = if atTop then 48.0 * up, 0.0 else 0.0, -34.0 * up
+        createObj [ "transform" ==> $"translate({x}px,{y}px) scale({1.0 + 0.5 * up}) rotate({turn}deg)" ]
 
 type private Drawer =
     abstract prepare: stage: HTMLElement -> JS.Promise<bool>
@@ -105,9 +111,11 @@ let private tiles () : HTMLElement list =
     let found = document.querySelectorAll $"[data-testid=\"{tileTestId}\"]"
     [ for i in 0 .. found.length - 1 -> found.[i] :?> HTMLElement ]
 
+let private isShown (tile: HTMLElement) : bool = unbox<int> (tile?getClientRects ())?length > 0
+
 /// Der Kopf, der gerade zu sehen ist. `None`, wenn die Leiste am Handy ausgeblendet ist oder die Seite keine Navigation hat.
 let private shownTile () : HTMLElement option =
-    tiles () |> List.tryFind (fun tile -> unbox<int> (tile?getClientRects ())?length > 0)
+    tiles () |> List.tryFind isShown
 
 /// Darf der Kopf den Wechsel zeigen? Wie beim Flug, nur ohne die Sperre.
 let private animatedNow () : bool = allowed (shownTile ()).IsSome (reducedMotion ()) false
@@ -218,8 +226,9 @@ let hold (pointerType: string) (trigger: Trigger) (tile: HTMLElement) (onStart: 
     if not (holdStarts pointerType trigger (allowedNow ())) then
         None
     else
+        let atTop = tile.getBoundingClientRect().top < window.innerHeight / 2.0
         let tremble: obj =
-            tile?animate (Array.init 25 (tremblePose trigger), createObj [ "duration" ==> holdMs; "fill" ==> "forwards" ])
+            tile?animate (Array.init 25 (tremblePose trigger atTop), createObj [ "duration" ==> holdMs; "fill" ==> "forwards" ])
         let holding = ref true
         let stop () =
             holding.Value <- false
@@ -237,7 +246,8 @@ let hold (pointerType: string) (trigger: Trigger) (tile: HTMLElement) (onStart: 
             if holding.Value then
                 stop ()
                 match ready with
-                | Some (stage, drawer) when allowedNow () ->
+                // Nach einem Wechsel der Breite ist ein anderer Kopf zu sehen als der gehaltene.
+                | Some (stage, drawer) when allowedNow () && isShown tile ->
                     onStart ()
                     do! fly stage drawer "runde" |> Async.Ignore
                 | _ -> ()
