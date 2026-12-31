@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 20:15 -- Batch started: [banking-import-nqgt0]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
+**Parallel:** scoped, Roman nannte banking-import-x8aj9, banking-import-khyrs und banking-import-nqgt0; letzte der drei, die ersten zwei sind fertig
+
+---
+
 ## 2026-12-31 20:15 -- Modeling / Promoted: banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
 
 **Type:** Modeling / Promote

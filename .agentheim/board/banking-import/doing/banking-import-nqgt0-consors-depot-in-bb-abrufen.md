@@ -1,7 +1,7 @@
 ---
 id: banking-import-nqgt0
 title: "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-12-31
