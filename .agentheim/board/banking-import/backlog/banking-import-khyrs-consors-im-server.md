@@ -32,6 +32,7 @@ Einstellungen, Endpoints und Abruflauf für Consors nach ADR 0126 Punkte 3 bis 7
 - [ ] Reihenfolge ING, Consors, Comdirect. Ein Lauf nur mit Consors ist möglich. Sitzung und Verlauf tragen Consors je Lauf.
 - [ ] Dieselbe Depotnummer bei zwei Banken geht, ein Depot der ING nimmt nie einen Bestand von Consors und umgekehrt.
 - [ ] Fehlertexte des MT535-Lesers nennen die Bank, von der das Dokument kommt.
+- [ ] BBs Leser für Consors unterscheidet an den Vertragsdateien TAN nötig, TAN abgelehnt, PIN abgelehnt und Erfolg (`FintsSidecarContractTests`).
 - [ ] Je neuem Endpoint eine Zeile in `RemotingEndpointNegativeTests`, Fixtures in `scripts/*.test.mjs` mitgezogen.
 - [ ] READMEs von `banking-import` und `ledger` nachgezogen.
 
@@ -43,6 +44,8 @@ Einstellungen, Endpoints und Abruflauf für Consors nach ADR 0126 Punkte 3 bis 7
 - `tanRequired` ohne 9xxx bei `stage` `tan`: TAN nötig. Mit 9xxx dort: TAN abgelehnt. Ohne `tanRequired` und 9xxx bei `sync`, `init` oder `tan`: Anmeldung abgelehnt.
   `loginRejectionCodes` kennt die Stufe `tan` noch nicht.
 - Das Consors-Depot kommt mit `iban` `null`, `judgeAccounts` verlangt eine IBAN. Consors braucht einen eigenen Leser.
-- Antwortet die Bank auf HKWPD selbst mit 0030, kommt `depotFound` `true` mit null Teilen und 0030 in `order` (nie beobachtet, bei der ING ebenso). BB darf das nicht als
-  leeren Bestand ins Kassenbuch schreiben.
+- Lehnt die Bank HKWPD ab, ist `depotFound` `false` und die 9xxx steht in `order`: erst `order` lesen, dann `depotFound`. Verlangt sie für HKWPD selbst eine TAN, ist es
+  `bank-dialog-failed`.
+- Der Sidecar arbeitet Aufrufe beider Banken nacheinander ab (Sperre in `app.py`). Hängt Consors, wartet ein Aufruf der ING mit; BB gibt nach 5 Minuten auf.
+- Der Kommentar zu `Stage` in `FintsSidecarClient.fs` nennt die Stufe `tan` noch nicht.
 - Die TAN muss 4 bis 9 Ziffern haben, sonst 400. BB prüft das vor dem Aufruf mit einem eigenen Satz.
