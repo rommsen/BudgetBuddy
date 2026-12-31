@@ -4,7 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-30. Zuletzt deployt am 2026-12-30 14:40 auf Romans Auftrag (Stand de739bd7, Code wie b48061de, über
+Zuletzt aktualisiert: 2026-12-31. Zuletzt deployt am 2026-12-31 10:05 auf Romans Auftrag (Stand ae656651, über `scripts/deploy.sh`, Sweeps
+64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): budgeting-xzcnk und ledger-s7chc samt Review-Fixes. Messzeilen
+gesichert (48 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1003.log`), alle Container healthy, Egress des Sidecars nur
+fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:40 auf Romans Auftrag (Stand de739bd7, Code wie b48061de, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung): der Satz „Neu laden verwirft die offene Eingabe.“ im Durchgehen.
 Keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion`
 liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:13 auf Romans Auftrag (Stand 8be44a76, Code wie ecaddf02, über
@@ -74,6 +77,13 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-31 (Decken ins Minus und „Regeln“ im Kopf, deployt um 10:05):** Auftrag Roman, zwei Tasks nacheinander, beide PASS im ersten
+  Anlauf: budgeting-xzcnk (überzogene Kategorien zusammen decken bei jedem Stand von Zu verteilen, negativer Rest rot, 47068f4a) und
+  ledger-s7chc („Regeln“ im Kopf des Kassenbuchs wie „Abrufen“ daneben, 62ba1950). Nach jeder Task ein Review-Lauf, nichts Kritisches.
+  Endstand ae656651: VERIFY: PASS (dotnet 7962, node 600), Sweeps 64/64. Ein Gate-Lauf war rot, weil der Rechner mitten im Lauf in den
+  Ruhezustand ging, seitdem lief das Gate mit `caffeinate -ims`. Prüfliste: Gruppe 93 mit drei Punkten.
+  **Nächster Schritt:** Roman sieht die Gruppen 92 und 93 durch. Im Backlog liegen nur die Kann-Sammlungen und banking-import-krjey
+  (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 - **2026-12-30 (Antworten aus der Prüfliste gebaut, deployt um 14:13):** Auftrag Roman, fünf Tasks in drei Wellen, alles auf `main`:
   budgeting-kr517 (heutige Kategorienamen in der Historie, „überzogen“, Bericht nach Targets anwenden, 480fd950), design-system-wvcej (Hover
   in den Auswahllisten sichtbar, aa5a572e), ledger-y73w7 (Kassenbuch: Ablehnung rot, Abbruch gelb und „unklar“ an einer Buchung, aed113db),
