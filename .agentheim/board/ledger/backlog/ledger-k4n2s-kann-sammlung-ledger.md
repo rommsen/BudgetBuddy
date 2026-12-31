@@ -91,6 +91,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 47. Die Aufzählung `orderTests` (`LedgerBrokenCallClientTests.fs`) prüft Meldung und Hinweis an der Buchung mit ODER: Verschwindet nur einer zu früh, bleibt sie grün. Beide Orte getrennt gegen das Orakel prüfen (Review ledger-v8ejy).
 48. „Diese Buchung steht schon im Kassenbuch“ kommt auch, wenn die Buchung unter dieser Id inzwischen gelöscht oder verworfen ist (`addLedgerBooking`): Abbruch, Buchung kam an, wird gelöscht, dasselbe offene Formular geht erneut hinaus. Bucht nichts doppelt, der Hinweis hilft auch dann. Eigener Satz bei gesetztem `Removal` (Review ledger-v8ejy).
 49. Ist beim Eintreffen derselben Ablehnung kein Formular mehr offen (`model.Capture = None`), nennt die Meldung trotzdem „das Formular schließen und neu öffnen“. Dort nur den Titel zeigen (Review ledger-v8ejy).
+50. „Regeln“ und zurück prüft der `[scroll]`-Test in `scripts/regeln-tab.test.mjs` nur bei 1440 px. Der Symbolknopf am Handy ruft `showRules` in einem eigenen Zweig auf, ein Verlust des Scrollstands dort fiele nicht auf. Denselben Test auch bei 412 px laufen lassen, rund 30 s mehr (Review ledger-s7chc).
 
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
