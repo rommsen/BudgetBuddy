@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 14:23 -- Modeling / Captured: design-system-jynde - "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Buddy auch unter 1024 px, mit allen Funktionen. Der Kopf ersetzt das Haus-Symbol in der Leiste unten (Entscheidung Roman). Backlog, bis die Skizze freigegeben ist.
+
+---
+
 ## 2026-12-31 13:57 -- Work session ended
 
 **Type:** Work / Session end
