@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 22:09 -- Review-Lauf: banking-import-nqgt0
+
+**Type:** Review / Review-Lauf
+**Bereich:** 9138861e..dfbdc95f (banking-import-nqgt0)
+**Agents:** review-frontend, review-design, review-tests, review-complexity (review-backend entfiel, kein Server-Code)
+**Funde:** 36 in den Berichten, zwei doppelt: behoben 26, Kann-Sammlung 6 (banking-import 16, 17, 19 und Ergänzung an 13, design-system 2), Rückfrage 1, verworfen 1, Ticket 0
+**Commits:** a3cdc9fb, ac318842, 152b5598
+**Echte Fehler:** Ein Häkchen während „Depot speichern“ ging still verloren (auch bei den Depots der ING), eine getippte TAN überlebte den Seitenwechsel, „Consors braucht eine TAN“ blieb auf einer inzwischen geöffneten Übersicht stehen, das Speichern einer Karte schloss ein fremdes Formular, der Fokus fiel nach einer abgelehnten TAN weg, ein Browser-Test hatte ein Wettrennen. Je ein Test
+**Rückfrage:** Soll die Karte Consors ohne gewähltes Depot „Eingerichtet“ zeigen (Prüfliste, Gruppe 96)
+**Verworfen:** Enter im TAN-Feld meldet an (jede TAN ist ein Anmeldeversuch, ein halb getippter Code ab vier Ziffern ginge sonst hinaus)
+**Gegenprobe:** 14 Mutanten, alle rot
+**Verifikation:** VERIFY: PASS auf 152b5598 (.worktrees/.results/nqgt0-endstand.gate.log, dotnet 8176, node 607), Sweeps 64/64 auf demselben Stand
+
+---
+
 ## 2026-12-31 21:35 -- Task verified and completed: banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
 
 **Type:** Work / Task completion
