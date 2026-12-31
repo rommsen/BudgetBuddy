@@ -4,6 +4,7 @@ import unittest
 
 import app
 import bank
+from consors import ConsorsBank
 from tests.helpers import FakeFactory, RunningSidecar, accounts_body, load_contract, statements_body
 
 
@@ -43,6 +44,8 @@ class ProductIdMissingTests(unittest.TestCase):
         for missing in (None, ""):
             with self.subTest(missing=missing), self.assertRaises(ValueError):
                 bank.FintsBank(url=bank.ING_URL, blz=bank.ING_BLZ, product_id=missing)
+            with self.subTest(consors=missing), self.assertRaises(ValueError):
+                ConsorsBank(missing)
 
 
 if __name__ == "__main__":

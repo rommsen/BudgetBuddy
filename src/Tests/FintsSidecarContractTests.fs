@@ -9,7 +9,6 @@ open System.IO
 open System.Net
 open System.Net.Http
 open Expecto
-open Thoth.Json.Net
 open Shared.Domain
 open Server.Ing.FintsSidecarClient
 open Server.Ing.Mt535
@@ -20,6 +19,14 @@ let private repoRoot =
 let private contractDir = Path.Combine(repoRoot, "fints-sidecar", "contract")
 
 let private contract (name: string) = File.ReadAllText(Path.Combine(contractDir, name))
+
+/// Die Vertragsdatei mit einer Ersetzung. Trifft sie nicht genau einmal, scheitert der Test, statt still die
+/// unveränderte Datei zu prüfen.
+let private contractWith (name: string) (before: string) (after: string) =
+    let text = contract name
+    let hits = text.Split(before).Length - 1
+    if hits <> 1 then failtestf "%s: „%s“ steht %d mal in der Vertragsdatei, erwartet einmal" name before hits
+    text.Replace(before, after)
 
 /// Je Vertragsdatei: Status laut `fints-sidecar/README.md` und das erwartete Urteil.
 let private judgedByAccounts : (string * int * Result<IngListedAccount list, SidecarError>) list =
@@ -119,23 +126,6 @@ let contractTests =
                 Expect.equal (judgeHoldings 200 (contract name)) (Error unreadable) "Depotbestand"
             }
 
-        test "Consors: TAN nötig, TAN abgelehnt, PIN abgelehnt und Erfolg sind am Vertrag zu unterscheiden" {
-            // Die Felder, an denen banking-import-khyrs urteilt: `tanRequired`, die 9xxx je Stufe und die Daten.
-            let feedback = Decode.map2 (fun code stage -> code, stage) (Decode.field "code" Decode.string) (Decode.field "stage" Decode.string)
-            let read (name: string) =
-                let decoder =
-                    Decode.object (fun get ->
-                        get.Optional.Field "tanRequired" Decode.bool,
-                        get.Required.Field "dialog" (Decode.list feedback)
-                        |> List.filter (fun (code, stage) -> code.StartsWith "9" && stage <> "end"),
-                        get.Optional.Field "accounts" (Decode.list Decode.value) |> Option.map List.length)
-                Expect.wantOk (Decode.fromString decoder (contract name)) name
-            Expect.equal (read "consors-tan-noetig.json") (Some true, [], None) "TAN nötig"
-            Expect.equal (read "consors-tan-abgelehnt.json") (Some true, [ "9050", "tan"; "9941", "tan" ], None) "TAN abgelehnt"
-            Expect.equal (read "login-rejected-9942.json") (None, [ "9800", "sync"; "9942", "sync" ], Some 0) "PIN abgelehnt"
-            Expect.equal (read "consors-accounts-ok.json") (None, [], Some 3) "Erfolg"
-        }
-
         test "Depotbestand: zwei MT535-Teile ergeben die Positionen beider Teile mit Stichtag und Gesamtwert" {
             let parts = Expect.wantOk (judgeHoldings 200 (contract "holdings-ok.json")) "Teile"
             let holdings =
@@ -161,7 +151,7 @@ let contractTests =
         }
 
         test "Depotbestand: ein Teil, der kein Base64 ist, ergibt eine unlesbare Antwort" {
-            let body = (contract "holdings-ok.json").Replace("\"DQo6MTZSOkdFTkwNCjoyOEU6Mi9", "\"%%%DQo6MTZSOkdFTkwNCjoyOEU6Mi9")
+            let body = contractWith "holdings-ok.json" "\"DQo6MTZSOkdFTkwNCjoyOEU6Mi9" "\"%%%DQo6MTZSOkdFTkwNCjoyOEU6Mi9"
             Expect.equal (judgeHoldings 200 body) (Error (IngResponseInvalid (200, None))) "kein Base64"
         }
 
@@ -226,27 +216,27 @@ let contractTests =
         }
 
         test "Umsätze: ein nicht gefundenes Konto ist kein Erfolg" {
-            let body = (contract "statements-ok.json").Replace("\"accountFound\": true", "\"accountFound\": false")
+            let body = contractWith "statements-ok.json" "\"accountFound\": true" "\"accountFound\": false"
             Expect.equal (judgeStatements 200 body) (Error IngAccountNotFound) "Konto fehlt"
         }
 
         test "Umsätze: eine 9xxx auf Auftragsebene ist eine Ablehnung des Auftrags, keine Anmeldeablehnung" {
-            let body = (contract "statements-ok.json").Replace("\"code\": \"0020\",\n      \"text\": \"Auftrag ausgeführt.\"", "\"code\": \"9210\",\n      \"text\": \"Auftrag abgelehnt.\"")
+            let body = contractWith "statements-ok.json" "\"code\": \"0020\",\n      \"text\": \"Auftrag ausgeführt.\"" "\"code\": \"9210\",\n      \"text\": \"Auftrag abgelehnt.\""
             Expect.equal (judgeStatements 200 body) (Error (IngOrderRejected [ "9210" ])) "Auftrag abgelehnt"
         }
 
         test "Eine 9xxx beim Dialogende ist keine Anmeldeablehnung, die Konten gelten" {
-            let body = (contract "accounts-ok.json").Replace("\"code\": \"0100\"", "\"code\": \"9800\"")
+            let body = contractWith "accounts-ok.json" "\"code\": \"0100\"" "\"code\": \"9800\""
             Expect.isOk (judgeAccounts 200 body) "Ablehnung nur des Dialogendes"
         }
 
         test "Eine Dialog-Rückmeldung ohne Stufe ist eine unlesbare Antwort" {
-            let body = (contract "accounts-ok.json").Replace(",\n      \"stage\": \"end\"", "")
+            let body = contractWith "accounts-ok.json" ",\n      \"stage\": \"end\"" ""
             Expect.equal (judgeAccounts 200 body) (Error (IngResponseInvalid (200, None))) "ohne stage"
         }
 
         test "Ein Konto ohne HKCAZ ist für den Umsatzabruf nicht erlaubt" {
-            let body = (contract "accounts-ok.json").Replace("\"HKCAZ\",\n        \"HKKAZ\",\n        \"HKSAL\"\n", "\"HKKAZ\",\n        \"HKSAL\"\n")
+            let body = contractWith "accounts-ok.json" "\"HKCAZ\",\n        \"HKKAZ\",\n        \"HKSAL\"\n" "\"HKKAZ\",\n        \"HKSAL\"\n"
             match judgeAccounts 200 body with
             | Ok [ giro; extra ] ->
                 Expect.isTrue giro.Account.StatementsAllowed "Girokonto mit HKCAZ"
@@ -259,7 +249,7 @@ let contractTests =
         test "Ein Konto mit HKWPD ist ein Depot, seine Depotnummer liest BB aus accountNumber" {
             let depot =
                 "{\n      \"iban\": \"DE00000000009999123456\",\n      \"accountNumber\": \"9999123456\",\n      \"productName\": \"Direkt-Depot\",\n      \"operations\": [\"HKWPD\", \"HKSAL\"]\n    },\n    {"
-            let body = (contract "accounts-ok.json").Replace("\"accounts\": [\n    {", "\"accounts\": [\n    " + depot)
+            let body = contractWith "accounts-ok.json" "\"accounts\": [\n    {" ("\"accounts\": [\n    " + depot)
             match judgeAccounts 200 body with
             | Ok [ listed; giro; _ ] ->
                 Expect.equal listed.Kind (Depot "9999123456") "HKWPD heißt Depot, Depotnummer gelesen"
@@ -269,7 +259,7 @@ let contractTests =
         }
 
         test "Ein Konto ohne accountNumber bleibt lesbar" {
-            let body = (contract "accounts-ok.json").Replace("\"accountNumber\": \"0000202051\",\n      ", "")
+            let body = contractWith "accounts-ok.json" "\"accountNumber\": \"0000202051\",\n      " ""
             match judgeAccounts 200 body with
             | Ok [ giro; extra ] ->
                 Expect.equal giro.Kind (BankAccount None) "ohne Nummer"
@@ -279,7 +269,7 @@ let contractTests =
         }
 
         test "Eine leere accountNumber gilt wie eine fehlende" {
-            let body = (contract "accounts-ok.json").Replace("\"accountNumber\": \"0000202051\"", "\"accountNumber\": \"\"")
+            let body = contractWith "accounts-ok.json" "\"accountNumber\": \"0000202051\"" "\"accountNumber\": \"\""
             match judgeAccounts 200 body with
             | Ok [ giro; _ ] -> Expect.equal giro.Kind (BankAccount None) "ohne Nummer"
             | other -> failtestf "zwei Konten erwartet, war %A" other

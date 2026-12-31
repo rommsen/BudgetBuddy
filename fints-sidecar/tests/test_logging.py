@@ -85,28 +85,30 @@ class SecretsNotLoggedTests(LoggingStateMixin, unittest.TestCase):
         self.restore_logging_state()
 
     def _scenarios(self):
-        yield "accounts-ok", ChattyBank(), "/v1/accounts", accounts_body()
-        yield "statements-ok", ChattyBank(), "/v1/statements", statements_body()
-        yield "rejected", ChattyBank(accounts_result=AccountsResult(dialog=REJECTED_9942, order=())), "/v1/accounts", accounts_body()
-        yield "rejected-statements", ChattyBank(statements_result=StatementsResult(dialog=REJECTED_9942, order=())), "/v1/statements", statements_body()
-        yield "502", ChattyBank(error=BankUnreachable()), "/v1/statements", statements_body()
-        yield "502-dialog", ChattyBank(error=BankDialogFailed(["3060"])), "/v1/accounts", accounts_body()
-        yield "500", ChattyBank(error=RuntimeError(" ".join(SECRETS))), "/v1/statements", statements_body()
-        yield "400", ChattyBank(), "/v1/statements", statements_body(pin="1234", url=TEST_IBAN, extra=TEST_USER)
-        yield "400-iban", ChattyBank(), "/v1/statements", statements_body(iban=TEST_IBAN + "?" + TEST_PIN)
-        yield "holdings-ok", ChattyBank(), "/v1/holdings", holdings_body()
-        yield "holdings-rejected", ChattyBank(holdings_result=HoldingsResult(dialog=REJECTED_9942, order=())), "/v1/holdings", holdings_body()
-        yield "holdings-502", ChattyBank(error=BankUnreachable()), "/v1/holdings", holdings_body()
-        yield "holdings-500", ChattyBank(error=RuntimeError(" ".join(SECRETS))), "/v1/holdings", holdings_body()
-        yield "holdings-400", ChattyBank(), "/v1/holdings", holdings_body(depotNumber=TEST_DEPOT + "?" + TEST_ISIN, isin=TEST_ISIN)
+        yield "accounts-ok", 200, ChattyBank(), "/v1/accounts", accounts_body()
+        yield "statements-ok", 200, ChattyBank(), "/v1/statements", statements_body()
+        yield "rejected", 200, ChattyBank(accounts_result=AccountsResult(dialog=REJECTED_9942, order=())), "/v1/accounts", accounts_body()
+        yield "rejected-statements", 200, ChattyBank(statements_result=StatementsResult(dialog=REJECTED_9942, order=())), "/v1/statements", statements_body()
+        yield "502", 502, ChattyBank(error=BankUnreachable()), "/v1/statements", statements_body()
+        yield "502-dialog", 502, ChattyBank(error=BankDialogFailed(["3060"])), "/v1/accounts", accounts_body()
+        yield "500", 500, ChattyBank(error=RuntimeError(" ".join(SECRETS))), "/v1/statements", statements_body()
+        yield "400", 400, ChattyBank(), "/v1/statements", statements_body(pin="1234", url=TEST_IBAN, extra=TEST_USER)
+        yield "400-iban", 400, ChattyBank(), "/v1/statements", statements_body(iban=TEST_IBAN + "?" + TEST_PIN)
+        yield "holdings-ok", 200, ChattyBank(), "/v1/holdings", holdings_body()
+        yield "holdings-rejected", 200, ChattyBank(holdings_result=HoldingsResult(dialog=REJECTED_9942, order=())), "/v1/holdings", holdings_body()
+        yield "holdings-502", 502, ChattyBank(error=BankUnreachable()), "/v1/holdings", holdings_body()
+        yield "holdings-500", 500, ChattyBank(error=RuntimeError(" ".join(SECRETS))), "/v1/holdings", holdings_body()
+        yield "holdings-400", 400, ChattyBank(), "/v1/holdings", holdings_body(depotNumber=TEST_DEPOT + "?" + TEST_ISIN, isin=TEST_ISIN)
 
     def test_no_secret_in_any_log_record_or_error_body(self):
         error_bodies = []
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            for name, fake, path, body in self._scenarios():
-                with RunningSidecar(FakeFactory(fake)) as sidecar:
+            for name, expected, fake, path, body in self._scenarios():
+                with self.subTest(name), RunningSidecar(FakeFactory(fake)) as sidecar:
                     status, _, text = sidecar.post(path + "?pin=" + TEST_PIN, body)
+                    # Ein Fall, der schon an der Anfrage scheitert, käme nie bis zur Bank und prüfte nichts.
+                    self.assertEqual(status, expected)
                     if status != 200:
                         error_bodies.append(text)
                     status, _, text = sidecar.post("/v1/accounts/" + TEST_IBAN, body)
@@ -114,7 +116,6 @@ class SecretsNotLoggedTests(LoggingStateMixin, unittest.TestCase):
                     sidecar.request("GET", "/v1/statements/" + TEST_IBAN + "?pin=" + TEST_PIN)
                     sidecar.get("/health")
 
-        self.assertGreaterEqual(len(error_bodies), 5)
         self.assertTrue(any(r.name == "sidecar" for r in self.capture.records), "Zeile je Anfrage fehlt")
         for record, rendered in zip(self.capture.records, self.capture.rendered):
             with self.subTest(record=record.name):

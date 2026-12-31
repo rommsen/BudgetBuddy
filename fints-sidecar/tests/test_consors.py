@@ -46,6 +46,7 @@ class ConsorsTestCase(unittest.TestCase):
 
 class WithoutTanTests(ConsorsTestCase):
     def test_accounts_come_from_the_upd_with_the_depot_that_has_no_iban(self):
+        # `operations` trug früher je Konto auch "None": python-fints füllt die Liste mit leeren Einträgen auf.
         result = self.accounts(Consors(login="3076"))
         self.assertEqual([(a.iban, a.account_number, a.product_name, a.operations) for a in result.accounts],
                          [(TEST_IBAN, "0000202051", "Verrechnungskonto", ("HKKAZ", "HKSAL")),
@@ -62,9 +63,16 @@ class WithoutTanTests(ConsorsTestCase):
         self.assertEqual(self.sent(), BEFORE_LOGIN + ["HKIDN", "HKWPD", "HKEND"])
         request = self.wire.requests()[5]
         self.assertEqual(request.find_segment_first("HKWPD").header.version, 6)
-        self.assertEqual(request.find_segment_first("HKWPD").account.account_number, TEST_DEPOT)
+        account = request.find_segment_first("HKWPD").account
+        self.assertEqual((account.account_number, account.bank_identifier.country_identifier,
+                          account.bank_identifier.bank_code), (TEST_DEPOT, "280", "76030080"))
         self.assertIsNone(request.find_segment_first("HKTAN"))
         self.assertEqual([f.code for f in result.order], ["0010", "0020"])
+
+    def test_an_empty_depot_is_found_without_parts(self):
+        result = self.holdings(Consors(holdings="0020"))
+        self.assertTrue(result.depot_found)
+        self.assertEqual(result.parts, ())
 
     def test_a_number_without_hkwpd_is_no_depot(self):
         for number in (OTHER_DEPOT, "4711"):
@@ -212,6 +220,17 @@ class FailureTests(ConsorsTestCase):
         with self.assertRaises(BankDialogFailed) as caught:
             self.holdings(Consors(holdings="0030"))
         self.assertIn("0030", caught.exception.codes)
+
+    def test_a_rejected_dialog_end_keeps_the_data(self):
+        # Auf 9010 und 9942 wirft python-fints, auf 9800 nicht.
+        for code in ("9800", "9010", "9942"):
+            with self.subTest(code=code):
+                accounts = self.accounts(Consors(data_end=code))
+                self.assertEqual(len(accounts.accounts), 3)
+                self.assertIn((code, "end"), [(f.code, f.stage) for f in accounts.dialog])
+                holdings = self.holdings(Consors(data_end=code))
+                self.assertTrue(holdings.depot_found)
+                self.assertEqual(holdings.parts, (MT535_PART_1,))
 
     def test_a_connection_lost_at_the_dialog_end_keeps_the_data(self):
         # Alles ist da, nur das Abmelden scheitert. Ein Fehler kostete Roman eine neue TAN.

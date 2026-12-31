@@ -178,8 +178,8 @@ def ing_answer(request):
 class Consors:
     """Eine nachgestellte Consorsbank. Codes und Reihenfolge wie im Live-Befund (README `banking-import`), Konten
     erfunden. `login` ist der Code auf den Login, `at` das Segment, an dem er hängt, `tan` der Ausgang der TAN.
-    `sync_end` ist ein Code auf das Ende der Synchronisierung statt der 0100; beobachtet wurde das nie. `holdings` ist
-    ein Code auf den Depotabruf anstelle des Bestands.
+    `sync_end` ist ein Code auf das Ende der Synchronisierung statt der 0100; beobachtet wurde das nie. `data_end`
+    dasselbe für das Ende des Dialogs mit den Daten. `holdings` ist ein Code auf den Depotabruf anstelle des Bestands.
 
     `fail` nennt Nachrichten (`message_name`), auf die statt einer Antwort ein Zeitlimit abläuft.
     """
@@ -191,6 +191,7 @@ class Consors:
     methods: str = "900:901"
     anonymous_ok: bool = True
     sync_end: str = ""
+    data_end: str = ""
     holdings: str = ""
     fail: tuple[str, ...] = ()
 
@@ -225,11 +226,11 @@ class Consors:
             return [OK, b"HIRMS:%d:2:" + reference(request, "HKWPD") + b"+0020::Auftrag ausgefuehrt.'",
                     holdings_segment(request, MT535_PART_1)]
         assert name == "HKEND", f"unerwartete Nachricht: {name}"
-        # Nur das Ende der Synchronisierung trägt das Einschritt-Verfahren, der anonyme Dialog hat keine Signatur.
+        # Die Synchronisierung trägt das Einschritt-Verfahren, der Dialog mit den Daten 901, der anonyme keine Signatur.
         signature = first("HNSHK")
-        if self.sync_end and signature is not None and signature.security_function == "999":
-            return [b"HIRMG:%d:2+" + self.sync_end.encode() + b"::Erfundener Testtext.'"]
-        return [END]
+        ends = {"999": self.sync_end, "901": self.data_end}
+        code = ends.get(signature.security_function) if signature is not None else None
+        return [b"HIRMG:%d:2+" + code.encode() + b"::Erfundener Testtext.'"] if code else [END]
 
 
 def message_name(request) -> str:
