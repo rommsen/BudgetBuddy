@@ -257,17 +257,15 @@ let private entryActionTests =
                 let answered = run [ Reloaded (entered.MonthGeneration, Ok month) ] entered
                 Expect.equal (answered.Explanation, answered.EntryAction) (None, None) name
 
-        testCase "Reicht Zu verteilen nach dem frischen Lesen nicht mehr, steht die Erklärung mit den Ursachen, ohne Knopf zum Decken" <| fun () ->
-            let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered; FrameLoaded (Ok frame) ] overspentLeft
-            let answered = run [ Reloaded (entered.MonthGeneration, Ok (overspentNovember 22.53m)) ] entered
-            Expect.isSome answered.Explanation "offen"
-            Expect.isNone (buttonOf answered) "kein Knopf"
-            Expect.equal
-                (Overspent.explanation november (overspentNovember 22.53m) |> List.collect (fun s -> s.Causes) |> List.map (fun c -> c.Name))
-                [ "Lotto"; "Geschenke" ]
-                "die Ursachen stehen da"
-            let tapped, cmd = update (ExplanationMsg Overspent.Cover) answered
-            Expect.equal (tapped.CoverCalls, List.length cmd) (0, 0) "auch ein Auftrag geht nicht hinaus"
+        // budgeting-xzcnk
+        testCase "Reicht Zu verteilen nach dem frischen Lesen nicht mehr, steht die Erklärung trotzdem mit dem Knopf und deckt" <| fun () ->
+            for toBeBudgeted in [ 22.53m; 0m; -5m ] do
+                let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered; FrameLoaded (Ok frame) ] overspentLeft
+                let answered = run [ Reloaded (entered.MonthGeneration, Ok (overspentNovember toBeBudgeted)) ] entered
+                Expect.isSome answered.Explanation $"{toBeBudgeted}: offen"
+                Expect.equal (buttonOf answered) (Some "22,54 € aus Zu verteilen decken") $"{toBeBudgeted}: der Knopf"
+                let tapped, cmd = update (ExplanationMsg Overspent.Cover) answered
+                Expect.equal (tapped.CoverCalls, List.length cmd) (1, 1) $"{toBeBudgeted}: ein Auftrag"
     ]
 
 // ============================================

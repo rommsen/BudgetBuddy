@@ -68,6 +68,12 @@ let private planTests =
             let plan = planOk month (request FromToBeBudgeted [ lineOf a.Id 30000L ])
             Expect.equal (plan.Lines |> List.map (fun l -> l.NewAssigned)) [ eur 130000L ] "neu = alt + Betrag"
         }
+        // budgeting-xzcnk: „decken“ darf Zu verteilen ins Minus bringen.
+        test "Aus Zu verteilen darf der Auftrag mehr nehmen, als dort steht" {
+            for toBeBudgeted in [ 10000L; 0L; -5000L ] do
+                let plan = planOk { month with ToBeBudgeted = eur toBeBudgeted } (request FromToBeBudgeted [ lineOf a.Id 6400L; lineOf b.Id 16140L ])
+                Expect.equal (plan.Lines |> List.map (fun l -> l.NewAssigned)) [ eur 106400L; eur 36140L ] $"{toBeBudgeted}: ganze Beträge"
+        }
         test "Mehr als das Zugewiesen ist erlaubt, ein Riegel gegen Verfügbar unter 0 fehlt bewusst" {
             let plan = planOk month (request ToToBeBudgeted [ lineOf b.Id 50000L ])
             Expect.equal (plan.Lines |> List.map (fun l -> l.NewAssigned)) [ eur -30000L ] "negativ, kein Fehler"

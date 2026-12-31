@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 09:02 -- Task verified and completed: budgeting-xzcnk - "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist"
+
+**Type:** Work / Task completion
+**Task:** budgeting-xzcnk - "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist"
+**Summary:** Überzogene Kategorien lassen sich bei jedem Stand von Zu verteilen zusammen decken, immer über die ganze Summe. Eintrag und Knopf stehen auch, wenn Zu verteilen dadurch ins Minus geht, der negative Rest steht in Rot.
+**Duration:** rund 18m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 11
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
 ## 2026-12-31 08:54 -- Modeling / Captured: ledger-s7chc - "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)"
 
 **Type:** Modeling / Capture

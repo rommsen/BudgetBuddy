@@ -182,15 +182,35 @@ let private coverTests =
             | Some plan ->
                 Expect.equal (plan.Lines |> List.map (fun l -> l.CategoryId, l.Amount)) [ food.Id, eur 58m; pocket.Id, eur 5m ] "Zeilen"
                 Expect.equal (coverButtonText plan) "63,00 € aus Zu verteilen decken" "Knopf"
-                Expect.equal (coverAfterText plan) "deckt 2 Kategorien, Zu verteilen danach 15,70 €" "Zeile darunter"
+                Expect.equal (coverAfter plan) { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = "15,70 €"; IsNegative = false } "Zeile darunter"
             | None -> failtest "decken erwartet"
 
         testCase "Genau so viel Zu verteilen wie überzogen: decken steht, danach 0" <| fun () ->
             let exact = { decemberBoth with ToBeBudgeted = eur 63m }
-            Expect.equal (coverPlan exact |> Option.map (fun p -> p.After)) (Some (eur 0m)) "danach 0"
+            Expect.equal
+                (coverPlan exact |> Option.map coverAfter)
+                (Some { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = "0,00 €"; IsNegative = false })
+                "danach 0, nicht negativ"
 
-        testCase "Zu wenig Zu verteilen: kein decken, kein Teildecken" <| fun () ->
-            Expect.isNone (coverPlan { decemberBoth with ToBeBudgeted = eur 62.99m }) "62,99 € reichen nicht"
+        // budgeting-xzcnk
+        testCase "Zu wenig Zu verteilen: gedeckt wird trotzdem die ganze Summe, der Rest steht mit Minus" <| fun () ->
+            let full = coverPlan decemberBoth |> Option.map (fun p -> p.Lines, coverButtonText p)
+            Expect.isSome full "Vergleich mit genug Zu verteilen"
+            for toBeBudgeted, rest in [ 62.99m, "-0,01 €"; 10m, "-53,00 €"; 0m, "-63,00 €"; -5m, "-68,00 €" ] do
+                let plan = coverPlan { decemberBoth with ToBeBudgeted = eur toBeBudgeted }
+                Expect.equal (plan |> Option.map (fun p -> p.Lines, coverButtonText p)) full $"{toBeBudgeted}: dieselben Zeilen und derselbe Knopf, kein Teildecken"
+                Expect.equal
+                    (plan |> Option.map coverAfter)
+                    (Some { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = rest; IsNegative = true })
+                    $"{toBeBudgeted}: Zeile darunter"
+
+        // budgeting-xzcnk
+        testCase "Eine einzige überzogene Kategorie: decken steht auch bei zu wenig Zu verteilen" <| fun () ->
+            let one = monthWith december 1m (Some -5m) (Some 0m) [ clothes; pocket ]
+            Expect.equal
+                (coverPlan one |> Option.map (fun p -> coverButtonText p, coverAfter p))
+                (Some ("5,00 € aus Zu verteilen decken", { Text = "deckt 1 Kategorie, Zu verteilen danach"; Amount = "-4,00 €"; IsNegative = true }))
+                "Knopf und Zeile"
 
         testCase "Nur gelöschte überzogen oder keine Kategorie überzogen: kein decken" <| fun () ->
             let onlyDeleted =
@@ -279,8 +299,23 @@ let private runTests =
                 (None, [ Reread; LineAfterClose (CoverDone ("63,00 € in 2 Kategorien", false)) ])
                 "Meldung"
 
-        testCase "Ohne decken (zu wenig) oder im anderen Monat schickt decken nichts" <| fun () ->
-            Expect.equal (update (Some { decemberBoth with ToBeBudgeted = eur 10m }) 1 Cover opened |> snd) [] "zu wenig"
+        // budgeting-xzcnk
+        testCase "Reicht Zu verteilen nicht, schickt decken denselben Auftrag über die ganzen Fehlbeträge, Rückgängig nimmt ihn ganz zurück" <| fun () ->
+            let _, _, enough = sent ()
+            for toBeBudgeted in [ 10m; 0m; -5m ] do
+                let short = Some { decemberBoth with ToBeBudgeted = eur toBeBudgeted }
+                match update short 1 Cover opened with
+                | Some state, [ SendCover (1, month, request) ] ->
+                    Expect.equal (month, request) (december, enough) $"{toBeBudgeted}: ein Auftrag, ganze Fehlbeträge"
+                    let after = update short 2 (CoverAnswered (1, Ok written)) (Some state) |> fst
+                    match update short 2 UndoCover after with
+                    | _, [ SendUndo (2, run) ] ->
+                        Expect.equal ((undoRequest (Guid.NewGuid()) run |> snd).Lines) request.Lines $"{toBeBudgeted}: alle Zeilen zurück"
+                    | other -> failtest $"Rückgängig erwartet: {other}"
+                | other -> failtest $"Auftrag erwartet: {other}"
+
+        testCase "Ohne überzogene Kategorie der Liste oder im anderen Monat schickt decken nichts" <| fun () ->
+            Expect.equal (update (Some (monthWith december 500m (Some -152.91m) (Some 0m) [ clothes ])) 1 Cover opened |> snd) [] "keine überzogen"
             Expect.equal (update (Some { decemberBoth with Month = january }) 1 Cover opened |> snd) [] "anderer Monat"
     ]
 

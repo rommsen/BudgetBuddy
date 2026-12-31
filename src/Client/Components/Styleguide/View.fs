@@ -4271,7 +4271,9 @@ let private explanationParts (compact: bool) (suffix: string) =
           prop.className "flex flex-col gap-1.5"
           prop.children [
               Button.viewBlock { Button.defaultProps with Text = "63,00 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
-              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach 1.587,00 €"
+              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "1.587,00 €" false
+              // Dieselbe Zeile, wenn Zu verteilen durch das Decken ins Minus geht (budgeting-xzcnk).
+              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" true
           ]
       ]
       Explanation.sectionTitle "20,00 € aus Oktober abgezogen"
@@ -4282,7 +4284,7 @@ let private explanationParts (compact: bool) (suffix: string) =
 let private ExplanationDemo () =
     let isOpen, setOpen = React.useState false
     section "30. Erklärung (Explanation)" [
-        note "Die Erklärung zur Überziehung im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf: Überziehung erklären“). Ab 1024 px popover unter dem Knopf (420 px, surface-elevated, Rand border, Radius 12 px) mit popoverHead (Titel Display 17 px, ✕ 32 px); darunter in BottomSheet.view mit demselben Inhalt. Teile: sentence (13 px, am Handy 14 px), cause mit Wirkung (Betrag Rot und „›“) und ohne Wirkung (ohne „›“, etwa eine gelöschte Kategorie), sectionTitle (zweiter Abschnitt mit Linie), Hauptknopf Button.viewBlock in Primary, afterNote (12 px mittig). Vier Größen nach der Skizze (§7.14)."
+        note "Die Erklärung zur Überziehung im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf: Überziehung erklären“). Ab 1024 px popover unter dem Knopf (420 px, surface-elevated, Rand border, Radius 12 px) mit popoverHead (Titel Display 17 px, ✕ 32 px); darunter in BottomSheet.view mit demselben Inhalt. Teile: sentence (13 px, am Handy 14 px), cause mit Wirkung (Betrag Rot und „›“) und ohne Wirkung (ohne „›“, etwa eine gelöschte Kategorie), sectionTitle (zweiter Abschnitt mit Linie), Hauptknopf Button.viewBlock in Primary, afterNote (12 px mittig, ein negativer Betrag am Ende in Rot). Vier Größen nach der Skizze (§7.14)."
         subTitle "popover (ab 1024 px)"
         Html.div [
             prop.className "relative inline-block"

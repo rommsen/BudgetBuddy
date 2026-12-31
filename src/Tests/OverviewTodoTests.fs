@@ -41,7 +41,7 @@ let private entriesOf (questions: OpenQuestionView list) : LedgerEntryView list 
 
 let private targetsOf (list: Todo list) = list |> List.map (fun t -> t.Target)
 
-/// Zwei Kategorien im Minus, zusammen 22,54 €, und Zu verteilen deckt sie (budgeting-c6t9m).
+/// Zwei Kategorien im Minus, zusammen 22,54 €, bei 172,54 € Zu verteilen (budgeting-c6t9m).
 let private twoOverdrawn =
     monthOf 172.54m [ category foodId "Lotto" -6.40m None; category drugstoreId "Geschenke" -16.14m None ]
 
@@ -63,7 +63,7 @@ let todoTests =
 
         testCase "2: je Kategorie im Minus ein Eintrag mit dem Minus und Geld holen" <| fun () ->
             let month = monthOf 0m [ category foodId "Lebensmittel" -24.10m None; category drugstoreId "Drogerie" -0.10m None ]
-            match todos { inputs with Month = Some month } with
+            match todos { inputs with Month = Some month } |> List.filter (fun t -> t.Target <> TodoCoverAll) with
             | [ food; drugstore ] ->
                 Expect.equal food.Target (TodoCover foodId) "Ziel Lebensmittel"
                 Expect.equal food.Title "Lebensmittel ist überzogen" "Text"
@@ -94,11 +94,20 @@ let todoTests =
             let all = todos { inputs with Month = Some three }
             Expect.equal (all.Head.Target, all.Head.Title, all.Head.Detail) (TodoCoverAll, "3 Kategorien sind überzogen", "23,54 € aus Zu verteilen decken") "drei über zwei Gruppen"
 
-        testCase "Gemeinsam decken steht bei genau der Summe in Zu verteilen, ein Cent weniger und es fehlt" <| fun () ->
-            for toBeBudgeted, offered in [ 22.54m, true; 22.53m, false; 0m, false; -5m, false ] do
-                let targets = targetsOf (todos { inputs with Month = Some { twoOverdrawn with ToBeBudgeted = eur toBeBudgeted } })
-                Expect.equal (List.contains TodoCoverAll targets) offered $"{toBeBudgeted}"
-                Expect.containsAll targets [ TodoCover foodId; TodoCover drugstoreId ] $"{toBeBudgeted}: die einzelnen stehen"
+        // budgeting-xzcnk
+        testCase "Gemeinsam decken steht bei jedem Stand von Zu verteilen direkt vor den einzelnen, bei nur einer Kategorie nie" <| fun () ->
+            let one = monthOf 0m [ category foodId "Lotto" -6.40m None; category drugstoreId "Geschenke" 0m None ]
+            for toBeBudgeted, first, last in
+                [ 22.54m, [], [ TodoDistribute ]
+                  10m, [], [ TodoDistribute ]
+                  0m, [], []
+                  -5m, [ TodoBalance (eur -5m) ], [] ] do
+                let listed month = todos { inputs with Month = Some { month with ToBeBudgeted = eur toBeBudgeted } }
+                let all = listed twoOverdrawn
+                Expect.equal (targetsOf all) (first @ [ TodoCoverAll; TodoCover foodId; TodoCover drugstoreId ] @ last) $"{toBeBudgeted}: Reihenfolge"
+                let coverAll = all |> List.find (fun t -> t.Target = TodoCoverAll)
+                Expect.equal (coverAll.Title, coverAll.Detail) ("2 Kategorien sind überzogen", "22,54 € aus Zu verteilen decken") $"{toBeBudgeted}: Texte"
+                Expect.equal (targetsOf (listed one)) (first @ [ TodoCover foodId ] @ last) $"{toBeBudgeted}: nur eine"
 
         testCase "2: Verfügbar genau null ist nicht im Minus" <| fun () ->
             let month = monthOf 0m [ category foodId "Lebensmittel" 0m None; category drugstoreId "Drogerie" -0.01m None ]
@@ -313,6 +322,12 @@ let todoStateTests =
             Expect.equal (after.Month, after.MonthRequest <> before.MonthRequest) (Success covered, true) "der Monat kommt beim Betreten neu"
             let settled = { after with Recent = loaded.Recent; Questions = loaded.Questions }
             Expect.equal (listed settled) [ TodoDistribute ] "nachher"
+            // budgeting-xzcnk: gedeckt mit 10,00 € in Zu verteilen, danach steht der Weg zum Ausgleichen da.
+            let minus = { settled with Month = Success { covered with ToBeBudgeted = eur -12.54m } }
+            match todoState minus with
+            | TodosShown [ todo ] ->
+                Expect.equal (todo.Target, todo.Title) (TodoBalance (eur -12.54m), "Zu verteilen ist im Minus") "nur das Minus"
+            | other -> failtestf "ein Eintrag erwartet: %A" other
 
         testCase "Mit Eintrag ist „+ Buchung“ ruhig, beim Laden auch" <| fun () ->
             let withReview = { loaded with NeedsReviewCount = 1 }

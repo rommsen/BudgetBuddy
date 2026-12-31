@@ -295,8 +295,8 @@ type TodoTarget =
     /// Die ING ist nach einer Anmeldeablehnung gesperrt (ADR 0102 Punkt 6, banking-import-kxjj1): die Einstellungen an
     /// der Karte ING. Trägt die Art der Ablehnung für Zeile 2.
     | TodoIngBlocked of IngLoginRejectionKind
-    /// Direkt vor 2, ab zwei überzogenen Kategorien und nur, wenn Zu verteilen die Summe deckt (budgeting-c6t9m): die
-    /// Erklärung zur Überziehung im laufenden Monat, dort steht der Knopf zum Decken.
+    /// Direkt vor 2, ab zwei überzogenen Kategorien (budgeting-c6t9m), bei jedem Stand von Zu verteilen
+    /// (budgeting-xzcnk): die Erklärung zur Überziehung im laufenden Monat, dort steht der Knopf zum Decken.
     | TodoCoverAll
     /// 2: das Detail dieser Kategorie im Budget, Bereich Geld, Holen, Betrag vorbelegt mit dem Minus.
     | TodoCover of categoryId: Guid

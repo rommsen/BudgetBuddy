@@ -111,8 +111,8 @@ type CauseTarget =
 /// Eine Ursache: Name, zweite Zeile, Betrag (negativ) und Ziel.
 type Cause = { Key: string; Name: string; Meta: string; Amount: Money; Target: CauseTarget }
 
-/// Was unter den Ursachen eines Abschnitts steht: im laufenden Monat bei offener Überziehung „decken“ (F4, nur wenn
-/// `coverPlan` es erlaubt), beim Abzug aus dem Vormonat „Zum <Vormonat> ›“.
+/// Was unter den Ursachen eines Abschnitts steht: im laufenden Monat bei offener Überziehung „decken“ (wenn
+/// `coverPlan` einen Plan liefert), beim Abzug aus dem Vormonat „Zum <Vormonat> ›“.
 type SectionAction =
     | CoverAction
     | GoToMonth of month: string * name: string
@@ -202,24 +202,26 @@ let explanation (currentMonth: string) (month: BudgetMonth) : Section list =
     | None -> []
 
 // ============================================
-// Decken aus Zu verteilen (R3, F4)
+// Decken aus Zu verteilen (R3)
 // ============================================
 
-/// Der Auftrag zum Decken: je überzogener Kategorie der Liste eine Zeile über ihren Fehlbetrag.
+/// Der Auftrag zum Decken: je überzogener Kategorie der Liste eine Zeile über ihren Fehlbetrag. `After` ist Zu verteilen
+/// danach, auch negativ.
 type CoverPlan = { Lines: AssignManyLine list; Total: Money; After: Money }
 
 let private categoriesText (n: int) = if n = 1 then "1 Kategorie" else $"{n} Kategorien"
 
-/// Steht „decken“ da, und mit welchen Zeilen? Nur wenn eine Kategorie der Liste überzogen ist und Zu verteilen die Summe
-/// ganz deckt (F4, kein Teildecken). Ausgeblendete und gelöschte deckt er nicht (F2), sie stehen nicht in `Groups`. Ob der
-/// Monat der laufende ist, prüft der Aufrufer (nur dort steht `CoverAction`).
+/// Steht „decken“ da, und mit welchen Zeilen? Sobald eine Kategorie der Liste überzogen ist, bei jedem Stand von Zu
+/// verteilen und immer über die ganze Summe (budgeting-xzcnk, kein Teildecken). Ausgeblendete und gelöschte
+/// deckt er nicht (F2), sie stehen nicht in `Groups`. Ob der Monat der laufende ist, prüft der Aufrufer (nur dort steht
+/// `CoverAction`).
 let coverPlan (month: BudgetMonth) : CoverPlan option =
     let lines =
         categoriesOfMonth month
         |> List.filter (fun c -> c.Available.Amount < 0m)
         |> List.map (fun c -> { CategoryId = c.Id; Amount = { c.Available with Amount = -c.Available.Amount } })
     let total = lines |> List.sumBy (fun l -> l.Amount.Amount)
-    if lines.IsEmpty || month.ToBeBudgeted.Amount < total then
+    if lines.IsEmpty then
         None
     else
         Some { Lines = lines; Total = eur total; After = eur (month.ToBeBudgeted.Amount - total) }
@@ -227,9 +229,14 @@ let coverPlan (month: BudgetMonth) : CoverPlan option =
 /// Der Text des Knopfs: „63,00 € aus Zu verteilen decken“.
 let coverButtonText (plan: CoverPlan) : string = $"{moneyText plan.Total} aus Zu verteilen decken"
 
-/// Die Zeile unter dem Knopf: „deckt 2 Kategorien, Zu verteilen danach 15,70 €“.
-let coverAfterText (plan: CoverPlan) : string =
-    $"deckt {categoriesText plan.Lines.Length}, Zu verteilen danach {moneyText plan.After}"
+/// Die Zeile unter dem Knopf: „deckt 2 Kategorien, Zu verteilen danach 15,70 €“, der Betrag getrennt vom Text, weil er im
+/// Minus rot steht.
+type CoverAfter = { Text: string; Amount: string; IsNegative: bool }
+
+let coverAfter (plan: CoverPlan) : CoverAfter =
+    { Text = $"deckt {categoriesText plan.Lines.Length}, Zu verteilen danach"
+      Amount = moneyText plan.After
+      IsNegative = plan.After.Amount < 0m }
 
 // ============================================
 // Lauf und Rückgängig

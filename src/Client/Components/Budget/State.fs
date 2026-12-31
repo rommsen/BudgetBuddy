@@ -639,8 +639,7 @@ let takeEntryAction (model: Model) : Model * Cmd<Msg> =
                     RemoteData.toOption cleared.Month
                     |> Option.bind (fun month -> Components.Budget.Overspent.overspentCase month.Month month)
                 match case, shownMonth cleared with
-                // Sie öffnet auch, wenn Zu verteilen inzwischen nicht mehr reicht: dann ohne „decken“. Der Inspektor
-                // schließt wie bei „Minus ausgleichen“, am Handy lägen sonst zwei Sheets übereinander.
+                // Der Inspektor schließt wie bei „Minus ausgleichen“, am Handy lägen sonst zwei Sheets übereinander.
                 | Some (Components.Budget.Overspent.OpenInCurrent _), Some month ->
                     { cleared with
                         Explanation = Some (Components.Budget.Overspent.openExplanation month)

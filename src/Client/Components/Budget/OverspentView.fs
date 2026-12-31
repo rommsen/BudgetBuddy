@@ -44,8 +44,8 @@ let private resultView (state: ExplanationState) (dispatch: Msg -> unit) =
     | Some (CoverUnclear text) -> Feedback.sheetLineWrapping { Tone = Feedback.Tone.Warning; Action = text; Detail = None; Act = None }
     | None -> Html.none
 
-/// Was unter den Ursachen eines Abschnitts steht: „decken“ (nur mit `coverPlan`) samt Zeile darunter, oder „Zum
-/// <Vormonat> ›“. Nach einem Lauf steht die Ergebniszeile über dem Knopf; ist danach nichts mehr zu decken, bleibt sie
+/// Was unter den Ursachen eines Abschnitts steht: „decken“ (sobald `coverPlan` einen Plan liefert) samt Zeile
+/// darunter, oder „Zum <Vormonat> ›“. Nach einem Lauf steht die Ergebniszeile über dem Knopf; ist danach nichts mehr zu decken, bleibt sie
 /// allein. `ready`: „decken“ darf rechnen (`explanationCoverMonth`); sonst läuft ein Aufruf oder das Neulesen danach,
 /// der Knopf zeigt dann, dass er arbeitet.
 let private actionView (compact: bool) (month: BudgetMonth) (ready: bool) (state: ExplanationState) (action: SectionAction) (dispatch: Msg -> unit) =
@@ -72,7 +72,8 @@ let private actionView (compact: bool) (month: BudgetMonth) (ready: bool) (state
                                     OnClick = fun () -> dispatch (ExplanationMsg Components.Budget.Overspent.Cover) }
                         ]
                     ]
-                    Explanation.afterNote (coverAfterText plan)
+                    let after = coverAfter plan
+                    Explanation.afterNote after.Text after.Amount after.IsNegative
                 | None -> ()
             ]
         ]
