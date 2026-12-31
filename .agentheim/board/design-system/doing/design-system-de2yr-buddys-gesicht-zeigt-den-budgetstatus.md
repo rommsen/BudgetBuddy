@@ -1,7 +1,7 @@
 ---
 id: design-system-de2yr
 title: "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
-status: todo
+status: doing
 type: feature
 context: design-system
 created: 2026-12-31

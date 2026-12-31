@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 11:53 -- Batch started: [design-system-de2yr]
+
+**Type:** Work / Batch start
+**Tasks:** design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
+**Parallel:** no (1 worker, only ready task)
+
+---
+
 ## 2026-12-31 11:50 -- Modeling / Promoted: design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
 
 **Type:** Modeling / Promote
