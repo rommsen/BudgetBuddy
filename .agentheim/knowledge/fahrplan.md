@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-31. Zuletzt deployt am 2026-12-31 13:56 auf Romans Auftrag (Stand f0a0db09, über `scripts/deploy.sh`, Sweeps
+Zuletzt aktualisiert: 2026-12-31 (Buddy am Handy auf `main`, noch nicht deployt). Zuletzt deployt am 2026-12-31 13:56 auf Romans Auftrag (Stand f0a0db09, über `scripts/deploy.sh`, Sweeps
 64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): design-system-de2yr samt Review-Fixes. Messzeilen gesichert
 (16 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1354.log`), alle Container healthy, Egress des Sidecars nur
 fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-31 10:05 auf Romans Auftrag (Stand ae656651, über `scripts/deploy.sh`, Sweeps
@@ -80,6 +80,13 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-31 nachmittags (Buddy am Handy, nicht deployt):** Auftrag Roman, eine Task: design-system-jynde (Buddys Kopf statt des Hauses in
+  der Leiste unten und in der Rail, mit Budgetstatus, Wechsel, „Runde“ beim Halten und Flug nach einem Deploy, 86f53019). PASS im ersten
+  Anlauf. Der Review-Lauf fand drei echte Fehler (Kopf hob sich in der Rail aus dem Bild, großer Kopf blitzte auf, Flug aus einem nicht
+  gehaltenen Kopf), behoben mit Regressionstests. Endstand 2aea817f: VERIFY: PASS (dotnet 8001, node 604), Sweeps 64/64. Prüfliste:
+  Gruppe 95 mit sechs Punkten, darunter eine Frage (Wechsel hinter einem offenen Sheet). Die README von ledger hat 697 Zeilen, über der
+  Schwelle von rund 600.
+  **Nächster Schritt:** Deploy auf Romans Auftrag, danach Gruppe 95 am Handy. Am 1. Januar der Monatswechsel wie im Eintrag darunter.
 - **2026-12-31 (Buddys Gesicht zeigt den Budgetstatus, deployt um 13:56):** Auftrag Roman, eine Task: design-system-de2yr (Gesicht grün, gelb
   oder rot in der Seitenleiste und im Flug, mit Animation beim Wechsel, 4a220bb7). PASS in Iteration 2, das FAIL davor betraf nur zwei
   README-Sätze. Der Review-Lauf fand einen echten Fehler (überholte Antwort galt bei schmalem Fenster als frisch), behoben mit
