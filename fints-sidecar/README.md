@@ -68,7 +68,8 @@ auf die TAN, bei der python-fints den Dialog nicht selbst abbricht. Das tut es b
 Consorsbank auf eine falsche TAN antwortet, ist nicht gemessen.
 
 Eine 9xxx auf das Ende der Synchronisierung (`end`) lehnt den Login nicht ab. Scheitert der Aufruf trotzdem, bevor Daten da
-sind, ist er ein Fehler (502) und nie eine leere Kontenliste.
+sind, ist er ein Fehler (502) und nie eine leere Kontenliste. Bricht umgekehrt die Verbindung erst beim Dialogende ab, gehen
+die Daten mit zurück, und im Log steht der Typ der Ausnahme: ein Fehler kostete eine neue TAN.
 
 Eine Freigabe in der App (3955) hat die Bank nie verlangt. Käme sie, wartet der Sidecar nicht darauf: ohne `tan` ist es
 `tanRequired`, mit `tan` ein abgebrochener Dialog (`bank-dialog-failed` mit 3955 unter den Codes), und die TAN geht nicht

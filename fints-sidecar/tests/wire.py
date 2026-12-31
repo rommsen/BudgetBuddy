@@ -178,7 +178,8 @@ def ing_answer(request):
 class Consors:
     """Eine nachgestellte Consorsbank. Codes und Reihenfolge wie im Live-Befund (README `banking-import`), Konten
     erfunden. `login` ist der Code auf den Login, `at` das Segment, an dem er hängt, `tan` der Ausgang der TAN.
-    `sync_end` ist ein Code auf das Ende der Synchronisierung statt der 0100; beobachtet wurde das nie.
+    `sync_end` ist ein Code auf das Ende der Synchronisierung statt der 0100; beobachtet wurde das nie. `holdings` ist
+    ein Code auf den Depotabruf anstelle des Bestands.
 
     `fail` nennt Nachrichten (`message_name`), auf die statt einer Antwort ein Zeitlimit abläuft.
     """
@@ -190,6 +191,7 @@ class Consors:
     methods: str = "900:901"
     anonymous_ok: bool = True
     sync_end: str = ""
+    holdings: str = ""
     fail: tuple[str, ...] = ()
 
     def __call__(self, request):
@@ -218,6 +220,8 @@ class Consors:
             return [head, feedback(ref, self.tan)]
         if name == "HKWPD":
             assert first("HKWPD").header.version == 6
+            if self.holdings:
+                return [OK, feedback(reference(request, "HKWPD"), self.holdings)]
             return [OK, b"HIRMS:%d:2:" + reference(request, "HKWPD") + b"+0020::Auftrag ausgefuehrt.'",
                     holdings_segment(request, MT535_PART_1)]
         assert name == "HKEND", f"unerwartete Nachricht: {name}"

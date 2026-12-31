@@ -36,12 +36,17 @@ def read_product_id(environ) -> str | None:
     return value or None
 
 
+BANK_FACTORIES = {contract.BANK_ING: make_ing_bank, contract.BANK_CONSORS: ConsorsBank}
+
+
 def make_bank(bank: str, product_id: str):
-    return ConsorsBank(product_id) if bank == contract.BANK_CONSORS else make_ing_bank(product_id)
+    return BANK_FACTORIES[bank](product_id)
 
 
 def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", port: int = DEFAULT_PORT):
     """Baut den Server. Das Bankziel steht je Bank fest, es gibt keinen Parameter dafür."""
+    # Eine Sperre für alle Banken: python-fints 5.0.1 schützt PINs im Log über einen Schalter an der Klasse
+    # (`Password.protected`). Eine Nachricht, die ein zweiter Aufruf in dem Moment baut, trüge `***` statt der PIN.
     bank_lock = threading.Lock()
 
     def call_bank(bank_key, operation):

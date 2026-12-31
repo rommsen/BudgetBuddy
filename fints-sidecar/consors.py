@@ -9,6 +9,8 @@ Der Sidecar bleibt zustandslos: verlangt die Bank eine TAN und die Anfrage träg
 Aufruf meldet sich neu an und bringt sie mit.
 """
 
+import logging
+
 from fints.client import NeedTANResponse
 from fints.formals import CUSTOMER_ID_ANONYMOUS, SecurityMethod, SecurityProfile
 from fints.message import MessageDirection
@@ -16,10 +18,12 @@ from fints.models import SEPAAccount
 from fints.security import PinTanTwoStepAuthenticationMechanism
 
 from bank import (
-    PRODUCT_VERSION, STAGE_END, STAGE_INIT, STAGE_TAN, BankDialogFailed, BankUnreachable, FeedbackRecorder,
-    RecordingPinTanClient, accounts_from_upd, fetch_holdings, is_transport_error, last_message, raise_or_reject,
+    PRODUCT_VERSION, STAGE_END, STAGE_INIT, STAGE_TAN, TYPED_TAN_CODE, BankDialogFailed, BankUnreachable,
+    FeedbackRecorder, RecordingPinTanClient, accounts_from_upd, fetch_holdings, is_transport_error, last_message,
+    raise_or_reject,
 )
 from contract import AccountsResult, HoldingsResult
+from logsetup import LOGGER_NAME
 
 CONSORS_URL = "https://brokerage-hbci.consorsbank.de/hbci"
 CONSORS_BLZ = "76030080"
@@ -29,8 +33,7 @@ CONSORS_BIC = "CSDBDE71XXX"
 # Die TAN aus der Consorsbank-App. Verfahren 900 verlangt einen TAN-Generator.
 TAN_METHOD = "901"
 
-# Eine TAN wird verlangt: 0030 zum Abtippen, 3955 als Freigabe in der App.
-TYPED_TAN_CODE = "0030"
+# Eine TAN wird auch mit 3955 verlangt, als Freigabe in der App statt zum Abtippen (`TYPED_TAN_CODE`).
 APP_APPROVAL_CODE = "3955"
 DIALOG_ABORTED_CODE = "9800"
 
@@ -70,7 +73,7 @@ class ConsorsClient(RecordingPinTanClient):
         bei jedem Lauf eine neue Freigabe auslöst. Mit TAN bricht der Dialog ab: sie passt nicht, und auf die Freigabe
         zu warten hielte den Sidecar fest.
         """
-        if self._login_rejected():
+        if self._recorder.rejected_before_end():
             self._leave_aborted_dialog()
             raise LoginRejected()
         demanded = self._demanded_at(STAGE_INIT)
@@ -84,23 +87,16 @@ class ConsorsClient(RecordingPinTanClient):
         self.send_tan(NeedTANResponse(None, request, "_continue_dialog_initialization"), tan)
         self._leave_aborted_dialog()
         # Bei einer falschen PIN und bei 9010 wirft python-fints schon in `send_tan`. Jede andere 9xxx lehnt die TAN ab.
-        return not self._login_rejected() and not self._demanded_at(STAGE_TAN)
-
-    def _login_codes(self) -> set[str]:
-        """Die Codes der Anmeldung. Das Ende der Synchronisierung gehört nicht dazu: lehnt die Bank nur das ab, gilt der
-        Login trotzdem, und sein Dialog ist noch offen."""
-        return {f.code for f in self._recorder.dialog if f.stage != STAGE_END}
-
-    def _login_rejected(self) -> bool:
-        return any(code.startswith("9") for code in self._login_codes())
+        return not self._recorder.rejected_before_end() and not self._demanded_at(STAGE_TAN)
 
     def _demanded_at(self, stage: str) -> set[str]:
         """Die Codes, mit denen die Bank auf dieser Stufe eine TAN verlangt, gleich an welchem Segment sie hängen."""
         return {f.code for f in self._recorder.dialog if f.stage == stage} & {TYPED_TAN_CODE, APP_APPROVAL_CODE}
 
     def _leave_aborted_dialog(self) -> None:
-        """Nach 9800 hat die Bank den Dialog beendet, python-fints soll kein Dialogende mehr schicken."""
-        if DIALOG_ABORTED_CODE in self._login_codes():
+        """Nach 9800 hat die Bank den Dialog beendet, python-fints soll kein Dialogende mehr schicken. Eine 9800 auf das
+        Ende der Synchronisierung betrifft diesen Dialog nicht."""
+        if any(f.code == DIALOG_ABORTED_CODE and f.stage != STAGE_END for f in self._recorder.dialog):
             self._standing_dialog.open = False
 
 
@@ -176,8 +172,13 @@ class ConsorsBank:
                     result = work(client)
                     fetched = True
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
-            # Steht fest, dass eine TAN fehlt, ändert ein Fehler am Dialogende daran nichts.
-            if not tan_required:
+            # Steht fest, dass eine TAN fehlt, oder sind die Daten da, ändert eine tote Verbindung am Dialogende daran
+            # nichts. Ein Fehler kostete eine neue TAN.
+            if fetched and is_transport_error(error):
+                logging.getLogger(LOGGER_NAME).warning(
+                    "Dialogende der Consorsbank ohne Antwort, die Daten gelten: failure=%s", type(error).__name__
+                )
+            elif not tan_required:
                 raise_or_reject(error, recorder)
                 if not recorder.rejected_only_at_end():
                     result = None
@@ -204,6 +205,6 @@ class ConsorsBank:
             if is_transport_error(error):
                 raise BankUnreachable() from None
             raise BankDialogFailed(recorder.codes()) from None
-        if recorder.rejected():
+        if recorder.rejected_before_end():
             raise BankDialogFailed(recorder.codes())
         return client

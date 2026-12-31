@@ -35,6 +35,8 @@ CAMT_052_FORMAT = "camt.052.001.02"
 HOLDINGS_SEGMENT = "HIWPD"
 # Rückmeldung „Es liegen weitere Informationen vor“: die Bank schickt den Rest nach einem Aufsetzpunkt.
 TOUCHDOWN_CODE = "3040"
+# Rückmeldung „Auftrag empfangen, TAN erforderlich“ zum Abtippen.
+TYPED_TAN_CODE = "0030"
 
 # Ohne Zeitlimit hielte eine hängende Verbindung die Sperre in app.py für immer. requests nimmt das Tupel als
 # (Verbindungsaufbau, Lesen). Die 60 Sekunden gelten je Lesevorgang auf dem Socket, nicht für die ganze Anfrage: eine
@@ -168,10 +170,14 @@ class FeedbackRecorder:
     def rejected(self) -> bool:
         return any(item.code.startswith("9") for item in self.dialog + self.order)
 
+    def rejected_before_end(self) -> bool:
+        """Es gibt eine 9xxx auf die Anmeldung, die TAN oder den Auftrag. Eine auf ein Dialogende zählt nicht: sie nimmt
+        nichts zurück, auch nicht am Ende der Synchronisierung, die ein eigener Dialog ist."""
+        return any(item.code.startswith("9") and item.stage != STAGE_END for item in self.dialog + self.order)
+
     def rejected_only_at_end(self) -> bool:
         """Es gibt eine 9xxx, und jede steht in einer Rückmeldung auf das Dialogende."""
-        rejections = [item for item in self.dialog + self.order if item.code.startswith("9")]
-        return bool(rejections) and all(item.stage == STAGE_END for item in rejections)
+        return self.rejected() and not self.rejected_before_end()
 
     def codes(self) -> list[str]:
         return [item.code for item in self.dialog] + [item.code for item in self.order]
@@ -278,14 +284,15 @@ def _raw_holdings(value) -> bytes:
     return bytes(value or b"")
 
 
-def fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes, ...]:
-    """HKWPD im offenen Dialog, die rohen MT535-Teile über alle Aufsetzpunkte.
+def fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes, ...] | None:
+    """HKWPD im offenen Dialog, die rohen MT535-Teile über alle Aufsetzpunkte, `None` nach einer Ablehnung.
 
     `get_holdings` ist die öffentliche API von python-fints 5.0.1. Sie holt alle Aufsetzpunkte und parst danach mit
     `MT535_Miniparser`, vorher dekodiert sie die Bytes als UTF-8. Die rohen Teile sammelt der Recorder schon beim
     Eintreffen (`holdings_section`). Wirft die Bibliothek erst danach (Dekodieren, Miniparser) und sind alle Teile da,
     gilt der Bestand; BB liest das MT535 selbst. Ein Fehler der Verbindung, eine Ablehnung oder ein fehlender Teil
-    geht weiter an `raise_or_reject`. Verlangt die Bank eine TAN, ist das ein abgebrochener Dialog.
+    geht weiter an `raise_or_reject`. Auf eine 9xxx wirft python-fints nur bei manchen Codes, sonst käme eine leere oder
+    unvollständige Liste zurück. Verlangt die Bank eine TAN, ist das ein abgebrochener Dialog.
     """
     with recorder.holdings_section():
         try:
@@ -296,10 +303,8 @@ def fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes
             # der MT535_Miniparser ValueError (`float`, `strptime`) oder UnboundLocalError (`total_value` ohne
             # `:19A:`). Eine engere Liste würde bei einer nicht bedachten Klasse den ganzen Bestand kosten. Die
             # Grenze zieht der Recorder: geschluckt wird nur bei allen Teilen, ohne Verbindungsfehler und ohne 9xxx.
-            # Eine 9xxx auf das Ende der Synchronisierung davor zählt nicht, sie betrifft einen anderen Dialog.
             collected = recorder.holdings_parts and recorder.holdings_complete
-            rejected = recorder.rejected() and not recorder.rejected_only_at_end()
-            if not collected or is_transport_error(error) or rejected:
+            if not collected or is_transport_error(error) or recorder.rejected_before_end():
                 raise
             logging.getLogger(LOGGER_NAME).warning(
                 "Depotabruf: python-fints scheiterte nach dem Sammeln, rohe Teile gelten: failure=%s parts=%d",
@@ -307,7 +312,10 @@ def fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes
                 len(recorder.holdings_parts),
             )
             answer = None
-    if isinstance(answer, NeedTANResponse):
+    if recorder.rejected_before_end():
+        return None
+    # Ohne HKTAN im Auftrag (Consorsbank) erkennt python-fints die Forderung nicht, sie steht nur in den Codes.
+    if isinstance(answer, NeedTANResponse) or TYPED_TAN_CODE in [item.code for item in recorder.order]:
         raise BankDialogFailed(recorder.codes())
     # Ein leeres Depot schickt kein HIWPD, dann gibt es keinen Teil.
     return tuple(recorder.holdings_parts)

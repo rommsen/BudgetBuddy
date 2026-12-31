@@ -448,18 +448,23 @@ class HoldingsTests(unittest.TestCase):
             fetch_holdings(wpd_error=FinTSConnectionError("weg"))
 
     def test_a_rejected_hkwpd_returns_feedback_without_parts(self):
-        result = fetch_holdings(wpd=(WPD_REJECTED,), wpd_error=FinTSClientError("abgelehnt"))
-        self.assertFalse(result.depot_found)
-        self.assertEqual(result.parts, ())
-        self.assertEqual([f.code for f in result.order], ["9210"])
+        # python-fints wirft je nach Code oder gibt eine leere Liste zurück.
+        for scenario in ({"wpd_error": FinTSClientError("abgelehnt")}, {"positions": []}):
+            with self.subTest(**scenario):
+                result = fetch_holdings(wpd=(WPD_REJECTED,), **scenario)
+                self.assertFalse(result.depot_found)
+                self.assertEqual(result.parts, ())
+                self.assertEqual([f.code for f in result.order], ["9210"])
 
     def test_a_rejection_after_all_parts_is_a_rejection_not_holdings(self):
-        # Alle Teile sind da, aber die Bank lehnt ab (9xxx); dann wirft python-fints, und das darf nicht geschluckt werden.
-        with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
-            result = fetch_holdings(wpd=(WPD_PART_1, WPD_PART_2_REJECTED), wpd_error=FinTSClientError("abgelehnt"))
-        self.assertFalse(result.depot_found)
-        self.assertEqual(result.parts, ())
-        self.assertEqual([f.code for f in result.order], ["3040", "9210"])
+        # Alle Teile sind da, aber die Bank lehnt ab (9xxx). Das gilt, ob python-fints dabei wirft oder nicht.
+        for scenario in ({"wpd_error": FinTSClientError("abgelehnt")}, {}):
+            with self.subTest(**scenario):
+                with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
+                    result = fetch_holdings(wpd=(WPD_PART_1, WPD_PART_2_REJECTED), **scenario)
+                self.assertFalse(result.depot_found)
+                self.assertEqual(result.parts, ())
+                self.assertEqual([f.code for f in result.order], ["3040", "9210"])
 
     def test_an_empty_depot_is_found_without_parts(self):
         result = fetch_holdings(wpd=(WPD_EMPTY,), positions=[])

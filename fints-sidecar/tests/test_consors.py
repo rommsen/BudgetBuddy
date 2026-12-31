@@ -6,8 +6,11 @@ nachgestellt ist die Antwort auf eine falsche TAN (9941).
 
 import unittest
 
+import requests
+
 import app
 from bank import BankDialogFailed, BankTimeout, BankUnreachable
+from logsetup import LOGGER_NAME
 from consors import ConsorsBank
 from tests.helpers import (
     MT535_PART_1, OTHER_DEPOT, TEST_DEPOT, TEST_IBAN, TEST_PIN, TEST_PRODUCT_ID, TEST_TAN, TEST_USER, RunningSidecar,
@@ -197,6 +200,43 @@ class FailureTests(ConsorsTestCase):
                 self.assertFalse(result.depot_found)
                 self.assertIn((code, "init"), [(f.code, f.stage) for f in result.dialog])
                 self.assertEqual(self.sent(), BEFORE_LOGIN + ["HKIDN"])
+
+    def test_a_rejected_holdings_order_is_no_empty_depot(self):
+        # python-fints wirft bei 9210 nicht und lieferte ein gefundenes Depot ohne Bestand.
+        result = self.holdings(Consors(holdings="9210"))
+        self.assertFalse(result.depot_found)
+        self.assertEqual(result.parts, ())
+        self.assertIn("9210", [f.code for f in result.order])
+
+    def test_a_tan_demanded_for_the_holdings_is_no_empty_depot(self):
+        with self.assertRaises(BankDialogFailed) as caught:
+            self.holdings(Consors(holdings="0030"))
+        self.assertIn("0030", caught.exception.codes)
+
+    def test_a_connection_lost_at_the_dialog_end_keeps_the_data(self):
+        # Alles ist da, nur das Abmelden scheitert. Ein Fehler kostete Roman eine neue TAN.
+        for error in (requests.ReadTimeout("read timed out " + TEST_PIN), ConnectionError("weg " + TEST_TAN)):
+            for name, call in (("accounts", self.accounts), ("holdings", self.holdings)):
+                def breaks_at_the_last_end(request):
+                    if message_name(request) == "HKEND" and self.tans_sent():
+                        raise error
+                    return Consors(login="0030")(request)
+
+                with self.subTest(error=type(error).__name__, call=name):
+                    with self.assertLogs(LOGGER_NAME, level="WARNING") as logs:
+                        result = call(breaks_at_the_last_end, tan=TEST_TAN)
+                    self.assertFalse(result.tan_required)
+                    self.assertTrue(result.accounts if name == "accounts" else result.parts)
+                    for secret in (TEST_PIN, TEST_TAN, TEST_USER, TEST_DEPOT):
+                        self.assertNotIn(secret, "\n".join(logs.output))
+
+    def test_a_rejected_end_of_the_anonymous_dialog_keeps_the_bank_parameters(self):
+        def rejects_the_first_end(request):
+            if len(self.wire.sent) == 2:
+                return [b"HIRMG:%d:2+9800::Erfundener Testtext.'"]
+            return Consors()(request)
+
+        self.assertTrue(self.accounts(rejects_the_first_end).accounts)
 
     def test_a_rejected_end_of_the_synchronisation_leaves_the_login_alone(self):
         # Die Synchronisierung ist ein eigener Dialog. Zählte die Ablehnung seines Endes als abgelehnter Login, läse BB
