@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 18:35 -- Review-Lauf: banking-import-x8aj9
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-x8aj9 (f7f89622)
+**Agents:** review-backend (mit Python-Sidecar), review-tests
+**Funde:** behoben 13, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** 60fbd68e, de4d1805, 63098b69
+**Verworfen:** DENIED_TARGETS im Egress-Wächter bleibt als lesbare Liste der Angriffsformen; Kontenlisten-Datei an judgeHoldings und die letzte Nachricht nach 9941 sind Geschmacksfragen ohne Wirkung
+**Verifikation:** VERIFY: PASS (dotnet 8006 grün, node 604 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sidecar in Docker 121 grün
+
+---
+
 ## 2026-12-31 18:15 -- Task verified and completed: banking-import-x8aj9 - "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
 
 **Type:** Work / Task completion
