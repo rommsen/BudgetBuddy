@@ -55,3 +55,9 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 11. Auf `surface-elevated` heben sich diese Listen weiter mit `surface-hover` (1,05 zu 1) statt `surface-hover-strong`: Zeitraum-Menü und Kategorienauswahl der Reports (`Report.periodOption`, `Report.categoryFilter`), Fragen-Menü (`Detail.fs`, `ask-menu`), Erklärung zur Überziehung (`Explanation.cause`) (Worker design-system-wvcej).
 12. In Auswahllisten sehen die Zeile unter der Maus und die per Pfeiltaste markierte gleich aus. Liegen sie auf zwei Zeilen, erkennt man nicht, welche Enter nimmt (Verifier design-system-wvcej). Der Kommentar an `PayeePicker.rowClassFor` nennt einen Aufrufer im Filter des Kassenbuchs, den es nicht gibt.
 13. Ein abgelehntes Memo-Feld zeigt mit Fokus den Rand im Akzent statt in Rot: `AutoGrowTextarea` (`Input.fs`) setzt `input-invalid-edge` nicht, anders als `Input.text` (Review ledger-y73w7).
+
+**Buddys Gesicht (design-system-de2yr)**
+
+14. Kein Test merkt, wenn der Flug nach einem Deploy ausfällt, weil beim Lesen der Version gerade der Wechsel läuft (`flyByPossible` in `DeployFlight.fs`). Der Mutant `flyByPossible = allowedNow` überlebte im Review-Lauf.
+15. Geht beim Abruf der Bank die Antwort verloren und scheitert auch das Nachlesen der Sitzung, liest das Gesicht nicht neu und folgt erst beim nächsten Anlass (Verifier).
+16. `scripts/buddy-flug.test.mjs`: Die gestellte Uhr von Playwright stand unter Last in zwei roten Läufen wieder auf der Startzeit. Die betroffenen Teile von `[flow:buddy-wechsel]` laufen seitdem mit der echten Uhr, die übrigen Flüge brauchen die gestellte weiter. Der Grund in Playwright ist offen.
