@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 17:04 -- Review-Lauf: 989dd8ac..2aea817f
+
+**Type:** Review / Review-Lauf
+**Bereich:** 989dd8ac..86f53019 (design-system-jynde), Fixes bis 2aea817f
+**Agents:** review-frontend, review-design, review-tests, review-complexity (337 neue Zeilen; review-backend entfällt, kein Server-Code)
+**Funde:** behoben 15 (davon 1 Anmerkung des Verifiers), verworfen 6, Rückfrage 1 (Prüfliste, Gruppe 95), Ticket 0, Kann-Sammlung 2
+**Commits:** cc42e3fe, e3bf7ed6, 99458cb2, 2aea817f
+**Echte Fehler:** Kopf hob sich beim Halten in der Rail aus dem Bild, großer Kopf blitzte auf, wenn die Leiste beim Laden der Bilder verschwand, Flug aus einem nicht gehaltenen Kopf nach dem Drehen. Je ein Test, vorher rot
+**Verworfen:** holdStarts streichen (einziger Beleg, dass ein gedrückter Mausklick nicht hält), Helfer für den doppelten Aufbau in Leiste und Rail und Record für railButtonWith (kein Nutzen heute), drei freie Köpfe auf /styleguide (müsste freeHead öffentlich machen), Klasse row-longpress (weicht von den Klassen der Skizze ab), Zähler „99+“ (Fall kommt nicht vor)
+**Verifikation:** VERIFY: PASS (dotnet 8001 grün, node 604 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 64/64, beide auf 2aea817f
+
+---
+
 ## 2026-12-31 16:47 -- Modeling / Captured: banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
 
 **Type:** Modeling / Capture
