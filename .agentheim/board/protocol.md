@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 20:15 -- Modeling / Promoted: banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-31 20:15 -- Review-Lauf: banking-import-khyrs
 
 **Type:** Review / Review-Lauf
