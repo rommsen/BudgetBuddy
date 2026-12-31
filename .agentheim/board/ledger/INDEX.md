@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 239
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-s7chc** — "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)" (feature) — `todo/ledger-s7chc-regeln-knopf-wie-die-nachbarn.md`
 <!-- todo-list:end -->
 
 ### Doing

@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 08:54 -- Modeling / Captured: ledger-s7chc - "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** „Regeln“ im Kopf des Kassenbuchs bekommt die Form von „Abrufen“: ab 1280 px mit Rand, Symbol und Text, von 1024 bis 1279 px mit Rand nur das Symbol, am Handy derselbe Symbolknopf. Aus der Prüfliste, Roman hat zugestimmt.
+
+---
+
 ## 2026-12-31 08:43 -- Batch started: [budgeting-xzcnk]
 
 **Type:** Work / Batch start
