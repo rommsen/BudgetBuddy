@@ -244,6 +244,14 @@ let private buttonSection =
                     Button.danger "Löschen" ignore
                 ]
                 note "Sekundär ist neutral mit dem Rand border-strong, auch im Hover. Der Akzent steht für Hauptaktion und Auswahl (ADR 0087)."
+                note "Sekundär nur mit Symbol: der Name steht in aria-label und title. Für sich ist der Knopf niedriger als einer mit Text, darum streckt ihn die Zeile auf die Höhe der Nachbarn. „Regeln“ im Kopf des Kassenbuchs von 1024 bis 1279 px, ab 1280 px mit Text (ledger-s7chc)."
+                Html.div [
+                    prop.className "flex gap-2"
+                    prop.children [
+                        Button.view { Button.defaultProps with AriaLabel = Some "Regeln"; Title = Some "Regeln"; Variant = Button.Secondary; Icon = Some (Icons.rules Icons.SM Icons.Default) }
+                        Button.view { Button.defaultProps with Text = "Abrufen"; Variant = Button.Secondary; Icon = Some (Icons.fetch Icons.SM Icons.Default) }
+                    ]
+                ]
                 subTitle "Nur Rand"
                 note "Outline: Rand border-strong ohne Füllung (Prototyp `.btn`), etwa „Abbrechen“ neben dem Hauptknopf im Fuß von Panel und Sheet und „+ Neue Regel“ unter der Liste am Handy."
                 row [
@@ -291,7 +299,7 @@ let private buttonSection =
                     Button.view { Button.defaultProps with Text = "Speichern"; Variant = Button.Primary; KeepsFocus = true }
                 ]
                 subTitle "Werkzeuge im Kopf: Symbol am Handy, Text ab md"
-                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, title trägt ihn für die Maus, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ und Monatserster im Kopf der Budget-Seite, „Regeln“ im Kopf des Kassenbuchs (categorization-eap1c)."
+                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, title trägt ihn für die Maus, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ und Monatserster im Kopf der Budget-Seite."
                 row [
                     Html.div [
                         prop.custom ("data-testid", "styleguide-head-tools")
@@ -300,7 +308,6 @@ let private buttonSection =
                             Button.headTool "styleguide-head-history" (Icons.clock Icons.Row) "Historie" "Historie" None ignore
                             Button.headTool "styleguide-head-categories" (Icons.tag Icons.Row) "Kategorien" "Kategorien verwalten" None ignore
                             Button.headTool "styleguide-head-month-start" (Icons.calendar Icons.Row) "Monatserster" "Monatserster" (Some true) ignore
-                            Button.headTool "styleguide-head-rules" (Icons.rules Icons.Row) "Regeln" "Regeln" None ignore
                         ]
                     ]
                 ]

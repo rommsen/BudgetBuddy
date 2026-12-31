@@ -6365,8 +6365,12 @@ type LedgerHead = {
 
 /// Was im Kopf des Kassenbuchs steht, ohne Inhalt. Rein, damit die Zusicherungen unter .NET prüfbar sind.
 type LedgerHeaderAction =
-    /// „Regeln“ (`Button.headTool`), auf jeder Breite (categorization-eap1c).
-    | RulesTool
+    /// „Regeln“ (categorization-eap1c) als Symbolknopf unter 1024 px, wie `FetchIcon` (ledger-s7chc).
+    | RulesIcon
+    /// „Regeln“ von 1024 bis 1279 px: Knopf wie `FetchButton`, nur mit Symbol.
+    | RulesCompactButton
+    /// „Regeln“ mit Symbol und Text ab 1280 px.
+    | RulesButton
     /// „Abrufen“ als Symbolknopf unter 1024 px (ledger-d9z3n).
     | FetchIcon
     /// „Abrufen“ mit Symbol und Text ab 1024 px (ledger-cnaz3).
@@ -6379,7 +6383,10 @@ type LedgerHeaderAction =
 /// Die Kopf-Aktionen in der Reihenfolge der Kopfzeile. „Regeln“ steht nur mit `offersRules`
 /// (`Components.Ledger.State.offersRules`, nicht bei einem Wertpapierkonto), „n durchgehen“ nur bei n > 0.
 let headerActionsFor (offersRules: bool) (reviewCount: int) : LedgerHeaderAction list =
-    [ if offersRules then RulesTool
+    [ if offersRules then
+          RulesIcon
+          RulesCompactButton
+          RulesButton
       FetchIcon
       FetchButton
       if reviewCount > 0 then ReviewButton reviewCount
@@ -6490,6 +6497,17 @@ let view (model: Model) (dispatch: Msg -> unit) (head: LedgerHead) (ruleForm: En
     let isAllAccounts = model.SelectedFilter = Some AllAccounts
     let categories = model.Categories |> RemoteData.toOption |> Option.defaultValue []
 
+    let showRules () =
+        dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
+        head.ShowRules ()
+
+    let rulesButton =
+        { Button.defaultProps with
+            Icon = Some (Icons.rules Icons.SM Icons.Default)
+            Variant = Button.Secondary
+            TestId = Some "ledger-rules-button"
+            OnClick = showRules }
+
     // Was wo im Kopf steht, legt `headerActionsFor` fest.
     let headerActions =
         let reviewCount =
@@ -6501,18 +6519,28 @@ let view (model: Model) (dispatch: Msg -> unit) (head: LedgerHead) (ruleForm: En
                 head.OverviewReviewCount
         headerActionsFor (Components.Ledger.State.offersRules model) reviewCount
         |> List.map (function
-            | RulesTool ->
-                // Niedriger als die Knöpfe daneben, steht darum auf ihrer Mitte.
-                Html.div [
-                    prop.className "flex self-center"
-                    prop.children [
-                        Button.headTool "ledger-rules-button" (Icons.rules Icons.Row) "Regeln" "Regeln" None (fun () ->
-                            dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
-                            head.ShowRules ())
-                    ]
-                ]
             // Symbolknöpfe wie auf der Übersicht (ledger-gy77x): ohne Rand, Symbol 22 px, der Name über `aria-label`.
-            // Die Hülle blendet sie ab `lg` bzw. `xl` aus.
+            // Die Hülle blendet sie ab `lg` aus.
+            | RulesIcon ->
+                Html.div [
+                    prop.className "lg:hidden"
+                    prop.children [ PageHeader.iconButton "Regeln" Icons.rules showRules ]
+                ]
+            // Ohne Text, weil der Kopf neben einem langen Kontonamen hier am engsten ist. So hoch wie die Knöpfe daneben,
+            // weil die Zeile der Aktionen ihre Kinder streckt.
+            | RulesCompactButton ->
+                Button.view {
+                    rulesButton with
+                        AriaLabel = Some "Regeln"
+                        Title = Some "Regeln"
+                        ClassName = Some "hidden lg:inline-flex xl:hidden"
+                }
+            | RulesButton ->
+                Button.view {
+                    rulesButton with
+                        Text = "Regeln"
+                        ClassName = Some "hidden xl:inline-flex"
+                }
             | FetchIcon ->
                 Html.div [
                     prop.className "lg:hidden"

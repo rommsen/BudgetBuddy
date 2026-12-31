@@ -411,12 +411,12 @@ let headerTests =
 
         testCase "„n durchgehen“ steht nur bei n > 0, zwischen „Abrufen“ und „+ Buchung“" <| fun () ->
             let pc (actions: LedgerHeaderAction list) =
-                actions |> List.filter (fun a -> a <> FetchIcon)
+                actions |> List.filter (fun a -> a <> FetchIcon && a <> RulesIcon)
             Expect.equal
                 (pc (headerActionsFor true 4))
-                [ RulesTool; FetchButton; ReviewButton 4; CaptureBooking ]
+                [ RulesCompactButton; RulesButton; FetchButton; ReviewButton 4; CaptureBooking ]
                 "Regeln, Abrufen, 4 durchgehen, + Buchung"
-            Expect.equal (pc (headerActionsFor true 0)) [ RulesTool; FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
+            Expect.equal (pc (headerActionsFor true 0)) [ RulesCompactButton; RulesButton; FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
             Expect.equal (reviewButtonLabel 4) "4 durchgehen" "Text"
 
         // categorization-eap1c: die Regeln gelten für alle Konten, bei einem Depot ergeben sie keinen Sinn. Solange die Konten
@@ -430,16 +430,18 @@ let headerTests =
             let actions accounts filter positions =
                 let model = { modelWith (rows 1) with Accounts = accounts; SelectedFilter = filter; PositionsShown = positions }
                 headerActionsFor (Components.Ledger.State.offersRules model) 0
-            Expect.equal (List.tryHead (actions loaded (Some (OneAccount bank)) false)) (Some RulesTool) "Bankkonto"
-            Expect.equal (List.tryHead (actions loaded (Some AllAccounts) false)) (Some RulesTool) "Alle im Budget"
-            Expect.equal (List.tryHead (actions Loading (Some AllAccounts) false)) (Some RulesTool) "Alle im Budget, Konten laden"
+            // Drei Formen je Breite, alle vor „Abrufen“ (ledger-s7chc).
+            let rules = [ RulesIcon; RulesCompactButton; RulesButton ]
+            Expect.equal (List.truncate 3 (actions loaded (Some (OneAccount bank)) false)) rules "Bankkonto"
+            Expect.equal (List.truncate 3 (actions loaded (Some AllAccounts) false)) rules "Alle im Budget"
+            Expect.equal (List.truncate 3 (actions Loading (Some AllAccounts) false)) rules "Alle im Budget, Konten laden"
             for positions in [ false; true ] do
                 Expect.equal
                     (actions loaded (Some (OneAccount depot)) positions)
                     [ FetchIcon; FetchButton; CaptureBooking ]
                     $"Depot, Positionen offen: {positions}"
             for accounts in [ NotAsked; Loading; Failure "weg" ] do
-                Expect.isFalse (actions accounts (Some (OneAccount depot)) false |> List.contains RulesTool) $"Art des Kontos offen: %A{accounts}"
+                Expect.equal (actions accounts (Some (OneAccount depot)) false) [ FetchIcon; FetchButton; CaptureBooking ] $"Art des Kontos offen: %A{accounts}"
 
         // Fehler (Review categorization-eap1c): beim Öffnen des Kassenbuchs ist noch nichts gewählt, die gemerkte Sicht löst
         // erst `AccountsLoaded` auf. „Regeln“ stand bis dahin an einem gemerkten Depot.

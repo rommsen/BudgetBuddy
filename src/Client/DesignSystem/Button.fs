@@ -273,8 +273,7 @@ let ghost text onClick =
 let ghostIcon icon onClick =
     view { defaultProps with OnClick = onClick; Variant = Ghost; Icon = Some icon }
 
-/// Ein Werkzeug im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf“ `.ghost`) und „Regeln“ im Kopf des
-/// Kassenbuchs (categorization-eap1c): ab `md` 36 px hoch, 10 px
+/// Ein Werkzeug im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf“ `.ghost`): ab `md` 36 px hoch, 10 px
 /// seitlich, Radius 8 px, ohne Fläche, Hover `bg-surface-hover`, ab 1280 px (`xl`) Symbol `text-secondary` und Text 14 px
 /// `text-primary` mit 6 px Abstand, darunter nur das Symbol: von 1024 bis 1279 px muss die erste Zeile des Kopfs mit
 /// fünfstelligem Zu verteilen in die Breite passen (F3). Am Handy nur das Symbol, 48 × 48 px. Den Namen trägt `aria-label`, er enthält den sichtbaren Text.

@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 09:43 -- Task verified and completed: ledger-s7chc - "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)"
+
+**Type:** Work / Task completion
+**Task:** ledger-s7chc - "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)"
+**Summary:** „Regeln“ im Kopf des Kassenbuchs hat je Breite die Form von „Abrufen“: ab 1280 px mit Rand, Symbol und Text, von 1024 bis 1279 px nur mit Symbol, am Handy der Symbolknopf mit 48 × 48 px.
+**Duration:** rund 19m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 6
+**Tests added:** 0
+**ADRs written:** none
+**README length:** ledger README now 697 lines (ADR-0041 trigger: ~600), consider `modeling` CONSOLIDATE
+
+---
+
 ## 2026-12-31 09:24 -- Batch started: [ledger-s7chc]
 
 **Type:** Work / Batch start

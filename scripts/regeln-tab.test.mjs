@@ -112,7 +112,7 @@ test("[scroll] Nach Regeln und zurück stehen die Buchungen am selben Scrollstan
       "Browser-Zurück": () => page.goBack(),
     };
     for (const [way, goBack] of Object.entries(ways)) {
-      await page.evaluate(() => document.querySelector('[data-testid="ledger-rules-button"]').click());
+      await page.getByTestId("ledger-rules-button").filter({ visible: true }).evaluate((button) => button.click());
       await page.locator('[data-testid="rules-table"]').waitFor();
       await goBack();
       await page.getByText("Bauhaus", { exact: true }).locator("visible=true").first().waitFor();
