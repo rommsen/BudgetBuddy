@@ -15,7 +15,7 @@ module SettingsState = Components.Settings.State
 let private loadedView : AppSettingsView =
     { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto" }
       DefaultAccountId = None; QuickAddAccountId = None
-      Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
+      Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None; Consors = None }
 
 let private loaded () : Model =
     let model, _ = SettingsState.init ()

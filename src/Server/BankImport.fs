@@ -95,21 +95,22 @@ type ImportSettings = {
     DaysToFetch: int
 }
 
-/// Die ING, wie der Abruflauf sie braucht (ADR 0103). Live `IngImport.ingFetchPortWith` über `runIngFetchWith`; der
-/// ING-Abruf liegt in einem späteren Modul, deshalb hier nur als Funktionswerte.
-type IngFetchPort = {
-    /// Ob die ING eingerichtet ist: FinTS-Dienst, Zugangsdaten und mindestens ein Importkonto oder ein gewähltes Depot
-    /// (banking-import-rrvwj). Ruft die ING nicht an.
-    /// Lassen sich die Einstellungen nicht lesen, gilt die ING als eingerichtet (live `IngImport.ingIsSetUpWith`): so
-    /// läuft sie, und der Lauf zeigt den festen Satz aus `runIngFetchWith`, statt dass „Abrufen“ sie still überspringt
-    /// oder ohne Comdirect den Fehler „nicht eingerichtet“ meldet.
+/// Eine Bank per FinTS, wie der Abruflauf sie braucht (ADR 0103): die ING (live `IngImport.ingFetchPortWith`) und
+/// Consors (live `ConsorsDepot.consorsFetchPortWith`, ADR 0126). Beide liegen in späteren Modulen, deshalb hier nur als
+/// Funktionswerte.
+type FintsFetchPort = {
+    /// Ob die Bank eingerichtet ist: FinTS-Dienst, Zugangsdaten und etwas zum Abrufen (Importkonto oder Depot,
+    /// banking-import-rrvwj). Ruft die Bank nicht an.
+    /// Lassen sich die Einstellungen nicht lesen, gilt sie als eingerichtet: so läuft sie, und der Lauf zeigt ihren
+    /// festen Satz, statt dass „Abrufen“ sie still überspringt oder ohne Comdirect den Fehler „nicht eingerichtet“
+    /// meldet.
     IsSetUp: unit -> Async<bool>
-    /// Ein ING-Lauf über alle Importkonten und gewählten Depots, während der Aufrufer `ImportPorts.Gate` hält. Wirft nie.
+    /// Der Teil dieser Bank in einem Lauf, während der Aufrufer `ImportPorts.Gate` hält. Wirft nie.
     Run: SyncTrigger -> Async<BankOutcome>
 }
 
-/// Eine ING ohne Einrichtung: wird nie gefragt.
-let ingNotSetUp : IngFetchPort = {
+/// Eine Bank per FinTS ohne Einrichtung: wird nie gefragt.
+let fintsNotSetUp : FintsFetchPort = {
     IsSetUp = fun () -> async.Return false
     Run = fun _ -> async.Return (BankSkipped NotSetUp)
 }
@@ -127,8 +128,10 @@ type ImportPorts = {
     /// `startSync` während eines Abrufs wartet und bekommt dessen Ergebnis.
     Gate: SemaphoreSlim
     Sources: FetchSources
-    /// Die ING: ein Lauf fragt sie vor Comdirect (ADR 0103 Punkt 1).
-    Ing: IngFetchPort
+    /// Die ING: ein Lauf fragt sie zuerst (ADR 0103 Punkt 1).
+    Ing: FintsFetchPort
+    /// Consors, nur der Depotbestand: nach der ING, vor Comdirect (ADR 0126 Punkt 6).
+    Consors: FintsFetchPort
     Sessions: SyncSessions
     LoadSettings: unit -> Async<ImportSettings>
     /// Das Ziel des Comdirect-Abrufs (live das Import-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`).
@@ -526,7 +529,7 @@ let private isRan (outcome: BankOutcome) : bool =
 
 /// Der Endstand eines Laufs aus den Ergebnissen je Bank (ADR 0103 Punkt 3). `Completed`, wenn eine gelaufene Bank ohne
 /// Problem ist; sonst `Failed` mit dem Problem der gelaufenen Bank, bei mehreren je mit Namen der Bank davor. Lief keine
-/// Bank, nennt die Meldung die Sperre der ING. Rein.
+/// Bank, nennt die Meldung die Sperre einer Bank und „TAN nötig“ bei Consors. Rein.
 let runStatusOf (banks: BankFetch list) : SyncSessionStatus =
     let ran =
         banks
@@ -544,6 +547,7 @@ let runStatusOf (banks: BankFetch list) : SyncSessionStatus =
                 |> List.choose (fun b ->
                     match b.Outcome with
                     | BankSkipped (LoginBlocked message) -> Some (b.Bank, message)
+                    | BankSkipped TanNeeded -> Some (b.Bank, consorsTanNeededText)
                     | BankSkipped (NotSetUp | NotConnected)
                     | BankRan _ -> None)
             | _ -> ran |> List.map (fun (bank, problem) -> bank, Option.defaultValue "" problem)
@@ -697,7 +701,7 @@ let private comdirectLegOf (log: string -> unit) (outcome: FetchOutcome) : Comdi
 
 /// Trägt das Ergebnis von Comdirect ein und beendet den Lauf mit dem Endstand aus allen Banken (`runStatusOf`).
 /// Scheitert der Lauf und lief nur Comdirect, bekommt der Aufrufer ihren Fehler mit seinem Typ wie vor ADR 0103;
-/// lief auch die ING, die Meldung des Laufs.
+/// lief auch eine andere Bank, die Meldung des Laufs.
 let private finishRun (ports: ImportPorts) (sessionId: SyncSessionId) (comdirect: BankOutcome) (error: SyncError option) : Async<SyncResult<SyncSession>> =
     async {
         if not (isCurrent ports sessionId) then
@@ -709,9 +713,9 @@ let private finishRun (ports: ImportPorts) (sessionId: SyncSessionId) (comdirect
             | Failed message ->
                 ports.Sessions.Fail message
                 let! _ = recordCurrent ports
-                let ingRan = banks |> List.exists (fun b -> b.Bank = ImportBank.Ing && isRan b.Outcome)
+                let otherBankRan = banks |> List.exists (fun b -> b.Bank <> ImportBank.Comdirect && isRan b.Outcome)
                 match error with
-                | Some comdirectError when not ingRan -> return Error comdirectError
+                | Some comdirectError when not otherBankRan -> return Error comdirectError
                 | _ -> return Error (SyncError.TransactionFetchFailed message)
             | _ ->
                 ports.Sessions.Complete ()
@@ -787,35 +791,43 @@ let private comdirectSetupOf (settings: ImportSettings) : Result<ComdirectSettin
     | Some _ when (configuredAccountId settings).IsNone -> Error (SyncError.TransactionFetchFailed missingAccountIdMessage)
     | Some credentials -> Ok credentials
 
-/// Der Lauf von „Abrufen“ in einer neuen Sitzung: erst die ING (ohne TAN, fertig vor einer Challenge), dann Comdirect.
+/// Der Lauf von „Abrufen“ in einer neuen Sitzung: erst die ING, dann Consors (beide warten nie auf eine TAN und sind
+/// fertig vor einer Challenge), dann Comdirect.
 let private runManual
     (ports: ImportPorts)
     (settings: ImportSettings)
     (comdirect: Result<ComdirectSettings, SyncError>)
     (ingSetUp: bool)
+    (consorsSetUp: bool)
     (session: SyncSession)
     : Async<SyncResult<SyncStart>> =
     async {
         do! ports.Sessions.RecordStarted session
-        let! ing = async {
-            if ingSetUp then
-                ports.Sessions.SetStatus FetchingTransactions
-                return! ports.Ing.Run Manual
-            else
-                return BankSkipped NotSetUp
-        }
-        let ingFetch = { Bank = ImportBank.Ing; Outcome = ing }
         // `cancelSync` nahm die Sitzung aus dem Speicher, während dieser Lauf noch lief: er beendet ihren Eintrag in der
-        // Historie selbst, mit dem Ergebnis der ING (sie hat womöglich schon gebucht), ohne Comdirect.
-        let cancelled () =
+        // Historie selbst, mit den Banken, die er schon gefragt hat (sie haben womöglich schon gebucht), ohne Comdirect.
+        let cancelled (asked: BankFetch list) =
             async {
-                do! ports.Sessions.RecordChanged (cancelledSession ports session [ ingFetch ])
+                do! ports.Sessions.RecordChanged (cancelledSession ports session asked)
                 return Error (sessionNotFound session.Id)
             }
+        /// ING und Consors nacheinander. Nach einem Abbruch fragt der Lauf keine weitere Bank.
+        let rec askFintsBanks (asked: BankFetch list) (remaining: (ImportBank * bool * FintsFetchPort) list) = async {
+            match remaining with
+            | [] -> return asked
+            | (bank, setUp, port) :: rest ->
+                if setUp then ports.Sessions.SetStatus FetchingTransactions
+                let! outcome = if setUp then port.Run Manual else async.Return (BankSkipped NotSetUp)
+                let fetch = { Bank = bank; Outcome = outcome }
+                if isCurrent ports session.Id then
+                    ports.Sessions.AddBank fetch
+                    return! askFintsBanks (asked @ [ fetch ]) rest
+                else
+                    return asked @ [ fetch ]
+        }
+        let! asked = askFintsBanks [] [ ImportBank.Ing, ingSetUp, ports.Ing; ImportBank.Consors, consorsSetUp, ports.Consors ]
         if not (isCurrent ports session.Id) then
-            return! cancelled ()
+            return! cancelled asked
         else
-            ports.Sessions.AddBank ingFetch
             let! leg = async {
                 match comdirect with
                 | Error _ -> return ComdirectRan (BankSkipped NotSetUp, None)
@@ -831,10 +843,10 @@ let private runManual
             match leg with
             | ComdirectRan (outcome, error) ->
                 match! finishRun ports session.Id outcome error with
-                | Error (SyncError.SessionNotFound _) -> return! cancelled ()
+                | Error (SyncError.SessionNotFound _) -> return! cancelled asked
                 | finished -> return finished |> Result.map Fetched
             | ComdirectAwaitingTan waiting -> return Ok (TanRequired waiting)
-            | ComdirectGone -> return! cancelled ()
+            | ComdirectGone -> return! cancelled asked
     }
 
 /// Startet einen Abruflauf über alle eingerichteten Banken (ADR 0103). Läuft schon einer, wartet der Start am Gate und
@@ -854,12 +866,13 @@ let startSyncWith (ports: ImportPorts) : Async<SyncResult<SyncStart>> =
                     let! settings = ports.LoadSettings ()
                     let comdirect = comdirectSetupOf settings
                     let! ingSetUp = ports.Ing.IsSetUp ()
+                    let! consorsSetUp = ports.Consors.IsSetUp ()
                     match comdirect with
-                    | Error error when not ingSetUp -> return Error error
+                    | Error error when not (ingSetUp || consorsSetUp) -> return Error error
                     | _ ->
                         let session = ports.Sessions.StartNew ()
                         let! result =
-                            failingSessionOnException ports "start_sync" (runManual ports settings comdirect ingSetUp session)
+                            failingSessionOnException ports "start_sync" (runManual ports settings comdirect ingSetUp consorsSetUp session)
                         ports.LastStart.Value <- Some (session.Id, result)
                         return result
             with ex ->
@@ -909,7 +922,8 @@ let disconnectBankWith (ports: ImportPorts) (endConnection: unit -> Async<unit>)
         return outcome
     })
 
-/// Schließt die Push-TAN ab, ruft Comdirect ab und bucht; die ING lief schon vor der TAN und wird nicht erneut gefragt.
+/// Schließt die Push-TAN ab, ruft Comdirect ab und bucht; ING und Consors liefen schon vor der TAN und werden nicht
+/// erneut gefragt.
 /// Liefert die beendete Sitzung mit den Zahlen aller Banken.
 let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncResult<SyncSession>> =
     serialized ports (failingSessionOnException ports "confirm_tan" (async {
@@ -955,7 +969,7 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
 /// aus dem Speicher, ab dann fasst der Lauf sie nicht mehr an und startet keine Challenge. Wartete sie auf die TAN, läuft
 /// an ihr kein Abruf mehr, und ihr Eintrag in der Historie endet hier als `Failed` mit `cancelledRunText` und den Banken
 /// bis dahin. Läuft noch ein Abruf („Abrufen“, TAN-Bestätigung), beendet dieser den Eintrag, sobald er den Abbruch
-/// bemerkt, mit dem Ergebnis der ING.
+/// bemerkt, mit dem Ergebnis von ING und Consors.
 let cancelRunWith (ports: ImportPorts) : Async<unit> =
     async {
         let before = ports.Sessions.Current ()
@@ -1054,11 +1068,12 @@ let private autoFetchComdirect (ports: AutoFetchPorts) (started: DateTime) (befo
     }
 
 /// Ein Takt des automatischen Abrufs (ADR 0103 Punkt 4). Ist ein Lauf fällig, fragt er erst die ING mit `Scheduled`
-/// (eine Sperre nach Anmeldeablehnung hebt er nie auf), dann Comdirect bei `Connected` mit demselben Abruf wie
-/// „Abrufen“. Er startet nie eine Challenge und meldet sich bei Comdirect nie per Passwort an (ADR 0071 Punkt 2). Jede
-/// Bank wird für sich übersprungen; lief keine, schreibt er nichts und bleibt fällig. Sonst steht der Lauf in der
-/// Historie, sobald die erste Bank lief. Die Sitzung im Speicher (TAN, „Abrufen“) bleibt unberührt. Hält ein Abruf von
-/// Hand das Gate, wartet der Lauf nicht; „Abrufen“ dagegen wartet am Gate auf einen laufenden automatischen Lauf.
+/// (eine Sperre nach Anmeldeablehnung hebt er nie auf), dann Consors (nie bei „TAN nötig“ oder einer Sperre), dann
+/// Comdirect bei `Connected` mit demselben Abruf wie „Abrufen“. Er startet nie eine Challenge und meldet sich bei
+/// Comdirect nie per Passwort an (ADR 0071 Punkt 2). Jede Bank wird für sich übersprungen; lief keine, schreibt er
+/// nichts und bleibt fällig. Sonst steht der Lauf in der Historie, sobald die erste Bank lief. Die Sitzung im Speicher
+/// (TAN, „Abrufen“) bleibt unberührt. Hält ein Abruf von Hand das Gate, wartet der Lauf nicht; „Abrufen“ dagegen wartet
+/// am Gate auf einen laufenden automatischen Lauf.
 let runAutoFetchWith (ports: AutoFetchPorts) : Async<AutoFetchOutcome> =
     async {
         let! schedule = ports.LoadSchedule ()
@@ -1093,9 +1108,12 @@ let runAutoFetchWith (ports: AutoFetchPorts) : Async<AutoFetchOutcome> =
                     let! ing = importPorts.Ing.Run Scheduled
                     let ingFetch = { Bank = ImportBank.Ing; Outcome = ing }
                     if isRan ing then do! recordStarted [ ingFetch ]
-                    let! comdirect = autoFetchComdirect ports started (fun () -> recordStarted [ ingFetch ])
-                    let banks = [ ingFetch; { Bank = ImportBank.Comdirect; Outcome = comdirect } ]
-                    if not (isRan ing || isRan comdirect) then
+                    let! consors = importPorts.Consors.Run Scheduled
+                    let asked = [ ingFetch; { Bank = ImportBank.Consors; Outcome = consors } ]
+                    if isRan consors then do! recordStarted asked
+                    let! comdirect = autoFetchComdirect ports started (fun () -> recordStarted asked)
+                    let banks = asked @ [ { Bank = ImportBank.Comdirect; Outcome = comdirect } ]
+                    if not (banks |> List.exists (fun b -> isRan b.Outcome)) then
                         match comdirect with
                         | BankSkipped NotConnected -> return AutoFetchSkipped BankNotConnected
                         | _ -> return AutoFetchSkipped NotConfigured

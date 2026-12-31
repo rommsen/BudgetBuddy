@@ -46,3 +46,12 @@ Ohne eigene Ansicht: „Gesperrt“ und „Zu tun“, beide sind in BB als Karte
 
 Offen:
 - **Wie lange geht es ohne TAN, und gilt eine TAN von vor dem Login?** `consors.sh --tan-vorab` etwa am 7. Januar und Ende Januar beantwortet beides.
+
+**Aus banking-import-khyrs (Server, Typen in `src/Shared/Domain.fs`, Endpoints in `src/Shared/Api.fs`):**
+- `AppSettingsView.Consors` (`ConsorsSettingsView`) trägt Kennung und PIN als gesetzt ja/nein, das gewählte Depot, die Sperre, `TanNeededSince` und `SidecarConfigured`. Steht eine
+  Sperre, geht sie „TAN nötig“ vor. Ein unlesbar gespeicherter Zustand kommt mit dem Jahr 1, die Karte zeigt dafür kein Datum.
+- Aufrufe: `saveConsorsCredentials`, `testConsorsConnection` („Verbindung testen“), `connectConsorsWithTan` („Mit TAN anmelden“), `saveConsorsDepot` (`None` wählt ab, genau ein Depot).
+- `ConsorsConnection` hat drei Fälle: `ConsorsConnected` (Depots, Ausgang des Bestands), `ConsorsTanNeeded`, `ConsorsTanRejected`. Sperre, unklarer Ausgang und Eingabefehler kommen als
+  `SettingsError`.
+- Consors bucht nichts, der Client behandelt es noch wie eine buchende Bank. Anfassen: `bankLines` („0 neu“ statt „Bestand aktuell“), `resultSentence` („Von Consors gibt es keine neuen
+  Umsätze.“), `fetchSubtitle`, `lastImportByBank` (Übersicht) und `lastSuccessfulFetches` (Kassenbuch).

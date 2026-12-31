@@ -59,3 +59,10 @@ einer neuen. Wie lange das hält, ist nicht gemessen. Der Sidecar kennt heute nu
 - **Schalter „automatisch abrufen“ je Bank:** Punkt 4 entscheidet dasselbe von selbst.
 - **Zweiter Sidecar für Consors:** doppelte Abhängigkeiten und Netze für zwei abweichende Stellen.
 - **Eigener Port `BankPort` wie Comdirect (ADR 0071):** dort geht es um Push-TAN und Token, nichts davon passt.
+
+## Nachtrag 2026-12-31 (banking-import-khyrs, im Bau entschieden)
+- **Zu Punkt 5, Bestätigung durch Roman offen:** „Abrufen“ von Hand hebt bei Consors keine Sperre auf, auch keine ohne 9942. Bei der ING hebt es eine Sperre ohne 9942 auf. Grund:
+  „Abrufen“ fragt alle Banken und schickte sonst jedes Mal dieselbe abgelehnte PIN mit. Aufheben können die Sperre ein gelungener Verbindungstest, eine gelungene Anmeldung mit TAN
+  (beides nicht nach 9942) und neue Zugangsdaten.
+- **Zu Punkt 2 und 7:** Ist ein Depot gewählt, holt der Aufruf mit TAN den Bestand, die Depots zur Auswahl kommen aus der gespeicherten Liste. Ein zweiter Aufruf bräuchte eine zweite TAN oder
+  die Ausnahme. Aus demselben Grund ist genau ein Depot wählbar.

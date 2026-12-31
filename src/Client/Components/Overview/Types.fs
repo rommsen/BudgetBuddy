@@ -53,7 +53,7 @@ type Model = {
     ImportStands: (ImportBank * string) list
     /// Die Sperre der ING nach einer Anmeldeablehnung (ADR 0102 Punkt 6), aus den Einstellungen. `None` ohne Sperre oder
     /// solange die Einstellungen nicht gelesen sind.
-    IngLoginBlock: IngLoginBlock option
+    IngLoginBlock: BankLoginBlock option
     /// Die Konten der Seitenleiste und des Abschnitts „Konten“. Sie laden beim Start der App, weil die
     /// Seitenleiste am PC auf jeder Seite steht.
     Accounts: RemoteData<LedgerAccountsView>
@@ -294,7 +294,7 @@ type TodoTarget =
     | TodoReview
     /// Die ING ist nach einer Anmeldeablehnung gesperrt (ADR 0102 Punkt 6, banking-import-kxjj1): die Einstellungen an
     /// der Karte ING. Trägt die Art der Ablehnung für Zeile 2.
-    | TodoIngBlocked of IngLoginRejectionKind
+    | TodoIngBlocked of LoginRejectionKind
     /// Direkt vor 2, ab zwei überzogenen Kategorien (budgeting-c6t9m), bei jedem Stand von Zu verteilen
     /// (budgeting-xzcnk): die Erklärung zur Überziehung im laufenden Monat, dort steht der Knopf zum Decken.
     | TodoCoverAll
@@ -333,7 +333,7 @@ type TodoInputs = {
     /// „vor 2 Std.“; `None` ohne bekannten Import.
     ImportStand: string option
     /// Die Sperre der ING aus `AppSettingsView.Ing.LoginBlock`.
-    IngLoginBlock: IngLoginBlock option
+    IngLoginBlock: BankLoginBlock option
 }
 
 let private moneyText (m: Money) = Components.Budget.Month.moneyText m
@@ -351,10 +351,10 @@ let private targetGaps (month: BudgetMonth) : Money list =
 let BalanceDetailText = "Geld aus Kategorien zurücknehmen"
 
 /// Zeile 2 des Eintrags „ING-Abruf gesperrt“ (Skizze `Uebersicht`): was Roman tun muss, je nach Art der Ablehnung.
-let ingBlockDetail (kind: IngLoginRejectionKind) : string =
+let ingBlockDetail (kind: LoginRejectionKind) : string =
     match kind with
-    | IngWrongPassword -> "Passwort abgelehnt · in den Einstellungen neu eingeben"
-    | IngLoginRefused -> "Log-in in der ING-App fehlt · danach Verbindung testen"
+    | WrongPassword -> "Passwort abgelehnt · in den Einstellungen neu eingeben"
+    | LoginRefused -> "Log-in in der ING-App fehlt · danach Verbindung testen"
 
 let private questionCountText (count: int) : string = if count = 1 then "1 Frage" else $"{count} Fragen"
 

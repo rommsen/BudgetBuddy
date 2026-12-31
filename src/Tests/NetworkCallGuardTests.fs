@@ -47,6 +47,8 @@ let private clientModules =
       "FintsSidecarClient"; "IngSettings"
       // banking-import-pf5n2: der ING-Abruf mit Buchen je Konto.
       "IngImport"
+      // banking-import-khyrs: das Depot der Consorsbank über denselben Dienst (ADR 0126).
+      "ConsorsDepot"
       // ledger-fkbqw: der Versand an die Push-Dienste (ADR 0124).
       "Notifications"; "NotificationWorker" ]
 
@@ -54,6 +56,7 @@ let private clientModules =
 let private clientModulePath (moduleName: string) =
     match moduleName with
     | "FintsSidecarClient" | "IngSettings" | "IngImport" -> Path.Combine("Ing", moduleName + ".fs")
+    | "ConsorsDepot" -> Path.Combine("Consors", moduleName + ".fs")
     | other -> other + ".fs"
 
 let private directMarker =
@@ -260,6 +263,10 @@ let networkGuardTests =
             let ingImport = net |> Map.tryFind "IngImport" |> Option.defaultValue Set.empty
             for name in [ "runIngFetchWith"; "fetchIngWith" ] do
                 Expect.isFalse (ingImport.Contains name) $"IngImport.{name} nutzt eingespeiste Ports"
+            let consors = net |> Map.tryFind "ConsorsDepot" |> Option.defaultValue Set.empty
+            Expect.contains consors "livePorts" "ConsorsDepot.livePorts schließt den echten Dienst an"
+            for name in [ "testConsorsConnectionWith"; "connectConsorsWithTanWith"; "runConsorsFetchWith" ] do
+                Expect.isFalse (consors.Contains name) $"ConsorsDepot.{name} nutzt eingespeiste Ports"
             let notifications = net |> Map.tryFind "Notifications" |> Option.defaultValue Set.empty
             Expect.contains notifications "liveSend" "Notifications.liveSend schickt an den Push-Dienst"
             for name in [ "sendWith"; "httpClientOn"; "sendTestMessageWith" ] do
@@ -358,7 +365,7 @@ let networkGuardTests =
                     "    ]" ]
             Expect.isEmpty (findViolations net source) "kein Verstoß"
 
-        testCase "kein Test unter src/Tests erreicht Comdirect, die ING oder einen Push-Dienst ohne Schalter" <| fun () ->
+        testCase "kein Test unter src/Tests erreicht Comdirect, ING, Consors oder einen Push-Dienst ohne Schalter" <| fun () ->
             let net = liveNetworkFunctions ()
             let violations =
                 Directory.GetFiles(Path.Combine(repoRoot, "src", "Tests"), "*.fs")

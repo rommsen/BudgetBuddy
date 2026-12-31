@@ -9,7 +9,8 @@ wiederholt nie. Eine Anfrage wählt die Bank nur über den Schlüssel `bank`. Di
 | `ing` (`bank.py`) | `https://fints.ing.de/fints/` | 50010517 | Einschritt 999, ohne TAN | alle drei |
 | `consors` (`consors.py`) | `https://brokerage-hbci.consorsbank.de/hbci` | 76030080 | 901, TAN aus der Consorsbank-App | `/v1/accounts`, `/v1/holdings` |
 
-BB fragt bisher nur die ING an, Consors hat bis banking-import-khyrs keinen Aufrufer. Die Produktnummer kommt nur aus
+BB fragt die ING (`src/Server/Ing/`) und Consors (`src/Server/Consors/ConsorsDepot.fs`) an; Zugangsdaten für Consors
+lassen sich in BB erst mit banking-import-nqgt0 (Karte in den Einstellungen) eintragen. Die Produktnummer kommt nur aus
 `FINTS_PRODUCT_ID`; fehlt sie, antworten die Bank-Endpunkte mit 503 und `/health` meldet „Produktnummer fehlt.“.
 
 ## Netz

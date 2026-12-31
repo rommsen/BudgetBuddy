@@ -8,6 +8,7 @@ open System.Globalization
 open Thoth.Json.Net
 open Shared.Domain
 open Server.Ing.FintsSidecarClient
+open Server.Ing.FintsSettings
 
 // ============================================
 // Settings-Schlüssel
@@ -79,30 +80,6 @@ let private importAccountsDecoder : Decoder<IngImportAccount list> =
               YnabAccountId = YnabAccountId (get.Required.Field "ynabAccountId" Decode.guid)
               StartDate = get.Required.Field "startDate" dayDecoder }))
 
-let private kindText (kind: IngLoginRejectionKind) =
-    match kind with
-    | IngWrongPassword -> "wrong-password"
-    | IngLoginRefused -> "login-refused"
-
-let encodeLoginBlock (block: IngLoginBlock) : string =
-    Encode.object [
-        "kind", Encode.string (kindText block.Kind)
-        "codes", (block.Codes |> List.map Encode.string |> Encode.list)
-        "rejectedAt", Encode.string (block.RejectedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)) ]
-    |> Encode.toString 0
-
-let private loginBlockDecoder : Decoder<IngLoginBlock> =
-    Decode.object (fun get ->
-        { Kind =
-            get.Required.Field "kind" (
-                Decode.string
-                |> Decode.andThen (function
-                    | "wrong-password" -> Decode.succeed IngWrongPassword
-                    | "login-refused" -> Decode.succeed IngLoginRefused
-                    | other -> Decode.fail $"unbekannte Art {other}"))
-          Codes = get.Required.Field "codes" (Decode.list Decode.string)
-          RejectedAt = get.Required.Field "rejectedAt" Decode.datetimeUtc })
-
 let encodeKnownAccounts (accounts: IngListedAccount list) : string =
     accounts
     |> List.map (fun listed ->
@@ -142,24 +119,13 @@ let private chosenDepotsDecoder : Decoder<Ledger.Depot.DepotId list> =
     Decode.list (Decode.guid |> Decode.map Ledger.Depot.DepotId)
 
 /// Die wählbaren Depots der Kontenliste, für die Prüfung beim Speichern (`IngListedKind.Depot`).
-let listedDepotsOf (accounts: IngListedAccount list) : Server.Validation.IngListedDepot list =
+let listedDepotsOf (accounts: IngListedAccount list) : Server.Validation.ListedDepot list =
     accounts
     |> List.choose (fun listed ->
         match listed.Kind with
         | Depot number -> Some { Server.Validation.ListedNumber = number; Server.Validation.ListedProduct = listed.Account.ProductName }
         | BankAccount _
         | UnselectableDepot _ -> None)
-
-/// Das Depot des Kassenbuchs zur ING-Depotnummer, falls es eingerichtet ist.
-let private ledgerDepotFor (depots: Ledger.Depot.Depot list) (number: string) : Ledger.Depot.Depot option =
-    Ledger.Depot.tryFindDepot Ledger.Depot.IngBank number depots
-
-/// Der Name des Kontos eines Depots im Kassenbuch: das Auffangkonto, ohne es der Name des Depots.
-let private depotAccountName (accounts: Ledger.Domain.LedgerAccount list) (depot: Ledger.Depot.Depot) : string =
-    accounts
-    |> List.tryFind (fun a -> a.Id = depot.CatchAllAccountId)
-    |> Option.map (fun a -> a.Name)
-    |> Option.defaultValue depot.Name
 
 /// Die Antwort des Verbindungstests an den Client: die Konten ohne die Depots, die Depots als Sicht ohne Depotnummer und
 /// IBAN (letzte vier Ziffern, Produktname, Name des Kontos im Kassenbuch, falls eingerichtet). Rein.
@@ -169,13 +135,7 @@ let connectionTestOf
     (accounts: Ledger.Domain.LedgerAccount list)
     : IngConnectionTest =
     { BankAccounts = listed |> List.filter (isListedDepot >> not) |> List.map (fun l -> l.Account)
-      OfferedDepots =
-        listedDepotsOf listed
-        |> List.map (fun depot ->
-            ({ Key = Server.Validation.ingDepotKeyOf depot.ListedNumber
-               Product = depot.ListedProduct
-               LedgerAccountName = ledgerDepotFor depots depot.ListedNumber |> Option.map (depotAccountName accounts) }
-             : IngDepotOffer)) }
+      OfferedDepots = depotOffersOf Ledger.Depot.IngBank (listedDepotsOf listed) depots accounts }
 
 /// Die gewählten Depots für die Sicht der Einstellungen, ohne Depotnummer: Produktname aus der Kontenliste („Depot“
 /// ohne Eintrag dort), letzte vier Ziffern, Name des Kontos. Eine Id, die das Kassenbuch nicht mehr kennt, fällt weg.
@@ -185,19 +145,11 @@ let chosenDepotsOf
     (listed: IngListedAccount list)
     (depots: Ledger.Depot.Depot list)
     (accounts: Ledger.Domain.LedgerAccount list)
-    : IngChosenDepot list =
+    : ChosenDepot list =
     let listedDepots = listedDepotsOf listed
     chosen
     |> List.choose (fun id -> depots |> List.tryFind (fun d -> d.Id = id))
-    |> List.map (fun depot ->
-        let label =
-            listedDepots
-            |> List.tryFind (fun l -> Ledger.Depot.normalizeDepotNumber l.ListedNumber = depot.DepotNumber)
-            |> Option.map (fun l -> l.ListedProduct)
-            |> Option.defaultValue "Depot"
-        { DepotLabel = label
-          DepotKey = Server.Validation.ingDepotKeyOf depot.DepotNumber
-          DepotAccountName = depotAccountName accounts depot })
+    |> List.map (chosenDepotOf listedDepots accounts)
 
 // ============================================
 // Ports
@@ -225,53 +177,21 @@ type IngSettingsPorts = {
     Log: string -> unit
     Now: unit -> DateTime
     /// Gate gegen parallele Anmeldeversuche. Im Server eines je Prozess (`liveLoginGate`), nie eines je Aufruf.
-    LoginGate: IngLoginGate
+    LoginGate: BankLoginGate
 }
 
-/// Ein gespeicherter JSON-Wert: fehlt, lesbar oder gesetzt und unlesbar.
-type private Stored<'T> =
-    | Absent
-    | Readable of 'T
-    | Unreadable
+/// Wo die ING ihre Sperre hält.
+let loginBlockPortsOf (ports: IngSettingsPorts) : LoginBlockPorts =
+    { Bank = ImportBank.Ing
+      SettingKey = loginBlockSettingKey
+      GetSetting = ports.GetSetting
+      SetSetting = ports.SetSetting
+      DeleteSetting = ports.DeleteSetting
+      Log = ports.Log
+      Now = ports.Now
+      LoginGate = ports.LoginGate }
 
-let private readStored (getSetting: string -> Async<string option>) (key: string) (decoder: Decoder<'T>) : Async<Stored<'T>> =
-    async {
-        match! getSetting key with
-        | None -> return Absent
-        | Some text ->
-            match Decode.fromString decoder text with
-            | Ok value -> return Readable value
-            | Error _ -> return Unreadable
-    }
-
-/// Liest einen JSON-Wert. Ein unlesbarer Wert gilt als nicht gesetzt und kommt mit einer Logzeile ohne Inhalt.
-let private readJsonWith (log: string -> unit) (getSetting: string -> Async<string option>) (key: string) (decoder: Decoder<'T>) : Async<'T option> =
-    async {
-        match! readStored getSetting key decoder with
-        | Absent -> return None
-        | Readable value -> return Some value
-        | Unreadable ->
-            log $"ING: gespeicherter Wert {key} ist nicht lesbar und gilt als nicht gesetzt"
-            return None
-    }
-
-/// Die Sperre für einen gesetzten, aber unlesbaren Wert unter `ing_login_block`: sie sperrt wie eine 9942 (fail
-/// closed), weil BB nicht weiß, ob die ING zuletzt das Passwort abgelehnt hat. Nur „Zugangsdaten speichern“ mit neuen
-/// Daten hebt sie auf. Ohne Codes und mit dem kleinsten Zeitpunkt, weil beides unbekannt ist.
-let unreadableLoginBlock : IngLoginBlock =
-    { Kind = IngWrongPassword; Codes = []; RejectedAt = DateTime(0L, DateTimeKind.Utc) }
-
-/// Liest die Sperre nach Anmeldeablehnung. Die eine Regel für Sicht und Verbindungstest: ein unlesbarer Wert sperrt
-/// wie eine 9942 (`unreadableLoginBlock`), mit einer Logzeile ohne Inhalt.
-let readLoginBlockWith (log: string -> unit) (getSetting: string -> Async<string option>) : Async<IngLoginBlock option> =
-    async {
-        match! readStored getSetting loginBlockSettingKey loginBlockDecoder with
-        | Absent -> return None
-        | Readable block -> return Some block
-        | Unreadable ->
-            log $"ING: gespeicherter Wert {loginBlockSettingKey} ist nicht lesbar und sperrt wie eine 9942, bis neue Zugangsdaten gespeichert sind"
-            return Some unreadableLoginBlock
-    }
+let private readJsonWith log getSetting key decoder = FintsSettings.readJsonWith ImportBank.Ing log getSetting key decoder
 
 /// Die ING-Einstellungen samt Zugangsdaten, nur für den Server. Unlesbare Werte meldet `log` ohne Inhalt.
 let loadIngSettings (log: string -> unit) (getSetting: string -> Async<string option>) : Async<IngSettings> =
@@ -279,7 +199,7 @@ let loadIngSettings (log: string -> unit) (getSetting: string -> Async<string op
         let! userId = getSetting userSettingKey
         let! pin = getSetting pinSettingKey
         let! accounts = readJsonWith log getSetting importAccountsSettingKey importAccountsDecoder
-        let! block = readLoginBlockWith log getSetting
+        let! block = readLoginBlockWith ImportBank.Ing loginBlockSettingKey log getSetting
         return
             { UserId = userId |> Option.filter (String.IsNullOrEmpty >> not)
               Pin = pin |> Option.filter (String.IsNullOrEmpty >> not)
@@ -302,7 +222,7 @@ let readChosenDepotsWith
     (getSetting: string -> Async<string option>)
     (loadDepots: unit -> Async<Ledger.Depot.Depot list>)
     (loadAccounts: unit -> Async<Ledger.Domain.LedgerAccount list>)
-    : Async<IngChosenDepot list> =
+    : Async<ChosenDepot list> =
     async {
         match! readJsonWith log getSetting depotsSettingKey chosenDepotsDecoder with
         | None
@@ -315,7 +235,7 @@ let readChosenDepotsWith
     }
 
 /// Die Sicht für den Client: nur ob Kennung und PIN gesetzt sind, dazu die gewählten Depots ohne Depotnummer.
-let toIngSettingsView (sidecarConfigured: bool) (depots: IngChosenDepot list) (settings: IngSettings) : IngSettingsView =
+let toIngSettingsView (sidecarConfigured: bool) (depots: ChosenDepot list) (settings: IngSettings) : IngSettingsView =
     { HasUser = settings.UserId.IsSome
       HasPin = settings.Pin.IsSome
       Accounts = settings.Accounts
@@ -379,7 +299,7 @@ let saveIngCredentialsWith (ports: IngSettingsPorts) (credentials: IngCredential
 
 let sidecarNotConfiguredText = "ING-Abruf auf diesem Server nicht eingerichtet."
 
-/// Meldung, wenn schon ein Anmeldeversuch für denselben Zugang läuft (`IngLoginGate`).
+/// Meldung, wenn schon ein Anmeldeversuch für denselben Zugang läuft (`BankLoginGate`).
 let loginBusyText = "Ein Verbindungstest zur ING läuft schon."
 
 /// Der Zugang, für den Gate und gemerkte Ablehnung gelten: die gespeicherte Kennung, normalisiert.
@@ -389,40 +309,12 @@ let loginAccessWith (getSetting: string -> Async<string option>) : Async<string>
         return Server.Validation.normalizeIngUserId (userId |> Option.defaultValue "")
     }
 
-/// Die Sperre, die hinter dem Gate gilt: die gespeicherte (unlesbar heißt Passwort falsch) oder die im Gate gemerkte
-/// Ablehnung, falls das Schreiben der Sperre gescheitert war.
-let loginBlockBehindGateWith (ports: IngSettingsPorts) (access: string) : Async<IngLoginBlock option> =
-    async {
-        let! stored = readLoginBlockWith ports.Log ports.GetSetting
-        return effectiveLoginBlock stored (ports.LoginGate.RememberedRejection access)
-    }
-
-/// Hält eine Ablehnung fest: im Gate (immer) und in den Einstellungen. Scheitert das Schreiben, steht eine Logzeile
-/// ohne Inhalt da, und das Gate verhindert den nächsten Versuch mit denselben Zugangsdaten trotzdem.
-let recordLoginRejectionWith (ports: IngSettingsPorts) (access: string) (endpoint: string) (codes: string list) : Async<IngLoginBlock> =
-    async {
-        let block = { Kind = classifyLoginRejection codes; Codes = codes; RejectedAt = ports.Now () }
-        ports.Log $"ING: Anmeldung abgelehnt bei {endpoint}, Codes {joinCodes codes}"
-        ports.LoginGate.RememberRejection(access, block)
-        try
-            do! ports.SetSetting loginBlockSettingKey (encodeLoginBlock block) false
-        with ex ->
-            ports.Log $"ING: Sperre nach Anmeldeablehnung nicht gespeichert ({ex.GetType().Name})"
-        return block
-    }
-
-/// Hebt die Sperre auf, gespeichert und im Gate gemerkt.
-let liftLoginBlockWith (ports: IngSettingsPorts) (access: string) : Async<unit> =
-    async {
-        do! ports.DeleteSetting loginBlockSettingKey
-        ports.LoginGate.ForgetRejection access
-    }
-
 /// Ein Anmeldeversuch hinter dem Gate: Sperre prüfen, Zugangsdaten lesen, anrufen, Ergebnis festhalten.
 let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoint: SidecarEndpoint) : Async<SettingsResult<IngConnectionTest>> =
     async {
-        match! loginBlockBehindGateWith ports access with
-        | Some ({ Kind = IngWrongPassword } as block) -> return Error (SettingsError.IngLoginRejected block)
+        let blockPorts = loginBlockPortsOf ports
+        match! loginBlockBehindGateWith blockPorts access with
+        | Some ({ Kind = WrongPassword } as block) -> return Error (SettingsError.IngLoginRejected block)
         | _ ->
             let! userId = ports.GetSetting userSettingKey
             let! pin = ports.GetSetting pinSettingKey
@@ -431,7 +323,7 @@ let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoi
             | Some user, Some secret ->
                 match! fetchAccountsWith endpoint user secret with
                 | Ok accounts ->
-                    do! liftLoginBlockWith ports access
+                    do! liftLoginBlockWith blockPorts access
                     do! ports.SetSetting knownAccountsSettingKey (encodeKnownAccounts accounts) false
                     // Das Kassenbuch nur fragen, wenn die Kontenliste ein Depot nennt.
                     let hasDepots = not (listedDepotsOf accounts).IsEmpty
@@ -440,17 +332,17 @@ let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoi
                     return Ok (connectionTestOf accounts depots ledgerAccounts)
                 | Error (LoginRejectedAtDialog codes) ->
                     // Die Ablehnung geht an die Seite, auch wenn die Sperre nicht gespeichert werden kann.
-                    let! block = recordLoginRejectionWith ports access "/v1/accounts" codes
+                    let! block = recordLoginRejectionWith blockPorts access "/v1/accounts" codes
                     return Error (SettingsError.IngLoginRejected block)
                 | Error error ->
-                    sidecarErrorLogLine "/v1/accounts" error |> Option.iter ports.Log
-                    return Error (IngConnectionFailed (sidecarErrorText error))
+                    sidecarErrorLogLine ImportBank.Ing "/v1/accounts" error |> Option.iter ports.Log
+                    return Error (IngConnectionFailed (sidecarErrorText ImportBank.Ing error))
             | _ -> return Error (NotConfigured "ING-Zugangsdaten")
     }
 
 /// Verbindungstest ING (ADR 0102 Punkt 6): ein Aufruf von `/v1/accounts`, also ein Anmeldeversuch.
 /// - Ohne Dienst kein Aufruf.
-/// - Läuft für denselben Zugang schon ein Versuch, kein Aufruf (`IngLoginGate`).
+/// - Läuft für denselben Zugang schon ein Versuch, kein Aufruf (`BankLoginGate`).
 /// - Eine 9942-Sperre verhindert den Aufruf, bis neue Zugangsdaten gespeichert sind, auch eine nur im Gate gemerkte.
 /// - Erfolg hebt jede Sperre auf und merkt sich die Kontenliste; eine Ablehnung setzt die Sperre.
 /// - An den Client gehen die Konten und getrennt davon die Depots ohne Depotnummer und IBAN (`connectionTestOf`).
@@ -472,7 +364,7 @@ let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngCo
 
 /// Speichert Importkonten und Depots nach der Prüfung gegen die zuletzt gelieferte Kontenliste, das
 /// Comdirect-Importkonto, die gespiegelten Kassenbuch-Konten und die Depots und Konten des Kassenbuchs (alle Fehler
-/// gesammelt, `validateIngImportAccounts` und `validateIngDepots`). Das Kassenbuch wird höchstens nach
+/// gesammelt, `validateIngImportAccounts` und `validateDepotChoices`). Das Kassenbuch wird höchstens nach
 /// `ingMaxImportAccounts` Konten gefragt; mehr Konten lehnt die Validierung ab.
 /// Erst wenn alles gültig ist, wird geschrieben: je neues Depot „Depot einrichten“, dann die Importkonten und die Ids
 /// der gewählten Depots (`ing_depots`) in einer Transaktion. Ein Depot, das es im Kassenbuch schon gibt, wird
@@ -501,7 +393,8 @@ let saveIngImportAccountsWith
             let accountsChecked =
                 Server.Validation.validateIngImportAccounts (known |> Option.defaultValue []) comdirectImportAccount mirrored choices
             let depotsChecked =
-                Server.Validation.validateIngDepots
+                Server.Validation.validateDepotChoices
+                    Ledger.Depot.IngBank
                     (listedDepotsOf (knownListed |> Option.defaultValue []))
                     depots
                     ledgerAccounts
@@ -510,15 +403,7 @@ let saveIngImportAccountsWith
             | Ok accounts, Ok decisions ->
                 let! depotIds =
                     decisions
-                    |> List.map (fun decision -> async {
-                        match decision with
-                        | Server.Validation.AdoptDepot depot -> return Ok depot.Id
-                        | Server.Validation.SetUpIngDepot request ->
-                            match! ports.SetUpDepot request with
-                            | Ok depot -> return Ok depot.Id
-                            | Error errors ->
-                                let prefix = ingDepotErrorPrefix (Server.Validation.ingDepotKeyOf request.DepotNumber)
-                                return Error (errors |> List.map (fun e -> prefix + e)) })
+                    |> List.map (carryOutDepotDecision ports.SetUpDepot)
                     |> Async.Sequential
                 match depotIds |> Array.toList |> List.collect (function Error e -> e | Ok _ -> []) with
                 | [] ->

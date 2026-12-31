@@ -1,9 +1,9 @@
 module FetchRunTests
 
-// Ein Abruflauf für beide Banken (banking-import-t7adz, ADR 0103): „Abrufen“ und der automatische Abruf fragen erst die
-// ING (Girokonto, dann Extra-Konto), dann Comdirect, unter einem Gate, eine Sitzung mit Zahlen je Bank. Die ING läuft
-// über den echten Weg `ingFetchPortWith` → `runIngFetchWith` mit einem gefälschten FinTS-Dienst, Comdirect über einen
-// Fake-Port, je Konto ein Fake-Ziel, das Kassenbuch ist die In-Memory-SQLite mit dem echten `pushBankImports`. Kein
+// Ein Abruflauf für alle Banken (banking-import-t7adz, ADR 0103): „Abrufen“ und der automatische Abruf fragen erst die
+// ING (Girokonto, dann Extra-Konto), dann Consors (ADR 0126), dann Comdirect, unter einem Gate, eine Sitzung mit Zahlen je
+// Bank. Die ING läuft über den echten Weg `ingFetchPortWith` → `runIngFetchWith` mit einem gefälschten FinTS-Dienst,
+// Consors (dessen Teil `ConsorsDepotTests` prüft) und Comdirect über einen Fake-Port, je Konto ein Fake-Ziel, das Kassenbuch ist die In-Memory-SQLite mit dem echten `pushBankImports`. Kein
 // Testfall erreicht ING oder Comdirect. Erfundene Namen, Test-IBANs, je Testfall eigene Verwendungszwecke.
 
 open System
@@ -19,6 +19,7 @@ open Server.ComdirectClient
 open Server.BankPort
 open Server.BankImport
 open Server.Ing.FintsSidecarClient
+open Server.Ing.FintsSettings
 open Server.Ing.IngSettings
 open Server.Ing.IngImport
 
@@ -199,7 +200,20 @@ type private Lauf(ingAccounts: IngImportAccount list) =
     member val Sessions = SessionsProbe()
     member val LogLines = Collections.Concurrent.ConcurrentQueue<string>()
     member val Gate = new SemaphoreSlim(1, 1)
-    member val LoginGate = IngLoginGate()
+    member val LoginGate = BankLoginGate()
+    /// Was der Consors-Teil ergibt, `None`: nicht eingerichtet. Jede Frage an ihn steht in `Calls` als „Consors“.
+    member val ConsorsOutcome : BankOutcome option = None with get, set
+    /// Läuft während des Consors-Teils.
+    member val DuringConsors : unit -> unit = ignore with get, set
+    member private this.Consors : FintsFetchPort =
+        { IsSetUp = fun () -> async { return this.ConsorsOutcome.IsSome }
+          Run = fun _ -> async {
+              match this.ConsorsOutcome with
+              | None -> return BankSkipped NotSetUp
+              | Some outcome ->
+                  calls.Enqueue "Consors"
+                  this.DuringConsors ()
+                  return outcome } }
     member val Sidecar : FakeSidecar option = None with get, set
     member _.Values = values
     member _.Calls = List.ofSeq calls
@@ -228,7 +242,8 @@ type private Lauf(ingAccounts: IngImportAccount list) =
               LoginGate = this.LoginGate }
         let withoutIng : ImportPorts =
             { Gate = this.Gate
-              Ing = ingNotSetUp
+              Ing = fintsNotSetUp
+              Consors = this.Consors
               Sources = { Bank = this.Comdirect.Port; LoadRules = fun () -> async.Return [] }
               Sessions = this.Sessions.Build()
               LoadSettings = fun () -> async.Return { Comdirect = this.ComdirectSettings; DaysToFetch = 14 }
@@ -249,7 +264,7 @@ type private Lauf(ingAccounts: IngImportAccount list) =
         { withoutIng with Ing = ingFetchPortWith (fun () -> ingPorts) }
 
 let private wrongPasswordText =
-    ingLoginRejectedText { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = now }
+    ingLoginRejectedText { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = now }
 
 let private fresh (label: string) = $"{label} {Guid.NewGuid():N}"
 
@@ -309,6 +324,20 @@ let pureTests =
                   { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ]
             Expect.equal (runStatusOf banks) (Failed wrongPasswordText) "die Sperre"
 
+        // banking-import-khyrs: ein Lauf nur mit Consors bei „TAN nötig“.
+        testCase "Lief keine Bank und Consors braucht eine TAN, sagt die Meldung das" <| fun () ->
+            let consors = { Bank = ImportBank.Consors; Outcome = BankSkipped TanNeeded }
+            let ing outcome = { Bank = ImportBank.Ing; Outcome = outcome }
+            Expect.equal (runStatusOf [ ing (BankSkipped NotSetUp); consors ]) (Failed consorsTanNeededText) "nur Consors"
+            Expect.equal
+                (runStatusOf [ ing (BankSkipped (LoginBlocked wrongPasswordText)); consors ])
+                (Failed $"ING: {wrongPasswordText} Consors: {consorsTanNeededText}")
+                "mit der Sperre der ING, je mit Namen"
+            Expect.equal
+                (runStatusOf [ ing (BankRan (emptyFetchCounts, None)); consors ])
+                Completed
+                "die ING lief, die fehlende TAN ist kein Problem des Laufs"
+
         // README **Invariante ein Lauf, alle Banken**: „lief keine Bank, mit dem Satz zur Sperre der ING oder „In diesem
         // Abruf wurde keine Bank gefragt.““ Der zweite Fall: übersprungen ohne Sperre (banking-import-j1jy8).
         testCase "Lief keine Bank und keine ist gesperrt, sagt die Meldung, dass keine Bank gefragt wurde" <| fun () ->
@@ -337,15 +366,15 @@ let pureTests =
                 (BankRan ({ emptyFetchCounts with NewEntries = 4; WithoutCategory = 2 }, None))
                 "Summe"
             Expect.equal
-                (ingBankOutcomeOf (IngFetchRan ([ giro, IngAccountFailed (ServiceFailed IngUnreachable); extra, IngAccountFailed (ServiceFailed IngUnreachable) ], [])))
-                (BankRan (emptyFetchCounts, Some (sidecarErrorText IngUnreachable)))
+                (ingBankOutcomeOf (IngFetchRan ([ giro, IngAccountFailed (ServiceFailed BankUnreachable); extra, IngAccountFailed (ServiceFailed BankUnreachable) ], [])))
+                (BankRan (emptyFetchCounts, Some (sidecarErrorText ImportBank.Ing BankUnreachable)))
                 "dasselbe Problem einmal"
             Expect.equal
                 (ingBankOutcomeOf (IngFetchRan ([ giro, IngAccountBooked booked; extra, IngAccountFailed NoAnswer ], [])))
-                (BankRan (booked, Some (sidecarErrorText IngTimeout)))
+                (BankRan (booked, Some (sidecarErrorText ImportBank.Ing BankTimeout)))
                 "gebucht und gescheitert"
             Expect.equal
-                (ingBankOutcomeOf (IngFetchBlocked { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = now }))
+                (ingBankOutcomeOf (IngFetchBlocked { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = now }))
                 (BankSkipped (LoginBlocked wrongPasswordText))
                 "gesperrt"
             Expect.equal (ingBankOutcomeOf (IngFetchNotConfigured ingNotConfiguredText)) (BankSkipped NotSetUp) "nicht eingerichtet"
@@ -362,15 +391,19 @@ let manualTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Abruflauf: „Abrufen“ fragt erst die ING, dann Comdirect" [
 
-        testCase "Beide eingerichtet und verbunden: Girokonto, Extra-Konto, Comdirect, zwei Ergebnisse und die Summe" <| fun () ->
+        testCase "Alle eingerichtet: Girokonto, Extra-Konto, Consors, Comdirect, drei Ergebnisse und die Summe" <| fun () ->
             let giro = importAccount giroIban IngGiro
             let extra = importAccount extraIban IngExtra
             let lauf = Lauf([ giro; extra ])
             lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.ConsorsOutcome <- Some (BankRan (emptyFetchCounts, None))
             lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
             let session = startSyncWith (lauf.Build()) |> run |> expectFetched
-            Expect.equal lauf.Calls [ $"ING {giroIban}"; $"ING {extraIban}"; "Comdirect" ] "Reihenfolge"
-            Expect.equal (session.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing; ImportBank.Comdirect ] "zwei Banken"
+            Expect.equal lauf.Calls [ $"ING {giroIban}"; $"ING {extraIban}"; "Consors"; "Comdirect" ] "Reihenfolge"
+            Expect.equal
+                (session.Banks |> List.map (fun b -> b.Bank))
+                [ ImportBank.Ing; ImportBank.Consors; ImportBank.Comdirect ]
+                "drei Banken"
             Expect.equal (countsOf (bankOf ImportBank.Ing session)).NewEntries 2 "ING als Summe beider Konten"
             Expect.equal (countsOf (bankOf ImportBank.Comdirect session)).NewEntries 1 "Comdirect"
             Expect.equal session.Counts (totalCounts session.Banks) "Counts ist die Summe"
@@ -389,16 +422,17 @@ let manualTests =
             Expect.equal (bankOf ImportBank.Ing session) (BankRan (emptyFetchCounts, Some wrongPasswordText)) "Meldung der Ablehnung"
             Expect.equal (countsOf (bankOf ImportBank.Comdirect session)).NewEntries 1 "Comdirect gebucht"
 
-        testCase "Comdirect braucht eine TAN: die ING hat schon gebucht, nach der TAN fragt BB die ING nicht erneut" <| fun () ->
+        testCase "Comdirect braucht eine TAN: die ING hat schon gebucht, nach der TAN fragt BB ING und Consors nicht erneut" <| fun () ->
             let giro = importAccount giroIban IngGiro
             let lauf = Lauf([ giro ])
             lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.ConsorsOutcome <- Some (BankRan (emptyFetchCounts, None))
             lauf.Comdirect.Connected <- false
             lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
             let ports = lauf.Build()
             let waiting = startSyncWith ports |> run |> expectTanRequired
             Expect.equal waiting.Status AwaitingTan "wartet auf die TAN"
-            Expect.equal (waiting.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing ] "die ING steht schon darin"
+            Expect.equal (waiting.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing; ImportBank.Consors ] "beide stehen schon darin"
             Expect.equal (countsOf (bankOf ImportBank.Ing waiting)).NewEntries 1 "gebucht"
             Expect.equal (lauf.IngTarget giro).BookedCount 1 "schon im Kassenbuch"
             Expect.equal (Seq.last lauf.Sessions.Changed).Banks waiting.Banks "die ING steht in der Historie"
@@ -406,10 +440,34 @@ let manualTests =
                 match confirmTanWith ports waiting.Id |> run with
                 | Ok session -> session
                 | Error error -> failtestf "beendet erwartet: %A" error
-            Expect.equal lauf.Calls [ $"ING {giroIban}"; "Comdirect" ] "die ING einmal, Comdirect nach der TAN"
-            Expect.equal (finished.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing; ImportBank.Comdirect ] "beide"
+            Expect.equal lauf.Calls [ $"ING {giroIban}"; "Consors"; "Comdirect" ] "ING und Consors einmal, Comdirect nach der TAN"
+            Expect.equal
+                (finished.Banks |> List.map (fun b -> b.Bank))
+                [ ImportBank.Ing; ImportBank.Consors; ImportBank.Comdirect ]
+                "alle"
             Expect.equal finished.Counts.NewEntries 2 "Summe"
             Expect.equal finished.Status Completed "beendet"
+
+        // banking-import-khyrs, ADR 0126 Punkt 6.
+        testCase "Nur Consors eingerichtet: der Lauf fragt nur Consors und steht mit ihm in der Historie" <| fun () ->
+            for outcome, status in
+                [ BankRan (emptyFetchCounts, None), Completed
+                  BankRan (emptyFetchCounts, Some "Bestand fehlt"), Failed "Bestand fehlt"
+                  BankSkipped TanNeeded, Failed consorsTanNeededText ] do
+                let lauf = Lauf([])
+                lauf.RemoveIngCredentials ()
+                lauf.ComdirectSettings <- None
+                lauf.ConsorsOutcome <- Some outcome
+                startSyncWith (lauf.Build()) |> run |> ignore
+                Expect.equal lauf.Calls [ "Consors" ] $"{status}: nur Consors"
+                let entry = Seq.last lauf.Sessions.Changed
+                Expect.equal entry.Status status $"{status}: Endstand"
+                Expect.equal
+                    entry.Banks
+                    [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp }
+                      { Bank = ImportBank.Consors; Outcome = outcome }
+                      { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ]
+                    $"{status}: Banken"
 
         testCase "Nur die ING eingerichtet: die ING läuft, Comdirect übersprungen, nicht eingerichtet" <| fun () ->
             let lauf = Lauf([ importAccount giroIban IngGiro ])
@@ -495,6 +553,7 @@ let cancelTests =
             let lauf = Lauf([ giro ])
             lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
             lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
+            lauf.ConsorsOutcome <- Some (BankRan (emptyFetchCounts, None))
             let ports = lauf.Build()
             let reached = new ManualResetEventSlim(false)
             let release = new ManualResetEventSlim(false)
@@ -513,11 +572,25 @@ let cancelTests =
             Expect.equal entry.Id (Seq.exactlyOne lauf.Sessions.Started).Id "derselbe Eintrag"
             Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
             Expect.isSome entry.CompletedAt "beendet"
-            Expect.equal (entry.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing ] "die ING, Comdirect nicht"
+            Expect.equal (entry.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing ] "die ING, sonst keine"
             Expect.equal (countsOf (bankOf ImportBank.Ing entry)).NewEntries 1 "das Gebuchte der ING"
             Expect.equal entry.Counts (totalCounts entry.Banks) "Summe"
             Expect.equal (lauf.IngTarget giro).BookedCount 1 "die ING hat gebucht"
-            Expect.equal lauf.Calls [ $"ING {giroIban}" ] "Comdirect nicht gefragt"
+            Expect.equal lauf.Calls [ $"ING {giroIban}" ] "weder Consors noch Comdirect gefragt"
+
+        testCase "Abbrechen während Consors gefragt wird: der Eintrag endet gescheitert mit ING und Consors, ohne Comdirect" <| fun () ->
+            let lauf = Lauf([])
+            lauf.RemoveIngCredentials ()
+            lauf.ConsorsOutcome <- Some (BankRan (emptyFetchCounts, None))
+            let ports = lauf.Build()
+            lauf.DuringConsors <- fun () -> cancelOn ports (currentId lauf) |> ignore
+            match startSyncWith ports |> run with
+            | Error (SyncError.SessionNotFound _) -> ()
+            | other -> failtestf "SessionNotFound erwartet: %A" other
+            let entry = Seq.last lauf.Sessions.Changed
+            Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
+            Expect.equal (entry.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing; ImportBank.Consors ] "die gefragten Banken"
+            Expect.equal lauf.Calls [ "Consors" ] "Comdirect nicht gefragt"
 
         // Bug (Review-Fund zu banking-import-t7adz): nach dem Abbrechen der Push-TAN blieb der Eintrag für immer `AwaitingTan`.
         testCase "Abbrechen bei der Push-TAN: der Eintrag endet gescheitert mit „Abruf abgebrochen.“ und der ING" <| fun () ->
@@ -658,7 +731,7 @@ let autoFetchTests =
             Expect.equal outcome (AutoFetchRan (Ok { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 })) "die ING gebucht"
             let entry = Seq.exactlyOne lauf.Sessions.Changed
             Expect.equal entry.Trigger Scheduled "automatisch"
-            Expect.equal entry.Banks.[1] { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } "Comdirect nicht verbunden"
+            Expect.equal (bankOf ImportBank.Comdirect entry) (BankSkipped NotConnected) "Comdirect nicht verbunden"
             Expect.equal lauf.Sessions.Started.Count 1 "ein Eintrag"
             Expect.equal lauf.Comdirect.Challenges 0 "keine Challenge"
             Expect.equal lauf.Calls [ $"ING {giroIban}" ] "nur die ING"
@@ -675,7 +748,7 @@ let autoFetchTests =
                 let outcome = runAutoFetchWith (autoFetchPorts (lauf.Build()) lauf.LogLines) |> run
                 Expect.equal outcome (AutoFetchRan (Ok { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 })) "die ING gebucht"
                 let entry = Seq.exactlyOne lauf.Sessions.Changed
-                Expect.equal entry.Banks.[1] { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } "Comdirect nicht eingerichtet"
+                Expect.equal (bankOf ImportBank.Comdirect entry) (BankSkipped NotSetUp) "Comdirect nicht eingerichtet"
                 Expect.equal lauf.Calls [ $"ING {giroIban}" ] "Comdirect nicht gefragt"
                 Expect.equal lauf.Comdirect.Challenges 0 "keine Challenge"
 
@@ -707,7 +780,7 @@ let autoFetchTests =
         testCase "Eine ING-Sperre ohne 9942 hebt der automatische Abruf nicht auf, er fragt die ING nicht und startet keine Challenge" <| fun () ->
             let lauf = Lauf([ importAccount giroIban IngGiro ])
             lauf.Comdirect.Connected <- false
-            let block = { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = now.AddDays -1.0 }
+            let block = { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = now.AddDays -1.0 }
             lauf.Values[loginBlockSettingKey] <- encodeLoginBlock block
             let outcome = runAutoFetchWith (autoFetchPorts (lauf.Build()) lauf.LogLines) |> run
             Expect.equal outcome (AutoFetchSkipped BankNotConnected) "übersprungen"
@@ -756,6 +829,13 @@ type private ComdirectLage =
     | CDisconnected
     | CError
 
+type private ConsorsLage =
+    | KNotSetUp
+    | KSucceeds
+    | KTanNeeded
+    | KBlocked
+    | KFails
+
 type private IngLage =
     | INotSetUp
     | ISucceeds
@@ -770,6 +850,7 @@ type private Art =
     | NichtEingerichtet
     | NichtVerbunden
     | Gesperrt
+    | BrauchtTan
 
 let private artOf (outcome: BankOutcome) =
     match outcome with
@@ -778,6 +859,24 @@ let private artOf (outcome: BankOutcome) =
     | BankSkipped NotSetUp -> NichtEingerichtet
     | BankSkipped NotConnected -> NichtVerbunden
     | BankSkipped (LoginBlocked _) -> Gesperrt
+    | BankSkipped TanNeeded -> BrauchtTan
+
+/// Consors ergibt von Hand und automatisch dasselbe (ADR 0126 Punkt 4).
+let private consorsArt (consors: ConsorsLage) : Art =
+    match consors with
+    | KNotSetUp -> NichtEingerichtet
+    | KSucceeds -> LiefOhneProblem
+    | KTanNeeded -> BrauchtTan
+    | KBlocked -> Gesperrt
+    | KFails -> LiefMitProblem
+
+let private consorsOutcomeOf (consors: ConsorsLage) : BankOutcome option =
+    match consors with
+    | KNotSetUp -> None
+    | KSucceeds -> Some (BankRan (emptyFetchCounts, None))
+    | KTanNeeded -> Some (BankSkipped TanNeeded)
+    | KBlocked -> Some (BankSkipped (LoginBlocked "gesperrt"))
+    | KFails -> Some (BankRan (emptyFetchCounts, Some "Bestand fehlt"))
 
 /// Endstand grob: ohne Meldung.
 type private Endstand =
@@ -787,7 +886,7 @@ type private Endstand =
     | WartetAufTan
 
 /// Orakel „Abrufen“: unabhängig vom Code aus ADR 0103 Punkt 3 abgeleitet.
-let private manualOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand * (ImportBank * Art) list =
+let private manualOracle (comdirect: ComdirectLage) (ing: IngLage) (consors: ConsorsLage) : Endstand * (ImportBank * Art) list =
     let ingArt =
         match ing with
         | INotSetUp -> NichtEingerichtet
@@ -795,9 +894,10 @@ let private manualOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand * 
         | IRejected | IUnreachable -> LiefMitProblem
         // Von Hand ruft auch eine Sperre „Passwort falsch“ nicht an.
         | IBlocked -> Gesperrt
-    match comdirect, ing with
-    | CNotSetUp, INotSetUp -> KeineSitzung, []
-    | CTanNeeded, _ -> WartetAufTan, [ ImportBank.Ing, ingArt ]
+    let consorsArt = consorsArt consors
+    match comdirect, ing, consors with
+    | CNotSetUp, INotSetUp, KNotSetUp -> KeineSitzung, []
+    | CTanNeeded, _, _ -> WartetAufTan, [ ImportBank.Ing, ingArt; ImportBank.Consors, consorsArt ]
     | _ ->
         let comdirectArt =
             match comdirect with
@@ -805,11 +905,11 @@ let private manualOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand * 
             | CConnected -> LiefOhneProblem
             | CError -> LiefMitProblem
             | CTanNeeded | CDisconnected -> failwith "nicht in dieser Aufzählung"
-        let endstand = if ingArt = LiefOhneProblem || comdirectArt = LiefOhneProblem then Beendet else Gescheitert
-        endstand, [ ImportBank.Ing, ingArt; ImportBank.Comdirect, comdirectArt ]
+        let endstand = if List.contains LiefOhneProblem [ ingArt; consorsArt; comdirectArt ] then Beendet else Gescheitert
+        endstand, [ ImportBank.Ing, ingArt; ImportBank.Consors, consorsArt; ImportBank.Comdirect, comdirectArt ]
 
 /// Orakel automatischer Abruf: Comdirect ohne Verbindung und jede ING-Sperre überspringen; lief keine Bank, kein Eintrag.
-let private scheduledOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand * (ImportBank * Art) list =
+let private scheduledOracle (comdirect: ComdirectLage) (ing: IngLage) (consors: ConsorsLage) : Endstand * (ImportBank * Art) list =
     let ingArt =
         match ing with
         | INotSetUp -> NichtEingerichtet
@@ -823,14 +923,16 @@ let private scheduledOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand
         | CError -> LiefMitProblem
         | CDisconnected -> NichtVerbunden
         | CTanNeeded -> failwith "nicht in dieser Aufzählung"
-    let ran art = art = LiefOhneProblem || art = LiefMitProblem
-    if not (ran ingArt || ran comdirectArt) then KeineSitzung, []
-    elif ingArt = LiefOhneProblem || comdirectArt = LiefOhneProblem then Beendet, [ ImportBank.Ing, ingArt; ImportBank.Comdirect, comdirectArt ]
-    else Gescheitert, [ ImportBank.Ing, ingArt; ImportBank.Comdirect, comdirectArt ]
+    let banks = [ ImportBank.Ing, ingArt; ImportBank.Consors, consorsArt consors; ImportBank.Comdirect, comdirectArt ]
+    let arten = banks |> List.map snd
+    if List.contains LiefOhneProblem arten then Beendet, banks
+    elif List.contains LiefMitProblem arten then Gescheitert, banks
+    else KeineSitzung, []
 
-/// Ein Lauf in der Lage: die ING mit einem Girokonto, Comdirect wie verlangt.
-let private laufIn (comdirect: ComdirectLage) (ing: IngLage) (block: IngLoginBlock) : Lauf =
+/// Ein Lauf in der Lage: die ING mit einem Girokonto, Consors und Comdirect wie verlangt.
+let private laufIn (comdirect: ComdirectLage) (ing: IngLage) (consors: ConsorsLage) (block: BankLoginBlock) : Lauf =
     let lauf = Lauf([ importAccount giroIban IngGiro ])
+    lauf.ConsorsOutcome <- consorsOutcomeOf consors
     match ing with
     | INotSetUp -> lauf.RemoveIngCredentials ()
     | ISucceeds -> lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
@@ -846,24 +948,25 @@ let private laufIn (comdirect: ComdirectLage) (ing: IngLage) (block: IngLoginBlo
     lauf
 
 let private ingLagen = [ INotSetUp; ISucceeds; IRejected; IBlocked; IUnreachable ]
+let private consorsLagen = [ KNotSetUp; KSucceeds; KTanNeeded; KBlocked; KFails ]
 
 [<Tests>]
 let enumerationTests =
-    // Geteilt: die In-Memory-DB (Kassenbuch über `pushBankImports`). Viel Datenbankarbeit (40 Läufe), trotzdem keine eigene
+    // Geteilt: die In-Memory-DB (Kassenbuch über `pushBankImports`). Viel Datenbankarbeit (200 Läufe), trotzdem keine eigene
     // Datenbank (Doktrin Punkt 16): das Kassenbuch schreibt und liest (`pushBankImports`, `knownImports`) nur über die
     // globale Verbindung, `BudgetEventsFixture.isolatedDb` erreicht es nicht. Isolation über eigene Verwendungszwecke und
     // Kassenbuch-Konten je Lauf.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Abruflauf: Zustandsfälle über alle Kombinationen" [
 
-        testCase "„Abrufen“: Comdirect {nicht eingerichtet, verbunden, TAN nötig, Fehler} mal ING {nicht eingerichtet, gelingt, Ablehnung, gesperrt, nicht erreichbar}" <| fun () ->
-            let wrongPassword = { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = now.AddDays -1.0 }
+        testCase "„Abrufen“: Comdirect {nicht eingerichtet, verbunden, TAN nötig, Fehler} mal ING {nicht eingerichtet, gelingt, Ablehnung, gesperrt, nicht erreichbar} mal Consors {nicht eingerichtet, gelingt, TAN nötig, gesperrt, Fehler}" <| fun () ->
+            let wrongPassword = { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = now.AddDays -1.0 }
             for comdirect in [ CNotSetUp; CConnected; CTanNeeded; CError ] do
-                for ing in ingLagen do
-                    let label = $"{comdirect} × {ing}"
-                    let lauf = laufIn comdirect ing wrongPassword
+                for ing, consors in List.allPairs ingLagen consorsLagen do
+                    let label = $"{comdirect} × {ing} × {consors}"
+                    let lauf = laufIn comdirect ing consors wrongPassword
                     let result = startSyncWith (lauf.Build()) |> run
-                    let endstand, banks = manualOracle comdirect ing
+                    let endstand, banks = manualOracle comdirect ing consors
                     let actual =
                         match result, lauf.Sessions.Current with
                         | Error _, None -> KeineSitzung
@@ -880,14 +983,14 @@ let enumerationTests =
                     | None -> Expect.isEmpty banks $"{label}: keine Sitzung"
                     Expect.equal lauf.Comdirect.Challenges (if comdirect = CTanNeeded then 1 else 0) $"{label}: Challenge nur bei TAN"
 
-        testCase "Automatisch: Comdirect {nicht eingerichtet, verbunden, getrennt, Fehler} mal ING {nicht eingerichtet, gelingt, Ablehnung, gesperrt, nicht erreichbar}" <| fun () ->
-            let refused = { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = now.AddDays -1.0 }
+        testCase "Automatisch: Comdirect {nicht eingerichtet, verbunden, getrennt, Fehler} mal ING {nicht eingerichtet, gelingt, Ablehnung, gesperrt, nicht erreichbar} mal Consors {nicht eingerichtet, gelingt, TAN nötig, gesperrt, Fehler}" <| fun () ->
+            let refused = { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = now.AddDays -1.0 }
             for comdirect in [ CNotSetUp; CConnected; CDisconnected; CError ] do
-                for ing in ingLagen do
-                    let label = $"{comdirect} × {ing}"
-                    let lauf = laufIn comdirect ing refused
+                for ing, consors in List.allPairs ingLagen consorsLagen do
+                    let label = $"{comdirect} × {ing} × {consors}"
+                    let lauf = laufIn comdirect ing consors refused
                     let outcome = runAutoFetchWith (autoFetchPorts (lauf.Build()) lauf.LogLines) |> run
-                    let endstand, banks = scheduledOracle comdirect ing
+                    let endstand, banks = scheduledOracle comdirect ing consors
                     let actual =
                         match outcome with
                         | AutoFetchSkipped _ -> KeineSitzung
@@ -979,6 +1082,13 @@ let persistenceTests =
             Expect.equal (read ()).Banks started.Banks "gesperrt mit Satz"
             for banks in
                 [ [ { Bank = ImportBank.Ing; Outcome = BankRan (counts, Some "Die ING ist gerade nicht erreichbar.") }
+                    { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
+                  // Ein Lauf von vor banking-import-khyrs hat keine Zeile für Consors, wie der Fall darüber.
+                  [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp }
+                    { Bank = ImportBank.Consors; Outcome = BankSkipped TanNeeded }
+                    { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ]
+                  [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp }
+                    { Bank = ImportBank.Consors; Outcome = BankRan (emptyFetchCounts, Some "Bestand fehlt") }
                     { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
                   [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp }
                     { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } ] ] do

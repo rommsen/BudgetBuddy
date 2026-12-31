@@ -28,7 +28,7 @@ let private document (blocks: string list) = part (genl "1/ONLY" [] @ blocks @ [
 let private read (parts: byte[] list) : DepotHoldings =
     match readParts parts with
     | Ok holdings -> holdings
-    | Error e -> failtestf "Depotbestand nicht lesbar: %s" (describeError e)
+    | Error e -> failtestf "Depotbestand nicht lesbar: %s" (describeError ImportBank.Ing e)
 
 let private onlyPosition (bytes: byte[]) : DepotPosition =
     match (read [ bytes ]).Positions with
@@ -156,17 +156,28 @@ let mt535ReaderTests =
                     @ fin [ ":35B:/XX/TEST02"; "ERFUNDENE AKTIE"; ":93B::AGGR//UNIT/3," ])
             let error = readError bytes
             Expect.equal error MissingIsin "ISIN fehlt"
-            Expect.equal (describeError error) "Eine Position im Depotbestand der ING nennt keine ISIN." "fester Satz"
+            Expect.equal (describeError ImportBank.Ing error) "Eine Position im Depotbestand der ING nennt keine ISIN." "fester Satz"
+
+        // banking-import-khyrs: das Dokument kommt von der ING oder von der Consorsbank.
+        testCase "Jeder Satz zu einem Lesefehler und zur Summe nennt die Bank, von der das Dokument kommt" <| fun () ->
+            let errors = [ NotMt535; UnclosedBlock; MissingIsin; InvalidIsin; MissingQuantity; UnreadableValue ":90B::MRKT" ]
+            for error in errors do
+                let ing, consors = describeError ImportBank.Ing error, describeError ImportBank.Consors error
+                Expect.stringContains ing "Depotbestand der ING" $"%A{error}: ING"
+                Expect.equal consors (ing.Replace("der ING", "der Consorsbank")) $"%A{error}: Consors"
+            let mismatched =
+                read [ document (fin [ yield! instrument isinA; ":93B::AGGR//UNIT/1,"; ":19A::HOLD//EUR1," ] @ [ ":16R:ADDINFO"; ":19A::HOLP//EUR2,"; ":16S:ADDINFO" ]) ]
+            Expect.stringStarts (Expect.wantSome (consistencyLogLine ImportBank.Consors mismatched) "Zeile") "Consors: " "Logzeile"
 
         testCase "Eine ISIN mit falscher Prüfziffer ist keine ISIN" <| fun () ->
             let error = readError (document (fin [ yield! instrument "XX0000000011"; ":93B::AGGR//UNIT/1," ]))
             Expect.equal error InvalidIsin "Prüfziffer"
-            Expect.isFalse ((describeError error).Contains "XX0000000011") "ohne ISIN im Satz"
+            Expect.isFalse ((describeError ImportBank.Ing error).Contains "XX0000000011") "ohne ISIN im Satz"
 
         testCase "Fehlt die Stückzahl, ist das ganze Dokument unlesbar mit festem Satz ohne Inhalt" <| fun () ->
             let missing = readError (document (fin (instrument isinA @ [ ":19A::HOLD//EUR12,34" ])))
             Expect.equal missing MissingQuantity "ohne :93B:"
-            Expect.equal (describeError missing) "Eine Position im Depotbestand der ING nennt keine Stückzahl." "fester Satz"
+            Expect.equal (describeError ImportBank.Ing missing) "Eine Position im Depotbestand der ING nennt keine Stückzahl." "fester Satz"
             let nominal = readError (document (fin (instrument isinA @ [ ":93B::AGGR//FAMT/1000," ])))
             Expect.equal nominal MissingQuantity "Nennwert ist keine Stückzahl"
 
@@ -175,7 +186,7 @@ let mt535ReaderTests =
                 readError (document (fin [ yield! instrument isinA; ":90B::MRKT//ACTU/EURabc"; ":93B::AGGR//UNIT/1," ]))
             Expect.equal error (UnreadableValue ":90B::MRKT") "Kurs unlesbar"
             Expect.equal
-                (describeError error)
+                (describeError ImportBank.Ing error)
                 "Der Depotbestand der ING hat einen unlesbaren Wert im Feld :90B::MRKT."
                 "nur das Kennzeichen"
 
@@ -193,8 +204,8 @@ let mt535ReaderTests =
                     @ fin [ yield! instrument isinB; ":93B::AGGR//UNIT/1,"; ":19A::HOLD//EUR20,5" ]
                     @ [ ":16R:ADDINFO"; $":19A::HOLP//EUR{total}"; ":16S:ADDINFO" ])
                 |> fun bytes -> read [ bytes ]
-            Expect.isNone (consistencyLogLine (withTotal "30,5")) "Summe passt"
-            match consistencyLogLine (withTotal "31,5") with
+            Expect.isNone (consistencyLogLine ImportBank.Ing (withTotal "30,5")) "Summe passt"
+            match consistencyLogLine ImportBank.Ing (withTotal "31,5") with
             | Some line ->
                 Expect.equal
                     line
@@ -202,5 +213,5 @@ let mt535ReaderTests =
                     "fester Satz"
                 Expect.isFalse (line |> Seq.exists Char.IsDigit) "keine Werte in der Logzeile"
             | None -> failtest "Abweichung erwartet"
-            Expect.isNone (consistencyLogLine (read [ document (fin [ yield! instrument isinA; ":93B::AGGR//UNIT/1," ]) ])) "ohne Gesamtwert nichts zu vergleichen"
+            Expect.isNone (consistencyLogLine ImportBank.Ing (read [ document (fin [ yield! instrument isinA; ":93B::AGGR//UNIT/1," ]) ])) "ohne Gesamtwert nichts zu vergleichen"
     ]

@@ -45,9 +45,14 @@ let validateComdirectSettings (settings: ComdirectSettings) : Result<ComdirectSe
 
     if errors.IsEmpty then Ok settings else Error errors
 
-/// PIN der ING: 5 bis 64 Zeichen (ADR 0102 Punkt 5). Kurze Grenze der ING, die lange schützt den Rumpf des Sidecars.
-let ingPinMinLength = 5
-let ingPinMaxLength = 64
+/// PIN für den FinTS-Dienst: 5 bis 64 Zeichen (ADR 0102 Punkt 5). Kurze Grenze der ING, die lange schützt den Rumpf des
+/// Sidecars.
+let fintsPinMinLength = 5
+let fintsPinMaxLength = 64
+
+let private pinErrors (pin: string) : string list =
+    [ if pin.Length < fintsPinMinLength then $"{fintsPinErrorPrefix}hat mindestens {fintsPinMinLength} Zeichen."
+      elif pin.Length > fintsPinMaxLength then $"{fintsPinErrorPrefix}hat höchstens {fintsPinMaxLength} Zeichen." ]
 
 /// Benutzerkennung der ING, wie der FinTS-Dienst sie verlangt: außen ohne Leerraum. Die eine Stelle für Speichern
 /// und Anfrage.
@@ -66,9 +71,32 @@ let validateIngCredentials (credentials: IngCredentials) : Result<IngCredentials
     let pin = credentials.Pin |> Option.ofObj |> Option.defaultValue ""
     let errors =
         [ if userId = "" then yield ingUserIdMissingText
-          if pin.Length < ingPinMinLength then yield $"{ingPinErrorPrefix}hat mindestens {ingPinMinLength} Zeichen."
-          elif pin.Length > ingPinMaxLength then yield $"{ingPinErrorPrefix}hat höchstens {ingPinMaxLength} Zeichen." ]
+          yield! pinErrors pin ]
     if errors.IsEmpty then Ok { UserId = userId; Pin = pin } else Error errors
+
+/// Kennung bei Consors (Kontonummer mit Berechtigtennummer), wie die Bank sie verlangt: ohne Leerraum. So speichert
+/// BB sie, und so benennt sie den Zugang im Anmelde-Gate.
+let normalizeConsorsUserId (userId: string) : string =
+    userId |> Option.ofObj |> Option.defaultValue "" |> String.filter (Char.IsWhiteSpace >> not)
+
+let private isDigits (text: string) = text <> "" && text |> Seq.forall Char.IsAsciiDigit
+
+/// Kennung und PIN bei Consors nach dem Zusammenführen mit den gespeicherten Werten. Die Kennung kommt ohne Leerraum
+/// zurück, die PIN bleibt, wie sie ist (Längen wie bei der ING, sie sind die Grenzen des FinTS-Dienstes).
+let validateConsorsCredentials (credentials: ConsorsCredentials) : Result<ConsorsCredentials, string list> =
+    let userId = normalizeConsorsUserId credentials.UserId
+    let pin = credentials.Pin |> Option.ofObj |> Option.defaultValue ""
+    let errors =
+        [ if userId = "" then yield consorsUserIdMissingText
+          elif not (isDigits userId) then yield consorsUserIdInvalidText
+          yield! pinErrors pin ]
+    if errors.IsEmpty then Ok { UserId = userId; Pin = pin } else Error errors
+
+/// Die TAN für Consors, wie der FinTS-Dienst sie annimmt: 4 bis 9 Ziffern, Leerraum fällt weg. Der Satz nennt die Eingabe
+/// nicht.
+let validateConsorsTan (tan: string) : Result<string, string> =
+    let digits = tan |> Option.ofObj |> Option.defaultValue "" |> String.filter (Char.IsWhiteSpace >> not)
+    if isDigits digits && digits.Length >= 4 && digits.Length <= 9 then Ok digits else Error consorsTanInvalidText
 
 /// Höchstens zwei Importkonten der ING (Girokonto und Extra-Konto).
 let ingMaxImportAccounts = 2
@@ -1256,62 +1284,67 @@ let validateSecurityClassification
     if errors.IsEmpty then Ok { request with Isin = isin } else Error errors
 
 // ============================================
-// Depots der ING wählen (banking-import-h6qw5, ADR 0117 Punkt 2)
+// Depots einer Bank per FinTS wählen (banking-import-h6qw5, ADR 0117 Punkt 2, ADR 0126 Punkt 7)
 // ============================================
 
-/// Ein Depot aus der zuletzt gelieferten Kontenliste der ING: Depotnummer und Produktname. Nur im Server.
-type IngListedDepot = {
+/// Ein Depot aus der zuletzt gelieferten Kontenliste einer Bank: Depotnummer und Produktname. Nur im Server.
+type ListedDepot = {
     ListedNumber: string
     ListedProduct: string
 }
 
-/// Was „Konten speichern“ mit einem gewählten Depot tut: ein Depot, das es im Kassenbuch schon gibt, übernehmen, oder
+/// Was das Speichern mit einem gewählten Depot tut: ein Depot, das es im Kassenbuch schon gibt, übernehmen, oder
 /// es neu einrichten (`Ledger.CommandHandlers.setUpDepot`).
-type IngDepotDecision =
+type DepotDecision =
     | AdoptDepot of Ledger.Depot.Depot
-    | SetUpIngDepot of Ledger.Depot.DepotSetUpRequest
+    | SetUpNewDepot of Ledger.Depot.DepotSetUpRequest
 
-/// Die Länge des Schlüssels eines Depots der ING (letzte vier Ziffern der Depotnummer).
-let ingDepotKeyLength = 4
+/// Die Länge des Schlüssels eines Depots (letzte vier Ziffern der Depotnummer).
+let depotKeyLength = 4
 
-/// Der Schlüssel eines Depots: die letzten vier Ziffern der Depotnummer (ohne Leerzeichen). Die Karte ING zeigt ihn als
+/// Der Schlüssel eines Depots: die letzten vier Ziffern der Depotnummer (ohne Leerzeichen). Die Karte der Bank zeigt ihn als
 /// „…1234“ und schickt ihn beim Speichern zurück.
-let ingDepotKeyOf (depotNumber: string) : string =
+let depotKeyOf (depotNumber: string) : string =
     let number = Ledger.Depot.normalizeDepotNumber (depotNumber |> Option.ofObj |> Option.defaultValue "")
-    if number.Length > ingDepotKeyLength then number.Substring(number.Length - ingDepotKeyLength) else number
+    if number.Length > depotKeyLength then number.Substring(number.Length - depotKeyLength) else number
 
 /// Ein Depot ist nur mit einer Nummer wählbar, die länger ist als ihr Schlüssel: sonst wäre der Schlüssel, der zum
 /// Client geht, die volle Depotnummer (banking-import-h6qw5).
-let ingDepotNumberSelectable (depotNumber: string) : bool =
-    (Ledger.Depot.normalizeDepotNumber depotNumber).Length > ingDepotKeyLength
+let depotNumberSelectable (depotNumber: string) : bool =
+    (Ledger.Depot.normalizeDepotNumber depotNumber).Length > depotKeyLength
 
-/// Prüft die Wahl der Depots gegen die zuletzt gelieferte Kontenliste (`listed`), die Depots und Konten des
-/// Kassenbuchs. Alle Fehler gesammelt, je Depot mit „Depot …1234: “ (`ingDepotErrorPrefix`); die Depotnummer steht in
-/// keiner Meldung. Ein Depot, das die ING-Depotnummer im Kassenbuch schon hat, wird übernommen und braucht keinen Namen;
+/// Prüft die Wahl der Depots einer Bank gegen ihre zuletzt gelieferte Kontenliste (`listed`), die Depots und Konten des
+/// Kassenbuchs. Alle Fehler gesammelt, je Depot mit „Depot …1234: “ (`depotErrorPrefix`); die Depotnummer steht in
+/// keiner Meldung. Ein Depot, das unter dieser Bank und Depotnummer im Kassenbuch schon steht, wird übernommen und braucht keinen Namen;
 /// sonst gelten Name nicht leer und nicht unter allen Konten vergeben (`Ledger.Depot.nameTaken`), auch nicht von einem
 /// anderen neuen Depot derselben Wahl. Rein.
-let validateIngDepots
-    (listed: IngListedDepot list)
+let validateDepotChoices
+    (bank: Ledger.Depot.DepotBank)
+    (listed: ListedDepot list)
     (depots: Ledger.Depot.Depot list)
     (accounts: Ledger.Domain.LedgerAccount list)
-    (choices: IngDepotChoice list)
-    : Result<IngDepotDecision list, string list> =
-    let keyOf (choice: IngDepotChoice) = (choice.ChoiceKey |> Option.ofObj |> Option.defaultValue "").Trim()
-    let nameOf (choice: IngDepotChoice) = (choice.ChoiceName |> Option.ofObj |> Option.defaultValue "").Trim()
+    (choices: DepotChoice list)
+    : Result<DepotDecision list, string list> =
+    let keyOf (choice: DepotChoice) = (choice.ChoiceKey |> Option.ofObj |> Option.defaultValue "").Trim()
+    let nameOf (choice: DepotChoice) = (choice.ChoiceName |> Option.ofObj |> Option.defaultValue "").Trim()
     let countErrors =
         if List.length choices > ingMaxDepots then [ $"Höchstens {ingMaxDepots} Depots, gewählt sind {List.length choices}." ]
         else []
-    let matching (key: string) = listed |> List.filter (fun d -> key <> "" && ingDepotKeyOf d.ListedNumber = key)
-    let existingFor (number: string) = Ledger.Depot.tryFindDepot Ledger.Depot.IngBank number depots
+    let bankName =
+        match bank with
+        | Ledger.Depot.IngBank -> importBankInSentence ImportBank.Ing
+        | Ledger.Depot.ConsorsBank -> importBankInSentence ImportBank.Consors
+    let matching (key: string) = listed |> List.filter (fun d -> key <> "" && depotKeyOf d.ListedNumber = key)
+    let existingFor (number: string) = Ledger.Depot.tryFindDepot bank number depots
     let indexed = choices |> List.indexed
-    let checkChoice (position: int, choice: IngDepotChoice) : Result<IngDepotDecision, string list> =
+    let checkChoice (position: int, choice: DepotChoice) : Result<DepotDecision, string list> =
         let key = keyOf choice
-        let prefix = ingDepotErrorPrefix key
+        let prefix = depotErrorPrefix key
         let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position) |> List.map snd
         let duplicate = earlier |> List.exists (fun other -> keyOf other = key)
         match matching key with
-        | [] -> Error [ $"{prefix}das Depot steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen." ]
-        | _ :: _ :: _ -> Error [ $"{prefix}mehr als ein Depot der ING endet auf diese Ziffern, BB kann es nicht zuordnen." ]
+        | [] -> Error [ $"{prefix}das Depot steht nicht in der Kontenliste der {bankName}. Erst „Verbindung testen“, dann wählen." ]
+        | _ :: _ :: _ -> Error [ $"{prefix}mehr als ein Depot der {bankName} endet auf diese Ziffern, BB kann es nicht zuordnen." ]
         | [ depot ] ->
             match existingFor depot.ListedNumber with
             | _ when duplicate -> Error [ $"{prefix}dieses Depot ist schon gewählt." ]
@@ -1333,7 +1366,7 @@ let validateIngDepots
                         $"{prefix}{Ledger.Depot.accountNameTakenText}"
                 ]
                 if errors.IsEmpty then
-                    Ok (SetUpIngDepot { Bank = Ledger.Depot.IngBank; DepotNumber = depot.ListedNumber; Name = name })
+                    Ok (SetUpNewDepot { Bank = bank; DepotNumber = depot.ListedNumber; Name = name })
                 else Error errors
     let results = indexed |> List.map checkChoice
     let errors = countErrors @ (results |> List.collect (function Error e -> e | Ok _ -> []))

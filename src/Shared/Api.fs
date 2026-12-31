@@ -51,6 +51,28 @@ type SettingsApi = {
     /// ohne Konto richtet der Server im Kassenbuch ein (banking-import-h6qw5).
     /// Returns: Unit oder SettingsError (IngSettingsInvalid mit allen Gründen, DatabaseError).
     saveIngImportAccounts: IngImportSelection -> Async<SettingsResult<unit>>
+
+    /// Speichert Kennung und PIN der Consorsbank verschlüsselt (ADR 0126). Leere Felder behalten den gespeicherten Wert.
+    /// Neue Zugangsdaten verwerfen die Sperre und „TAN nötig“.
+    /// Returns: Unit oder SettingsError (ConsorsSettingsInvalid, EncryptionFailed ohne Schlüssel, DatabaseError).
+    saveConsorsCredentials: ConsorsCredentials -> Async<SettingsResult<unit>>
+
+    /// „Verbindung testen“ bei Consors: ruft die Kontenliste ohne TAN ab, ein Aufruf ist ein Anmeldeversuch. Bei
+    /// „TAN nötig“ und nach einer 9942 kein Aufruf.
+    /// Returns: die Depots zur Auswahl oder „TAN nötig“, sonst SettingsError (ConsorsLoginRejected,
+    /// ConsorsConnectionFailed, NotConfigured).
+    testConsorsConnection: unit -> Async<SettingsResult<ConsorsConnection>>
+
+    /// „Mit TAN anmelden“: genau ein Aufruf mit dieser TAN. Ist ein Depot gewählt, holt er den Bestand, sonst die
+    /// Kontenliste. Eine angenommene TAN beendet „TAN nötig“. BB speichert die TAN nicht und schickt sie nie noch einmal.
+    /// Returns: wie testConsorsConnection, dazu die abgelehnte TAN; ConsorsSettingsInvalid ohne Aufruf, wenn die Eingabe
+    /// keine TAN sein kann.
+    connectConsorsWithTan: string -> Async<SettingsResult<ConsorsConnection>>
+
+    /// Wählt das eine Depot der Consorsbank, dessen Bestand BB abruft; ohne Konto richtet der Server es im Kassenbuch
+    /// ein, außerhalb des Budgets. `None` wählt es ab, das Konto bleibt.
+    /// Returns: Unit oder SettingsError (ConsorsSettingsInvalid mit allen Gründen, DatabaseError).
+    saveConsorsDepot: DepotChoice option -> Async<SettingsResult<unit>>
 }
 
 // ============================================

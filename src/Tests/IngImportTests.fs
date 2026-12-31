@@ -15,6 +15,8 @@ open Expecto
 open Shared.Domain
 open Server.BankImport
 open Server.Ing.FintsSidecarClient
+open Server.Ing.FintsSettings
+open Server.Ing.DepotHoldings
 open Server.Ing.IngSettings
 open Server.Ing.IngImport
 
@@ -154,7 +156,7 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
     let targets = accounts |> List.map (fun a -> a.Iban, TargetProbe()) |> Map.ofList
     member val Sidecar = new FakeSidecar(respond)
     member val LogLines = Collections.Concurrent.ConcurrentQueue<string>()
-    member val Gate = IngLoginGate()
+    member val Gate = BankLoginGate()
     member val ImportGate = new SemaphoreSlim(1, 1)
     member val FailingWrites = Set.empty<string> with get, set
     member val FailingReads = Set.empty<string> with get, set
@@ -196,7 +198,8 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
     member this.Ports : IngImportPorts = {
         Import = {
             Gate = this.ImportGate
-            Ing = ingNotSetUp
+            Ing = fintsNotSetUp
+            Consors = fintsNotSetUp
             Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return [] }
             Sessions = Unchecked.defaultof<_>
             LoadSettings = fun () -> failwith "der ING-Abruf liest keine Comdirect-Einstellungen"
@@ -456,8 +459,8 @@ let fetchTests =
                 Probe([ giro; extra ], fun _ iban ->
                     if iban = giroIban then HttpStatusCode.BadGateway, contract "error-502.json" else okFor iban [])
             let outcomes = probe.Run Manual |> expectRan
-            Expect.equal outcomes[giroIban] (IngAccountFailed (ServiceFailed IngUnreachable)) "Dienst meldet: ING nicht erreicht"
-            Expect.stringContains (ingAccountFailureText (ServiceFailed IngUnreachable)) "Die ING ist gerade nicht erreichbar." "Meldung"
+            Expect.equal outcomes[giroIban] (IngAccountFailed (ServiceFailed BankUnreachable)) "Dienst meldet: ING nicht erreicht"
+            Expect.stringContains (ingAccountFailureText (ServiceFailed BankUnreachable)) "Die ING ist gerade nicht erreichbar." "Meldung"
             Expect.equal (expectBooked outcomes[extraIban]) emptyFetchCounts "Extra-Konto gefragt"
             Expect.isNone (storedBlock probe) "keine Sperre"
             Expect.equal probe.Sidecar.Calls 2 "zwei Aufrufe"
@@ -655,7 +658,7 @@ type private StoredBlock =
     | StoredWrongPassword
     | StoredUnreadable
 
-/// Im `IngLoginGate` gemerkte Ablehnung.
+/// Im `BankLoginGate` gemerkte Ablehnung.
 type private RememberedBlock =
     | RememberedNone
     | RememberedRefused
@@ -665,33 +668,33 @@ type private RememberedBlock =
 type private Situation =
     | Free
     | Refused
-    | WrongPassword
+    | PasswordRejected
 
 /// Orakel 1: gespeichert × gemerkt → Lage. Passwort falsch (auch unlesbar gespeichert) geht vor.
 let private situationTable : ((StoredBlock * RememberedBlock) * Situation) list = [
     (StoredNone, RememberedNone), Free
     (StoredNone, RememberedRefused), Refused
-    (StoredNone, RememberedWrongPassword), WrongPassword
+    (StoredNone, RememberedWrongPassword), PasswordRejected
     (StoredRefused, RememberedNone), Refused
     (StoredRefused, RememberedRefused), Refused
-    (StoredRefused, RememberedWrongPassword), WrongPassword
-    (StoredWrongPassword, RememberedNone), WrongPassword
-    (StoredWrongPassword, RememberedRefused), WrongPassword
-    (StoredWrongPassword, RememberedWrongPassword), WrongPassword
-    (StoredUnreadable, RememberedNone), WrongPassword
-    (StoredUnreadable, RememberedRefused), WrongPassword
-    (StoredUnreadable, RememberedWrongPassword), WrongPassword
+    (StoredRefused, RememberedWrongPassword), PasswordRejected
+    (StoredWrongPassword, RememberedNone), PasswordRejected
+    (StoredWrongPassword, RememberedRefused), PasswordRejected
+    (StoredWrongPassword, RememberedWrongPassword), PasswordRejected
+    (StoredUnreadable, RememberedNone), PasswordRejected
+    (StoredUnreadable, RememberedRefused), PasswordRejected
+    (StoredUnreadable, RememberedWrongPassword), PasswordRejected
 ]
 
 /// Orakel 2: Lage × Auslöser → ruft an? Sperre danach? Von Hand hebt nur eine Sperre ohne 9942 auf; ein gelungener
 /// Abruf lässt keine Sperre zurück, auch keine gemerkte.
-let private callTable : ((Situation * SyncTrigger) * (bool * IngLoginRejectionKind option)) list = [
+let private callTable : ((Situation * SyncTrigger) * (bool * LoginRejectionKind option)) list = [
     (Free, Manual), (true, None)
     (Free, Scheduled), (true, None)
     (Refused, Manual), (true, None)
-    (Refused, Scheduled), (false, Some IngLoginRefused)
-    (WrongPassword, Manual), (false, Some IngWrongPassword)
-    (WrongPassword, Scheduled), (false, Some IngWrongPassword)
+    (Refused, Scheduled), (false, Some LoginRefused)
+    (PasswordRejected, Manual), (false, Some WrongPassword)
+    (PasswordRejected, Scheduled), (false, Some WrongPassword)
 ]
 
 let private lookup key table = table |> List.find (fun (k, _) -> k = key) |> snd
@@ -713,7 +716,7 @@ let loginTests =
             | IngAccountFailed (Rejected _ as failure) -> Expect.stringContains (ingAccountFailureText failure) "Code 9942" "9942-Meldung"
             | other -> failtestf "Ablehnung erwartet: %A" other
             let block = Expect.wantSome (storedBlock probe) "Sperre gespeichert"
-            Expect.equal block.Kind IngWrongPassword "Passwort falsch"
+            Expect.equal block.Kind WrongPassword "Passwort falsch"
             let line = probe.LogLines |> Seq.find (fun l -> l.Contains "9942")
             Expect.stringContains line "/v1/statements" "Endpunkt"
             for secret in [ userId; pin; giroIban; extraIban ] do
@@ -722,9 +725,9 @@ let loginTests =
         testCase "Sperre ohne 9942: automatisch kein Aufruf, von Hand wird sie aufgehoben und angefragt" <| fun () ->
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
             let probe = Probe([ giro ], fun _ iban -> okFor iban [])
-            probe.Values[loginBlockSettingKey] <- encodeLoginBlock { Kind = IngLoginRefused; Codes = [ "9800"; "9070" ]; RejectedAt = now.AddDays -1.0 }
+            probe.Values[loginBlockSettingKey] <- encodeLoginBlock { Kind = LoginRefused; Codes = [ "9800"; "9070" ]; RejectedAt = now.AddDays -1.0 }
             match probe.Run Scheduled with
-            | IngFetchBlocked block -> Expect.equal block.Kind IngLoginRefused "gesperrt"
+            | IngFetchBlocked block -> Expect.equal block.Kind LoginRefused "gesperrt"
             | other -> failtestf "gesperrt erwartet: %A" other
             Expect.equal probe.Sidecar.Calls 0 "automatisch kein Aufruf"
             probe.Run Manual |> expectRan |> ignore
@@ -734,7 +737,7 @@ let loginTests =
         testCase "Sperre Passwort falsch: auch von Hand kein Aufruf, die 9942-Meldung" <| fun () ->
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
             let probe = Probe([ giro ], fun _ iban -> okFor iban [])
-            probe.Values[loginBlockSettingKey] <- encodeLoginBlock { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = now.AddDays -1.0 }
+            probe.Values[loginBlockSettingKey] <- encodeLoginBlock { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = now.AddDays -1.0 }
             for trigger in [ Manual; Scheduled ] do
                 match probe.Run trigger with
                 | IngFetchBlocked block -> Expect.stringContains (ingLoginRejectedText block) "Code 9942" "9942-Meldung"
@@ -745,7 +748,7 @@ let loginTests =
             let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ iban -> okFor iban [])
             probe.Values[loginBlockSettingKey] <- "kein json"
             match probe.Run Manual with
-            | IngFetchBlocked block -> Expect.equal block.Kind IngWrongPassword "wie 9942"
+            | IngFetchBlocked block -> Expect.equal block.Kind WrongPassword "wie 9942"
             | other -> failtestf "gesperrt erwartet: %A" other
             Expect.equal probe.Sidecar.Calls 0 "kein Aufruf"
 
@@ -765,7 +768,7 @@ let loginTests =
             Expect.stringContains probe.Log "Sperre nach Anmeldeablehnung nicht gespeichert" "Logzeile"
             rejectAll.Value <- false
             match probe.Run Manual with
-            | IngFetchBlocked block -> Expect.equal block.Kind IngWrongPassword "im Gate gemerkt"
+            | IngFetchBlocked block -> Expect.equal block.Kind WrongPassword "im Gate gemerkt"
             | other -> failtestf "gesperrt erwartet: %A" other
             Expect.isError (testIngConnectionWith probe.SettingsPorts |> run) "Verbindungstest abgelehnt"
             Expect.equal probe.Sidecar.Calls 1 "kein weiterer Aufruf"
@@ -777,8 +780,8 @@ let loginTests =
             Expect.equal probe.Sidecar.Calls 2 "mit neuen Zugangsdaten angefragt"
 
         testCase "Gespeicherte und gemerkte Sperre zusammen entscheiden, ob der Abruf anruft und welche Sperre danach gilt" <| fun () ->
-            let refused codes = { Kind = IngLoginRefused; Codes = codes; RejectedAt = now.AddDays -1.0 }
-            let wrongPassword = { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = now.AddDays -1.0 }
+            let refused codes = { Kind = LoginRefused; Codes = codes; RejectedAt = now.AddDays -1.0 }
+            let wrongPassword = { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = now.AddDays -1.0 }
             let wrong =
                 [ for (stored, remembered), situation in situationTable do
                     for trigger in [ Manual; Scheduled ] do
@@ -796,7 +799,7 @@ let loginTests =
                         let expectedCall, expectedAfter = lookup (situation, trigger) callTable
                         let result = probe.Run trigger
                         let called = probe.Sidecar.Calls = 1
-                        let after = loginBlockBehindGateWith probe.SettingsPorts access |> run |> Option.map (fun b -> b.Kind)
+                        let after = loginBlockBehindGateWith (loginBlockPortsOf probe.SettingsPorts) access |> run |> Option.map (fun b -> b.Kind)
                         let resultFits =
                             match result, expectedAfter with
                             | IngFetchRan _, _ when expectedCall -> true
@@ -1032,8 +1035,8 @@ let depotFetchTests =
                 chooseDepots probe 1 |> ignore
                 probe.RecordDepot <- recordDepot
                 let result = probe.Run Manual
-                Expect.equal (expectDepots result) [ IngDepotFailed DepotNotRecorded ] $"{name}: nicht abgelegt"
-                Expect.equal (ingBankOutcomeOf result) (BankRan (emptyFetchCounts, Some ingDepotNotRecordedText)) $"{name}: fester Satz"
+                Expect.equal (expectDepots result) [ IngDepotFailed (DepotNotStored HoldingsNotRecorded) ] $"{name}: nicht abgelegt"
+                Expect.equal (ingBankOutcomeOf result) (BankRan (emptyFetchCounts, Some (holdingsProblemText ImportBank.Ing HoldingsNotRecorded))) $"{name}: fester Satz"
                 for isin in okIsins do
                     Expect.isFalse (probe.Log.Contains isin) $"{name}: keine ISIN im Log"
 
@@ -1055,8 +1058,8 @@ let depotFetchTests =
             let counts = expectBooked ((expectRan result)[giroIban])
             Expect.equal counts.NewEntries 1 "Konto gebucht"
             Expect.isSome (bankBalanceOf probe giroIban) "Bankstand des Kontos abgelegt"
-            Expect.equal (expectDepots result) [ IngDepotFailed (DepotServiceFailed IngDepotNotFound) ] "Depot gescheitert"
-            Expect.equal (ingBankOutcomeOf result) (BankRan (counts, Some (ingDepotFailureText (DepotServiceFailed IngDepotNotFound)))) "Problem im Ergebnis"
+            Expect.equal (expectDepots result) [ IngDepotFailed (DepotServiceFailed DepotNotFound) ] "Depot gescheitert"
+            Expect.equal (ingBankOutcomeOf result) (BankRan (counts, Some (ingDepotFailureText (DepotServiceFailed DepotNotFound)))) "Problem im Ergebnis"
             Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run) "kein Bestand"
             Expect.isNone (Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind depot.CatchAllAccountId) "kein Bankstand des Depots"
 
@@ -1070,8 +1073,20 @@ let depotFetchTests =
                     else HttpStatusCode.NotFound, "")
             chooseDepots probe 2 |> ignore
             match probe.Run Manual |> expectDepots with
-            | [ IngDepotFailed (DepotUnreadable _); IngDepotRecorded _ ] -> ()
+            | [ IngDepotFailed (DepotNotStored (HoldingsUnreadable _)); IngDepotRecorded _ ] -> ()
             | other -> failtestf "erstes unlesbar, zweites abgelegt erwartet: %A" other
+
+        // banking-import-khyrs: ein Depot der Consorsbank nimmt nie einen Bestand der ING.
+        testCase "Ein Depot der Consorsbank unter den gewählten Depots wird bei der ING nicht abgerufen" <| fun () ->
+            let probe = Probe([], fun _ _ -> HttpStatusCode.OK, contract "holdings-ok.json")
+            let ing = chooseDepots probe 1 |> List.exactlyOne
+            let consors = { ing with Id = Ledger.Depot.DepotId (Guid.NewGuid()); Bank = Ledger.Depot.ConsorsBank }
+            probe.LoadDepots <- fun () -> async.Return [ consors; ing ]
+            probe.Values[depotsSettingKey] <- encodeChosenDepots [ consors.Id; ing.Id ]
+            match probe.Run Manual with
+            | IngFetchRan ([], [ depot, IngDepotRecorded _ ]) -> Expect.equal depot.Id ing.Id "nur das Depot der ING"
+            | other -> failtestf "nur das ING-Depot erwartet: %A" other
+            Expect.equal probe.Sidecar.Calls 1 "ein Aufruf"
 
         testCase "Ohne Importkonto ist das Depot der erste Aufruf" <| fun () ->
             let probe = Probe([], fun path _ -> if path = "/v1/holdings" then HttpStatusCode.OK, contract "holdings-ok.json" else HttpStatusCode.NotFound, "")
@@ -1091,7 +1106,7 @@ let depotFetchTests =
             | other -> failtestf "Ablehnung, dann nicht angefragt erwartet: %A" other
             Expect.equal (pathsOf probe) [ "/v1/holdings" ] "ein Aufruf"
             let block = Expect.wantSome (storedBlock probe) "Sperre gespeichert"
-            Expect.equal block.Kind IngWrongPassword "Passwort falsch"
+            Expect.equal block.Kind WrongPassword "Passwort falsch"
             Expect.stringContains (probe.LogLines |> Seq.find (fun l -> l.Contains "9942")) "/v1/holdings" "Endpunkt im Log"
             // Der nächste Lauf fragt nicht mehr an.
             match probe.Run Scheduled with
@@ -1108,8 +1123,8 @@ let depotFetchTests =
                 | other -> failtestf "%s: gescheitert erwartet: %A" file other
             let unknown = failureFor "holdings-depot-unbekannt.json"
             let rejected = failureFor "holdings-abgelehnt.json"
-            Expect.equal unknown (DepotServiceFailed IngDepotNotFound) "unbekanntes Depot"
-            Expect.equal rejected (DepotServiceFailed (IngOrderRejected [ "9210" ])) "Ablehnung im Auftrag"
+            Expect.equal unknown (DepotServiceFailed DepotNotFound) "unbekanntes Depot"
+            Expect.equal rejected (DepotServiceFailed (OrderRejected [ "9210" ])) "Ablehnung im Auftrag"
             Expect.notEqual (ingDepotFailureText unknown) (ingDepotFailureText rejected) "verschiedene Sätze"
             Expect.stringContains (ingDepotFailureText unknown) "kennt das Depot" "Satz zum unbekannten Depot"
             Expect.stringContains (ingDepotFailureText rejected) "Code 9210" "Satz zur Ablehnung"
@@ -1192,7 +1207,7 @@ let liveProbeTests =
                 let endpoint = Expect.wantSome (endpointFrom (fun _ -> url) http) "Adresse des Dienstes"
                 match fetchAccountsWith endpoint user secret |> run with
                 | Error (LoginRejectedAtDialog codes) -> failtestf "Anmeldung abgelehnt (Code %s), die Sonde versucht es nicht noch einmal" (joinCodes codes)
-                | Error error -> failtestf "Kontenliste: %s" (sidecarErrorText error)
+                | Error error -> failtestf "Kontenliste: %s" (sidecarErrorText ImportBank.Ing error)
                 | Ok bankAccounts ->
                     let chosen =
                         bankAccounts
@@ -1222,7 +1237,7 @@ let liveProbeTests =
                         SetUpDepot = fun _ -> async.Return (Error [ "kein Kassenbuch im Test" ])
                         Log = printfn "%s"
                         Now = fun () -> DateTime.UtcNow
-                        LoginGate = IngLoginGate() }
+                        LoginGate = BankLoginGate() }
                     // Kassenbuch als Fake: jeder Kandidat gilt als gebucht oder wartend, nichts wird geschrieben.
                     let bookNothing _ _ (candidates: Ledger.CommandHandlers.ImportCandidate list) = async {
                         let outcomes =
@@ -1239,7 +1254,8 @@ let liveProbeTests =
                         Import = {
                             Gate = new SemaphoreSlim(1, 1)
                             Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return [] }
-                            Ing = ingNotSetUp
+                            Ing = fintsNotSetUp
+                            Consors = fintsNotSetUp
                             Sessions = Unchecked.defaultof<_>
                             LoadSettings = fun () -> failwith "der ING-Abruf liest keine Comdirect-Einstellungen"
                             Target = Unchecked.defaultof<_>

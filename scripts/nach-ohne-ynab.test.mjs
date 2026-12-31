@@ -29,6 +29,7 @@ const settings = {
   QuickAddAccountId: { YnabAccountId: CASH_ACCOUNT },
   Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
   Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false, Depots: [] },
+  Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeededSince: null, SidecarConfigured: false },
 };
 
 const accounts = buildAccountsFixture(2);
@@ -65,7 +66,7 @@ const syncSession = {
   Status: "Completed",
   Trigger: "Manual",
   Counts: { NewEntries: 3, ByRule: 1, ByOrderId: 0, WithoutCategory: 1, SafeDuplicatesSkipped: 0, Held: 1, FutureDated: 0, VanishedKeys: 0 },
-  Banks: [{ Bank: "Ing", Outcome: { BankSkipped: "NotSetUp" } }],
+  Banks: [{ Bank: "Ing", Outcome: { BankSkipped: "NotSetUp" } }, { Bank: "Consors", Outcome: { BankSkipped: "NotSetUp" } }],
 };
 
 async function mockAll(page, calls) {

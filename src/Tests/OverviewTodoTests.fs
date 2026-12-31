@@ -228,7 +228,7 @@ let todoTests =
             let target = TodoBalance (eur -5m)
             Expect.equal (todoMark target) MarkError "rot"
             Expect.equal (todoActionLabel target) "Ausgleichen" "Knopf"
-            let keys = [ target; TodoReview; TodoIngBlocked IngWrongPassword; TodoCoverAll; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id; TodoDistribute ] |> List.map todoKey
+            let keys = [ target; TodoReview; TodoIngBlocked WrongPassword; TodoCoverAll; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id; TodoDistribute ] |> List.map todoKey
             Expect.equal (List.distinct keys) keys "eindeutig"
 
         // banking-import-kxjj1, Skizze ING `Uebersicht`: eine Sperre der ING ist ein Eintrag mit gelbem Punkt nach
@@ -236,33 +236,33 @@ let todoTests =
         testCase "Eine Sperre der ING steht als Eintrag „ING-Abruf gesperrt“, ohne Sperre nicht" <| fun () ->
             let block kind = Some { Kind = kind; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 2) }
             let month = monthOf 0m [ category foodId "Lebensmittel" 10m (Some 60m) ]
-            match todos { inputs with Month = Some month; NeedsReview = 2; IngLoginBlock = block IngWrongPassword } with
+            match todos { inputs with Month = Some month; NeedsReview = 2; IngLoginBlock = block WrongPassword } with
             | [ review; ing; targets ] ->
                 Expect.equal review.Target TodoReview "zuerst die neuen Buchungen"
-                Expect.equal ing.Target (TodoIngBlocked IngWrongPassword) "Ziel Karte ING"
+                Expect.equal ing.Target (TodoIngBlocked WrongPassword) "Ziel Karte ING"
                 Expect.equal ing.Title "ING-Abruf gesperrt" "Titel"
                 Expect.equal ing.Detail "Passwort abgelehnt · in den Einstellungen neu eingeben" "Detail bei falschem Passwort"
                 Expect.equal targets.Target TodoApplyTargets "danach Targets"
             | other -> failtestf "drei Einträge erwartet: %A" other
-            let refused = todos { inputs with IngLoginBlock = block IngLoginRefused }
+            let refused = todos { inputs with IngLoginBlock = block LoginRefused }
             Expect.equal
                 (refused |> List.map (fun t -> t.Detail))
                 [ "Log-in in der ING-App fehlt · danach Verbindung testen" ]
                 "Detail bei der anderen Ablehnung"
             Expect.isEmpty (todos { inputs with IngLoginBlock = None }) "ohne Sperre kein Eintrag"
-            Expect.equal (todoMark (TodoIngBlocked IngLoginRefused)) MarkAttention "gelber Punkt"
-            Expect.isTrue (todoDetailWraps (TodoIngBlocked IngWrongPassword)) "Zeile 2 bricht um, sie sagt, was zu tun ist"
+            Expect.equal (todoMark (TodoIngBlocked LoginRefused)) MarkAttention "gelber Punkt"
+            Expect.isTrue (todoDetailWraps (TodoIngBlocked WrongPassword)) "Zeile 2 bricht um, sie sagt, was zu tun ist"
             Expect.isFalse (todoDetailWraps TodoApplyTargets) "die übrigen kürzen"
 
         testCase "Die Sperre der ING kommt aus den gelesenen Einstellungen in Zu tun, ein Lesefehler lässt sie stehen" <| fun () ->
-            let block = { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = DateTime(2026, 12, 2) }
+            let block = { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = DateTime(2026, 12, 2) }
             let ing : IngSettingsView = { HasUser = true; HasPin = true; Accounts = []; LoginBlock = Some block; SidecarConfigured = true; Depots = [] }
             let settings : AppSettingsView =
-                { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
+                { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing; Consors = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let ready = { init with Month = Success quietMonth; Recent = Success []; Questions = Success [] }
             let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (ready.TodoSourcesRequest, Ok settings)) ready
-            Expect.equal (todoState blocked) (TodosShown [ { Target = TodoIngBlocked IngLoginRefused; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail IngLoginRefused } ]) "Eintrag"
+            Expect.equal (todoState blocked) (TodosShown [ { Target = TodoIngBlocked LoginRefused; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail LoginRefused } ]) "Eintrag"
             let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (blocked.TodoSourcesRequest, Error "weg")) blocked
             Expect.equal failed.IngLoginBlock (Some block) "Lesefehler: Stand bleibt"
             let lifted =
@@ -280,7 +280,7 @@ let todoTests =
                   TodoCover foodId, MarkError, "Geld holen"
                   TodoApplyTargets, MarkAttention, "Anwenden"
                   // banking-import-kqj13: der Knopf nennt das Ziel statt nur „Öffnen“.
-                  TodoIngBlocked IngWrongPassword, MarkAttention, "Karte ING öffnen"
+                  TodoIngBlocked WrongPassword, MarkAttention, "Karte ING öffnen"
                   TodoMyQuestions, MarkQuestion, "Ansehen"
                   TodoQuestions lenaUser.Id, MarkQuestion, "Öffnen"
                   TodoDistribute, MarkAttention, "Öffnen" ] do
@@ -403,9 +403,10 @@ let todoStateTests =
                 { Id = SyncSessionId (Guid.NewGuid()); StartedAt = at; CompletedAt = Some at; Status = SyncSessionStatus.Completed
                   Trigger = Manual; Counts = emptyFetchCounts
                   Banks = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ] }
-            let settings (block: IngLoginBlock option) : AppSettingsView =
+            let settings (block: BankLoginBlock option) : AppSettingsView =
                 { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None
                   Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true; Depots = [] }
+                  Consors = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let older = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) init
             let newer = Components.Overview.State.beginReload older
@@ -416,7 +417,7 @@ let todoStateTests =
             let stale =
                 fresh
                 |> apply (SyncHistoryLoaded (older.TodoSourcesRequest, now, Ok [ sessionAt 300.0 ]))
-                |> apply (IngSettingsLoaded (older.TodoSourcesRequest, Ok (settings (Some { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = now }))))
+                |> apply (IngSettingsLoaded (older.TodoSourcesRequest, Ok (settings (Some { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = now }))))
             Expect.equal stale.ImportStands [ ImportBank.Comdirect, "vor 5 Min." ] "Stand je Bank bleibt der neuere"
             Expect.equal stale.ImportStand (Some "vor 5 Min.") "Stand in Eintrag 1 bleibt der neuere"
             Expect.equal stale.IngLoginBlock None "die alte Sperre kommt nicht zurück"
@@ -572,7 +573,7 @@ let todoTargetTests =
             Expect.equal model.Ledger.SelectedFilter start.Ledger.SelectedFilter "Konto unverändert"
 
         testCase "Die Sperre der ING öffnet die Einstellungen, die Karte ING rollt ins Bild" <| fun () ->
-            let model, cmd = State.update (State.OpenOverviewTodo (TodoIngBlocked IngWrongPassword)) (rootModel Overview)
+            let model, cmd = State.update (State.OpenOverviewTodo (TodoIngBlocked WrongPassword)) (rootModel Overview)
             Expect.isTrue model.Settings.RevealIngCard "Karte ING ins Bild"
             Expect.contains (dispatched cmd) (State.NavigateTo Settings) "in die Einstellungen"
             let settings, _ = Components.Settings.State.update Components.Settings.Types.IngCardRevealed model.Settings

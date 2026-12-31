@@ -178,7 +178,10 @@ let bankLines (banks: BankFetch list) : BankLine list =
         | BankSkipped NotSetUp ->
             { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht eingerichtet" }
         | BankSkipped NotConnected ->
-            { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht verbunden" })
+            { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht verbunden" }
+        // Die gelbe Zeile mit Knopf zur Karte kommt mit banking-import-nqgt0, bis dahin grau wie übersprungen.
+        | BankSkipped TanNeeded ->
+            { Name = name; Status = "TAN nötig"; Tone = BankLineSkipped; Note = Some consorsTanNeededText })
 
 /// Die kurze Form der Banken mit Problem für die Meldung bei geschlossenem Sheet: „ING nicht abgerufen“, bei einer Bank,
 /// die trotz Problem gebucht hat, „ING teilweise abgerufen“. `None` ohne Problem. Nie der lange Satz. Rein.

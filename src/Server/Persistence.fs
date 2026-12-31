@@ -976,12 +976,14 @@ module SyncSessions =
     let private bankToString = function
         | ImportBank.Comdirect -> "Comdirect"
         | ImportBank.Ing -> "Ing"
+        | ImportBank.Consors -> "Consors"
 
     /// Die Bank einer Zeile in `sync_session_banks`; eine unbekannte ist ein Fehler, kein stiller Standard.
     let bankFromString (s: string) : ImportBank =
         match s with
         | "Comdirect" -> ImportBank.Comdirect
         | "Ing" -> ImportBank.Ing
+        | "Consors" -> ImportBank.Consors
         | other -> failwith $"Unbekannte Bank: {other}"
 
     /// `outcome` und `message` einer Zeile je Bank.
@@ -991,6 +993,7 @@ module SyncSessions =
         | BankSkipped NotSetUp -> "SkippedNotSetUp", None
         | BankSkipped NotConnected -> "SkippedNotConnected", None
         | BankSkipped (LoginBlocked message) -> "SkippedLoginBlocked", Some message
+        | BankSkipped TanNeeded -> "SkippedTanNeeded", None
 
     let private countsOfRow (row: SyncSessionBankRow) : FetchCounts = {
         NewEntries = int row.new_count
@@ -1012,14 +1015,16 @@ module SyncSessions =
             | "SkippedNotSetUp", _ -> BankSkipped NotSetUp
             | "SkippedNotConnected", _ -> BankSkipped NotConnected
             | "SkippedLoginBlocked", Some message -> BankSkipped (LoginBlocked message)
+            | "SkippedTanNeeded", _ -> BankSkipped TanNeeded
             | "SkippedLoginBlocked", None -> failwith "Sperre einer Bank ohne Satz in sync_session_banks"
             | other, _ -> failwith $"Unbekanntes Ergebnis einer Bank: {other}"
         { Bank = bankFromString row.bank; Outcome = outcome }
 
-    /// Die Reihenfolge des Laufs: erst ING, dann Comdirect.
+    /// Die Reihenfolge des Laufs.
     let private bankOrder = function
         | ImportBank.Ing -> 0
-        | ImportBank.Comdirect -> 1
+        | ImportBank.Consors -> 1
+        | ImportBank.Comdirect -> 2
 
     let private rowToSession (banksOf: string -> BankFetch list) (row: SyncSessionRow) : SyncSession =
         let counts = {

@@ -17,16 +17,20 @@ open Ledger.Domain
 /// Die Id eines Depots.
 type DepotId = DepotId of Guid
 
-/// Die Bank eines Depots (ADR 0117 Punkt 10). Heute nur die ING; Consors kommt erst nach seiner Sonde.
-type DepotBank = | IngBank
+/// Die Bank eines Depots (ADR 0117 Punkt 10, Consors seit ADR 0126 Punkt 7).
+type DepotBank =
+    | IngBank
+    | ConsorsBank
 
 let depotBankToText =
     function
     | IngBank -> "ing"
+    | ConsorsBank -> "consors"
 
 let depotBankFromText =
     function
     | "ing" -> IngBank
+    | "consors" -> ConsorsBank
     | other -> failwith $"Unbekannte Depot-Bank: {other}"
 
 /// Ein Depot mit seinem Auffangkonto (außerhalb des Budgets). Die Depotnummer wird nur maskiert angezeigt.
@@ -104,8 +108,8 @@ let tryFindDepot (bank: DepotBank) (depotNumber: string) (depots: Depot list) : 
     depots |> List.tryFind (fun d -> d.Bank = bank && d.DepotNumber = wanted)
 
 /// Ein Kontoname ist vergeben, wenn ein Konto des Kassenbuchs (auch ein geschlossenes) ihn trägt, ohne Rücksicht auf
-/// Groß- und Kleinschreibung und Leerzeichen am Rand. Öffentlich für die Prüfung vor „Depot einrichten“ in der Karte ING
-/// (banking-import-h6qw5), damit Regel und Satz dieselben bleiben.
+/// Groß- und Kleinschreibung und Leerzeichen am Rand. Öffentlich für die Prüfung vor „Depot einrichten“ beim Wählen eines
+/// Depots (banking-import-h6qw5), damit Regel und Satz dieselben bleiben.
 let nameTaken (accounts: LedgerAccount list) (name: string) : bool =
     let wanted = name.Trim()
     accounts |> List.exists (fun a -> String.Equals(a.Name.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
@@ -809,6 +813,7 @@ let priceChangeSinceValuation (valuations: RecordedValuation list) (counted: Hol
 let depotBankName =
     function
     | IngBank -> "ING"
+    | ConsorsBank -> "Consors"
 
 /// Die letzten vier Ziffern der Depotnummer, nie die ganze Nummer: bei vier oder weniger Zeichen leer.
 let depotNumberEnd (depotNumber: string) : string =

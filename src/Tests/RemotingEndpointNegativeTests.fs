@@ -239,6 +239,31 @@ let private rows : Row list = [
             Expect.contains errors "Höchstens 3 Depots, gewählt sind 4." "Höchstzahl"
             Expect.contains errors "Depot …0001: das Depot steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen." "unbekannt"
         | other -> failtestf "Ablehnung erwartet: %A" other }
+    // banking-import-khyrs: Consors. Ohne FINTS_SIDECAR_URL im Testlauf erreicht kein Fall den FinTS-Dienst.
+    { Endpoint = "SettingsApi.saveConsorsCredentials"; Case = "eine Kennung mit Buchstaben und eine zu kurze PIN werden zusammen abgelehnt"
+      Run = fun () ->
+        Expect.equal
+            (settings.saveConsorsCredentials { UserId = "12345abc"; Pin = "1234" } |> run)
+            (Error (SettingsError.ConsorsSettingsInvalid [ consorsUserIdInvalidText; "Das Passwort hat mindestens 5 Zeichen." ]))
+            "beide Gründe, ohne die Eingabe" }
+    { Endpoint = "SettingsApi.testConsorsConnection"; Case = "ohne FinTS-Dienst Fehler ohne Netzaufruf"
+      Run = fun () ->
+        Expect.equal
+            (settings.testConsorsConnection () |> run)
+            (Error (SettingsError.ConsorsConnectionFailed "Consors-Abruf auf diesem Server nicht eingerichtet."))
+            "nicht eingerichtet" }
+    { Endpoint = "SettingsApi.connectConsorsWithTan"; Case = "eine Eingabe, die keine TAN sein kann, wird mit eigenem Satz abgelehnt"
+      Run = fun () ->
+        Expect.equal
+            (settings.connectConsorsWithTan "12a" |> run)
+            (Error (SettingsError.ConsorsSettingsInvalid [ "Die TAN besteht aus 4 bis 9 Ziffern." ]))
+            "keine TAN" }
+    { Endpoint = "SettingsApi.saveConsorsDepot"; Case = "ein Depot, das die Bank nicht genannt hat, wird abgelehnt"
+      Run = fun () ->
+        Expect.equal
+            (settings.saveConsorsDepot (Some { ChoiceKey = "0001"; ChoiceName = "Depot" }) |> run)
+            (Error (SettingsError.ConsorsSettingsInvalid [ "Depot …0001: das Depot steht nicht in der Kontenliste der Consorsbank. Erst „Verbindung testen“, dann wählen." ]))
+            "unbekannt" }
 
     // ---------------- BookingSettingsApi (ynab-sync-km6rx) ----------------
     // budgeting-h5n8x: der Picker liest BBs Kategorienliste ohne Token. Ohne Einrichtung kommt kein Fehler, eine nicht

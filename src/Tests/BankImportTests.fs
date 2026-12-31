@@ -169,7 +169,7 @@ type private Probe(initial: BankConnectionState) =
     member val DuringConfirm : unit -> Async<unit> = (fun () -> async.Return ()) with get, set
     member val Settings = { Comdirect = Some credentials; DaysToFetch = 14 } with get, set
     /// Die ING des Laufs; ohne Angabe nicht eingerichtet.
-    member val Ing : IngFetchPort = ingNotSetUp with get, set
+    member val Ing : FintsFetchPort = fintsNotSetUp with get, set
     member _.Fetches = Volatile.Read(&fetches)
     member _.Logins = Volatile.Read(&logins)
     member _.Refreshes = Volatile.Read(&refreshes)
@@ -232,6 +232,7 @@ type private Probe(initial: BankConnectionState) =
         let sessions = this.Sessions.Build()
         { Gate = new SemaphoreSlim(1, 1)
           Ing = this.Ing
+          Consors = fintsNotSetUp
           Sources =
             { Bank = { comdirectBankPort connection (fun () -> now) with DescribeError = fun error -> $"Bankfehler: %A{error}" }
               LoadRules = fun () -> async.Return this.Rules }
@@ -755,7 +756,10 @@ let accountIdAfterTanTests =
             probe.Ing <- { IsSetUp = (fun () -> async.Return true); Run = fun _ -> async.Return (BankRan (ingCounts, None)) }
             let ports = probe.Build()
             let waiting = startSyncWith ports |> run |> expectTanRequired
-            Expect.equal waiting.Banks [ { Bank = ImportBank.Ing; Outcome = BankRan (ingCounts, None) } ] "die ING lief vor der TAN"
+            let beforeTan =
+                [ { Bank = ImportBank.Ing; Outcome = BankRan (ingCounts, None) }
+                  { Bank = ImportBank.Consors; Outcome = BankSkipped NotSetUp } ]
+            Expect.equal waiting.Banks beforeTan "die ING lief vor der TAN"
             probe.Settings <- { probe.Settings with Comdirect = Some { credentials with AccountId = None } }
             let finished =
                 match confirmTanWith ports waiting.Id |> run with
@@ -764,8 +768,7 @@ let accountIdAfterTanTests =
             Expect.equal finished.Status Completed "beendet"
             Expect.equal
                 finished.Banks
-                [ { Bank = ImportBank.Ing; Outcome = BankRan (ingCounts, None) }
-                  { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, Some missingAccountIdMessage) } ]
+                (beforeTan @ [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, Some missingAccountIdMessage) } ])
                 "Comdirect mit der Meldung zur Konto-Id"
             Expect.equal probe.Fetches 0 "Comdirect nicht abgerufen"
             Expect.equal (Seq.last probe.Sessions.Changed).Status Completed "beendet gespeichert"

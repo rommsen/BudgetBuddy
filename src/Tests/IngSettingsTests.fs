@@ -11,6 +11,7 @@ open System.Net.Http
 open Expecto
 open Shared.Domain
 open Server.Ing.FintsSidecarClient
+open Server.Ing.FintsSettings
 open Server.Ing.IngSettings
 
 let private run (a: Async<'T>) = Async.RunSynchronously a
@@ -49,7 +50,7 @@ type private Probe(initial: (string * string) list, handler: HttpMessageHandler 
     member val Mirrored = Set.empty<Guid> with get, set
     member val MirroredQueries = ResizeArray<Guid list>()
     member val FailingWrites = Set.empty<string> with get, set
-    member val Gate = IngLoginGate()
+    member val Gate = BankLoginGate()
     member _.Values = values
     member this.Ports : IngSettingsPorts = {
         GetSetting = fun key -> async { return (match values.TryGetValue key with | true, v -> Some v | _ -> None) }
@@ -92,7 +93,7 @@ let private accountsOk () = new FakeSidecar(HttpStatusCode.OK, contract "account
 let private expectWrongPassword (result: SettingsResult<'T>) =
     match result with
     | Error (SettingsError.IngLoginRejected block) ->
-        Expect.equal block.Kind IngWrongPassword "Passwort falsch"
+        Expect.equal block.Kind WrongPassword "Passwort falsch"
         Expect.stringContains (ingLoginRejectedText block) "Code 9942" "9942-Meldung"
     | other -> failtestf "9942-Ablehnung erwartet, war %A" other
 
@@ -166,14 +167,14 @@ let connectionTests =
 
         test "Bei einer 9942-Sperre ruft der Verbindungstest die ING nicht an" {
             let sidecar = accountsOk ()
-            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf IngWrongPassword [ "9800"; "9942" ] ]) sidecar
+            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf WrongPassword [ "9800"; "9942" ] ]) sidecar
             expectWrongPassword (testIngConnectionWith probe.Ports |> run)
             Expect.equal sidecar.Calls 0 "kein Aufruf"
         }
 
         test "Neue Zugangsdaten heben die 9942-Sperre auf, der nächste Test ruft an" {
             let sidecar = accountsOk ()
-            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf IngWrongPassword [ "9942" ] ]) sidecar
+            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf WrongPassword [ "9942" ] ]) sidecar
             Expect.isOk (saveIngCredentialsWith probe.Ports { UserId = ""; Pin = "neue-pin-12345" } |> run) "gespeichert"
             Expect.isFalse (probe.Values.ContainsKey loginBlockSettingKey) "Sperre weg"
             Expect.isOk (testIngConnectionWith probe.Ports |> run) "Test gelingt"
@@ -182,7 +183,7 @@ let connectionTests =
 
         test "Bei einer anderen Ablehnung ruft der Test an, ein Erfolg hebt die Sperre auf" {
             let sidecar = accountsOk ()
-            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf IngLoginRefused [ "9800"; "9070" ] ]) sidecar
+            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf LoginRefused [ "9800"; "9070" ] ]) sidecar
             Expect.isOk (testIngConnectionWith probe.Ports |> run) "Test gelingt"
             Expect.equal sidecar.Calls 1 "ein Aufruf"
             Expect.isFalse (probe.Values.ContainsKey loginBlockSettingKey) "Sperre weg"
@@ -193,7 +194,7 @@ let connectionTests =
             let probe = probeOn credentialsStored (new FakeSidecar(HttpStatusCode.OK, body))
             match testIngConnectionWith probe.Ports |> run with
             | Error (SettingsError.IngLoginRejected block) ->
-                Expect.equal block { Kind = IngLoginRefused; Codes = [ "9800"; "9070" ]; RejectedAt = now } "Sperre"
+                Expect.equal block { Kind = LoginRefused; Codes = [ "9800"; "9070" ]; RejectedAt = now } "Sperre"
                 Expect.stringContains (ingLoginRejectedText block) "(Code 9800, 9070)" "Codes in der Meldung"
                 Expect.stringContains (ingLoginRejectedText block) "90 Tagen" "90-Tage-Hinweis"
             | other -> failtestf "Ablehnung erwartet, war %A" other
@@ -209,9 +210,9 @@ let connectionTests =
         }
 
         test "Die Seite sieht die Sperre in den Einstellungen" {
-            let probe = probeWithout (credentialsStored @ [ loginBlockSettingKey, blockOf IngLoginRefused [ "9070" ] ])
+            let probe = probeWithout (credentialsStored @ [ loginBlockSettingKey, blockOf LoginRefused [ "9070" ] ])
             let view = toIngSettingsView true [] (loadIngSettings probe.LogLines.Enqueue probe.Ports.GetSetting |> run)
-            Expect.equal (view.LoginBlock |> Option.map (fun b -> b.Kind, b.Codes)) (Some (IngLoginRefused, [ "9070" ])) "Sperre"
+            Expect.equal (view.LoginBlock |> Option.map (fun b -> b.Kind, b.Codes)) (Some (LoginRefused, [ "9070" ])) "Sperre"
             Expect.isTrue view.HasUser "Kennung gesetzt"
             Expect.isTrue view.HasPin "PIN gesetzt"
         }
@@ -478,31 +479,46 @@ let private storedKind (probe: Probe) =
 
 /// Die Sperre über alle Kombinationen aus Sperre vorher und Antwort der ING, mit unabhängig notiertem Ergebnis:
 /// ruft BB an, und welche Sperre steht danach. Passwort falsch vorher heißt nie ein Aufruf.
-let private blockTable : (string * IngLoginRejectionKind option * string * (unit -> FakeSidecar) * bool * IngLoginRejectionKind option) list =
+let private blockTable : (string * LoginRejectionKind option * string * (unit -> FakeSidecar) * bool * LoginRejectionKind option) list =
     let konten () = accountsOk ()
     let pw () = rejected9942 ()
     let refused () = new FakeSidecar(HttpStatusCode.OK, contract "login-rejected-9xxx.json")
     let down () = new FakeSidecar(HttpStatusCode.BadGateway, contract "error-502.json")
     [ "keine", None, "Konten", konten, true, None
-      "keine", None, "9942", pw, true, Some IngWrongPassword
-      "keine", None, "9xxx", refused, true, Some IngLoginRefused
+      "keine", None, "9942", pw, true, Some WrongPassword
+      "keine", None, "9xxx", refused, true, Some LoginRefused
       "keine", None, "502", down, true, None
-      "LoginRefused", Some IngLoginRefused, "Konten", konten, true, None
-      "LoginRefused", Some IngLoginRefused, "9942", pw, true, Some IngWrongPassword
-      "LoginRefused", Some IngLoginRefused, "9xxx", refused, true, Some IngLoginRefused
-      "LoginRefused", Some IngLoginRefused, "502", down, true, Some IngLoginRefused
-      "WrongPassword", Some IngWrongPassword, "Konten", konten, false, Some IngWrongPassword
-      "WrongPassword", Some IngWrongPassword, "9942", pw, false, Some IngWrongPassword
-      "WrongPassword", Some IngWrongPassword, "9xxx", refused, false, Some IngWrongPassword
-      "WrongPassword", Some IngWrongPassword, "502", down, false, Some IngWrongPassword ]
+      "LoginRefused", Some LoginRefused, "Konten", konten, true, None
+      "LoginRefused", Some LoginRefused, "9942", pw, true, Some WrongPassword
+      "LoginRefused", Some LoginRefused, "9xxx", refused, true, Some LoginRefused
+      "LoginRefused", Some LoginRefused, "502", down, true, Some LoginRefused
+      "WrongPassword", Some WrongPassword, "Konten", konten, false, Some WrongPassword
+      "WrongPassword", Some WrongPassword, "9942", pw, false, Some WrongPassword
+      "WrongPassword", Some WrongPassword, "9xxx", refused, false, Some WrongPassword
+      "WrongPassword", Some WrongPassword, "502", down, false, Some WrongPassword ]
 
 [<Tests>]
 let loginBlockHoldsTests =
     testList "ING: die Sperre nach Anmeldeablehnung hält" [
+        // banking-import-khyrs: die Sperre ist seitdem ein Typ für ING und Consors, der gespeicherte Text bleibt derselbe.
+        test "Eine vor Consors gespeicherte Sperre bleibt lesbar" {
+            let read (stored: string) =
+                readLoginBlockWith ImportBank.Ing loginBlockSettingKey ignore (fun _ -> async.Return (Some stored)) |> run
+            let at = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc)
+            Expect.equal
+                (read """{"kind":"wrong-password","codes":["9800","9942"],"rejectedAt":"2026-12-01T08:00:00.0000000Z"}""")
+                (Some { Kind = WrongPassword; Codes = [ "9800"; "9942" ]; RejectedAt = at })
+                "Passwort falsch"
+            Expect.equal
+                (read """{"kind":"login-refused","codes":["9070"],"rejectedAt":"2026-12-01T08:00:00.0000000Z"}""")
+                (Some { Kind = LoginRefused; Codes = [ "9070" ]; RejectedAt = at })
+                "andere Ablehnung"
+        }
+
         for before, kindBefore, answer, sidecar, expectCall, kindAfter in blockTable do
             test $"Sperre vorher {before}, Antwort {answer}: Aufruf {expectCall}, Sperre danach {kindAfter}" {
                 let fake = sidecar ()
-                let codesOf kind = if kind = IngWrongPassword then [ "9942" ] else [ "9070" ]
+                let codesOf kind = if kind = WrongPassword then [ "9942" ] else [ "9070" ]
                 let initial = credentialsStored @ [ for kind in Option.toList kindBefore -> loginBlockSettingKey, blockOf kind (codesOf kind) ]
                 let probe = probeOn initial fake
                 testIngConnectionWith probe.Ports |> run |> ignore
@@ -514,7 +530,7 @@ let loginBlockHoldsTests =
         // schickte dasselbe abgelehnte Passwort noch einmal an die ING.
         test "Leere Felder speichern lässt eine 9942-Sperre stehen, der nächste Test ruft nicht an" {
             let sidecar = accountsOk ()
-            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf IngWrongPassword [ "9942" ] ]) sidecar
+            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf WrongPassword [ "9942" ] ]) sidecar
             Expect.isOk (saveIngCredentialsWith probe.Ports { UserId = ""; Pin = "" } |> run) "gespeichert"
             Expect.isOk (saveIngCredentialsWith probe.Ports { UserId = $" {userId} "; Pin = "  " } |> run) "dieselbe Kennung"
             expectWrongPassword (testIngConnectionWith probe.Ports |> run)
@@ -522,7 +538,7 @@ let loginBlockHoldsTests =
         }
 
         test "Eine neue Kennung ohne PIN hebt die 9942-Sperre auf" {
-            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf IngWrongPassword [ "9942" ] ]) (accountsOk ())
+            let probe = probeOn (credentialsStored @ [ loginBlockSettingKey, blockOf WrongPassword [ "9942" ] ]) (accountsOk ())
             Expect.isOk (saveIngCredentialsWith probe.Ports { UserId = "andere-kennung-1234"; Pin = "" } |> run) "gespeichert"
             Expect.equal (storedKind probe) None "Sperre weg"
         }
@@ -580,7 +596,7 @@ let loginBlockHoldsTests =
             Expect.isFalse (probe.Log.Contains failureMessage) "ohne Inhalt"
         }
 
-        // Review banking-import-jjwms (S1): `IngResponseInvalid` trug das Fehlerfeld des Dienstes bis zur Seite.
+        // Review banking-import-jjwms (S1): `ResponseInvalid` trug das Fehlerfeld des Dienstes bis zur Seite.
         test "Ein unerwarteter Fehler des Dienstes nennt der Seite nur den Status, das Fehlerfeld steht im Log" {
             let body = (contract "error-500.json").Replace("\"internal\"", "\"dienst-fehler-marker\"")
             let probe = probeOn credentialsStored (new FakeSidecar(HttpStatusCode.InternalServerError, body))

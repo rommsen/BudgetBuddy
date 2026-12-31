@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 19:36 -- Task verified and completed: banking-import-khyrs - "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf"
+
+**Type:** Work / Task completion
+**Task:** banking-import-khyrs - "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf"
+**Summary:** Consors im Server: Zugangsdaten verschlüsselt, „TAN nötig“ und Sperre als gespeicherte Zustände, Verbinden mit und ohne TAN, Depotbestand im Abruflauf zwischen ING und Comdirect
+**Duration:** 59m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**README length:** ledger README now 698 lines (ADR-0041 trigger: ~600) — consider `modeling` CONSOLIDATE
+**Files changed:** 52
+**Tests added:** 67
+**ADRs written:** none (Nachtrag zu ADR-0126)
+
+---
+
 ## 2026-12-31 18:35 -- Batch started: [banking-import-khyrs]
 
 **Type:** Work / Batch start

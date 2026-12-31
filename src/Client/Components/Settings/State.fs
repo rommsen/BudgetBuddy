@@ -34,6 +34,9 @@ let settingsErrorToString (error: SettingsError) : string =
     | SettingsError.IngLoginRejected block -> ingLoginRejectedText block
     | SettingsError.IngConnectionFailed reason -> reason
     | SettingsError.IngSettingsInvalid errors -> String.concat " " errors
+    | SettingsError.ConsorsLoginRejected block -> consorsLoginRejectedText block
+    | SettingsError.ConsorsConnectionFailed reason -> reason
+    | SettingsError.ConsorsSettingsInvalid errors -> String.concat " " errors
 
 let init () : Model * Cmd<Msg> =
     let model = {
@@ -205,7 +208,7 @@ let private ingErrorText (error: SettingsError) : string =
 /// alles andere über „Zugangsdaten speichern“.
 let ingCredentialFaultPlace (message: string) : IngFaultPlace =
     if message = ingUserIdMissingText then IngUserIdField
-    elif message.StartsWith ingPinErrorPrefix then IngPinField
+    elif message.StartsWith fintsPinErrorPrefix then IngPinField
     else IngCredentialsForm
 
 /// Die Fehler eines abgelehnten „Zugangsdaten speichern“, je an ihrem Platz.
@@ -234,7 +237,7 @@ let ingAccountFaults (sent: IngImportSelection) (error: SettingsError) : (IngFau
         let atDepot () =
             sent.ImportDepots
             |> List.tryPick (fun choice ->
-                let prefix = ingDepotErrorPrefix choice.ChoiceKey
+                let prefix = depotErrorPrefix choice.ChoiceKey
                 if message.StartsWith prefix then Some (IngDepotChoice choice.ChoiceKey, sentence (message.Substring prefix.Length))
                 else None)
         atAccount

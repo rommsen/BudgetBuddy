@@ -696,7 +696,7 @@ let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
 
 /// Ein gewähltes Depot im Lesen (banking-import-h6qw5, Skizze Lesen): „Direkt-Depot …1234“, darunter „Konto „<Name>“ ·
 /// außerhalb des Budgets“, am PC drei Spalten wie eine gespeicherte Kontozeile.
-let private ingSavedDepotRow (depot: IngChosenDepot) =
+let private ingSavedDepotRow (depot: ChosenDepot) =
     Html.div [
         prop.key depot.DepotKey
         prop.custom ("data-testid", "settings-ing-depot")

@@ -1343,7 +1343,7 @@ let ingWiringGuardTests =
                   "Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable", "true", "speichert ohne Schlüssel"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Ablehnung nicht im Log"
                   "Now = fun () -> DateTime.UtcNow", "Now = fun () -> DateTime.MinValue", "feste Uhr"
-                  "LoginGate = liveLoginGate", "LoginGate = IngLoginGate()", "ein Gate je Aufruf sperrt nichts"
+                  "LoginGate = liveLoginGate", "LoginGate = BankLoginGate()", "ein Gate je Aufruf sperrt nichts"
                   // banking-import-h6qw5: Depots aus dem Kassenbuch und „Depot einrichten“.
                   "LoadDepots = Ledger.Persistence.loadDepots", "LoadDepots = (fun () -> async.Return [])", "kein Depot gilt als eingerichtet"
                   "LoadLedgerAccounts = Ledger.Persistence.loadAccounts", "LoadLedgerAccounts = (fun () -> async.Return [])", "kein Name gilt als vergeben"
@@ -1371,8 +1371,8 @@ let ingWiringGuardTests =
 
 /// Die Anschlüsse der ING an den Abruflauf in `Api.fs`. String-Literale stehen nach `lex` als Platzhalter da.
 let private ingFetchRunWirings =
-    [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutIng\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s*\}"
-      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s+RecordDepotHoldings\s*=\s*Ledger\.CommandHandlers\.recordDepotHoldings\s+liveBerlinZone\.Value\s*\}"
+    [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutFints\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s+Consors\s*=\s*Server\.Consors\.ConsorsDepot\.consorsFetchPortWith\s+liveConsorsPorts\s*\}"
+      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutFints\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s+RecordDepotHoldings\s*=\s*Ledger\.CommandHandlers\.recordDepotHoldings\s+liveBerlinZone\.Value\s*\}"
       // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests), hier
       // bleibt, dass es das Konto des Importkontos auflöst. Der Name des Ziels (banking-import-sw1zc) steht davor, sein
       // Wert ist per Verhalten geprüft (`DuplicateCandidateTests`). Seit banking-import-rw1j5 liest das Ziel YNAB nicht.
@@ -1403,7 +1403,7 @@ let ingFetchRunWiringGuardTests =
                     "    AddBank = SyncSessionManager.addBank"
                     ""
                     "let internal liveIngImportPorts () : Server.Ing.IngImport.IngImportPorts = {"
-                    "    Import = liveImportPortsWithoutIng"
+                    "    Import = liveImportPortsWithoutFints"
                     "    Settings = Server.Ing.IngSettings.livePorts ()"
                     "    TargetOf = liveIngImportTargetWith"
                     "    BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To"
@@ -1411,13 +1411,17 @@ let ingFetchRunWiringGuardTests =
                     "}"
                     ""
                     "let internal liveImportPorts : BankImport.ImportPorts ="
-                    "    { liveImportPortsWithoutIng with Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts }" ]
+                    "    { liveImportPortsWithoutFints with"
+                    "        Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts"
+                    "        Consors = Server.Consors.ConsorsDepot.consorsFetchPortWith liveConsorsPorts }" ]
             Expect.isEmpty (findMissingIngFetchRunWirings real) "richtig"
             for original, replacement, label in
-                [ "Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts", "Ing = BankImport.ingNotSetUp", "Abrufen ohne ING"
+                [ "Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts", "Ing = BankImport.fintsNotSetUp", "Abrufen ohne ING"
                   "ingFetchPortWith liveIngImportPorts", "ingFetchPortWith fakeIngPorts", "ING mit anderen Ports"
+                  "consorsFetchPortWith liveConsorsPorts", "consorsFetchPortWith fakeConsorsPorts", "Consors mit anderen Ports"
+                  "Consors = Server.Consors.ConsorsDepot.consorsFetchPortWith liveConsorsPorts", "Consors = BankImport.fintsNotSetUp", "Abrufen ohne Consors"
                   "Settings = Server.Ing.IngSettings.livePorts ()", "Settings = fakeIngSettings", "ING ohne die Einstellungen des Servers"
-                  "Import = liveImportPortsWithoutIng", "Import = fakeImportPorts", "ING bucht über andere Ports"
+                  "Import = liveImportPortsWithoutFints", "Import = fakeImportPorts", "ING bucht über andere Ports"
                   "TargetOf = liveIngImportTargetWith", "TargetOf = fun _ -> fakeTarget", "ING ohne Ziel je Konto"
                   "liveResolveTargetOfAccountWith accountIdOpt", "liveResolveTargetOfAccountWith (Some comdirectAccount)", "ING bucht in ein anderes Konto"
                   "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank"
@@ -1429,6 +1433,64 @@ let ingFetchRunWiringGuardTests =
                 Expect.isNonEmpty (findMissingIngFetchRunWirings (real.Replace(original, replacement))) label
             let commented = real.Split('\n') |> Array.map (fun line -> "// " + line) |> String.concat "\n"
             Expect.equal (findMissingIngFetchRunWirings commented).Length 4 "nur im Kommentar"
+    ]
+
+// ============================================================================
+// Consors an den Ports des Servers (banking-import-khyrs, ADR 0126)
+// ============================================================================
+
+// Die `*With`-Wege in `src/Server/Consors/ConsorsDepot.fs` laufen in `ConsorsDepotTests` über Wörterbuch-Settings und
+// einen gefälschten Dienst. Den Abruflauf prüft der Wächter darüber.
+
+let private consorsLivePortsPattern =
+    @"\blivePorts\s*\(recordDepotHoldings:\s*RecordDepotHoldings\)\s*:\s*ConsorsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+LoadDepots\s*=\s*Ledger\.Persistence\.loadDepots\s+LoadLedgerAccounts\s*=\s*Ledger\.Persistence\.loadAccounts\s+SetUpDepot\s*=\s*Ledger\.CommandHandlers\.setUpDepot\s+RecordDepotHoldings\s*=\s*recordDepotHoldings\s+Log\s*=[^\n]+\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveConsorsLoginGate\s*\}"
+
+let private consorsApiWirings =
+    [ @"\bliveConsorsPorts\s*\(\)\s*:\s*Server\.Consors\.ConsorsDepot\.ConsorsPorts\s*=\s*Server\.Consors\.ConsorsDepot\.livePorts\s+\(Ledger\.CommandHandlers\.recordDepotHoldings\s+liveBerlinZone\.Value\)"
+      @"\bsaveConsorsCredentials\s*=\s*fun\s+credentials\s*->\s*Server\.Consors\.ConsorsDepot\.saveConsorsCredentialsWith\s+\(liveConsorsPorts\s*\(\)\)\s+credentials\b"
+      @"\btestConsorsConnection\s*=\s*fun\s*\(\)\s*->\s*Server\.Consors\.ConsorsDepot\.testConsorsConnectionWith\s+\(liveConsorsPorts\s*\(\)\)"
+      @"\bconnectConsorsWithTan\s*=\s*fun\s+tan\s*->\s*Server\.Consors\.ConsorsDepot\.connectConsorsWithTanWith\s+\(liveConsorsPorts\s*\(\)\)\s+tan\b"
+      @"\bsaveConsorsDepot\s*=\s*fun\s+choice\s*->\s*Server\.Consors\.ConsorsDepot\.saveConsorsDepotWith\s+\(liveConsorsPorts\s*\(\)\)\s+choice\b" ]
+
+/// Fehlende Anschlüsse: der Record in `consorsDepot`, die Endpoints und die Ports in `api`.
+let findMissingConsorsWirings (consorsDepot: string) (api: string) : string list =
+    [ if not (Regex.IsMatch(fst (lex consorsDepot), consorsLivePortsPattern)) then "livePorts"
+      yield! consorsApiWirings |> List.filter (fun pattern -> not (Regex.IsMatch(fst (lex api), pattern))) ]
+
+[<Tests>]
+let consorsWiringGuardTests =
+    testList "Struktur-Wächter: Consors hängt an den Ports des Servers" [
+        testCase "Zugangsdaten, Verbinden, TAN und Depotwahl laufen über Datenbank, Kassenbuch und FinTS-Dienst des Servers" <| fun () ->
+            let consorsDepot = serverSources "ConsorsDepot.fs" |> List.exactlyOne |> snd
+            let api = serverSources "Api.fs" |> List.exactlyOne |> snd
+            Expect.isEmpty (findMissingConsorsWirings consorsDepot api) "Anschlüsse"
+
+        testCase "Gegenbeweis: ein Ersatz an einem Anschluss von Consors wird gemeldet" <| fun () ->
+            let consorsDepot = serverSources "ConsorsDepot.fs" |> List.exactlyOne |> snd
+            let api = serverSources "Api.fs" |> List.exactlyOne |> snd
+            let replaced (text: string) (original: string, replacement: string) =
+                Expect.stringContains text original "der Ersatz trifft den Quelltext"
+                text.Replace(original, replacement)
+            for original, replacement in
+                [ "LoginGate = liveConsorsLoginGate", "LoginGate = BankLoginGate()"
+                  "LoginGate = liveConsorsLoginGate", "LoginGate = liveLoginGate"
+                  "    SetUpDepot = Ledger.CommandHandlers.setUpDepot", "    SetUpDepot = fun _ -> async.Return (Error [])"
+                  "    RecordDepotHoldings = recordDepotHoldings", "    RecordDepotHoldings = fun _ -> async.Return (Error \"\")"
+                  "    Sidecar = liveEndpoint ()", "    Sidecar = None" ] do
+                Expect.equal
+                    (findMissingConsorsWirings (replaced consorsDepot (original, replacement)) api)
+                    [ "livePorts" ]
+                    replacement
+            for original, replacement in
+                [ "ConsorsDepot.livePorts (Ledger.CommandHandlers.recordDepotHoldings liveBerlinZone.Value)", "ConsorsDepot.livePorts (Ledger.CommandHandlers.recordDepotHoldings TimeZoneInfo.Utc)"
+                  "saveConsorsCredentialsWith (liveConsorsPorts ())", "saveConsorsCredentialsWith fakePorts"
+                  "testConsorsConnectionWith (liveConsorsPorts ())", "testConsorsConnectionWith fakePorts"
+                  "connectConsorsWithTanWith (liveConsorsPorts ()) tan", "connectConsorsWithTanWith (liveConsorsPorts ()) \"0000\""
+                  "saveConsorsDepotWith (liveConsorsPorts ()) choice", "saveConsorsDepotWith (liveConsorsPorts ()) None" ] do
+                Expect.equal
+                    (findMissingConsorsWirings consorsDepot (replaced api (original, replacement))).Length
+                    1
+                    replacement
     ]
 
 // ============================================================================

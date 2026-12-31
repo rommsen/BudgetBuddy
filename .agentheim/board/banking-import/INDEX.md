@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 49
+- **Doing:** 0
+- **Done:** 50
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-khyrs** — "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf" (feature) — `doing/banking-import-khyrs-consors-im-server.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **banking-import-khyrs** — "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf" (feature) — `done/banking-import-khyrs-consors-im-server.md`
 - **banking-import-x8aj9** — "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress" (feature) — `done/banking-import-x8aj9-sidecar-consors-als-zweite-bank.md`
 - **banking-import-krjey** — "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist" (spike) — `done/banking-import-krjey-consors-depot-sonde.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `done/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`

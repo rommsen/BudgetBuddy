@@ -169,8 +169,14 @@ let private loadAppSettings () = loadAppSettingsFrom Persistence.Settings.getSet
 
 /// Die Sicht für den Client: kein Secret, nur ob es gesetzt ist. `sidecarConfigured`: der Server kennt einen
 /// FinTS-Dienst (`FINTS_SIDECAR_URL`), sonst ist die ING abgeschaltet. `ingDepots`: die gewählten Depots der ING ohne
-/// Depotnummer (banking-import-h6qw5).
-let toSettingsView (sidecarConfigured: bool) (ingDepots: IngChosenDepot list) (settings: AppSettings) : AppSettingsView =
+/// Depotnummer (banking-import-h6qw5). `consors`: die fertige Sicht von Consors, dessen Zugangsdaten nie in
+/// `AppSettings` stehen.
+let toSettingsView
+    (sidecarConfigured: bool)
+    (ingDepots: ChosenDepot list)
+    (consors: ConsorsSettingsView)
+    (settings: AppSettings)
+    : AppSettingsView =
     { DefaultAccountId = settings.DefaultAccountId
       QuickAddAccountId = settings.QuickAddAccountId
       Comdirect =
@@ -182,12 +188,13 @@ let toSettingsView (sidecarConfigured: bool) (ingDepots: IngChosenDepot list) (s
               HasPassword = not (String.IsNullOrEmpty comdirect.Password)
               AccountId = comdirect.AccountId })
       Sync = settings.Sync
-      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured ingDepots settings.Ing) }
+      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured ingDepots settings.Ing)
+      Consors = Some consors }
 
 /// Die Sicht für den Client (`toSettingsView`), die Konten auch ohne jedes Secret (ynab-sync-km6rx). Die gewählten
-/// Depots der ING liest sie mit Namen aus dem Kassenbuch (banking-import-h6qw5). Ist ein Depot gewählt, muss das Lesen
-/// des Kassenbuchs gelingen, sonst scheitert `getSettings` ganz. Das ist bewusst kein Best-Effort: eine Sicht ohne die
-/// gewählten Depots ließe die Karte ING sie beim nächsten „Konten speichern“ still abwählen.
+/// Depots von ING und Consors liest sie mit Namen aus dem Kassenbuch (banking-import-h6qw5). Ist ein Depot gewählt, muss
+/// das Lesen des Kassenbuchs gelingen, sonst scheitert `getSettings` ganz. Das ist bewusst kein Best-Effort: eine Sicht
+/// ohne die gewählten Depots ließe die Karte ING sie beim nächsten „Konten speichern“ still abwählen.
 let readSettingsForClient (getSetting: string -> Async<string option>) : Async<AppSettingsView> = async {
     let! settings = loadAppSettingsFrom getSetting
     let! ingDepots =
@@ -196,7 +203,15 @@ let readSettingsForClient (getSetting: string -> Async<string option>) : Async<A
             getSetting
             Ledger.Persistence.loadDepots
             Ledger.Persistence.loadAccounts
-    return toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome ingDepots settings
+    let sidecarConfigured = (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome
+    let! consors =
+        Server.Consors.ConsorsDepot.readConsorsViewWith
+            sidecarConfigured
+            (eprintfn "%s")
+            getSetting
+            Ledger.Persistence.loadDepots
+            Ledger.Persistence.loadAccounts
+    return toSettingsView sidecarConfigured ingDepots consors settings
 }
 
 /// Leere Felder bedeuten "alten Wert behalten" (infrastructure-s1r95, infrastructure-mngfn): der
@@ -716,11 +731,12 @@ let private liveImportSessions : BankImport.SyncSessions = {
     RecordChanged = Persistence.SyncSessions.updateSession
 }
 
-/// Die Ports des Abrufs ohne die ING: der ING-Abruf bucht über sie (`IngImportPorts.Import`), der Abruflauf
-/// (`liveImportPorts`) setzt die ING darauf. Ein Gate für beide.
-let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
+/// Die Ports des Abrufs ohne ING und Consors: der ING-Abruf bucht über sie (`IngImportPorts.Import`), der Abruflauf
+/// (`liveImportPorts`) setzt beide darauf. Ein Gate für alle.
+let private liveImportPortsWithoutFints : BankImport.ImportPorts = {
     Gate = new System.Threading.SemaphoreSlim(1, 1)
-    Ing = BankImport.ingNotSetUp
+    Ing = BankImport.fintsNotSetUp
+    Consors = BankImport.fintsNotSetUp
     Sources = {
         Bank = BankPort.comdirectBankPort ComdirectAuthSession.livePorts (fun () -> DateTimeOffset.UtcNow)
         LoadRules = Persistence.Rules.getAllRules
@@ -743,17 +759,23 @@ let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
 /// Die Ports des ING-Abrufs, je Aufruf gebaut: der FinTS-Dienst kommt je Aufruf aus der Umgebung
 /// (`IngSettings.livePorts`).
 let internal liveIngImportPorts () : Server.Ing.IngImport.IngImportPorts = {
-    Import = liveImportPortsWithoutIng
+    Import = liveImportPortsWithoutFints
     Settings = Server.Ing.IngSettings.livePorts ()
     TargetOf = liveIngImportTargetWith
     BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To
     RecordDepotHoldings = Ledger.CommandHandlers.recordDepotHoldings liveBerlinZone.Value
 }
 
-/// Der Abruflauf über beide Banken (ADR 0103): „Abrufen“, TAN, Trennen und der automatische Abruf. Die ING läuft vor
-/// Comdirect über `runIngFetchWith` (`ingFetchPortWith`).
+/// Die Ports des Consors-Depots, je Aufruf gebaut wie die der ING (ADR 0126).
+let internal liveConsorsPorts () : Server.Consors.ConsorsDepot.ConsorsPorts =
+    Server.Consors.ConsorsDepot.livePorts (Ledger.CommandHandlers.recordDepotHoldings liveBerlinZone.Value)
+
+/// Der Abruflauf über alle Banken (ADR 0103): „Abrufen“, TAN, Trennen und der automatische Abruf. Die ING läuft zuerst
+/// (`ingFetchPortWith`), dann Consors (`consorsFetchPortWith`), dann Comdirect.
 let internal liveImportPorts : BankImport.ImportPorts =
-    { liveImportPortsWithoutIng with Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts }
+    { liveImportPortsWithoutFints with
+        Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts
+        Consors = Server.Consors.ConsorsDepot.consorsFetchPortWith liveConsorsPorts }
 
 /// Der automatische Abruf mit den Live-Ports (banking-import-t4raw, ADR 0093 Punkt 9): dasselbe Gate und
 /// derselbe Abruf wie „Abrufen“. Nur der Dienst aus `Program.fs` ruft `runAutoFetch` auf.
@@ -1538,6 +1560,15 @@ let settingsApi : SettingsApi = {
                 comdirectImportAccount
                 choices
     }
+
+    saveConsorsCredentials = fun credentials ->
+        Server.Consors.ConsorsDepot.saveConsorsCredentialsWith (liveConsorsPorts ()) credentials
+
+    testConsorsConnection = fun () -> Server.Consors.ConsorsDepot.testConsorsConnectionWith (liveConsorsPorts ())
+
+    connectConsorsWithTan = fun tan -> Server.Consors.ConsorsDepot.connectConsorsWithTanWith (liveConsorsPorts ()) tan
+
+    saveConsorsDepot = fun choice -> Server.Consors.ConsorsDepot.saveConsorsDepotWith (liveConsorsPorts ()) choice
 }
 
 

@@ -42,6 +42,7 @@ let private loadedSettings : AppSettingsView = {
     DefaultAccountId = None; QuickAddAccountId = None
     Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
     Ing = None
+    Consors = None
 }
 
 /// Nur für `Cmd.ofMsg`/`Cmd.batch`/`Cmd.map` zulässig, kein `Cmd.OfAsync`.

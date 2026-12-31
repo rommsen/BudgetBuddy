@@ -77,7 +77,7 @@ async function openPage(width, height, handlers) {
   await page.route("**/api/BudgetApi/getRecentMoveCategories", (route) => json(route, { Ok: [] }));
   // Ohne diese Antworten meldete die App beim Start Fehler, die als Toast neben der Zeile im Sheet stünden.
   await page.route("**/api/SettingsApi/getSettings", (route) =>
-    json(route, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
+    json(route, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null, Consors: null })
   );
   await page.route("**/api/BudgetApi/moveMoney", (route) => {
     calls.move.push(route.request().postData());

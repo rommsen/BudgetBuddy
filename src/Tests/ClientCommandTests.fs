@@ -158,7 +158,7 @@ let tests =
                             { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = None }
                               DefaultAccountId = None
                               QuickAddAccountId = None
-                              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None } }
+                              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; Consors = None } }
             test "mit Zugangsdaten und ohne offene TAN steht der Abschnitt" {
                 Expect.isTrue (Components.Settings.Types.connectionTestVisible { configured with BankStatus = Success BankConnected }) "sichtbar"
             }
@@ -183,7 +183,7 @@ let autoFetchSettingsClientTests =
             { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = None }
               DefaultAccountId = None
               QuickAddAccountId = None
-              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
+              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None; Consors = None }
         update (Components.Settings.Types.SettingsLoaded (Ok view)) model
     testList "Einstellungen: automatisch abrufen" [
         test "geladen stehen Schalter und Intervall wie gespeichert, das Feld ist offen" {
@@ -280,7 +280,7 @@ let autoFetchSettingsClientTests =
                 { Comdirect = None
                   DefaultAccountId = None
                   QuickAddAccountId = None
-                  Sync = { DaysToFetch = 45; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
+                  Sync = { DaysToFetch = 45; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None; Consors = None }
             let stored = update (Components.Settings.Types.SettingsLoaded (Ok view)) model
             let editing = update (Components.Settings.Types.StartEditing Components.Settings.Types.SyncSection) stored
             Expect.equal editing.SyncDaysInput 45 "das Feld zeigt den gespeicherten Wert"
@@ -336,7 +336,7 @@ let autoFetchSaveWalkTests =
     let update msg model = Components.Settings.State.updateWith ports msg model
     let start =
         let model, _ = Components.Settings.State.init ()
-        let view : AppSettingsView = { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Sync = open'; Ing = None }
+        let view : AppSettingsView = { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Sync = open'; Ing = None; Consors = None }
         let loaded, _ = update (Components.Settings.Types.SettingsLoaded (Ok view)) model
         loaded
     let rejection = Components.Settings.Types.SaveFailure.Refused (SettingsError.DatabaseError ("validation", "Intervall muss zwischen 60 und 1440 Minuten liegen"))

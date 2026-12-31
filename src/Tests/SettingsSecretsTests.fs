@@ -21,6 +21,10 @@ let private storedUsername = "gespeicherte-zugangsnummer-7788"
 // banking-import-jjwms: Kennung und PIN der ING (ADR 0102 Punkt 5).
 let private ingUser = "ing-kennung-geheim-3141"
 let private ingPin = "ing-pin-geheim-2718"
+// banking-import-khyrs: Kennung, PIN und Depotnummer der Consorsbank (ADR 0126).
+let private consorsUser = "314159265001"
+let private consorsPin = "consors-pin-geheim-1618"
+let private consorsDepotNumber = "9900012345"
 
 let private storedSettings =
     [ "comdirect_client_id", storedClientId
@@ -30,7 +34,11 @@ let private storedSettings =
       "comdirect_account_id", "konto-1"
       Server.BankConnectionStore.connectionSettingKey, storedConnection
       Server.Ing.IngSettings.userSettingKey, ingUser
-      Server.Ing.IngSettings.pinSettingKey, ingPin ]
+      Server.Ing.IngSettings.pinSettingKey, ingPin
+      Server.Consors.ConsorsDepot.userSettingKey, consorsUser
+      Server.Consors.ConsorsDepot.pinSettingKey, consorsPin
+      Server.Consors.ConsorsDepot.knownDepotsSettingKey,
+      Server.Consors.ConsorsDepot.encodeKnownDepots [ { ListedNumber = consorsDepotNumber; ListedProduct = "Depot" } ] ]
 
 /// Port-Paar auf einem Wörterbuch. `writes` hält Schlüssel, Wert und Verschlüsselungs-Flag fest, `IsEncrypted` die
 /// Spalte `encrypted` des letzten Schreibens (banking-import-t76d4). `Get` liefert wie `getSetting` den Klartext.
@@ -60,6 +68,10 @@ let private formWithoutSecrets : ComdirectSettings =
       Password = ""
       AccountId = Some "konto-1" }
 
+/// Eine leere Consors-Sicht für `toSettingsView`; die echte liest `readSettingsForClient`.
+let private consorsView : ConsorsSettingsView =
+    { HasUser = false; HasPin = false; Depot = None; LoginBlock = None; TanNeededSince = None; SidecarConfigured = false }
+
 let private settingsWithEverything : AppSettings =
     { DefaultAccountId = None
       QuickAddAccountId = None
@@ -78,7 +90,7 @@ let settingsSecretsServerTests =
         test "Die Antwort an den Client enthält keine Zugangsdaten und nicht den Verbindungswert" {
             let probe = SettingsProbe storedSettings
             let answer = sprintf "%A" (readSettingsForClient probe.Get |> run)
-            for secret in [ clientSecret; password; storedClientId; storedUsername; storedConnection; ingUser; ingPin ] do
+            for secret in [ clientSecret; password; storedClientId; storedUsername; storedConnection; ingUser; ingPin; consorsUser; consorsPin; consorsDepotNumber ] do
                 Expect.isFalse (answer.Contains secret) $"'{secret}' darf nicht in der Antwort stehen"
         }
 
@@ -128,6 +140,27 @@ let settingsSecretsServerTests =
             Expect.equal (flags { both with Pin = None }) (true, false) "PIN fehlt"
         }
 
+        // banking-import-khyrs: die Zugangsdaten von Consors stehen auch intern nicht in `AppSettings`.
+        test "Die Consors-Sicht meldet Kennung und PIN einzeln nur als gesetzt, dazu Sperre und „TAN nötig“ mit Zeitpunkt" {
+            let viewOf (stored: (string * string) list) =
+                let view = readSettingsForClient (SettingsProbe stored).Get |> run
+                Expect.wantSome view.Consors "Consors-Sicht"
+            let user = Server.Consors.ConsorsDepot.userSettingKey, consorsUser
+            let pin = Server.Consors.ConsorsDepot.pinSettingKey, consorsPin
+            let flags (view: ConsorsSettingsView) = view.HasUser, view.HasPin
+            Expect.equal (flags (viewOf [ user; pin ])) (true, true) "beide gesetzt"
+            Expect.equal (flags (viewOf [ user ])) (true, false) "PIN fehlt"
+            Expect.equal (flags (viewOf [ pin ])) (false, true) "Kennung fehlt"
+            Expect.equal (viewOf []) consorsView "nichts eingerichtet, kein Dienst im Testlauf"
+            let since = System.DateTime(2026, 12, 31, 8, 0, 0, System.DateTimeKind.Utc)
+            let block = { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = since }
+            let stopped =
+                viewOf
+                    [ Server.Consors.ConsorsDepot.tanNeededSettingKey, Server.Consors.ConsorsDepot.encodeTanNeeded since
+                      Server.Consors.ConsorsDepot.loginBlockSettingKey, Server.Ing.FintsSettings.encodeLoginBlock block ]
+            Expect.equal (stopped.TanNeededSince, stopped.LoginBlock) (Some since, Some block) "beide Zustände getrennt"
+        }
+
         test "Die interne Sicht behält die echten Zugangsdaten für den Comdirect-Import" {
             let probe = SettingsProbe storedSettings
             let settings = loadAppSettingsFrom probe.Get |> run
@@ -137,7 +170,7 @@ let settingsSecretsServerTests =
         }
 
         test "Die Sicht meldet jedes gesetzte Feld als gesetzt" {
-            let client = toSettingsView false [] settingsWithEverything
+            let client = toSettingsView false [] consorsView settingsWithEverything
             let comdirect = Expect.wantSome client.Comdirect "Comdirect eingerichtet"
             Expect.isTrue comdirect.HasClientId "Client-ID"
             Expect.isTrue comdirect.HasClientSecret "Client-Secret"
@@ -148,7 +181,7 @@ let settingsSecretsServerTests =
         test "Die Sicht meldet jedes leere Feld einzeln als nicht gesetzt" {
             let comdirectWith change =
                 let settings = { settingsWithEverything with Comdirect = settingsWithEverything.Comdirect |> Option.map change }
-                Expect.wantSome (toSettingsView false [] settings).Comdirect "Comdirect eingerichtet"
+                Expect.wantSome (toSettingsView false [] consorsView settings).Comdirect "Comdirect eingerichtet"
             let flags (view: ComdirectSettingsView) =
                 view.HasClientId, view.HasClientSecret, view.HasUsername, view.HasPassword
             Expect.equal (flags (comdirectWith (fun c -> { c with ClientId = "" }))) (false, true, true, true) "Client-ID"
@@ -158,7 +191,7 @@ let settingsSecretsServerTests =
         }
 
         test "Ohne Einrichtung liefert die Sicht kein Comdirect und keine Konten" {
-            let client = toSettingsView false [] { settingsWithEverything with DefaultAccountId = None; QuickAddAccountId = None; Comdirect = None }
+            let client = toSettingsView false [] consorsView { settingsWithEverything with DefaultAccountId = None; QuickAddAccountId = None; Comdirect = None }
             Expect.isNone client.DefaultAccountId "Import-Konto"
             Expect.isNone client.QuickAddAccountId "Konto für Neue Buchung"
             Expect.isNone client.Comdirect "Comdirect"
@@ -281,7 +314,7 @@ let private view : AppSettingsView =
                HasUsername = true
                HasPassword = true
                AccountId = Some "konto-1" }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; Consors = None }
 
 let private loaded settings =
     let model, _ = Components.Settings.State.init ()

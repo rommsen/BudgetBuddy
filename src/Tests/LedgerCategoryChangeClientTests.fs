@@ -601,7 +601,7 @@ let viewTests =
             let settings : AppSettingsView =
                 { Comdirect = None
                   DefaultAccountId = None; QuickAddAccountId = None
-                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; Consors = None }
             let root : State.Model =
                 { CurrentPage = Page.Ledger
                   Feedback = None

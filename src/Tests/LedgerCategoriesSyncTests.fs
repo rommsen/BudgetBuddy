@@ -51,6 +51,7 @@ let private settingsWithBudget : AppSettingsView = {
     DefaultAccountId = None; QuickAddAccountId = None
     Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
     Ing = None
+    Consors = None
 }
 
 /// Führt ein `Cmd` aus und sammelt die abgeschickten Nachrichten ein, nur zulässig

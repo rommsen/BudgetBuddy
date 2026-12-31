@@ -653,11 +653,11 @@ let ingStatusText (status: IngStatus) : string =
 
 /// Der unlesbare Sperr-Wert des Servers (`unreadableLoginBlock`: Passwort falsch ohne Codes, kleinster Zeitpunkt). Er
 /// bekommt einen eigenen Satz, weil `ingLoginRejectedText` sonst „Code 9942“ nennte, obwohl der Code unbekannt ist.
-let isUnreadableIngBlock (block: IngLoginBlock) : bool =
-    block.Kind = IngWrongPassword && block.Codes.IsEmpty && block.RejectedAt.Year <= 1
+let isUnreadableIngBlock (block: BankLoginBlock) : bool =
+    block.Kind = WrongPassword && block.Codes.IsEmpty && block.RejectedAt.Year <= 1
 
 /// Der Satz der Sperre in der Karte ING.
-let ingBlockText (block: IngLoginBlock) : string =
+let ingBlockText (block: BankLoginBlock) : string =
     if isUnreadableIngBlock block then
         "BB kann die letzte Antwort der ING nicht mehr lesen und fragt die ING deshalb nicht an, damit kein Fehlversuch "
         + "den Zugang sperrt. Trag das Passwort fürs Online-Banking neu ein und speichere es."
@@ -667,7 +667,7 @@ let ingBlockText (block: IngLoginBlock) : string =
 /// noch einmal (ADR 0102, Nachtrag 2026-11-22). Nur „Zugangsdaten speichern“ hebt diese Sperre auf.
 let ingTestOffered (view: IngSettingsView) : bool =
     match view.LoginBlock with
-    | Some { Kind = IngWrongPassword } -> false
+    | Some { Kind = WrongPassword } -> false
     | _ -> true
 
 /// „Verbindung testen“ ist gesperrt ohne Kennung und PIN und solange ein Aufruf der Karte läuft.
@@ -747,7 +747,7 @@ let ingVerifiedText (count: int) (depotCount: int) : string =
 /// Die Depots für den Block „Depots“ nach einem gelungenen Verbindungstest: vorbelegt ohne Häkchen, ein schon gewähltes
 /// Depot (`saved`, gleicher Schlüssel) mit Häkchen, damit „Konten speichern“ es nicht abwählt. Das Feld „Name im
 /// Kassenbuch“ ist mit dem Produktnamen vorbelegt.
-let ingDepotDraftsOf (saved: IngChosenDepot list) (offers: IngDepotOffer list) : IngDepotDraft list =
+let ingDepotDraftsOf (saved: ChosenDepot list) (offers: DepotOffer list) : IngDepotDraft list =
     offers
     |> List.map (fun offer ->
         { Key = offer.Key
@@ -772,7 +772,7 @@ let ingSelectionOf (drafts: IngAccountDraft list) (depots: IngDepotDraft list) :
 
 /// Die gewählten Depots nach „Konten speichern“, wie der Server sie danach zeigt: Produktname, Schlüssel und der Name des
 /// Kontos (vorhanden oder aus dem Feld).
-let ingChosenDepotsOf (depots: IngDepotDraft list) (sent: IngDepotChoice list) : IngChosenDepot list =
+let ingChosenDepotsOf (depots: IngDepotDraft list) (sent: DepotChoice list) : ChosenDepot list =
     sent
     |> List.choose (fun choice ->
         depots

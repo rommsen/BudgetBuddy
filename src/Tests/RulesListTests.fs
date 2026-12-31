@@ -750,7 +750,7 @@ let rootTests =
         test "Die Kategorien laden bei jedem Aufruf neu, ein vorhandener Stand bleibt stehen" {
             let loadedSettings : AppSettingsView =
                 { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None
-                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; Consors = None }
             let onRules (settings: RemoteData<AppSettingsView>) (categories: RemoteData<YnabCategory list>) =
                 let root = rootModel LedgerRules
                 { root with Settings = { root.Settings with Settings = settings }; Rules = { root.Rules with Categories = categories } }

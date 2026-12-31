@@ -70,7 +70,7 @@ type private DepotProbe(body: string) =
             else Ledger.CommandHandlers.setUpDepot request
         Log = this.LogLines.Enqueue
         Now = fun () -> DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc)
-        LoginGate = IngLoginGate()
+        LoginGate = BankLoginGate()
     }
     /// Die Ids unter `ing_depots`, `None` ohne den Schlüssel.
     member _.ChosenIds : Guid list option =
@@ -78,9 +78,9 @@ type private DepotProbe(body: string) =
         | true, text -> Some (Decode.fromString (Decode.list Decode.guid) text |> Result.defaultValue [])
         | _ -> None
 
-let private depotsOnly (choices: IngDepotChoice list) : IngImportSelection = { ImportAccounts = []; ImportDepots = choices }
+let private depotsOnly (choices: DepotChoice list) : IngImportSelection = { ImportAccounts = []; ImportDepots = choices }
 
-let private choice key name : IngDepotChoice = { ChoiceKey = key; ChoiceName = name }
+let private choice key name : DepotChoice = { ChoiceKey = key; ChoiceName = name }
 
 let private depotFor (number: string) =
     Ledger.Persistence.loadDepots () |> run |> List.filter (fun d -> d.DepotNumber = number)

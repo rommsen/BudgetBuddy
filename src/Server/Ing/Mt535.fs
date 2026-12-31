@@ -1,5 +1,6 @@
 /// MT535-Leser (ADR 0117 Punkt 4 und 7, Muster CAMT nach ADR 0102 Punkt 3): liest den Depotbestand, den der
-/// FinTS-Sidecar je HIWPD-Segment unverändert von der ING durchreicht (`/v1/holdings`), zu einem `DepotHoldings`.
+/// FinTS-Sidecar je HIWPD-Segment unverändert von der Bank (ING, Consors) durchreicht (`/v1/holdings`), zu einem
+/// `DepotHoldings`.
 /// Anticorruption Layer vor dem Kassenbuch. Rein, ohne Netz, ohne Uhr und ohne Log.
 ///
 /// Gelesen werden je Teil die Blöcke `GENL`, `FIN` und `ADDINFO`. Felder in Unterblöcken eines `FIN` (etwa `SUBBAL`
@@ -70,15 +71,17 @@ type Mt535ReadError =
     | MissingQuantity
     | UnreadableValue of tag: string
 
-/// Der feste Satz zu einem Lesefehler. Nennt nie Dokumentinhalt; `UnreadableValue` nennt nur das Feldkennzeichen.
-let describeError (error: Mt535ReadError) : string =
+/// Der feste Satz zu einem Lesefehler, mit der Bank, von der das Dokument kommt. Nennt nie Dokumentinhalt;
+/// `UnreadableValue` nennt nur das Feldkennzeichen.
+let describeError (bank: ImportBank) (error: Mt535ReadError) : string =
+    let holdings = $"Depotbestand der {importBankInSentence bank}"
     match error with
-    | NotMt535 -> "Der Depotbestand der ING ist kein MT535-Dokument."
-    | UnclosedBlock -> "Der Depotbestand der ING ist unvollständig (ein Block ist nicht geschlossen)."
-    | MissingIsin -> "Eine Position im Depotbestand der ING nennt keine ISIN."
-    | InvalidIsin -> "Eine Position im Depotbestand der ING hat keine gültige ISIN."
-    | MissingQuantity -> "Eine Position im Depotbestand der ING nennt keine Stückzahl."
-    | UnreadableValue tag -> $"Der Depotbestand der ING hat einen unlesbaren Wert im Feld {tag}."
+    | NotMt535 -> $"Der {holdings} ist kein MT535-Dokument."
+    | UnclosedBlock -> $"Der {holdings} ist unvollständig (ein Block ist nicht geschlossen)."
+    | MissingIsin -> $"Eine Position im {holdings} nennt keine ISIN."
+    | InvalidIsin -> $"Eine Position im {holdings} hat keine gültige ISIN."
+    | MissingQuantity -> $"Eine Position im {holdings} nennt keine Stückzahl."
+    | UnreadableValue tag -> $"Der {holdings} hat einen unlesbaren Wert im Feld {tag}."
 
 // ============================================
 // Felder und Blöcke
@@ -321,7 +324,7 @@ let totalMismatch (holdings: DepotHoldings) : bool =
 
 /// Die Logzeile, wenn die Summe der Positionswerte vom Gesamtwert abweicht. Ein fester Satz ohne Werte, ISINs oder
 /// Depotnummer; der Bestand gilt trotzdem.
-let consistencyLogLine (holdings: DepotHoldings) : string option =
+let consistencyLogLine (bank: ImportBank) (holdings: DepotHoldings) : string option =
     if totalMismatch holdings then
-        Some "ING: Depotbestand gelesen, die Summe der Positionswerte weicht vom Gesamtwert ab."
+        Some $"{importBankName bank}: Depotbestand gelesen, die Summe der Positionswerte weicht vom Gesamtwert ab."
     else None

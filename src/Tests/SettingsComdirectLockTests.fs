@@ -82,7 +82,8 @@ let private view : AppSettingsView =
       DefaultAccountId = None
       QuickAddAccountId = None
       Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }
-      Ing = None }
+      Ing = None
+      Consors = None }
 
 let private loaded () : Model =
     let model, _ = SettingsState.init ()

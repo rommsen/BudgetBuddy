@@ -176,6 +176,15 @@ let resultTests =
                 [ { Name = "ING"; Status = "2 neu"; Tone = BankLinePartial; Note = Some "Konto 2: weg" } ]
                 "ein Konto gebucht, eines nicht"
 
+        // banking-import-khyrs, bis zur gelben Zeile aus banking-import-nqgt0.
+        testCase "Bankzeilen: „TAN nötig“ bei Consors ist kein Problem, die Meldung bei geschlossenem Sheet nennt es nicht" <| fun () ->
+            let banks = [ { Bank = ImportBank.Consors; Outcome = BankSkipped TanNeeded } ]
+            Expect.equal
+                (bankLines banks)
+                [ { Name = "Consors"; Status = "TAN nötig"; Tone = BankLineSkipped; Note = Some "Die Consorsbank verlangt eine TAN." } ]
+                "grau mit Satz"
+            Expect.isNone (bankProblemSummary banks) "keine rote Meldung"
+
         testCase "Bankzeilen: nur eine Bank in Banks, keine Zeile für die andere" <| fun () ->
             let lines = bankLines [ { Bank = ImportBank.Ing; Outcome = BankRan ({ emptyFetchCounts with NewEntries = 3 }, None) } ]
             Expect.equal (lines |> List.map (fun l -> l.Name)) [ "ING" ] "nur ING"
@@ -190,7 +199,7 @@ let resultTests =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
             let settings =
-                { Comdirect = Some comdirect; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
+                { Comdirect = Some comdirect; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing; Consors = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             Expect.equal (fetchSubtitle (Some settings)) (Some "ING und Comdirect") "beide"
             Expect.equal (fetchSubtitle (Some { settings with Comdirect = None })) (Some "ING") "nur ING"
@@ -213,7 +222,7 @@ let resultTests =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
             let settings =
-                { Comdirect = Some comdirect; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
+                { Comdirect = Some comdirect; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing; Consors = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let withIng (changed: IngSettingsView) = { settings with Ing = Some changed }
             let withComdirect (changed: ComdirectSettingsView) = { settings with Comdirect = Some changed }

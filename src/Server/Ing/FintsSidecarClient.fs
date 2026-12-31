@@ -2,9 +2,8 @@
 /// `fints-sidecar/README.md` und `fints-sidecar/contract/`; die Decoder hier werden an genau diesen Dateien geprüft
 /// (`src/Tests/FintsSidecarContractTests.fs`). Das Urteil über die Rückmeldungen der Bank fällt hier, nicht im Dienst.
 ///
-/// Alle Aufrufe hier gehen an die ING. Der Dienst kennt dazu die Consorsbank (ADR 0126), BB fragt sie erst mit
-/// banking-import-khyrs an. Jeder Aufruf ist ein Anmeldeversuch bei der ING. Nichts hier wiederholt einen Aufruf. Fehler tragen nur Codes und
-/// feste Sätze, nie Rumpf, Kennung, PIN oder IBAN.
+/// Die Aufrufe gehen an die ING oder an die Consorsbank (ADR 0126), jeder ist ein Anmeldeversuch dort. Nichts hier
+/// wiederholt einen Aufruf. Fehler tragen nur Codes und feste Sätze, nie Rumpf, Kennung, PIN, TAN, IBAN oder Depotnummer.
 module Server.Ing.FintsSidecarClient
 
 open System
@@ -19,7 +18,8 @@ open Shared.Domain
 // Vertrag
 // ============================================
 
-/// Eine Rückmeldung der Bank. `Stage` nur auf Dialogebene: `sync`, `init` oder `end`.
+/// Eine Rückmeldung der Bank. `Stage` nur auf Dialogebene: `sync`, `init`, `tan` (die Antwort auf die TAN, nur Consors)
+/// oder `end`.
 type Feedback = {
     Code: string
     Stage: string option
@@ -27,29 +27,29 @@ type Feedback = {
 
 /// Fehler eines Aufrufs. Alle tragen nur Codes oder feste Sätze.
 type SidecarError =
-    /// Die ING hat die Anmeldung beim Dialogaufbau abgelehnt (9xxx bei `sync` oder `init`). Codes aus dem Dialog.
+    /// Die Bank hat die Anmeldung abgelehnt (`loginRejectionCodes`, bei Consors auch bei `tan`). Codes aus dem Dialog.
     | LoginRejectedAtDialog of codes: string list
-    /// 502 `bank-unreachable`: die ING war nicht erreichbar, die Anmeldung kam nicht an.
-    | IngUnreachable
+    /// 502 `bank-unreachable`: die Bank war nicht erreichbar, die Anmeldung kam nicht an.
+    | BankUnreachable
     /// 502 `bank-timeout` oder kein Ende der Antwort: ob die Anmeldung ankam, ist unklar. Nie von selbst wiederholen.
-    | IngTimeout
+    | BankTimeout
     /// 502 `bank-dialog-failed`: der Dialog brach ohne Ablehnung ab, nur Codes.
-    | IngDialogFailed of codes: string list
+    | BankDialogFailed of codes: string list
     /// 400: der Dienst hat die Anfrage abgelehnt, mit seinen Problem-Codes.
-    | IngRequestInvalid of problems: string list
+    | RequestInvalid of problems: string list
     /// 503 `product-id-missing`: dem Dienst fehlt die Produktnummer.
-    | IngProductIdMissing
+    | ProductIdMissing
     /// Der Geschäftsvorfall wurde abgelehnt (9xxx auf Auftragsebene), Codes aus dem Auftrag.
-    | IngOrderRejected of codes: string list
-    /// Der Umsatzabruf fand das Konto nicht (`accountFound: false`).
+    | OrderRejected of codes: string list
+    /// Der Umsatzabruf der ING fand das Konto nicht (`accountFound: false`).
     | IngAccountNotFound
     /// Der Depotabruf fand das Depot nicht (`depotFound: false` ohne Ablehnung im Auftrag).
-    | IngDepotNotFound
+    | DepotNotFound
     /// Der Dienst selbst war nicht erreichbar (Verbindung abgelehnt, Name unbekannt).
     | SidecarUnreachable
     /// Antwort nicht lesbar oder unerwarteter Status (404, 500, andere). Die Seite sieht nur den Status;
     /// `serviceError` ist das Feld `error` aus dem Rumpf des Dienstes und gehört nur ins Server-Log.
-    | IngResponseInvalid of status: int * serviceError: string option
+    | ResponseInvalid of status: int * serviceError: string option
 
 /// Der Saldo in einer Antwort von `/v1/statements` (ADR 0114). Der Dienst holt ihn im selben Dialog wie die Auszüge.
 type IngBalanceAnswer =
@@ -68,21 +68,23 @@ type IngStatements = {
 
 /// Urteil über eine Anmeldeablehnung (ADR 0102, Nachtrag 2026-11-22): 9942 unter den Codes heißt Passwort falsch,
 /// alles andere ist eine Ablehnung, deren Codes die Sperre trägt.
-let classifyLoginRejection (codes: string list) : IngLoginRejectionKind =
-    if List.contains "9942" codes then IngWrongPassword else IngLoginRefused
+let classifyLoginRejection (codes: string list) : LoginRejectionKind =
+    if List.contains "9942" codes then WrongPassword else LoginRefused
 
 /// Codes für eine Meldung, mit Komma getrennt.
 let joinCodes (codes: string list) : string = String.concat ", " codes
 
 let private isRejectionCode (code: string) = code.StartsWith "9"
 
+/// Die 9xxx-Codes der Dialog-Rückmeldungen an diesen Stufen.
+let private rejectionCodesAt (stages: string list) (dialog: Feedback list) : string list =
+    dialog
+    |> List.filter (fun f -> isRejectionCode f.Code && (f.Stage |> Option.exists (fun stage -> List.contains stage stages)))
+    |> List.map (fun f -> f.Code)
+
 /// Die Codes einer abgelehnten Anmeldung: jede 9xxx bei `sync` oder `init`. Eine 9xxx bei `end` lehnt nur das
-/// Dialogende ab, die Daten davor gelten.
-let loginRejectionCodes (dialog: Feedback list) : string list =
-    let rejected =
-        dialog
-        |> List.filter (fun f -> isRejectionCode f.Code && (f.Stage = Some "sync" || f.Stage = Some "init"))
-    if rejected.IsEmpty then [] else rejected |> List.map (fun f -> f.Code)
+/// Dialogende ab, die Daten davor gelten. Die Stufe `tan` gibt es nur bei Consors, dort urteilt `judgeConsors`.
+let loginRejectionCodes (dialog: Feedback list) : string list = rejectionCodesAt [ "sync"; "init" ] dialog
 
 let private feedbackDecoder (withStage: bool) : Decoder<Feedback> =
     Decode.object (fun get ->
@@ -90,7 +92,7 @@ let private feedbackDecoder (withStage: bool) : Decoder<Feedback> =
           Stage = if withStage then Some (get.Required.Field "stage" Decode.string) else None })
 
 /// Was ein Eintrag der Kontenliste der ING ist (banking-import-h6qw5). Wählbar ist nur `Depot`: ein Depot mit einer
-/// Nummer, die länger ist als ihr Schlüssel (`Server.Validation.ingDepotNumberSelectable`). Ohne Nummer gäbe es keinen
+/// Nummer, die länger ist als ihr Schlüssel (`Server.Validation.depotNumberSelectable`). Ohne Nummer gäbe es keinen
 /// Schlüssel, und bei einer kürzeren Nummer wäre der Schlüssel, der zum Client geht, die volle Depotnummer.
 type IngListedKind =
     /// Ein Konto (kein HKWPD), mit Kontonummer, falls die ING sie nennt.
@@ -106,7 +108,7 @@ let ingListedKindOf (isDepot: bool) (accountNumber: string option) : IngListedKi
     let number = accountNumber |> Option.filter (String.IsNullOrWhiteSpace >> not)
     match isDepot, number with
     | false, _ -> BankAccount number
-    | true, Some depotNumber when Server.Validation.ingDepotNumberSelectable depotNumber -> Depot depotNumber
+    | true, Some depotNumber when Server.Validation.depotNumberSelectable depotNumber -> Depot depotNumber
     | true, _ -> UnselectableDepot number
 
 /// Ein Eintrag der Kontenliste der ING (UPD) im Server (banking-import-h6qw5): das Konto, wie der Client es kennt, dazu
@@ -192,7 +194,7 @@ let private errorBodyDecoder : Decoder<ErrorBody> =
           Codes = get.Optional.Field "codes" (Decode.list Decode.string) |> Option.defaultValue []
           Problems = get.Optional.Field "problems" (Decode.list Decode.string) |> Option.defaultValue [] })
 
-let private unreadable (status: int) = IngResponseInvalid (status, None)
+let private unreadable (status: int) = ResponseInvalid (status, None)
 
 /// Fehlerstatus des Dienstes nach Vertrag.
 let private judgeError (status: int) (body: string) : SidecarError =
@@ -200,12 +202,12 @@ let private judgeError (status: int) (body: string) : SidecarError =
     | Error _ -> unreadable status
     | Ok error ->
         match status, error.Error with
-        | 400, _ -> IngRequestInvalid error.Problems
-        | 502, "bank-unreachable" -> IngUnreachable
-        | 502, "bank-timeout" -> IngTimeout
-        | 502, "bank-dialog-failed" -> IngDialogFailed error.Codes
-        | 503, "product-id-missing" -> IngProductIdMissing
-        | _ -> IngResponseInvalid (status, Some error.Error)
+        | 400, _ -> RequestInvalid error.Problems
+        | 502, "bank-unreachable" -> BankUnreachable
+        | 502, "bank-timeout" -> BankTimeout
+        | 502, "bank-dialog-failed" -> BankDialogFailed error.Codes
+        | 503, "product-id-missing" -> ProductIdMissing
+        | _ -> ResponseInvalid (status, Some error.Error)
 
 /// Gemeinsames Urteil über eine 200-Antwort: erst die Anmeldung, dann der Auftrag, zuletzt die Daten. Eine
 /// Ablehnung gilt auch, wenn die Daten fehlen. 3010 und 3997 sind keine Ablehnung (3xxx), sie stehen neben Daten.
@@ -219,7 +221,7 @@ let private judgeAnswer (status: int) (body: string) (payload: Decoder<'T>) : Re
             | _ :: _ as codes -> Error (LoginRejectedAtDialog codes)
             | [] ->
                 match answer.Order |> List.filter (fun f -> isRejectionCode f.Code) with
-                | _ :: _ as rejected -> Error (IngOrderRejected (rejected |> List.map (fun f -> f.Code)))
+                | _ :: _ as rejected -> Error (OrderRejected (rejected |> List.map (fun f -> f.Code)))
                 | [] ->
                     match Decode.fromString payload body with
                     | Ok value -> Ok value
@@ -246,15 +248,61 @@ let private holdingsPayload : Decoder<bool * string list> =
 
 /// Urteil über eine Antwort von `POST /v1/holdings` (ADR 0117 Punkt 4): die MT535-Teile als Bytes aus Base64,
 /// unverändert und in Reihenfolge; `Mt535.readParts` liest sie als Latin-1. Eine 9xxx im Auftrag ist eine Ablehnung
-/// (`IngOrderRejected`), auch wenn `depotFound` dann `false` ist; nur ohne Ablehnung heißt `false`, dass die ING das
-/// Depot unter diesen Zugangsdaten nicht kennt. Aufrufer ist `fetchHoldingsWith` im ING-Abruf.
+/// (`OrderRejected`), auch wenn `depotFound` dann `false` ist; nur ohne Ablehnung heißt `false`, dass die Bank das
+/// Depot unter diesen Zugangsdaten nicht kennt. Für die ING direkt, für Consors über `judgeConsorsHoldings`.
 let judgeHoldings (status: int) (body: string) : Result<byte[] list, SidecarError> =
     match judgeAnswer status body holdingsPayload with
     | Error error -> Error error
-    | Ok (false, _) -> Error IngDepotNotFound
+    | Ok (false, _) -> Error DepotNotFound
     | Ok (true, parts) ->
         try Ok (parts |> List.map Convert.FromBase64String)
         with :? FormatException -> Error (unreadable status)
+
+// ============================================
+// Consors: Urteil mit TAN (ADR 0126, `fints-sidecar/README.md`, „TAN bei Consors“)
+// ============================================
+
+/// Warum ein Aufruf bei Consors keine Daten brachte.
+type ConsorsError =
+    /// Die Bank verlangt eine TAN, die Anfrage trug keine.
+    | TanDemanded
+    /// Die Bank hat die mitgeschickte TAN abgelehnt, mit ihren Codes. Keine abgelehnte PIN.
+    | TanRejected of codes: string list
+    /// Alles andere wie bei der ING, auch die abgelehnte Anmeldung (`LoginRejectedAtDialog`).
+    | ConsorsCallFailed of SidecarError
+
+/// Das Urteil über `tanRequired` vor allem anderen: eine solche Antwort trägt keine Daten. Eine 9xxx bei `tan` daneben
+/// lehnt die TAN ab, ohne `tanRequired` die Anmeldung. Danach urteilt `judge` wie bei der ING.
+let private judgeConsors (judge: int -> string -> Result<'T, SidecarError>) (status: int) (body: string) : Result<'T, ConsorsError> =
+    let tanRequired = Decode.object (fun get -> get.Optional.Field "tanRequired" Decode.bool |> Option.defaultValue false)
+    let judged () = judge status body |> Result.mapError ConsorsCallFailed
+    match status, Decode.fromString tanRequired body, Decode.fromString feedbacksDecoder body with
+    | 200, Ok required, Ok answer ->
+        match required, rejectionCodesAt [ "tan" ] answer.Dialog with
+        | true, [] -> Error TanDemanded
+        | true, codes -> Error (TanRejected codes)
+        | false, [] -> judged ()
+        | false, codes -> Error (ConsorsCallFailed (LoginRejectedAtDialog codes))
+    | _ -> judged ()
+
+/// Die wählbaren Depots aus der UPD: erlaubt HKWPD und eine Nummer, die länger ist als ihr Schlüssel. Konten zählen
+/// nicht, BB holt bei Consors nur den Depotbestand. Die IBAN liest BB nicht, ein Depot hat dort keine.
+let private consorsDepotsPayload : Decoder<Server.Validation.ListedDepot list> =
+    let entry : Decoder<Server.Validation.ListedDepot option> =
+        Decode.object (fun get ->
+            let operations = get.Required.Field "operations" (Decode.list Decode.string)
+            let product = get.Required.Field "productName" Decode.string
+            get.Optional.Field "accountNumber" Decode.string
+            |> Option.filter (fun number -> List.contains "HKWPD" operations && Server.Validation.depotNumberSelectable number)
+            |> Option.map (fun number -> { ListedNumber = number; ListedProduct = product }))
+    Decode.field "accounts" (Decode.list entry) |> Decode.map (List.choose id)
+
+/// Urteil über die Kontenliste von Consors (`POST /v1/accounts`): die wählbaren Depots.
+let judgeConsorsDepots : int -> string -> Result<Server.Validation.ListedDepot list, ConsorsError> =
+    judgeConsors (fun status body -> judgeAnswer status body consorsDepotsPayload)
+
+/// Urteil über den Depotbestand von Consors (`POST /v1/holdings`), hinter der TAN wie `judgeHoldings`.
+let judgeConsorsHoldings : int -> string -> Result<byte[] list, ConsorsError> = judgeConsors judgeHoldings
 
 /// Bereitschaft des Dienstes (`GET /health`), ohne Bankkontakt.
 type SidecarHealth =
@@ -292,7 +340,14 @@ let endpointFrom (readEnvironment: string -> string) (http: HttpClient) : Sideca
             Some { Http = http; BaseUrl = uri }
         | _ -> None
 
-let private post (endpoint: SidecarEndpoint) (path: string) (body: string) (judge: int -> string -> Result<'T, SidecarError>) =
+/// Ein Aufruf. `callFailed` nimmt einen Fehler ohne Antwort in den Fehlertyp des Urteils auf.
+let private postWith
+    (callFailed: SidecarError -> 'Error)
+    (endpoint: SidecarEndpoint)
+    (path: string)
+    (body: string)
+    (judge: int -> string -> Result<'T, 'Error>)
+    : Async<Result<'T, 'Error>> =
     async {
         try
             use content = new StringContent(body, Encoding.UTF8, "application/json")
@@ -301,11 +356,13 @@ let private post (endpoint: SidecarEndpoint) (path: string) (body: string) (judg
             return judge (int response.StatusCode) text
         with
         | :? TaskCanceledException
-        | :? OperationCanceledException -> return Error IngTimeout
-        | :? HttpRequestException -> return Error SidecarUnreachable
-        | :? AggregateException as ex when (ex.InnerException :? TaskCanceledException) -> return Error IngTimeout
-        | :? AggregateException as ex when (ex.InnerException :? HttpRequestException) -> return Error SidecarUnreachable
+        | :? OperationCanceledException -> return Error (callFailed BankTimeout)
+        | :? HttpRequestException -> return Error (callFailed SidecarUnreachable)
+        | :? AggregateException as ex when (ex.InnerException :? TaskCanceledException) -> return Error (callFailed BankTimeout)
+        | :? AggregateException as ex when (ex.InnerException :? HttpRequestException) -> return Error (callFailed SidecarUnreachable)
     }
+
+let private post endpoint path body judge = postWith id endpoint path body judge
 
 /// Der Schlüssel der ING im Vertrag, Pflicht bei der Kontenliste und beim Depotbestand. Umsätze gibt es nur bei der ING,
 /// dort nimmt der Dienst das Feld nicht an.
@@ -358,8 +415,39 @@ let fetchHoldingsWith
         |> Encode.toString 0
     post endpoint "v1/holdings" body judgeHoldings
 
+/// Eine Anfrage an Consors mit Zugangsdaten und der TAN, falls Roman eine eingegeben hat. Ein Anmeldeversuch.
+let private postConsors endpoint path (userId: string) (pin: string) (tan: string option) fields judge =
+    let body =
+        Encode.object [
+            "bank", Encode.string "consors"
+            "userId", Encode.string userId
+            "pin", Encode.string pin
+            yield! tan |> Option.map (fun tan -> "tan", Encode.string tan) |> Option.toList
+            yield! fields ]
+        |> Encode.toString 0
+    postWith ConsorsCallFailed endpoint path body judge
+
+/// Die Depots der Consorsbank (`POST /v1/accounts`). Ein Anmeldeversuch.
+let fetchConsorsDepotsWith
+    (endpoint: SidecarEndpoint)
+    (userId: string)
+    (pin: string)
+    (tan: string option)
+    : Async<Result<Server.Validation.ListedDepot list, ConsorsError>> =
+    postConsors endpoint "v1/accounts" userId pin tan [] judgeConsorsDepots
+
+/// Der Depotbestand eines Depots der Consorsbank (`POST /v1/holdings`): die MT535-Teile. Ein Anmeldeversuch.
+let fetchConsorsHoldingsWith
+    (endpoint: SidecarEndpoint)
+    (userId: string)
+    (pin: string)
+    (tan: string option)
+    (depotNumber: string)
+    : Async<Result<byte[] list, ConsorsError>> =
+    postConsors endpoint "v1/holdings" userId pin tan [ "depotNumber", Encode.string depotNumber ] judgeConsorsHoldings
+
 /// Ein Client für den Dienst. Großzügiges Zeitlimit: der Dienst liest je Bankantwort bis zu 60 Sekunden, ein
-/// Umsatzabruf blättert über mehrere Antworten. Läuft es ab, gilt der Aufruf als `IngTimeout`.
+/// Umsatzabruf blättert über mehrere Antworten. Läuft es ab, gilt der Aufruf als `BankTimeout`.
 let private liveHttp =
     lazy (
         let client = new HttpClient()
@@ -370,58 +458,76 @@ let private liveHttp =
 let liveEndpoint () : SidecarEndpoint option =
     endpointFrom Environment.GetEnvironmentVariable liveHttp.Value
 
-/// Die Meldung zu einem Fehler außer der Anmeldeablehnung, als fester Satz für die Seite.
-let sidecarErrorText (error: SidecarError) : string =
+/// Belegt der Fehler, dass die Anmeldung gelang? Nur ein beurteiltes Konto, Depot oder ein abgelehnter Auftrag. Ohne
+/// Platzhalter, damit ein neuer Fehler eine Entscheidung verlangt.
+let provesLogin (error: SidecarError) : bool =
     match error with
-    | LoginRejectedAtDialog codes -> $"Die ING hat die Anmeldung abgelehnt (Code {joinCodes codes})."
-    | IngUnreachable -> "Die ING ist gerade nicht erreichbar. Später noch einmal versuchen."
-    | IngTimeout ->
-        "Die ING hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar. "
+    | IngAccountNotFound
+    | DepotNotFound
+    | OrderRejected _ -> true
+    | BankUnreachable
+    | LoginRejectedAtDialog _
+    | BankTimeout
+    | BankDialogFailed _
+    | RequestInvalid _
+    | ProductIdMissing
+    | SidecarUnreachable
+    | ResponseInvalid _ -> false
+
+/// Die Meldung zu einem Fehler außer der Anmeldeablehnung, als fester Satz für die Seite, mit der Bank des Aufrufs.
+let sidecarErrorText (bank: ImportBank) (error: SidecarError) : string =
+    let name = importBankInSentence bank
+    match error with
+    | LoginRejectedAtDialog codes -> $"Die {name} hat die Anmeldung abgelehnt (Code {joinCodes codes})."
+    | BankUnreachable -> $"Die {name} ist gerade nicht erreichbar. Später noch einmal versuchen."
+    | BankTimeout ->
+        $"Die {name} hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar. "
         + "BB versucht es nicht von selbst noch einmal."
-    | IngDialogFailed codes -> $"Der Dialog mit der ING ist abgebrochen (Code {joinCodes codes})."
-    | IngRequestInvalid problems -> $"Der FinTS-Dienst hat die Anfrage abgelehnt ({joinCodes problems})."
-    | IngProductIdMissing -> "Dem FinTS-Dienst fehlt die Produktnummer. Sie gehört in die .env des Servers."
-    | IngOrderRejected codes -> $"Die ING hat den Auftrag abgelehnt (Code {joinCodes codes})."
-    | IngAccountNotFound -> "Die ING kennt das Konto unter diesen Zugangsdaten nicht."
-    | IngDepotNotFound -> "Die ING kennt das Depot unter diesen Zugangsdaten nicht."
+    | BankDialogFailed codes -> $"Der Dialog mit der {name} ist abgebrochen (Code {joinCodes codes})."
+    | RequestInvalid problems -> $"Der FinTS-Dienst hat die Anfrage abgelehnt ({joinCodes problems})."
+    | ProductIdMissing -> "Dem FinTS-Dienst fehlt die Produktnummer. Sie gehört in die .env des Servers."
+    | OrderRejected codes -> $"Die {name} hat den Auftrag abgelehnt (Code {joinCodes codes})."
+    | IngAccountNotFound -> $"Die {name} kennt das Konto unter diesen Zugangsdaten nicht."
+    | DepotNotFound -> $"Die {name} kennt das Depot unter diesen Zugangsdaten nicht."
     | SidecarUnreachable -> "Der FinTS-Dienst auf dem Server antwortet nicht."
-    | IngResponseInvalid (status, None) -> $"Antwort des FinTS-Dienstes nicht lesbar (HTTP {status})."
-    | IngResponseInvalid (status, Some _) -> $"Der FinTS-Dienst meldet einen Fehler (HTTP {status})."
+    | ResponseInvalid (status, None) -> $"Antwort des FinTS-Dienstes nicht lesbar (HTTP {status})."
+    | ResponseInvalid (status, Some _) -> $"Der FinTS-Dienst meldet einen Fehler (HTTP {status})."
 
 /// Die Logzeile zu einem Fehler, falls er mehr weiß als die Seite: das Feld `error` aus dem Rumpf des Dienstes. Nie
 /// Kennung, PIN oder IBAN, die stehen in keinem Fehlerrumpf.
-let sidecarErrorLogLine (endpoint: string) (error: SidecarError) : string option =
+let sidecarErrorLogLine (bank: ImportBank) (endpoint: string) (error: SidecarError) : string option =
     match error with
-    | IngResponseInvalid (status, Some serviceError) ->
-        Some $"ING: FinTS-Dienst meldet bei {endpoint} HTTP {status}, Fehler {serviceError}"
+    | ResponseInvalid (status, Some serviceError) ->
+        Some $"{importBankName bank}: FinTS-Dienst meldet bei {endpoint} HTTP {status}, Fehler {serviceError}"
     | _ -> None
 
 // ============================================
 // Gate gegen parallele Anmeldeversuche
 // ============================================
 
-/// Gate gegen parallele Anmeldeversuche, je ING-Zugang (Kennung) ein `SemaphoreSlim(1)`. Jeder Aufruf des Dienstes ist
-/// ein Anmeldeversuch, und drei Fehlversuche sperren den Zugang bei der ING. Zwei gleichzeitige Versuche mit
-/// demselben falschen Passwort zählen doppelt, bevor die erste Ablehnung die Sperre in BB setzt. Läuft schon ein
-/// Versuch, kommt sofort `busy` zurück, ohne Aufruf und ohne Warten.
+/// Gate gegen parallele Anmeldeversuche, je Zugang (Kennung) ein `SemaphoreSlim(1)`, je Bank eine eigene Instanz. Jeder
+/// Aufruf des Dienstes ist ein Anmeldeversuch, und drei Fehlversuche sperren den Zugang bei der Bank. Zwei gleichzeitige
+/// Versuche mit demselben falschen Passwort zählen doppelt, bevor die erste Ablehnung die Sperre in BB setzt. Läuft
+/// schon ein Versuch, kommt sofort `busy` zurück, ohne Aufruf und ohne Warten.
 ///
-/// Die eine Stelle für alle Wege, die die ING anrufen: der Verbindungstest (`IngSettings.testIngConnectionWith`) und
-/// der Abruf (`IngImport.runIngFetchWith`) nutzen dasselbe Gate, im Server `liveLoginGate`. Prüfung der Sperre und
-/// Aufruf gehören beide in `work`, damit ein zweiter Versuch die Sperre aus dem ersten schon sieht.
+/// Die eine Stelle für alle Wege, die eine Bank anrufen: bei der ING der Verbindungstest
+/// (`IngSettings.testIngConnectionWith`) und der Abruf (`IngImport.runIngFetchWith`), im Server `liveLoginGate`; bei
+/// Consors Verbindungstest, Anmelden mit TAN und Abruf (`Server.Consors.ConsorsDepot`). Prüfung der Sperre und Aufruf
+/// gehören beide in `work`, damit ein zweiter Versuch die Sperre aus dem ersten schon sieht.
 ///
 /// Dazu merkt sich das Gate jede Ablehnung im Speicher (Roman, 2026-12-02): scheitert das Schreiben der Sperre in die
-/// Einstellungen, ruft der nächste Versuch die ING trotzdem nicht mit demselben Passwort an. Die Erinnerung gilt
+/// Einstellungen, ruft der nächste Versuch die Bank trotzdem nicht mit demselben Passwort an. Die Erinnerung gilt
 /// bis „Zugangsdaten speichern“ mit neuen Daten (`ForgetRejections`) oder bis ein Weg die Sperre aufhebt, der das
 /// auch bei einer gespeicherten Sperre darf (`ForgetRejection`).
-type IngLoginGate() =
+type BankLoginGate() =
     let gates = Collections.Concurrent.ConcurrentDictionary<string, Threading.SemaphoreSlim>(StringComparer.Ordinal)
-    let rejections = Collections.Concurrent.ConcurrentDictionary<string, IngLoginBlock>(StringComparer.Ordinal)
+    let rejections = Collections.Concurrent.ConcurrentDictionary<string, BankLoginBlock>(StringComparer.Ordinal)
 
     /// Merkt sich die Ablehnung für `access`, unabhängig davon, ob die Sperre gespeichert werden konnte.
-    member _.RememberRejection(access: string, block: IngLoginBlock) : unit = rejections[access] <- block
+    member _.RememberRejection(access: string, block: BankLoginBlock) : unit = rejections[access] <- block
 
     /// Die gemerkte Ablehnung für `access`, falls es eine gibt.
-    member _.RememberedRejection(access: string) : IngLoginBlock option =
+    member _.RememberedRejection(access: string) : BankLoginBlock option =
         match rejections.TryGetValue access with
         | true, block -> Some block
         | _ -> None
@@ -443,13 +549,13 @@ type IngLoginGate() =
         }
 
 /// Die Sperre, die gilt: die gespeicherte oder die im Gate gemerkte. Passwort falsch geht vor, sonst die gespeicherte.
-let effectiveLoginBlock (stored: IngLoginBlock option) (remembered: IngLoginBlock option) : IngLoginBlock option =
+let effectiveLoginBlock (stored: BankLoginBlock option) (remembered: BankLoginBlock option) : BankLoginBlock option =
     match stored, remembered with
-    | Some ({ Kind = IngWrongPassword } as block), _
-    | _, Some ({ Kind = IngWrongPassword } as block) -> Some block
+    | Some ({ Kind = WrongPassword } as block), _
+    | _, Some ({ Kind = WrongPassword } as block) -> Some block
     | Some block, _
     | None, Some block -> Some block
     | None, None -> None
 
-/// Das Gate des laufenden Servers, eines je Prozess.
-let liveLoginGate = IngLoginGate()
+/// Das Gate der ING im laufenden Server, eines je Prozess.
+let liveLoginGate = BankLoginGate()

@@ -443,26 +443,44 @@ let addFetchCounts (a: FetchCounts) (b: FetchCounts) : FetchCounts = {
     VanishedKeys = a.VanishedKeys + b.VanishedKeys
 }
 
-/// Eine Bank im Abruflauf (ADR 0103). Ein Lauf fragt erst die ING, dann Comdirect.
+/// Eine Bank im Abruflauf (ADR 0103). Ein Lauf fragt erst die ING, dann Consors (nur den Depotbestand, ADR 0126), dann
+/// Comdirect.
 [<RequireQualifiedAccess>]
 type ImportBank =
     | Comdirect
     | Ing
+    | Consors
 
 /// Name einer Bank in Meldungen und Log.
 let importBankName (bank: ImportBank) : string =
     match bank with
     | ImportBank.Comdirect -> "Comdirect"
     | ImportBank.Ing -> "ING"
+    | ImportBank.Consors -> "Consors"
 
-/// Warum eine Bank in einem Lauf nicht gefragt wurde.
+/// Name einer Bank mitten im Satz, mit weiblichem Artikel davor („Die Consorsbank verlangt eine TAN.“).
+let importBankInSentence (bank: ImportBank) : string =
+    match bank with
+    | ImportBank.Comdirect -> "Comdirect"
+    | ImportBank.Ing -> "ING"
+    | ImportBank.Consors -> "Consorsbank"
+
+/// Warum ein Lauf eine Bank übersprungen hat.
 type BankSkipReason =
-    /// Keine Zugangsdaten (Comdirect auch: keine Konto-Id; ING auch: kein FinTS-Dienst, keine Importkonten).
+    /// Keine Zugangsdaten (Comdirect auch: keine Konto-Id; ING auch: kein FinTS-Dienst, weder Importkonto noch Depot;
+    /// Consors auch: kein FinTS-Dienst, kein Depot).
     | NotSetUp
     /// Nur Comdirect, nur der automatische Abruf: keine aktive Verbindung, also keine Challenge.
     | NotConnected
-    /// Nur ING: eine Sperre nach Anmeldeablehnung verhindert den Aufruf. Die Meldung ist der feste Satz zur Sperre.
+    /// Nur ING und Consors: eine Sperre nach Anmeldeablehnung verhindert den Aufruf. Die Meldung ist der feste Satz zur
+    /// Sperre.
     | LoginBlocked of message: string
+    /// Nur Consors: „TAN nötig“ (ADR 0126 Punkt 4). BB fragt die Bank nicht, bis Roman eine TAN eingibt. Auch das
+    /// Ergebnis des Laufs, in dem die Bank die TAN verlangt hat.
+    | TanNeeded
+
+/// Der Satz zu „TAN nötig“.
+let consorsTanNeededText = "Die Consorsbank verlangt eine TAN."
 
 /// Was eine Bank in einem Lauf ergab. `BankRan`: die Bank wurde gefragt, mit den Zahlen des Gebuchten und einem
 /// Problem als festem Satz, wenn etwas scheiterte (die Zahlen zählen dann nur, was trotzdem gebucht wurde).
@@ -494,8 +512,9 @@ type SyncSession = {
     Status: SyncSessionStatus
     Trigger: SyncTrigger
     Counts: FetchCounts
-    /// Je Bank ihr Ergebnis, in der Reihenfolge des Laufs (erst ING, dann Comdirect). Wartet Comdirect auf die TAN,
-    /// fehlt ihr Eintrag noch. Eine Sitzung von vor ADR 0103 liest sich als ein Comdirect-Eintrag.
+    /// Je Bank ihr Ergebnis, in der Reihenfolge des Laufs (ING, Consors, Comdirect). Wartet Comdirect auf die TAN,
+    /// fehlt ihr Eintrag noch. Eine Sitzung von vor ADR 0103 liest sich als ein Comdirect-Eintrag, eine von vor
+    /// banking-import-khyrs hat keinen Eintrag für Consors.
     Banks: BankFetch list
 }
 
@@ -532,6 +551,126 @@ let defaultAutoFetchEnabled = true
 let defaultAutoFetchIntervalMinutes = 360
 
 // ============================================
+// Banken per FinTS: Sperre und Depots (ADR 0102, ADR 0117, ADR 0126)
+// ============================================
+
+/// Art einer Anmeldeablehnung (ADR 0102 Punkt 6, Nachtrag 2026-11-22; Consors ebenso, ADR 0126 Punkt 5).
+type LoginRejectionKind =
+    /// Code 9942: Passwort falsch. Nur „Zugangsdaten speichern“ hebt die Sperre auf.
+    | WrongPassword
+    /// Jede andere Ablehnung beim Dialogaufbau. Bei der ING meist der fällige Log-in nach 90 Tagen.
+    | LoginRefused
+
+/// Sperre einer Bank nach Anmeldeablehnung: solange sie steht, ruft BB die Bank nicht von selbst an. Lebt je Bank in den
+/// Einstellungen und übersteht einen Neustart.
+type BankLoginBlock = {
+    Kind: LoginRejectionKind
+    Codes: string list
+    RejectedAt: DateTime
+}
+
+/// Der Satz zu einem abgelehnten Passwort (9942), für die ING und Consors derselbe.
+let private wrongPasswordText (bank: ImportBank) : string =
+    let name = importBankInSentence bank
+    $"Die {name} hat das Passwort abgelehnt (Code 9942). Trag das Passwort fürs Online-Banking neu ein und speichere es. "
+    + $"Bis dahin fragt BB die {name} nicht an, damit kein weiterer Fehlversuch den Zugang sperrt."
+
+/// Anfang jeder Meldung der Validierung zur PIN („Das Passwort hat mindestens 5 Zeichen.“). Die Sätze sagen „Passwort“ wie
+/// das Feld der Karte, das Meldungen mit diesem Anfang zeigt.
+let fintsPinErrorPrefix = "Das Passwort "
+
+/// Anfang einer Meldung der Validierung zu einem gewählten Depot: „Depot …1234: “ mit den letzten vier Ziffern der
+/// Depotnummer. Die Karte der Bank stellt die Meldung ans Depot (Feld „Name im Kassenbuch“).
+let depotErrorPrefix (key: string) : string = $"Depot …{key}: "
+
+/// Ein Depot aus der Kontenliste einer Bank im Verbindungstest (banking-import-h6qw5, ADR 0117 Punkt 2). Ohne Depotnummer
+/// und ohne IBAN (die IBAN enthält die Depotnummer): `Key` sind die letzten vier Ziffern der Depotnummer, Schlüssel zum
+/// Speichern und Anzeige „…1234“. `Product` ist der Produktname aus der Kontenliste. `LedgerAccountName`: der Name des
+/// Kontos im Kassenbuch, falls das Depot dort schon eingerichtet ist.
+type DepotOffer = {
+    Key: string
+    Product: string
+    LedgerAccountName: string option
+}
+
+/// Die Wahl eines Depots beim Speichern: Schlüssel (letzte vier Ziffern der Depotnummer) und der Name des neuen Kontos
+/// im Kassenbuch. Den Namen braucht nur ein Depot, das noch kein Konto hat.
+type DepotChoice = {
+    ChoiceKey: string
+    ChoiceName: string
+}
+
+/// Ein gewähltes Depot in der Sicht der Einstellungen, ohne Depotnummer: der Produktname aus der Kontenliste („Depot“,
+/// wenn sie das Depot nicht mehr nennt), die letzten vier Ziffern und der Name des Kontos im Kassenbuch.
+type ChosenDepot = {
+    DepotLabel: string
+    DepotKey: string
+    DepotAccountName: string
+}
+
+// ============================================
+// Consors-Depot per FinTS (ADR 0126, banking-import-khyrs)
+// ============================================
+
+/// Die Meldung zu einer Ablehnung oder Sperre bei Consors. Anders als bei der ING hebt „Abrufen“ keine Sperre auf.
+let consorsLoginRejectedText (block: BankLoginBlock) : string =
+    match block.Kind with
+    | WrongPassword -> wrongPasswordText ImportBank.Consors
+    | LoginRefused ->
+        let codes = String.concat ", " block.Codes
+        $"Die Consorsbank hat die Anmeldung abgelehnt (Code {codes}). Prüfe den Zugang im Online-Banking und tippe danach "
+        + "in den Einstellungen auf „Verbindung testen“. Bis dahin ruft BB das Depot nicht ab."
+
+/// Meldungen der Validierung zur Kennung bei Consors. Die Karte stellt sie ans Feld „Kontonummer mit
+/// Berechtigtennummer“.
+let consorsUserIdMissingText = "Die Kontonummer mit Berechtigtennummer fehlt."
+let consorsUserIdInvalidText = "Die Kontonummer mit Berechtigtennummer besteht nur aus Ziffern."
+
+/// Die Meldung zu einer TAN, die keine sein kann. BB fragt die Bank damit nicht.
+let consorsTanInvalidText = "Die TAN besteht aus 4 bis 9 Ziffern."
+
+/// Eingabe der Zugangsdaten bei Consors: Kontonummer mit Berechtigtennummer und die PIN vom Online-Banking. Leere Felder
+/// behalten den gespeicherten Wert.
+type ConsorsCredentials = {
+    UserId: string
+    Pin: string
+}
+
+/// Client-Sicht auf die Consors-Einstellungen: Kennung und PIN existieren hier nicht, nur ob sie gesetzt sind. Steht eine
+/// Sperre, geht sie „TAN nötig“ vor. Das Ergebnis des letzten Laufs steht in `SyncSession.Banks`.
+type ConsorsSettingsView = {
+    HasUser: bool
+    HasPin: bool
+    /// Das gewählte Depot, für das BB beim Abrufen den Bestand holt.
+    Depot: ChosenDepot option
+    LoginBlock: BankLoginBlock option
+    /// „TAN nötig“ (ADR 0126 Punkt 4): seit wann (UTC). Bis zu einer angenommenen TAN fragt BB Consors nicht an.
+    TanNeededSince: DateTime option
+    /// Falsch, wenn der Server keinen FinTS-Dienst kennt (`FINTS_SIDECAR_URL` fehlt). Dann ist Consors abgeschaltet.
+    SidecarConfigured: bool
+}
+
+/// Was beim Anmelden mit TAN aus dem Depotbestand wurde. Die TAN gilt für einen Aufruf: ist ein Depot gewählt, holt er
+/// den Bestand, sonst die Kontenliste.
+type ConsorsHoldings =
+    /// Der Aufruf holte die Kontenliste, keinen Bestand.
+    | HoldingsNotAsked
+    | HoldingsRecorded
+    /// Angemeldet, aber ohne Bestand im Kassenbuch. Ein fester Satz.
+    | HoldingsFailed of problem: string
+
+/// Antwort auf „Verbindung testen“ und „Mit TAN anmelden“. „TAN nötig“ ist eine Antwort der Bank, kein Fehler; die
+/// Sperre und unklare Ausgänge kommen als `SettingsError`.
+type ConsorsConnection =
+    /// Angemeldet: die Depots zur Auswahl ohne Depotnummer (nach einer TAN mit gewähltem Depot aus der zuletzt
+    /// gelieferten Kontenliste).
+    | ConsorsConnected of offered: DepotOffer list * holdings: ConsorsHoldings
+    /// „TAN nötig“ seit diesem Zeitpunkt. Stand der Zustand schon, ging kein Aufruf an die Bank.
+    | ConsorsTanNeeded of since: DateTime
+    /// Die Bank hat die eingegebene TAN abgelehnt. „TAN nötig“ bleibt, BB wiederholt nichts.
+    | ConsorsTanRejected of since: DateTime
+
+// ============================================
 // ING per FinTS (ADR 0102, banking-import-jjwms)
 // ============================================
 
@@ -551,10 +690,6 @@ let ingAccountKindOf (productName: string) : IngAccountKind =
 
 /// Meldung der Validierung, wenn die Benutzerkennung der ING fehlt. Die Karte ING stellt sie ans Feld Benutzername.
 let ingUserIdMissingText = "Die Benutzerkennung fehlt."
-
-/// Anfang jeder Meldung der Validierung zur PIN der ING („Das Passwort hat mindestens 5 Zeichen.“). Die Sätze sagen
-/// „Passwort“ wie das Feld der Karte ING, das Meldungen mit diesem Anfang zeigt.
-let ingPinErrorPrefix = "Das Passwort "
 
 /// Anfang einer Meldung der Validierung zu einem gewählten Importkonto: „Konto <Position>: “, die Position zählt ab 1 in
 /// der Reihenfolge der Wahl. Die Karte ING stellt die Meldung ans Konto.
@@ -590,69 +725,23 @@ type IngBankAccount = {
 /// Höchstens drei Depots der ING (banking-import-h6qw5), so viele hat die Kontenliste heute.
 let ingMaxDepots = 3
 
-/// Anfang einer Meldung der Validierung zu einem gewählten Depot: „Depot …1234: “ mit den letzten vier Ziffern der
-/// Depotnummer. Die Karte ING stellt die Meldung ans Depot (Feld „Name im Kassenbuch“).
-let ingDepotErrorPrefix (key: string) : string = $"Depot …{key}: "
-
-/// Ein Depot aus der Kontenliste der ING im Verbindungstest (banking-import-h6qw5, ADR 0117 Punkt 2). Ohne Depotnummer
-/// und ohne IBAN (die IBAN enthält die Depotnummer): `Key` sind die letzten vier Ziffern der Depotnummer, Schlüssel zum
-/// Speichern und Anzeige „…1234“. `Product` ist der Produktname aus der Kontenliste. `LedgerAccountName`: der Name des
-/// Kontos im Kassenbuch, falls das Depot dort schon eingerichtet ist.
-type IngDepotOffer = {
-    Key: string
-    Product: string
-    LedgerAccountName: string option
-}
-
 /// Antwort des Verbindungstests ING: die Konten ohne die Depots und die Depots als Sicht ohne Nummer.
 type IngConnectionTest = {
     BankAccounts: IngBankAccount list
-    OfferedDepots: IngDepotOffer list
-}
-
-/// Die Wahl eines Depots beim Speichern: Schlüssel (letzte vier Ziffern der Depotnummer) und der Name des neuen Kontos
-/// im Kassenbuch. Den Namen braucht nur ein Depot, das noch kein Konto hat.
-type IngDepotChoice = {
-    ChoiceKey: string
-    ChoiceName: string
+    OfferedDepots: DepotOffer list
 }
 
 /// Eingabe von „Konten speichern“ der Karte ING: Importkonten und Depots in einem Aufruf.
 type IngImportSelection = {
     ImportAccounts: IngImportAccountChoice list
-    ImportDepots: IngDepotChoice list
+    ImportDepots: DepotChoice list
 }
 
-/// Ein gewähltes Depot in der Sicht der Einstellungen, ohne Depotnummer: der Produktname aus der Kontenliste („Depot“,
-/// wenn sie das Depot nicht mehr nennt), die letzten vier Ziffern und der Name des Kontos im Kassenbuch.
-type IngChosenDepot = {
-    DepotLabel: string
-    DepotKey: string
-    DepotAccountName: string
-}
-
-/// Art einer Anmeldeablehnung der ING (ADR 0102 Punkt 6, Nachtrag 2026-11-22).
-type IngLoginRejectionKind =
-    /// Code 9942: Passwort falsch. Nur „Zugangsdaten speichern“ hebt die Sperre auf.
-    | IngWrongPassword
-    /// Jede andere Ablehnung beim Dialogaufbau, meist der fällige Log-in nach 90 Tagen.
-    | IngLoginRefused
-
-/// Sperre nach Anmeldeablehnung: solange sie steht, ruft BB die ING nicht von selbst an. Lebt in den
-/// Einstellungen und übersteht einen Neustart.
-type IngLoginBlock = {
-    Kind: IngLoginRejectionKind
-    Codes: string list
-    RejectedAt: DateTime
-}
-
-/// Die Meldung zu einer Ablehnung oder Sperre. Die eine Übersetzung, Server und Client nutzen sie.
-let ingLoginRejectedText (block: IngLoginBlock) : string =
+/// Die Meldung zu einer Ablehnung oder Sperre der ING. Die eine Übersetzung, Server und Client nutzen sie.
+let ingLoginRejectedText (block: BankLoginBlock) : string =
     match block.Kind with
-    | IngWrongPassword ->
-        "Die ING hat das Passwort abgelehnt (Code 9942). Trag das Passwort fürs Online-Banking neu ein und speichere es. "
-        + "Bis dahin fragt BB die ING nicht an, damit kein weiterer Fehlversuch den Zugang sperrt."
-    | IngLoginRefused ->
+    | WrongPassword -> wrongPasswordText ImportBank.Ing
+    | LoginRefused ->
         let codes = String.concat ", " block.Codes
         $"Die ING hat die Anmeldung abgelehnt (Code {codes}). Meist fehlt ein Log-in in der ING-App oder im "
         + "Online-Banking in den letzten 90 Tagen. Melde dich dort einmal an und tippe danach auf „Verbindung testen“ oder "
@@ -663,7 +752,7 @@ type IngSettings = {
     UserId: string option
     Pin: string option
     Accounts: IngImportAccount list
-    LoginBlock: IngLoginBlock option
+    LoginBlock: BankLoginBlock option
 }
 
 /// Eingabe der Karte ING. Leere Felder behalten den gespeicherten Wert.
@@ -677,11 +766,11 @@ type IngSettingsView = {
     HasUser: bool
     HasPin: bool
     Accounts: IngImportAccount list
-    LoginBlock: IngLoginBlock option
+    LoginBlock: BankLoginBlock option
     /// Falsch, wenn der Server keinen FinTS-Dienst kennt (`FINTS_SIDECAR_URL` fehlt). Dann ist die ING abgeschaltet.
     SidecarConfigured: bool
     /// Die gewählten Depots (banking-import-h6qw5), für die BB beim Abrufen den Bestand holen soll.
-    Depots: IngChosenDepot list
+    Depots: ChosenDepot list
 }
 
 /// Einstellungen samt Secrets. Bleibt auf dem Server, an den Client geht `AppSettingsView`.
@@ -714,6 +803,8 @@ type AppSettingsView = {
     Sync: SyncSettings
     /// `None` nur bei Clients und Fixtures von vor der ING; der Server liefert immer `Some`.
     Ing: IngSettingsView option
+    /// `None` nur bei Fixtures von vor Consors; der Server liefert immer `Some` (banking-import-khyrs).
+    Consors: ConsorsSettingsView option
 }
 
 // ============================================
@@ -736,12 +827,19 @@ type SettingsError =
     | NotConfigured of what: string
     /// Die ING hat die Anmeldung abgelehnt, oder eine frühere Ablehnung sperrt den Aufruf (ADR 0102 Punkt 6).
     /// Text über `ingLoginRejectedText`.
-    | IngLoginRejected of IngLoginBlock
+    | IngLoginRejected of BankLoginBlock
     /// Der Aufruf der ING kam nicht durch oder ist auf dem Server nicht eingerichtet. `reason` ist ein fester
     /// Satz ohne Rumpf des FinTS-Dienstes.
     | IngConnectionFailed of reason: string
     /// Eingaben der Karte ING abgelehnt, alle Gründe zusammen.
     | IngSettingsInvalid of errors: string list
+    /// Consors hat die Anmeldung abgelehnt, oder eine frühere Ablehnung sperrt den Aufruf (ADR 0126 Punkt 5). Text über
+    /// `consorsLoginRejectedText`. Eine abgelehnte TAN steht nie hier (`ConsorsTanRejected`).
+    | ConsorsLoginRejected of BankLoginBlock
+    /// Der Aufruf bei Consors kam nicht durch, blieb unklar oder ist auf dem Server nicht eingerichtet. Ein fester Satz.
+    | ConsorsConnectionFailed of reason: string
+    /// Zugangsdaten, TAN oder Depotwahl für Consors abgelehnt, alle Gründe zusammen.
+    | ConsorsSettingsInvalid of errors: string list
 
 /// Errors from YNAB API operations.
 /// Purpose: Differentiates between network issues, auth failures, and data problems.

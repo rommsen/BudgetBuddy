@@ -58,7 +58,7 @@ async function mockApp(page) {
   // „Einstellungen“ der Seitenleiste.
   await mockUsers(page);
   await page.route("**/api/SettingsApi/getSettings", (r) =>
-    json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
+    json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null, Consors: null })
   );
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
   // design-system-bf7ry: ohne Version vom Server fliegt Buddy nach dem Laden nicht.
@@ -546,6 +546,7 @@ const LEDGER_SYNC_HISTORY = (() => {
       Counts: counts,
       Banks: [
         { Bank: "Ing", Outcome: { BankRan: [counts, null] } },
+        { Bank: "Consors", Outcome: { BankSkipped: "NotSetUp" } },
         { Bank: "Comdirect", Outcome: { BankRan: [counts, null] } },
       ],
     },
@@ -871,6 +872,7 @@ async function mockSettings(page) {
       DefaultAccountId: W("YnabAccountId", SETTINGS_GIRO), QuickAddAccountId: W("YnabAccountId", SETTINGS_CASH),
       Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
       Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false, Depots: [] },
+      Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeededSince: null, SidecarConfigured: false },
     })
   );
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
@@ -945,6 +947,7 @@ export const mockSettingsIng = (ing) => async (page) => {
       DefaultAccountId: null, QuickAddAccountId: null,
       Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
       Ing: ing,
+      Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeededSince: null, SidecarConfigured: false },
     })
   );
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
@@ -983,11 +986,11 @@ export const openIngCard = async (page) => {
 
 const SYNC_ID = { SyncSessionId: "00000000-0000-4000-8000-0000000a5a01" };
 /// Eine Sitzung, wie der Server sie liefert (`SyncSession`).
-/// Seit banking-import-t7adz (ADR 0103) mit `Banks`: die ING nicht eingerichtet, Comdirect mit den Zahlen der Sitzung;
+/// Seit banking-import-t7adz (ADR 0103) mit `Banks`: ING und Consors nicht eingerichtet, Comdirect mit den Zahlen der Sitzung;
 /// wartet die Sitzung auf die TAN, steht Comdirect noch nicht darin.
 export const syncSession = (Status, Counts = {}) => {
   const counts = { NewEntries: 0, ByRule: 0, ByOrderId: 0, WithoutCategory: 0, SafeDuplicatesSkipped: 0, Held: 0, FutureDated: 0, VanishedKeys: 0, ...Counts };
-  const ing = { Bank: "Ing", Outcome: { BankSkipped: "NotSetUp" } };
+  const fints = ["Ing", "Consors"].map((Bank) => ({ Bank, Outcome: { BankSkipped: "NotSetUp" } }));
   return {
     Id: SYNC_ID,
     StartedAt: TODAY,
@@ -995,7 +998,7 @@ export const syncSession = (Status, Counts = {}) => {
     Status,
     Trigger: "Manual",
     Counts: counts,
-    Banks: Status === "AwaitingTan" ? [ing] : [ing, { Bank: "Comdirect", Outcome: { BankRan: [counts, null] } }],
+    Banks: Status === "AwaitingTan" ? fints : [...fints, { Bank: "Comdirect", Outcome: { BankRan: [counts, null] } }],
   };
 };
 /// Das Ergebnis des Prototyps, mit Bestellnummer und einem Umsatz mit Datum in der Zukunft (Abweichung (b); bis
@@ -1384,7 +1387,7 @@ export const STATES = [
     mock: async (page) => {
       await mockBudget(page);
       await page.route("**/api/SettingsApi/getSettings", (r) =>
-        json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
+        json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null, Consors: null })
       );
       await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
         const [key] = JSON.parse(r.request().postData() ?? "[]");

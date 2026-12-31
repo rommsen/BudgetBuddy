@@ -36,24 +36,24 @@ let private judgedByAccounts : (string * int * Result<IngListedAccount list, Sid
            { Account = { Iban = "DE02100100109307118603"; ProductName = "Extra-Konto"; StatementsAllowed = true }
              Kind = BankAccount (Some "9307118603") } ]
       "login-rejected-9942.json", 200, Error (LoginRejectedAtDialog [ "9800"; "9942" ])
-      "error-400.json", 400, Error (IngRequestInvalid [ "pin-too-short" ])
-      "error-404.json", 404, Error (IngResponseInvalid (404, Some "not-found"))
-      "error-500.json", 500, Error (IngResponseInvalid (500, Some "internal"))
-      "error-502.json", 502, Error IngUnreachable
-      "error-502-timeout.json", 502, Error IngTimeout
-      "error-502-dialog.json", 502, Error (IngDialogFailed [ "0010"; "3060" ])
-      "error-503.json", 503, Error IngProductIdMissing ]
+      "error-400.json", 400, Error (RequestInvalid [ "pin-too-short" ])
+      "error-404.json", 404, Error (ResponseInvalid (404, Some "not-found"))
+      "error-500.json", 500, Error (ResponseInvalid (500, Some "internal"))
+      "error-502.json", 502, Error BankUnreachable
+      "error-502-timeout.json", 502, Error BankTimeout
+      "error-502-dialog.json", 502, Error (BankDialogFailed [ "0010"; "3060" ])
+      "error-503.json", 503, Error ProductIdMissing ]
 
 /// Depotbestand (`/v1/holdings`, banking-import-vypb5): Status laut `fints-sidecar/README.md` und das erwartete
 /// Urteil. `holdings-ok.json` liest der MT535-Leser (banking-import-g8j9q) im eigenen Test unten.
 let private judgedByHoldings : (string * int * Result<byte[] list, SidecarError>) list =
-    [ "holdings-depot-unbekannt.json", 200, Error IngDepotNotFound
-      "holdings-abgelehnt.json", 200, Error (IngOrderRejected [ "9210" ])
+    [ "holdings-depot-unbekannt.json", 200, Error DepotNotFound
+      "holdings-abgelehnt.json", 200, Error (OrderRejected [ "9210" ])
       "holdings-login-rejected.json", 200, Error (LoginRejectedAtDialog [ "9800"; "9942" ])
-      "holdings-timeout.json", 502, Error IngTimeout ]
+      "holdings-timeout.json", 502, Error BankTimeout ]
 
-/// Antworten der Consorsbank (banking-import-x8aj9, ADR 0126). BB fragt Consors erst mit banking-import-khyrs an. Bis
-/// dahin darf keiner der beiden Leser eine solche Antwort für eine leere Kontenliste oder ein unbekanntes Depot halten.
+/// Antworten der Consorsbank (banking-import-x8aj9, ADR 0126). Kein Leser der ING darf eine solche Antwort für eine leere
+/// Kontenliste oder ein unbekanntes Depot halten.
 let private consorsAnswers =
     [ "consors-accounts-ok.json"; "consors-tan-noetig.json"; "consors-tan-abgelehnt.json" ]
 
@@ -121,17 +121,65 @@ let contractTests =
 
         for name in consorsAnswers do
             test $"Consors: {name} gilt den Lesern der ING als unlesbar, nie als Erfolg" {
-                let unreadable = IngResponseInvalid (200, None)
+                let unreadable = ResponseInvalid (200, None)
                 Expect.equal (judgeAccounts 200 (contract name)) (Error unreadable) "Kontenliste"
                 Expect.equal (judgeHoldings 200 (contract name)) (Error unreadable) "Depotbestand"
             }
+
+        // banking-import-khyrs: BBs Leser für Consors. Die Reihenfolge des Urteils steht in `fints-sidecar/README.md`,
+        // „TAN bei Consors“.
+        test "Consors: TAN nötig, TAN abgelehnt und PIN abgelehnt sind drei verschiedene Urteile, bei Depotliste und Bestand" {
+            for name, expected in
+                [ "consors-tan-noetig.json", TanDemanded
+                  "consors-tan-abgelehnt.json", TanRejected [ "9050"; "9941" ]
+                  "login-rejected-9942.json", ConsorsCallFailed (LoginRejectedAtDialog [ "9800"; "9942" ]) ] do
+                Expect.equal (judgeConsorsDepots 200 (contract name)) (Error expected) $"{name}: Depotliste"
+                Expect.equal (judgeConsorsHoldings 200 (contract name)) (Error expected) $"{name}: Bestand"
+        }
+
+        test "Consors: eine 9xxx auf die TAN ohne tanRequired ist eine abgelehnte Anmeldung" {
+            let body = contractWith "consors-tan-abgelehnt.json" ",\n  \"tanRequired\": true" ""
+            Expect.equal
+                (judgeConsorsDepots 200 body)
+                (Error (ConsorsCallFailed (LoginRejectedAtDialog [ "9050"; "9941" ])))
+                "Anmeldung abgelehnt"
+        }
+
+        test "Consors: die Kontenliste liefert nur die Depots mit ihrer Nummer, auch ohne IBAN" {
+            Expect.equal
+                (judgeConsorsDepots 200 (contract "consors-accounts-ok.json"))
+                (Ok [ { ListedNumber = "9900012345"; ListedProduct = "Depot" } ])
+                "ein Depot, weder Verrechnungskonto noch Tagesgeld"
+        }
+
+        test "Consors: ein Depot, dessen Nummer nicht länger ist als ihr Schlüssel, ist nicht wählbar" {
+            for number in [ "\"2345\""; "\"\""; "null" ] do
+                let body = contractWith "consors-accounts-ok.json" "\"9900012345\"" number
+                Expect.equal (judgeConsorsDepots 200 body) (Ok []) $"Nummer {number}"
+        }
+
+        for name, status, expected in judgedByHoldings do
+            test $"Consors: {name} mit HTTP {status} wird beim Bestand wie bei der ING eingeordnet" {
+                Expect.equal (judgeConsorsHoldings status (contract name)) (expected |> Result.mapError ConsorsCallFailed) name
+            }
+
+        for name in [ "error-502.json"; "error-502-timeout.json"; "error-502-dialog.json" ] do
+            test $"Consors: {name} ist weder eine abgelehnte PIN noch eine abgelehnte TAN" {
+                let expected = Expect.wantError (judgeAccounts 502 (contract name)) "Fehler"
+                Expect.equal (judgeConsorsDepots 502 (contract name)) (Error (ConsorsCallFailed expected)) name
+            }
+
+        test "Consors: ein gelungener Depotabruf liefert dieselben Teile wie bei der ING" {
+            let parts = Expect.wantOk (judgeHoldings 200 (contract "holdings-ok.json")) "Teile"
+            Expect.equal (judgeConsorsHoldings 200 (contract "holdings-ok.json")) (Ok parts) "unverändert"
+        }
 
         test "Depotbestand: zwei MT535-Teile ergeben die Positionen beider Teile mit Stichtag und Gesamtwert" {
             let parts = Expect.wantOk (judgeHoldings 200 (contract "holdings-ok.json")) "Teile"
             let holdings =
                 match readParts parts with
                 | Ok holdings -> holdings
-                | Error e -> failtestf "MT535 nicht lesbar: %s" (describeError e)
+                | Error e -> failtestf "MT535 nicht lesbar: %s" (describeError ImportBank.Ing e)
             let euro amount = Some { Amount = amount; Currency = "EUR" }
             Expect.equal
                 holdings
@@ -147,12 +195,12 @@ let contractTests =
                         MarketPlace = None; PriceTime = Some (PricedAt (DateTime(2026, 12, 18, 17, 30, 0)))
                         Value = euro 296.28m; CostPrice = None } ] }
                 "Bestand aus der Vertragsdatei"
-            Expect.isNone (consistencyLogLine holdings) "Summe passt zum Gesamtwert"
+            Expect.isNone (consistencyLogLine ImportBank.Ing holdings) "Summe passt zum Gesamtwert"
         }
 
         test "Depotbestand: ein Teil, der kein Base64 ist, ergibt eine unlesbare Antwort" {
             let body = contractWith "holdings-ok.json" "\"DQo6MTZSOkdFTkwNCjoyOEU6Mi9" "\"%%%DQo6MTZSOkdFTkwNCjoyOEU6Mi9"
-            Expect.equal (judgeHoldings 200 body) (Error (IngResponseInvalid (200, None))) "kein Base64"
+            Expect.equal (judgeHoldings 200 body) (Error (ResponseInvalid (200, None))) "kein Base64"
         }
 
         test "Umsätze: eine Antwort mit Auftrag ausgeführt liefert das CAMT-Dokument als Text" {
@@ -211,8 +259,8 @@ let contractTests =
         }
 
         test "Umsätze: die Fehlerformen gelten wie bei der Kontenliste" {
-            Expect.equal (judgeStatements 502 (contract "error-502-timeout.json")) (Error IngTimeout) "Zeitlimit"
-            Expect.equal (judgeStatements 400 (contract "error-400.json")) (Error (IngRequestInvalid [ "pin-too-short" ])) "400"
+            Expect.equal (judgeStatements 502 (contract "error-502-timeout.json")) (Error BankTimeout) "Zeitlimit"
+            Expect.equal (judgeStatements 400 (contract "error-400.json")) (Error (RequestInvalid [ "pin-too-short" ])) "400"
         }
 
         test "Umsätze: ein nicht gefundenes Konto ist kein Erfolg" {
@@ -222,7 +270,7 @@ let contractTests =
 
         test "Umsätze: eine 9xxx auf Auftragsebene ist eine Ablehnung des Auftrags, keine Anmeldeablehnung" {
             let body = contractWith "statements-ok.json" "\"code\": \"0020\",\n      \"text\": \"Auftrag ausgeführt.\"" "\"code\": \"9210\",\n      \"text\": \"Auftrag abgelehnt.\""
-            Expect.equal (judgeStatements 200 body) (Error (IngOrderRejected [ "9210" ])) "Auftrag abgelehnt"
+            Expect.equal (judgeStatements 200 body) (Error (OrderRejected [ "9210" ])) "Auftrag abgelehnt"
         }
 
         test "Eine 9xxx beim Dialogende ist keine Anmeldeablehnung, die Konten gelten" {
@@ -232,7 +280,7 @@ let contractTests =
 
         test "Eine Dialog-Rückmeldung ohne Stufe ist eine unlesbare Antwort" {
             let body = contractWith "accounts-ok.json" ",\n      \"stage\": \"end\"" ""
-            Expect.equal (judgeAccounts 200 body) (Error (IngResponseInvalid (200, None))) "ohne stage"
+            Expect.equal (judgeAccounts 200 body) (Error (ResponseInvalid (200, None))) "ohne stage"
         }
 
         test "Ein Konto ohne HKCAZ ist für den Umsatzabruf nicht erlaubt" {
@@ -282,8 +330,8 @@ let contractTests =
 
         test "Ein Rumpf, der kein JSON ist, ergibt eine unlesbare Antwort ohne den Rumpf" {
             match judgeAccounts 200 "<html>geheimer-rumpf</html>" with
-            | Error (IngResponseInvalid _ as error) ->
-                Expect.isFalse ((sidecarErrorText error).Contains "geheimer-rumpf") "kein Rumpf in der Meldung"
+            | Error (ResponseInvalid _ as error) ->
+                Expect.isFalse ((sidecarErrorText ImportBank.Ing error).Contains "geheimer-rumpf") "kein Rumpf in der Meldung"
             | other -> failtestf "unlesbar erwartet, war %A" other
         }
     ]
@@ -292,10 +340,10 @@ let contractTests =
 let rejectionTests =
     testList "FinTS-Dienst: Urteil über Anmeldeablehnungen" [
         test "9942 unter den Codes heißt Passwort falsch" {
-            Expect.equal (classifyLoginRejection [ "9800"; "9942" ]) IngWrongPassword "9942"
+            Expect.equal (classifyLoginRejection [ "9800"; "9942" ]) WrongPassword "9942"
         }
         test "Jede andere Ablehnung ist eine abgelehnte Anmeldung" {
-            Expect.equal (classifyLoginRejection [ "9800"; "9070" ]) IngLoginRefused "andere 9xxx"
+            Expect.equal (classifyLoginRejection [ "9800"; "9070" ]) LoginRefused "andere 9xxx"
         }
         test "Eine 9xxx bei sync oder init ist eine Ablehnung, bei end nicht" {
             let feedback code stage = { Code = code; Stage = Some stage }
@@ -324,6 +372,30 @@ let requestTests =
             let path, body = Seq.exactlyOne fake.Requests
             Expect.equal path "/v1/holdings" "Pfad"
             Expect.equal body """{"bank":"ing","userId":"kennung-1","pin":"pin-12345","depotNumber":"9900012345"}""" "Rumpf"
+        }
+
+        test "Die Anfragen an Consors tragen die TAN nur, wenn Roman eine eingegeben hat" {
+            let accounts = new FakeSidecar(HttpStatusCode.OK, contract "consors-accounts-ok.json")
+            fetchConsorsDepotsWith (endpointOn accounts) "123456789001" "pin-12345" None |> Async.RunSynchronously |> ignore
+            fetchConsorsDepotsWith (endpointOn accounts) "123456789001" "pin-12345" (Some "654321") |> Async.RunSynchronously |> ignore
+            Expect.equal
+                (List.ofSeq accounts.Requests)
+                [ "/v1/accounts", """{"bank":"consors","userId":"123456789001","pin":"pin-12345"}"""
+                  "/v1/accounts", """{"bank":"consors","userId":"123456789001","pin":"pin-12345","tan":"654321"}""" ]
+                "Depotliste"
+            let holdings = new FakeSidecar(HttpStatusCode.OK, contract "holdings-ok.json")
+            fetchConsorsHoldingsWith (endpointOn holdings) "123456789001" "pin-12345" (Some "654321") "9900012345" |> Async.RunSynchronously |> ignore
+            Expect.equal
+                (List.ofSeq holdings.Requests)
+                [ "/v1/holdings", """{"bank":"consors","userId":"123456789001","pin":"pin-12345","tan":"654321","depotNumber":"9900012345"}""" ]
+                "Bestand"
+        }
+
+        test "Consors: ein hängender Dienst ist ein Zeitlimit, ein nicht erreichbarer Dienst sein eigener Fehler" {
+            let answerOf (error: exn) =
+                fetchConsorsDepotsWith (endpointOn (new ThrowingSidecar(error))) "123456789001" "pin-12345" (Some "654321") |> Async.RunSynchronously
+            Expect.equal (answerOf (Threading.Tasks.TaskCanceledException())) (Error (ConsorsCallFailed BankTimeout)) "Zeitlimit"
+            Expect.equal (answerOf (HttpRequestException "geheimer-text")) (Error (ConsorsCallFailed SidecarUnreachable)) "Dienst weg"
         }
 
         test "Der Umsatzabruf schickt die IBAN großgeschrieben ohne Leerzeichen und die Tage als ISO-Datum" {
@@ -359,6 +431,6 @@ let requestTests =
             let unreachable = endpointOn (new ThrowingSidecar(HttpRequestException "Verbindung abgelehnt"))
             let hanging = endpointOn (new ThrowingSidecar(Threading.Tasks.TaskCanceledException "Zeitlimit"))
             Expect.equal (fetchAccountsWith unreachable "k" "pin-12345" |> Async.RunSynchronously) (Error SidecarUnreachable) "Dienst weg"
-            Expect.equal (fetchAccountsWith hanging "k" "pin-12345" |> Async.RunSynchronously) (Error IngTimeout) "Zeitlimit"
+            Expect.equal (fetchAccountsWith hanging "k" "pin-12345" |> Async.RunSynchronously) (Error BankTimeout) "Zeitlimit"
         }
     ]

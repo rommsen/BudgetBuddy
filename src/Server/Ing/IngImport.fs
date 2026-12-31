@@ -19,6 +19,8 @@ open Ledger.Domain
 open Server.BankPort
 open Server.BankImport
 open Server.Ing.FintsSidecarClient
+open Server.Ing.FintsSettings
+open Server.Ing.DepotHoldings
 open Server.Ing.IngSettings
 
 // ============================================
@@ -141,13 +143,13 @@ type IngImportPorts = {
     BookedOf: LedgerAccountId -> CheckDays -> Async<Ledger.Persistence.IngBookedEntry list>
     /// „Depotbestand beobachten“ im Kassenbuch (ADR 0117 Punkt 4), live `Ledger.CommandHandlers.recordDepotHoldings` mit
     /// der Zone Europe/Berlin. Je Depot und Lauf ein Aufruf.
-    RecordDepotHoldings: Ledger.Depot.DepotHoldingsObservation -> Async<Result<Ledger.Depot.DepotHoldingsRecorded, string>>
+    RecordDepotHoldings: RecordDepotHoldings
 }
 
 /// Warum ein Konto im Lauf scheiterte. Die Meldung für die Seite bildet `ingAccountFailureText`.
 type IngAccountFailure =
     /// Die ING hat die Anmeldung abgelehnt, die Sperre ist gesetzt.
-    | Rejected of IngLoginBlock
+    | Rejected of BankLoginBlock
     /// Keine Antwort der ING (`bank-timeout`): ob die Anmeldung ankam, ist unklar.
     | NoAnswer
     /// Ein anderer Fehler des Dienstes.
@@ -164,8 +166,8 @@ type IngAccountFailure =
 let ingAccountFailureText (failure: IngAccountFailure) : string =
     match failure with
     | Rejected block -> ingLoginRejectedText block
-    | NoAnswer -> sidecarErrorText IngTimeout
-    | ServiceFailed error -> sidecarErrorText error
+    | NoAnswer -> sidecarErrorText ImportBank.Ing BankTimeout
+    | ServiceFailed error -> sidecarErrorText ImportBank.Ing error
     | Unreadable error -> Camt052.describeError error
     | NotBooked failure -> fst (describeFailure failure)
     | Aborted typeName -> $"Abruf abgebrochen ({typeName})"
@@ -181,29 +183,23 @@ type IngAccountOutcome =
 /// Warum ein Depot im Lauf scheiterte. Die Meldung für die Seite bildet `ingDepotFailureText`.
 type IngDepotFailure =
     /// Die ING hat die Anmeldung beim Depot abgelehnt, die Sperre ist gesetzt und kein weiteres Depot wird angefragt.
-    | DepotRejected of IngLoginBlock
+    | DepotRejected of BankLoginBlock
     /// Keine Antwort der ING (`bank-timeout`).
     | DepotNoAnswer
-    /// Ein anderer Fehler des Dienstes, auch `IngDepotNotFound` und `IngOrderRejected`.
+    /// Ein anderer Fehler des Dienstes, auch `DepotNotFound` und `OrderRejected`.
     | DepotServiceFailed of SidecarError
-    /// Der Depotbestand (MT535) ließ sich nicht lesen.
-    | DepotUnreadable of Server.Ing.Mt535.Mt535ReadError
-    /// Gelesen, aber das Kassenbuch hat den Depotbestand nicht abgelegt; der Grund steht im Server-Log.
-    | DepotNotRecorded
+    /// Abgerufen, aber nicht im Kassenbuch.
+    | DepotNotStored of HoldingsProblem
     /// Eine Ausnahme vor einer lesbaren Antwort, nur ihr Typname.
     | DepotAborted of typeName: string
-
-/// Der Satz, wenn das Kassenbuch den Depotbestand nicht ablegen konnte.
-let ingDepotNotRecordedText = "Der Depotbestand ließ sich nicht im Kassenbuch ablegen. Der Grund steht im Server-Log."
 
 /// Der feste Satz zu einem gescheiterten Depot, ohne Inhalt des Bestands und ohne Depotnummer.
 let ingDepotFailureText (failure: IngDepotFailure) : string =
     match failure with
     | DepotRejected block -> ingLoginRejectedText block
-    | DepotNoAnswer -> $"Depotbestand nicht abgerufen: {sidecarErrorText IngTimeout}"
-    | DepotServiceFailed error -> $"Depotbestand nicht abgerufen: {sidecarErrorText error}"
-    | DepotUnreadable error -> Server.Ing.Mt535.describeError error
-    | DepotNotRecorded -> ingDepotNotRecordedText
+    | DepotNoAnswer -> holdingsNotFetchedText ImportBank.Ing BankTimeout
+    | DepotServiceFailed error -> holdingsNotFetchedText ImportBank.Ing error
+    | DepotNotStored problem -> holdingsProblemText ImportBank.Ing problem
     | DepotAborted typeName -> $"Depotabruf abgebrochen ({typeName})"
 
 /// Das Ergebnis eines Depots in einem Lauf.
@@ -218,11 +214,11 @@ type IngDepotOutcome =
 type IngFetchRun =
     /// Kein Dienst, keine Zugangsdaten oder keine Importkonten: kein Aufruf.
     | IngFetchNotConfigured of message: string
-    /// Das `IngLoginGate` war besetzt, ein anderer Anmeldeversuch für denselben Zugang lief (Verbindungstest): kein
+    /// Das `BankLoginGate` war besetzt, ein anderer Anmeldeversuch für denselben Zugang lief (Verbindungstest): kein
     /// Aufruf.
     | IngFetchBusy
     /// Eine Sperre nach Anmeldeablehnung verhindert den Aufruf. Die Meldung kommt aus `ingLoginRejectedText`.
-    | IngFetchBlocked of IngLoginBlock
+    | IngFetchBlocked of BankLoginBlock
     /// Eine Ausnahme außerhalb eines Kontos (Einstellungen lesen, Sperre aufheben): fester Satz, Grund im Server-Log.
     | IngFetchFailed of message: string
     /// Je Importkonto sein Ergebnis, in der Reihenfolge der Einstellungen, danach je gewähltem Depot sein Ergebnis.
@@ -303,36 +299,20 @@ type private Continuation =
 let private continuationAfter (error: SidecarError) : Continuation =
     match error with
     | IngAccountNotFound
-    | IngDepotNotFound
-    | IngOrderRejected _
-    | IngUnreachable -> Continue
+    | DepotNotFound
+    | OrderRejected _
+    | BankUnreachable -> Continue
     | LoginRejectedAtDialog _
-    | IngTimeout
-    | IngDialogFailed _
-    | IngRequestInvalid _
-    | IngProductIdMissing
+    | BankTimeout
+    | BankDialogFailed _
+    | RequestInvalid _
+    | ProductIdMissing
     | SidecarUnreachable
-    | IngResponseInvalid _ -> StopRun
+    | ResponseInvalid _ -> StopRun
 
 /// Ein Schritt des Laufs: das Ergebnis, ob es weitergeht, und ob die Antwort belegt, dass die Anmeldung gelang (Konto
 /// oder Auftrag beurteilt).
 type private Step<'Outcome> = { Outcome: 'Outcome; Next: Continuation; LoginProven: bool }
-
-/// Nach einem Fehler des Dienstes: belegt er, dass die Anmeldung gelang? Nur ein beurteiltes Konto, Depot oder ein
-/// abgelehnter Auftrag. Ohne Platzhalter, damit ein neuer Fehler eine Entscheidung verlangt.
-let private provesLogin (error: SidecarError) : bool =
-    match error with
-    | IngAccountNotFound
-    | IngDepotNotFound
-    | IngOrderRejected _ -> true
-    | IngUnreachable
-    | LoginRejectedAtDialog _
-    | IngTimeout
-    | IngDialogFailed _
-    | IngRequestInvalid _
-    | IngProductIdMissing
-    | SidecarUnreachable
-    | IngResponseInvalid _ -> false
 
 /// Bucht die abgerufenen Umsätze eines Kontos und legt nach gelungenem Buchen den Saldo als Bankstand seines
 /// Kassenbuch-Kontos ab (ADR 0114). Die Anmeldung ist gelungen, der Lauf geht in jedem Fall weiter.
@@ -415,13 +395,13 @@ let private fetchAndBookAccount
             log $"ING-Abruf {name} abgebrochen ({typeName}), weitere Konten in diesem Lauf nicht angefragt"
             return step (IngAccountFailed (Aborted typeName)) StopRun false
         | Ok (_, Error (SidecarFailed (LoginRejectedAtDialog codes))) ->
-            let! block = recordLoginRejectionWith ports.Settings access "/v1/statements" codes
+            let! block = recordLoginRejectionWith (loginBlockPortsOf ports.Settings) access "/v1/statements" codes
             return step (IngAccountFailed (Rejected block)) StopRun false
-        | Ok (_, Error (SidecarFailed IngTimeout)) ->
+        | Ok (_, Error (SidecarFailed BankTimeout)) ->
             log $"ING-Abruf {name}: keine Antwort der ING, weitere Konten in diesem Lauf nicht angefragt"
             return step (IngAccountFailed NoAnswer) StopRun false
         | Ok (_, Error (SidecarFailed error)) ->
-            sidecarErrorLogLine "/v1/statements" error |> Option.iter log
+            sidecarErrorLogLine ImportBank.Ing "/v1/statements" error |> Option.iter log
             let continuation = continuationAfter error
             if continuation = StopRun then
                 log $"ING-Abruf {name}: unklar, ob die Anmeldung ankam, weitere Konten in diesem Lauf nicht angefragt"
@@ -440,40 +420,8 @@ let private fetchAndBookAccount
 // Abruf eines Depots (ADR 0117 Punkt 4)
 // ============================================
 
-/// Was das Kassenbuch aus einem gelesenen MT535 bekommt: Depot, Abrufzeitpunkt (UTC), Stichtag, Gesamtwert und je
-/// Position ISIN, WKN, Name, Stück, Kurs, Kurszeitpunkt, Wert und Einstandskurs. Der Handelsplatz bleibt weg. Rein.
-let observationOf
-    (depotId: Ledger.Depot.DepotId)
-    (observedAt: DateTime)
-    (holdings: Server.Ing.Mt535.DepotHoldings)
-    : Ledger.Depot.DepotHoldingsObservation =
-    let timeOf (time: Server.Ing.Mt535.PriceTime) : Ledger.Depot.HoldingTime =
-        match time with
-        | Server.Ing.Mt535.PricedAt at -> Ledger.Depot.HeldAt at
-        | Server.Ing.Mt535.PricedOn day -> Ledger.Depot.HeldOn day
-    let priceOf (price: Server.Ing.Mt535.PositionPrice) : Ledger.Depot.HoldingPrice =
-        match price with
-        | Server.Ing.Mt535.PriceAmount money -> Ledger.Depot.PricePerUnit money
-        | Server.Ing.Mt535.PricePercent percent -> Ledger.Depot.PriceInPercent percent
-    { DepotId = depotId
-      ObservedAt = observedAt
-      StatementTime = holdings.StatementTime |> Option.map timeOf
-      Total = holdings.Total
-      Positions =
-        holdings.Positions
-        |> List.map (fun p ->
-            ({ Isin = p.Isin
-               Wkn = p.Wkn
-               Name = p.Name
-               Quantity = p.Quantity
-               Price = p.Price |> Option.map priceOf
-               PriceTime = p.PriceTime |> Option.map timeOf
-               Value = p.Value
-               CostPrice = p.CostPrice }
-             : Ledger.Depot.HoldingPosition)) }
-
 /// Ruft den Depotbestand eines Depots ab, liest ihn und gibt ihn an das Kassenbuch. Ein Aufruf, ein Anmeldeversuch.
-/// Ins Log kommen nur feste Sätze und Zahlen: keine ISIN, Stückzahl, kein Wert, keine Depotnummer. Wirft nie.
+/// Wirft nie.
 let private fetchAndRecordDepot
     (ports: IngImportPorts)
     (endpoint: SidecarEndpoint)
@@ -497,38 +445,22 @@ let private fetchAndRecordDepot
             log $"ING-Abruf Depot abgebrochen ({typeName}), weitere Depots in diesem Lauf nicht angefragt"
             return step (IngDepotFailed (DepotAborted typeName)) StopRun false
         | Ok (Error (LoginRejectedAtDialog codes)) ->
-            let! block = recordLoginRejectionWith ports.Settings access "/v1/holdings" codes
+            let! block = recordLoginRejectionWith (loginBlockPortsOf ports.Settings) access "/v1/holdings" codes
             return step (IngDepotFailed (DepotRejected block)) StopRun false
-        | Ok (Error IngTimeout) ->
+        | Ok (Error BankTimeout) ->
             log "ING-Abruf Depot: keine Antwort der ING, weitere Depots in diesem Lauf nicht angefragt"
             return step (IngDepotFailed DepotNoAnswer) StopRun false
         | Ok (Error error) ->
-            sidecarErrorLogLine "/v1/holdings" error |> Option.iter log
+            sidecarErrorLogLine ImportBank.Ing "/v1/holdings" error |> Option.iter log
             let continuation = continuationAfter error
             if continuation = StopRun then
                 log "ING-Abruf Depot: unklar, ob die Anmeldung ankam, weitere Depots in diesem Lauf nicht angefragt"
             return step (IngDepotFailed (DepotServiceFailed error)) continuation (provesLogin error)
         | Ok (Ok parts) ->
-            match Server.Ing.Mt535.readParts parts with
-            | Error error ->
-                log $"ING-Abruf Depot: {Server.Ing.Mt535.describeError error}"
-                return step (IngDepotFailed (DepotUnreadable error)) Continue true
-            | Ok holdings ->
-                Server.Ing.Mt535.consistencyLogLine holdings |> Option.iter log
-                let observation = observationOf depot.Id (ports.Import.Clock ()) holdings
-                try
-                    match! ports.RecordDepotHoldings observation with
-                    | Ok recorded ->
-                        log $"ING-Abruf Depot: Bestand mit {observation.Positions.Length} Positionen abgelegt, neu im Auffangkonto: {recorded.NewSecurities.Length}"
-                        return step (IngDepotRecorded recorded) Continue true
-                    | Error message ->
-                        // Die Ablehnungen des Kassenbuchs sind feste Sätze ohne Bestand („Das Depot ist nicht bekannt.“).
-                        log $"ING-Abruf Depot: Bestand nicht abgelegt ({message})"
-                        return step (IngDepotFailed DepotNotRecorded) Continue true
-                with ex ->
-                    // Nur der Typ: der Text der Ausnahme könnte eine ISIN zitieren.
-                    log $"ING-Abruf Depot: Bestand nicht abgelegt ({ex.GetType().Name})"
-                    return step (IngDepotFailed DepotNotRecorded) Continue true
+            // Eine 200 mit Bestand: die Anmeldung ist gelungen.
+            match! recordHoldingsWith ImportBank.Ing log ports.RecordDepotHoldings depot.Id (ports.Import.Clock ()) parts with
+            | Ok recorded -> return step (IngDepotRecorded recorded) Continue true
+            | Error problem -> return step (IngDepotFailed (DepotNotStored problem)) Continue true
     }
 
 /// Geht Konten oder Depots der Reihe nach durch. Nach `StopRun` bleiben die übrigen `notAsked`. Liefert die Ergebnisse,
@@ -571,7 +503,8 @@ let private fetchAccountsThenDepots
     }
 
 /// Die gewählten Depots aus `ing_depots`, wie das Kassenbuch sie kennt, in der Reihenfolge der Wahl. Ohne Wahl fragt es
-/// das Kassenbuch nicht. Eine Id, die das Kassenbuch nicht kennt, fällt mit einer Logzeile ohne Depotnummer weg.
+/// das Kassenbuch nicht. Eine Id, die das Kassenbuch nicht als Depot der ING kennt, fällt mit einer Logzeile ohne
+/// Depotnummer weg.
 /// Wirft das Laden der Depots, ist das Ergebnis `Error ()` mit einer Logzeile nur mit dem Typ der Ausnahme: die Konten
 /// laufen dann ohne Depots (Review banking-import-rrvwj).
 let private chosenDepotsWith (ports: IngSettingsPorts) : Async<Result<Ledger.Depot.Depot list, unit>> =
@@ -590,13 +523,14 @@ let private chosenDepotsWith (ports: IngSettingsPorts) : Async<Result<Ledger.Dep
             match loaded with
             | Error () -> return Error ()
             | Ok depots ->
-                let known = chosen |> List.choose (fun id -> depots |> List.tryFind (fun d -> d.Id = id))
+                let known =
+                    chosen |> List.choose (fun id -> depots |> List.tryFind (fun d -> d.Id = id && d.Bank = Ledger.Depot.IngBank))
                 if known.Length < chosen.Length then
                     ports.Log $"ING: {chosen.Length - known.Length} gewählte Depots kennt das Kassenbuch nicht, sie werden nicht abgerufen"
                 return Ok known
     }
 
-/// Ein Lauf hinter dem `IngLoginGate`: Einstellungen und Sperre lesen, dann Konto für Konto.
+/// Ein Lauf hinter dem `BankLoginGate`: Einstellungen und Sperre lesen, dann Konto für Konto.
 let private attemptFetch (ports: IngImportPorts) (endpoint: SidecarEndpoint) (trigger: SyncTrigger) (access: string) : Async<IngFetchRun> =
     async {
         let settingsPorts = ports.Settings
@@ -608,15 +542,16 @@ let private attemptFetch (ports: IngImportPorts) (endpoint: SidecarEndpoint) (tr
         | Some _, Some _, [] when Result.isError chosen -> return IngFetchFailed ingFetchFailedText
         | Some userId, Some pin, accounts when not (accounts.IsEmpty && depots.IsEmpty) ->
             // Dieselbe Regel wie der Verbindungstest: gespeichert (unlesbar heißt Passwort falsch) oder im Gate gemerkt.
-            let! block = loginBlockBehindGateWith settingsPorts access
+            let blockPorts = loginBlockPortsOf settingsPorts
+            let! block = loginBlockBehindGateWith blockPorts access
             match block, trigger with
             // Passwort falsch: nur „Zugangsdaten speichern“ hebt die Sperre auf, auch „Abrufen“ von Hand ruft nicht an.
-            | Some ({ Kind = IngWrongPassword } as block), _ -> return IngFetchBlocked block
+            | Some ({ Kind = WrongPassword } as block), _ -> return IngFetchBlocked block
             // Jede andere Ablehnung: ohne Handlung von Roman kein Aufruf.
             | Some block, Scheduled -> return IngFetchBlocked block
             | block, _ ->
                 // „Abrufen“ von Hand hebt eine Sperre ohne 9942 vor dem Aufruf auf.
-                if block.IsSome then do! liftLoginBlockWith settingsPorts access
+                if block.IsSome then do! liftLoginBlockWith blockPorts access
                 return!
                     fetchAccountsThenDepots
                         (fetchAndBookAccount ports endpoint access userId pin)
@@ -629,7 +564,7 @@ let private attemptFetch (ports: IngImportPorts) (endpoint: SidecarEndpoint) (tr
 /// Ein ING-Abruf über alle Importkonten und gewählten Depots, der ING-Teil des Abruflaufs (ADR 0103). Der Aufrufer hält `ImportPorts.Gate`
 /// (`BankImport.startSyncWith`, `BankImport.runAutoFetchWith`). Wirft nie.
 /// - Ohne Dienst kein Aufruf.
-/// - Hinter dem `IngLoginGate` des Zugangs: läuft schon ein Anmeldeversuch, kein Aufruf. Die Sperre wird erst dort
+/// - Hinter dem `BankLoginGate` des Zugangs: läuft schon ein Anmeldeversuch, kein Aufruf. Die Sperre wird erst dort
 ///   gelesen (`loginBlockBehindGateWith`, wie der Verbindungstest). Mit `Manual` hebt der Lauf eine Sperre ohne 9942
 ///   auf, mit `Scheduled` nie.
 /// - Je Konto ein Aufruf. Nach einer Ablehnung setzt BB die Sperre und fragt kein weiteres Konto an, ebenso (ohne
@@ -709,9 +644,9 @@ let ingBankOutcomeOf (run: IngFetchRun) : BankOutcome =
         let problems = problems @ depotProblems |> List.distinct
         BankRan (counts, (if problems.IsEmpty then None else Some (String.concat " " problems)))
 
-/// Die ING als Bank im Abruflauf (`BankImport.IngFetchPort`). Die Ports werden je Aufruf gebaut, weil der Dienst je
+/// Die ING als Bank im Abruflauf (`BankImport.FintsFetchPort`). Die Ports werden je Aufruf gebaut, weil der Dienst je
 /// Aufruf aus der Umgebung kommt (`IngSettings.livePorts`).
-let ingFetchPortWith (portsOf: unit -> IngImportPorts) : IngFetchPort = {
+let ingFetchPortWith (portsOf: unit -> IngImportPorts) : FintsFetchPort = {
     IsSetUp = fun () -> ingIsSetUpWith (portsOf ()).Settings
     Run = fun trigger -> async {
         match (try Ok (portsOf ()) with ex -> Error ex) with

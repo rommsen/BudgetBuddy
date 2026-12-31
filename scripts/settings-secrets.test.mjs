@@ -23,6 +23,7 @@ const settings = {
   DefaultAccountId: null, QuickAddAccountId: null,
   Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
   Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false, Depots: [] },
+  Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeededSince: null, SidecarConfigured: false },
 };
 const json = (body) => ({ contentType: "application/json", body: JSON.stringify(body) });
 

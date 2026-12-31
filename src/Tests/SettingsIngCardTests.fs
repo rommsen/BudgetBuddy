@@ -27,7 +27,8 @@ let private settingsWith (ing: IngSettingsView) : AppSettingsView =
     { Comdirect = None
       DefaultAccountId = None; QuickAddAccountId = None
       Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
-      Ing = Some ing }
+      Ing = Some ing
+      Consors = None }
 
 let private loadedWith (ing: IngSettingsView) : Model =
     let model, _ = SettingsState.init ()
@@ -56,8 +57,8 @@ let private connected : IngConnectionTest = { BankAccounts = bankAccounts; Offer
 let private accountsOnly (choices: IngImportAccountChoice list) : IngImportSelection =
     { ImportAccounts = choices; ImportDepots = [] }
 
-let private wrongPassword : IngLoginBlock = { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
-let private refused : IngLoginBlock = { Kind = IngLoginRefused; Codes = [ "9800"; "9931" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
+let private wrongPassword : BankLoginBlock = { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
+let private refused : BankLoginBlock = { Kind = LoginRefused; Codes = [ "9800"; "9931" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
 
 /// Gesendete Zugangsdaten ohne Eingabe (Kennung und PIN leer).
 let private noInput : IngCredentials = { UserId = ""; Pin = "" }
@@ -204,7 +205,7 @@ let ingCardTests =
             }
 
             test "Ein unlesbarer Sperr-Wert bekommt einen Satz ohne Code und Datum" {
-                let unreadable = Server.Ing.IngSettings.unreadableLoginBlock
+                let unreadable = Server.Ing.FintsSettings.unreadableLoginBlock
                 Expect.isTrue (isUnreadableIngBlock unreadable) "erkannt"
                 Expect.isFalse ((ingBlockText unreadable).Contains "9942") "kein erfundener Code"
                 Expect.equal (ingBlockText wrongPassword) (ingLoginRejectedText wrongPassword) "sonst der Satz des Servers"
@@ -278,7 +279,7 @@ let ingCardTests =
 
         // banking-import-h6qw5: Depots im selben Formular wie die Konten, ein Knopf „Konten speichern“.
         testList "Depots wählen" [
-            let offers : IngDepotOffer list =
+            let offers : DepotOffer list =
                 [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None }
                   { Key = "5678"; Product = "Direkt-Depot"; LedgerAccountName = Some "Depot Kinder" } ]
             let withDepots : IngConnectionTest = { connected with OfferedDepots = offers }
@@ -296,7 +297,7 @@ let ingCardTests =
             }
 
             test "Ein schon gewähltes Depot kommt mit Häkchen, damit Speichern es nicht abwählt" {
-                let chosen : IngChosenDepot = { DepotLabel = "Direkt-Depot"; DepotKey = "5678"; DepotAccountName = "Depot Kinder" }
+                let chosen : ChosenDepot = { DepotLabel = "Direkt-Depot"; DepotKey = "5678"; DepotAccountName = "Depot Kinder" }
                 let model =
                     loadedWith { ingView with Depots = [ chosen ] }
                     |> runAll [ TestIngConnection; IngConnectionTested (today, Ok withDepots) ]
@@ -649,7 +650,7 @@ let private capturingSavePorts (sent: IngImportSelection option ref) : SettingsS
 let ingSaveSelectionTests =
     testList "Einstellungen: Karte ING, was „Konten speichern“ schickt" [
         test "Der Aufruf trägt die Konten und die gewählten Depots mit dem Namen aus dem Feld" {
-            let offers : IngDepotOffer list =
+            let offers : DepotOffer list =
                 [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None }
                   { Key = "5678"; Product = "Direkt-Depot"; LedgerAccountName = None } ]
             let model =

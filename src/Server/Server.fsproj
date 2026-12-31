@@ -62,8 +62,11 @@
     <Compile Include="Notifications.fs" />
     <Compile Include="NotificationWorker.fs" />
     <Compile Include="Ledger/QueryHandlers.fs" />
+    <Compile Include="Ing/FintsSettings.fs" />
+    <Compile Include="Ing/DepotHoldings.fs" />
     <Compile Include="Ing/IngSettings.fs" />
     <Compile Include="Ing/IngImport.fs" />
+    <Compile Include="Consors/ConsorsDepot.fs" />
     <Compile Include="Budgeting/Events.fs" />
     <Compile Include="Budgeting/Assignments.fs" />
     <Compile Include="Budgeting/TargetRules.fs" />
