@@ -143,3 +143,12 @@ Entschieden, weil Skizze und Task es offen ließen:
 **Nachbesserung (Iteration 2, Conductor):** Scheitert eine buchende Bank, liefert keine Umsätze und Consors den Depotbestand, heißt der Kopf „Keine Umsätze abgerufen“ mit dem Satz „Der Depotbestand ist
 aktuell.“. Das Kriterium hatte „Nichts abgerufen“ verlangt, über einem aktuellen Bestand widersprach sich das (Anmerkung des Verifiers). Dazu README-Sätze in ledger und budgeting: „Depot einrichten“ kommt
 jetzt aus zwei Karten.
+
+**Nach dem Review (2026-12-31):**
+- Ein Tipp aufs Häkchen während des Speicherns geht nicht mehr verloren (auch bei den Depots der ING), eine getippte TAN übersteht den Seitenwechsel nicht mehr, Übersicht und Seitenleiste ziehen nach einer
+  Antwort der Karten nach, und das Speichern einer Karte schließt nur deren Formular.
+- Kein Depot von der Bank steht gelb da statt mit ✓. Nach einer abgelehnten TAN bekommt das Feld am PC den Fokus. Ab zwei Depots sagt ein Satz, dass BB genau eines abruft.
+- Umbenannt: `FetchReadingBanks` (vorher `FetchReadingFailure`), `BankSettingsLoaded` (vorher `IngSettingsLoaded`). `testOffered` und der Satz zur unlesbaren Sperre gelten für beide Karten.
+- Tests: neun ergänzt, sechs umgeschrieben oder gestrichen, darunter ein Wettrennen im Browser-Test. Gegenprobe mit 14 Mutanten, alle rot. Neuer Wächter: jeder Port der Einstellungen ruft den gleichnamigen
+  Endpoint.
+- Offen für Roman: Die Karte sagt „Eingerichtet“, auch wenn noch kein Depot gewählt ist (wie bei der ING), das Sheet „Abrufen“ dann „nicht eingerichtet“.
