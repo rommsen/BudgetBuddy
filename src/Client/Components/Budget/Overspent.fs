@@ -212,9 +212,8 @@ type CoverPlan = { Lines: AssignManyLine list; Total: Money; After: Money }
 let private categoriesText (n: int) = if n = 1 then "1 Kategorie" else $"{n} Kategorien"
 
 /// Steht „decken“ da, und mit welchen Zeilen? Sobald eine Kategorie der Liste überzogen ist, bei jedem Stand von Zu
-/// verteilen und immer über die ganze Summe (budgeting-xzcnk, kein Teildecken). Ausgeblendete und gelöschte
-/// deckt er nicht (F2), sie stehen nicht in `Groups`. Ob der Monat der laufende ist, prüft der Aufrufer (nur dort steht
-/// `CoverAction`).
+/// verteilen und immer über die ganze Summe (budgeting-xzcnk, kein Teildecken). Gelöschte deckt er nicht (F2), sie stehen
+/// nicht in `Groups`. Ob der Monat der laufende ist, prüft der Aufrufer (nur dort steht `CoverAction`).
 let coverPlan (month: BudgetMonth) : CoverPlan option =
     let lines =
         categoriesOfMonth month

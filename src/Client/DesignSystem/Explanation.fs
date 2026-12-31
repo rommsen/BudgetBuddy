@@ -134,14 +134,14 @@ let cause (compact: bool) (testId: string) (name: string) (meta: string) (amount
         Html.div [ prop.custom ("data-testid", testId); prop.className shape; prop.children (content false) ]
 
 /// Die Zeile unter dem Hauptknopf: 12 px `text-secondary`, mittig, am Ende der Betrag. Ist er negativ (`isNegative`),
-/// steht er in `error`, der Text davor bleibt `text-secondary`.
+/// steht er in `error`, der Text davor bleibt `text-secondary`. Betrag und „€“ brechen nie auseinander.
 let afterNote (text: string) (amount: string) (isNegative: bool) =
     Html.p [
         prop.className $"{FontSizes.xs} {Colors.textSecondary} text-center"
         prop.children [
             Html.text $"{text} "
             Html.span [
-                if isNegative then prop.className Colors.error
+                prop.className [ "whitespace-nowrap"; if isNegative then Colors.error ]
                 prop.text amount
             ]
         ]

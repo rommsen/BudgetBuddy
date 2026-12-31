@@ -4272,8 +4272,6 @@ let private explanationParts (compact: bool) (suffix: string) =
           prop.children [
               Button.viewBlock { Button.defaultProps with Text = "63,00 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
               Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "1.587,00 €" false
-              // Dieselbe Zeile, wenn Zu verteilen durch das Decken ins Minus geht (budgeting-xzcnk).
-              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" true
           ]
       ]
       Explanation.sectionTitle "20,00 € aus Oktober abgezogen"
@@ -4309,6 +4307,14 @@ let private ExplanationDemo () =
         Html.div [
             prop.className "flex max-w-sm flex-col gap-3"
             prop.children (explanationParts true "-compact")
+        ]
+        subTitle "afterNote mit negativem Betrag (Zu verteilen geht durch das Decken ins Minus)"
+        Html.div [
+            prop.className "flex max-w-sm flex-col gap-1.5"
+            prop.children [
+                Button.viewBlock { Button.defaultProps with Text = "22,54 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
+                Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" true
+            ]
         ]
     ]
 
