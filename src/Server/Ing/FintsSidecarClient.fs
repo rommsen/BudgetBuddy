@@ -45,6 +45,9 @@ type SidecarError =
     | IngAccountNotFound
     /// Der Depotabruf fand das Depot nicht (`depotFound: false` ohne Ablehnung im Auftrag).
     | DepotNotFound
+    /// Nur Consors: das Depot ist bekannt, die Antwort trägt aber keinen MT535-Teil. BB hält das nie für ein leeres
+    /// Depot, sonst stünde es im Kassenbuch auf 0.
+    | HoldingsNotDelivered
     /// Der Dienst selbst war nicht erreichbar (Verbindung abgelehnt, Name unbekannt).
     | SidecarUnreachable
     /// Antwort nicht lesbar oder unerwarteter Status (404, 500, andere). Die Seite sieht nur den Status;
@@ -301,8 +304,13 @@ let private consorsDepotsPayload : Decoder<Server.Validation.ListedDepot list> =
 let judgeConsorsDepots : int -> string -> Result<Server.Validation.ListedDepot list, ConsorsError> =
     judgeConsors (fun status body -> judgeAnswer status body consorsDepotsPayload)
 
-/// Urteil über den Depotbestand von Consors (`POST /v1/holdings`), hinter der TAN wie `judgeHoldings`.
-let judgeConsorsHoldings : int -> string -> Result<byte[] list, ConsorsError> = judgeConsors judgeHoldings
+/// Urteil über den Depotbestand von Consors (`POST /v1/holdings`), hinter der TAN wie `judgeHoldings`. Eine Antwort ohne
+/// einen einzigen Teil ist anders als bei der ING kein leeres Depot (`HoldingsNotDelivered`).
+let judgeConsorsHoldings : int -> string -> Result<byte[] list, ConsorsError> =
+    judgeConsors (fun status body ->
+        match judgeHoldings status body with
+        | Ok [] -> Error HoldingsNotDelivered
+        | judged -> judged)
 
 /// Bereitschaft des Dienstes (`GET /health`), ohne Bankkontakt.
 type SidecarHealth =
@@ -328,7 +336,7 @@ type SidecarEndpoint = {
 }
 
 /// Der Dienst aus `FINTS_SIDECAR_URL` auf `http`. Ohne Wert oder mit einer Adresse, die keine absolute http-URL
-/// ist, ist die ING abgeschaltet (`None`).
+/// ist, sind ING und Consors abgeschaltet (`None`).
 let endpointFrom (readEnvironment: string -> string) (http: HttpClient) : SidecarEndpoint option =
     let raw = readEnvironment "FINTS_SIDECAR_URL"
     if String.IsNullOrWhiteSpace raw then None
@@ -464,6 +472,7 @@ let provesLogin (error: SidecarError) : bool =
     match error with
     | IngAccountNotFound
     | DepotNotFound
+    | HoldingsNotDelivered
     | OrderRejected _ -> true
     | BankUnreachable
     | LoginRejectedAtDialog _
@@ -489,6 +498,7 @@ let sidecarErrorText (bank: ImportBank) (error: SidecarError) : string =
     | OrderRejected codes -> $"Die {name} hat den Auftrag abgelehnt (Code {joinCodes codes})."
     | IngAccountNotFound -> $"Die {name} kennt das Konto unter diesen Zugangsdaten nicht."
     | DepotNotFound -> $"Die {name} kennt das Depot unter diesen Zugangsdaten nicht."
+    | HoldingsNotDelivered -> $"Die {name} hat keinen Bestand geliefert."
     | SidecarUnreachable -> "Der FinTS-Dienst auf dem Server antwortet nicht."
     | ResponseInvalid (status, None) -> $"Antwort des FinTS-Dienstes nicht lesbar (HTTP {status})."
     | ResponseInvalid (status, Some _) -> $"Der FinTS-Dienst meldet einen Fehler (HTTP {status})."

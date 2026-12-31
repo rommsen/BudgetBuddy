@@ -300,6 +300,7 @@ let private continuationAfter (error: SidecarError) : Continuation =
     match error with
     | IngAccountNotFound
     | DepotNotFound
+    | HoldingsNotDelivered
     | OrderRejected _
     | BankUnreachable -> Continue
     | LoginRejectedAtDialog _

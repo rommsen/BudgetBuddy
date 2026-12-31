@@ -4,7 +4,7 @@
 /// „TAN nötig“ ist ein gespeicherter Zustand neben der Sperre nach einer abgelehnten Anmeldung. Solange einer von beiden
 /// steht, fragt weder der automatische Abruf noch „Abrufen“ die Bank. Jeder Aufruf ist ein Anmeldeversuch, eine Eingabe
 /// löst höchstens einen aus. Eine abgelehnte TAN sperrt nie; ein unklarer Ausgang (keine Antwort) ändert weder Sperre
-/// noch „TAN nötig“.
+/// noch „TAN nötig“. Nach jeder anderen Antwort steht höchstens einer der beiden Zustände.
 ///
 /// Kennung, PIN, TAN und Depotnummer stehen in keinem Log, keiner Meldung und keiner Antwort an den Client. Die TAN lebt
 /// nur im Aufruf.
@@ -216,8 +216,11 @@ type private NotDelivered =
     | AwaitingTanInput of tanRejected: bool
     | Unanswered of SidecarError
 
-/// Zieht Sperre und „TAN nötig“ nach einem Aufruf nach. Gelang die Anmeldung, auch wenn die Bank danach den Auftrag
-/// ablehnte, gilt keines von beiden mehr. Nach einem unklaren Ausgang bleibt alles, wie es war.
+/// Zieht Sperre und „TAN nötig“ nach einem Aufruf nach. Eine Antwort der Bank setzt höchstens eines von beiden und
+/// räumt das andere weg: nur so hilft, was der Satz dazu verlangt. Gelang die Anmeldung, auch wenn die Bank danach den
+/// Auftrag ablehnte, gilt keines mehr. Nach einem unklaren Ausgang bleibt alles, wie es war.
+///
+/// Scheitert das Speichern, steht eine Logzeile da und das Ergebnis gilt trotzdem: die TAN ist dann schon verbraucht.
 let private settle
     (ports: ConsorsPorts)
     (access: string)
@@ -225,25 +228,37 @@ let private settle
     (answer: Result<'T, ConsorsError>)
     : Async<Result<'T, NotDelivered>> =
     async {
-        let loginSucceeded = async {
-            do! liftLoginBlockWith (loginBlockPortsOf ports) access
-            do! ports.DeleteSetting tanNeededSettingKey
+        let store (write: Async<unit>) = async {
+            try
+                do! write
+            with ex ->
+                ports.Log $"Consors: Zustand nach {endpoint} nicht gespeichert ({ex.GetType().Name})"
         }
-        let markTanNeeded = ports.SetSetting tanNeededSettingKey "true" false
+        let liftBlock = store (liftLoginBlockWith (loginBlockPortsOf ports) access)
+        let forgetTan = store (ports.DeleteSetting tanNeededSettingKey)
+        let loginSucceeded = async {
+            do! liftBlock
+            do! forgetTan
+        }
+        let tanNeeded = async {
+            do! store (ports.SetSetting tanNeededSettingKey "true" false)
+            do! liftBlock
+        }
         match answer with
         | Ok value ->
             do! loginSucceeded
             return Ok value
         | Error TanDemanded ->
             ports.Log $"Consors: TAN nötig bei {endpoint}"
-            do! markTanNeeded
+            do! tanNeeded
             return Error (AwaitingTanInput false)
         | Error (TanRejected codes) ->
             ports.Log $"Consors: TAN abgelehnt bei {endpoint}, Codes {joinCodes codes}"
-            do! markTanNeeded
+            do! tanNeeded
             return Error (AwaitingTanInput true)
         | Error (ConsorsCallFailed (LoginRejectedAtDialog codes)) ->
             let! block = recordLoginRejectionWith (loginBlockPortsOf ports) access endpoint codes
+            do! forgetTan
             return Error (Rejected block)
         | Error (ConsorsCallFailed error) ->
             sidecarErrorLogLine ImportBank.Consors endpoint error |> Option.iter ports.Log
@@ -306,8 +321,9 @@ let private attemptConnection
                     return! connected listed HoldingsNotAsked
                 | Error reason -> return notConnected reason
             | Some depot ->
-                let! answer = fetchConsorsHoldingsWith endpoint userId pin tan depot.DepotNumber
+                // Vor dem Aufruf: scheiterte das Lesen danach, ginge das Urteil der Bank verloren.
                 let! known = readKnownDepotsWith ports.Log ports.GetSetting
+                let! answer = fetchConsorsHoldingsWith endpoint userId pin tan depot.DepotNumber
                 match! settle ports access "/v1/holdings" answer with
                 | Ok parts ->
                     match! recordHoldingsWith ImportBank.Consors ports.Log ports.RecordDepotHoldings depot.Id (ports.Now ()) parts with

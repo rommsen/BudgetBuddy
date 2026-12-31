@@ -49,6 +49,11 @@ let private tanDemanded = HttpStatusCode.OK, contract "consors-tan-noetig.json"
 let private tanRejected = HttpStatusCode.OK, contract "consors-tan-abgelehnt.json"
 let private pinRejected = HttpStatusCode.OK, contract "login-rejected-9942.json"
 let private otherRejection = HttpStatusCode.OK, contract "login-rejected-9xxx.json"
+/// Das Depot ist bekannt, die Bank schickt aber kein Dokument, nur einen Hinweis.
+let private noDocument =
+    HttpStatusCode.OK,
+    """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[{"code":"3955","text":"Hinweis."}],"depotFound":true,"parts":[]}"""
+let private noDocumentText = "Depotbestand nicht abgerufen: Die Consorsbank hat keinen Bestand geliefert."
 let private noAnswer = HttpStatusCode.BadGateway, contract "error-502-timeout.json"
 
 /// Antworten, nach denen unklar ist, ob die Anmeldung ankam, oder die Bank gar nicht erreicht wurde.
@@ -84,6 +89,7 @@ type private Probe(answer: string -> HttpStatusCode * string) =
     member val HasKey = true with get, set
     member val FailingWrites = Set.empty<string> with get, set
     member val FailingReads = Set.empty<string> with get, set
+    member val FailingDeletes = Set.empty<string> with get, set
     member val Gate = BankLoginGate() with get, set
     member val SetUps = ResizeArray<DepotSetUpRequest>()
     member val Recorded = ResizeArray<DepotHoldingsObservation>()
@@ -102,7 +108,9 @@ type private Probe(answer: string -> HttpStatusCode * string) =
             if this.FailingWrites.Contains key then failwith failureMessage
             values[key] <- value
             this.Encrypted[key] <- encrypted }
-        DeleteSetting = fun key -> async { values.TryRemove key |> ignore }
+        DeleteSetting = fun key -> async {
+            if this.FailingDeletes.Contains key then failwith failureMessage
+            values.TryRemove key |> ignore }
         Sidecar =
             if this.HasSidecar then
                 Some { Http = new HttpClient(this.Sidecar, false); BaseUrl = Uri "http://sidecar.test/" }
@@ -282,6 +290,16 @@ let connectionTests =
             Expect.isOk (probe.Test()) "verbunden"
             Expect.equal probe.State (false, None) "Sperre weg"
 
+        // Bug aus dem Review zu banking-import-khyrs: beide Zustände blieben stehen, die Sperre ging in Karte und Lauf vor,
+        // und ihr Satz („tippe auf Verbindung testen“) half nicht, weil der Test bei „TAN nötig“ die Bank nicht fragt.
+        testCase "Verlangt die Bank nach einer Sperre ohne 9942 eine TAN, ersetzt „TAN nötig“ die Sperre" <| fun () ->
+            let probe = always tanDemanded
+            probe.ChooseDepot() |> ignore
+            probe.Block LoginRefused |> ignore
+            Expect.equal (probe.Test()) (Ok ConsorsTanNeeded) "TAN nötig"
+            Expect.equal probe.State (true, None) "die alte Ablehnung ist überholt"
+            Expect.equal (probe.Run Manual) (BankSkipped TanNeeded) "auch der Lauf nennt die TAN"
+
         testCase "Lässt sich die Sperre nicht speichern, verhindert die gemerkte Ablehnung den nächsten Aufruf" <| fun () ->
             let probe = always pinRejected
             probe.FailingWrites <- Set.ofList [ loginBlockSettingKey ]
@@ -369,7 +387,52 @@ let tanTests =
             | Error (ConsorsLoginRejected { Kind = WrongPassword }) -> ()
             | other -> failtestf "9942-Ablehnung erwartet, war %A" other
             Expect.equal probe.Calls.Length 1 "ein Aufruf"
-            Expect.equal probe.State (true, Some WrongPassword) "gesperrt, „TAN nötig“ bleibt bis zu neuen Zugangsdaten"
+            Expect.equal probe.State (false, Some WrongPassword) "die Sperre ersetzt „TAN nötig“"
+
+        // Bug aus dem Review zu banking-import-khyrs, die andere Richtung.
+        testCase "Lehnt die Bank die Anmeldung mit TAN ohne 9942 ab, ersetzt die Sperre „TAN nötig“, und der Verbindungstest fragt wieder" <| fun () ->
+            let answers = Collections.Concurrent.ConcurrentQueue [ otherRejection; accountsOk ]
+            let probe = Probe(fun _ -> match answers.TryDequeue() with | true, answer -> answer | _ -> failtest "ein Aufruf zu viel")
+            probe.MarkTanNeeded()
+            match probe.Connect tan with
+            | Error (ConsorsLoginRejected { Kind = LoginRefused }) -> ()
+            | other -> failtestf "Ablehnung ohne 9942 erwartet, war %A" other
+            Expect.equal probe.State (false, Some LoginRefused) "nur die Sperre"
+            Expect.isOk (probe.Test()) "der Test hilft, wie der Satz zur Sperre sagt"
+            Expect.equal probe.State (false, None) "danach frei"
+
+        testCase "Schickt die Bank kein Dokument, gilt die TAN als angenommen und der Bestand als nicht geliefert" <| fun () ->
+            let probe = always noDocument
+            probe.ChooseDepot() |> ignore
+            probe.MarkTanNeeded()
+            Expect.equal (probe.Connect tan) (Ok (ConsorsConnected ([], HoldingsFailed noDocumentText))) "eigener Satz"
+            Expect.equal probe.State (false, None) "angemeldet"
+            Expect.isEmpty probe.Recorded "kein leerer Bestand"
+
+        // Bug aus dem Review zu banking-import-khyrs: das Lesen lag zwischen Antwort und Sperre. Scheiterte es, ging eine 9942
+        // verloren, und dieselbe PIN wäre noch einmal rausgegangen.
+        testCase "Lässt sich die gespeicherte Depotliste nicht lesen, geht weder PIN noch TAN raus" <| fun () ->
+            let probe = always pinRejected
+            probe.ChooseDepot() |> ignore
+            probe.FailingReads <- Set.ofList [ knownDepotsSettingKey ]
+            Expect.equal (probe.Connect tan) (Error (SettingsError.DatabaseError ("connect_consors", storageFailedText))) "fester Satz"
+            Expect.isEmpty probe.Calls "kein Aufruf"
+
+        // Bug aus dem Review zu banking-import-khyrs: die TAN war verbraucht, der Bestand verloren.
+        testCase "Lässt sich „TAN nötig“ nach der Anmeldung nicht löschen, liegt der Bestand trotzdem im Kassenbuch" <| fun () ->
+            let probe = always holdingsOk
+            let depot = probe.ChooseDepot()
+            probe.MarkTanNeeded()
+            probe.FailingDeletes <- Set.ofList [ tanNeededSettingKey; loginBlockSettingKey ]
+            Expect.equal (probe.Connect tan) (Ok (ConsorsConnected ([], HoldingsRecorded))) "verbunden mit Bestand"
+            Expect.equal (probe.Recorded |> Seq.map (fun o -> o.DepotId) |> List.ofSeq) [ depot.Id ] "abgelegt"
+            Expect.stringContains probe.Log "nicht gespeichert (Exception)" "der Grund steht im Log"
+            Expect.isFalse (probe.Log.Contains failureMessage) "ohne Text der Ausnahme"
+
+        testCase "Lässt sich „TAN nötig“ nicht speichern, bekommt Roman trotzdem die Antwort der Bank" <| fun () ->
+            let probe = always tanDemanded
+            probe.FailingWrites <- Set.ofList [ tanNeededSettingKey ]
+            Expect.equal (probe.Test()) (Ok ConsorsTanNeeded) "TAN nötig"
 
         // Entscheidung nach dem Vorbild der ING (ADR 0102 Punkt 6): unklar heißt keine Sperre, keine Wiederholung.
         testCase "Ein unklarer Ausgang ändert weder „TAN nötig“ noch die Sperre" <| fun () ->
@@ -498,6 +561,14 @@ let runTests =
                 probe.ChooseDepot() |> ignore
                 Expect.equal (probe.Run Manual) (BankRan (emptyFetchCounts, Some problem)) name
                 Expect.isEmpty probe.Recorded $"{name}: kein Bestand"
+
+        // Bug aus dem Review zu banking-import-khyrs: null Teile galten als leeres Depot. BB hätte den Bankstand jedes
+        // Kontos auf 0 gesetzt und zum Monatswechsel den ganzen Depotwert abgebucht.
+        testCase "Schickt die Bank kein Dokument, geht kein leerer Bestand ins Kassenbuch" <| fun () ->
+            let probe = always noDocument
+            probe.ChooseDepot() |> ignore
+            Expect.equal (probe.Run Scheduled) (BankRan (emptyFetchCounts, Some noDocumentText)) "nicht geliefert"
+            Expect.isEmpty probe.Recorded "kein Bestand"
 
         testCase "Ein unlesbares Dokument nennt die Consorsbank, nicht die ING" <| fun () ->
             let broken = """{"dialog":[],"order":[],"depotFound":true,"parts":["a2VpbiBNVDUzNQ=="]}"""

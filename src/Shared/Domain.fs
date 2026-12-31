@@ -636,8 +636,8 @@ type ConsorsCredentials = {
     Pin: string
 }
 
-/// Client-Sicht auf die Consors-Einstellungen: Kennung und PIN existieren hier nicht, nur ob sie gesetzt sind. Steht eine
-/// Sperre, geht sie „TAN nötig“ vor. Das Ergebnis des letzten Laufs steht in `SyncSession.Banks`.
+/// Client-Sicht auf die Consors-Einstellungen: Kennung und PIN existieren hier nicht, nur ob sie gesetzt sind. Sperre und
+/// „TAN nötig“ stehen nur nach einem Schreibfehler zugleich, dann geht die Sperre vor. Das Ergebnis des letzten Laufs steht in `SyncSession.Banks`.
 type ConsorsSettingsView = {
     HasUser: bool
     HasPin: bool

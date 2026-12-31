@@ -2767,8 +2767,8 @@ let private valueDepotAccounts
 /// Konto des Depots die Summe seiner Positionswerte als **Bankstand** mit dem Stichtag der Bank (ohne Stichtag der
 /// Abrufzeitpunkt). Ein Konto ohne Position bekommt 0. Danach, unter derselben Sperre, je Konto des Depots die fällige
 /// **Bewertungsbuchung** (*KontoBewerten*, ledger-nwd34, `valueDepotAccounts`); `ObservedAt` ist ihr Ereigniszeitpunkt.
-/// `zone` ist Europe/Berlin. Aufrufer ist der ING-Abruf (`Server.Ing.IngImport.runIngFetchWith`) über
-/// `recordDepotHoldings`.
+/// `zone` ist Europe/Berlin. Aufrufer sind der ING-Abruf und Consors (`Server.Ing.DepotHoldings.recordHoldingsWith`)
+/// über `recordDepotHoldings`.
 let recordDepotHoldingsWith
     (ports: DepotValuationPorts)
     (zone: TimeZoneInfo)
