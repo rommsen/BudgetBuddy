@@ -1443,7 +1443,7 @@ let ingFetchRunWiringGuardTests =
 // einen gefälschten Dienst. Den Abruflauf prüft der Wächter darüber.
 
 let private consorsLivePortsPattern =
-    @"\blivePorts\s*\(recordDepotHoldings:\s*RecordDepotHoldings\)\s*:\s*ConsorsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+LoadDepots\s*=\s*Ledger\.Persistence\.loadDepots\s+LoadLedgerAccounts\s*=\s*Ledger\.Persistence\.loadAccounts\s+SetUpDepot\s*=\s*Ledger\.CommandHandlers\.setUpDepot\s+RecordDepotHoldings\s*=\s*recordDepotHoldings\s+Log\s*=[^\n]+\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveConsorsLoginGate\s*\}"
+    @"\blivePorts\s*\(recordDepotHoldings:\s*RecordDepotHoldings\)\s*:\s*ConsorsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+LoadDepots\s*=\s*Ledger\.Persistence\.loadDepots\s+LoadLedgerAccounts\s*=\s*Ledger\.Persistence\.loadAccounts\s+SetUpDepot\s*=\s*Ledger\.CommandHandlers\.setUpDepot\s+RecordDepotHoldings\s*=\s*recordDepotHoldings\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveConsorsLoginGate\s*\}"
 
 let private consorsApiWirings =
     [ @"\bliveConsorsPorts\s*\(\)\s*:\s*Server\.Consors\.ConsorsDepot\.ConsorsPorts\s*=\s*Server\.Consors\.ConsorsDepot\.livePorts\s+\(Ledger\.CommandHandlers\.recordDepotHoldings\s+liveBerlinZone\.Value\)"
@@ -1476,7 +1476,8 @@ let consorsWiringGuardTests =
                   "LoginGate = liveConsorsLoginGate", "LoginGate = liveLoginGate"
                   "    SetUpDepot = Ledger.CommandHandlers.setUpDepot", "    SetUpDepot = fun _ -> async.Return (Error [])"
                   "    RecordDepotHoldings = recordDepotHoldings", "    RecordDepotHoldings = fun _ -> async.Return (Error \"\")"
-                  "    Sidecar = liveEndpoint ()", "    Sidecar = None" ] do
+                  "    Sidecar = liveEndpoint ()", "    Sidecar = None"
+                  "    Log = eprintfn \"%s\"", "    Log = ignore" ] do
                 Expect.equal
                     (findMissingConsorsWirings (replaced consorsDepot (original, replacement)) api)
                     [ "livePorts" ]

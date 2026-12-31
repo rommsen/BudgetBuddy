@@ -437,10 +437,13 @@ let tanTests =
         // Entscheidung nach dem Vorbild der ING (ADR 0102 Punkt 6): unklar heißt keine Sperre, keine Wiederholung.
         testCase "Ein unklarer Ausgang ändert weder „TAN nötig“ noch die Sperre" <| fun () ->
             for name, answer in unclearAnswers do
-                for tanNeeded in [ false; true ] do
+                let states : ((Probe -> unit) * (bool * LoginRejectionKind option)) list =
+                    [ ignore, (false, None)
+                      (fun p -> p.MarkTanNeeded()), (true, None)
+                      (fun p -> p.Block LoginRefused |> ignore), (false, Some LoginRefused) ]
+                for prepare, expected in states do
                     let probe = always answer
-                    if tanNeeded then probe.MarkTanNeeded()
-                    let expected = tanNeeded, None
+                    prepare probe
                     match probe.Connect tan with
                     | Error (ConsorsConnectionFailed _) -> ()
                     | other -> failtestf "%s: Fehler erwartet, war %A" name other
@@ -472,18 +475,40 @@ let tanTests =
                 Expect.equal probe.State (false, None) $"{name}: angemeldet"
                 Expect.isEmpty probe.Recorded $"{name}: nichts ins Kassenbuch"
 
-        testCase "Nach keinem Ausgang steht die TAN in Einstellungen, Log oder Antwort, ebenso wenig Kennung und PIN" <| fun () ->
-            let answers = [ accountsOk; tanDemanded; tanRejected; pinRejected; otherRejection; yield! unclearAnswers |> List.map snd ]
-            for answer in answers do
+        testCase "Gilt die TAN, der Bestand landet aber nicht im Kassenbuch, sagt die Antwort das und „TAN nötig“ ist beendet" <| fun () ->
+            let unreadable = HttpStatusCode.OK, """{"dialog":[],"order":[],"depotFound":true,"parts":["a2VpbiBNVDUzNQ=="]}"""
+            let refuse : RecordDepotHoldings = fun _ -> async.Return (Error depotUnknownText)
+            for answer, record, problem in
+                [ unreadable, None, "Der Depotbestand der Consorsbank ist kein MT535-Dokument."
+                  holdingsOk, Some refuse, "Der Depotbestand ließ sich nicht im Kassenbuch ablegen. Der Grund steht im Server-Log." ] do
                 let probe = always answer
+                probe.ChooseDepot() |> ignore
                 probe.MarkTanNeeded()
-                let shown = asJson (probe.Connect tan)
-                Expect.equal probe.Calls.Length 1 "ein Aufruf"
+                probe.Record <- record
+                Expect.equal (probe.Connect tan) (Ok (ConsorsConnected ([], HoldingsFailed problem))) problem
+                Expect.equal probe.State (false, None) $"{problem}: angemeldet"
+
+        testCase "Nach keinem Ausgang stehen TAN, Kennung, PIN oder Depotnummer in Log oder Antwort, die TAN auch nicht in den Einstellungen" <| fun () ->
+            let answers = [ accountsOk; holdingsOk; tanDemanded; tanRejected; pinRejected; otherRejection; noDocument; yield! unclearAnswers |> List.map snd ]
+            let ways : (string * (Probe -> string)) list =
+                [ "TAN ohne Depot", fun p -> asJson (p.Connect tan)
+                  "TAN mit Depot", fun p -> p.ChooseDepot() |> ignore; asJson (p.Connect tan)
+                  "Lauf", fun p -> p.ChooseDepot() |> ignore; asJson (p.Run Scheduled) ]
+            for answer, (way, call) in List.allPairs answers ways do
+                let probe = always answer
+                let shown = call probe
+                Expect.equal probe.Calls.Length 1 $"{way}: ein Aufruf"
                 for KeyValue(key, value) in probe.Values do
-                    Expect.isFalse (value.Contains tan) $"nicht gespeichert unter {key}"
+                    Expect.isFalse (value.Contains tan) $"{way}: nicht gespeichert unter {key}"
                 for secret in [ tan; userId; pin; listedNumber ] do
-                    Expect.isFalse (probe.Log.Contains secret) "nicht im Log"
-                    Expect.isFalse (shown.Contains secret) "nicht in der Antwort"
+                    Expect.isFalse (probe.Log.Contains secret) $"{way}: nicht im Log"
+                    Expect.isFalse (shown.Contains secret) $"{way}: nicht in der Antwort"
+            // Zitiert der Dienst im Fehlerrumpf eine Kennung, erreicht sie den Client trotzdem nicht.
+            let quoting = always (HttpStatusCode.InternalServerError, $"""{{"error":"{userId} {listedNumber}"}}""")
+            quoting.ChooseDepot() |> ignore
+            let shown = asJson (quoting.Connect tan) + asJson (quoting.Run Scheduled)
+            for secret in [ userId; listedNumber ] do
+                Expect.isFalse (shown.Contains secret) "nicht in der Antwort"
     ]
 
 [<Tests>]
@@ -641,6 +666,166 @@ let private depotNumber (tail: string) = $"9{Random.Shared.Next(100000, 999999)}
 let private depotsWith (number: string) =
     Ledger.Persistence.loadDepots () |> run |> List.filter (fun d -> d.DepotNumber = number)
 
+/// Was vor dem Aufruf gespeichert ist.
+type private Before =
+    | Nothing
+    | TanSet
+    /// Ein Wert, den BB so nie schreibt.
+    | TanUnexpected
+    | Refused
+    | WrongPin
+    | BlockUnreadable
+
+type private Way =
+    | TestConnection
+    | TanWithoutDepot
+    | TanWithDepot
+    | ScheduledRun
+    | ManualRun
+
+type private Answer =
+    | Delivers
+    | DemandsTan
+    | RejectsTan
+    | RejectsPin
+    | RejectsLogin
+    | StaysUnclear
+
+/// Aus ADR 0126 Punkt 4 und 5 samt Nachtrag abgeleitet: Geht ein Aufruf raus? Nach 9942 nie. Eine TAN sonst immer. Bei „TAN
+/// nötig“ sonst nichts, bei einer Sperre ohne 9942 nur der Verbindungstest.
+let private callExpected (before: Before) (way: Way) : bool =
+    match before, way with
+    | (WrongPin | BlockUnreadable), _ -> false
+    | _, (TanWithoutDepot | TanWithDepot) -> true
+    | (TanSet | TanUnexpected), _ -> false
+    | Refused, TestConnection -> true
+    | Refused, _ -> false
+    | Nothing, _ -> true
+
+/// „TAN nötig“ und Sperre danach: die Antwort der Bank ersetzt beide, ohne klare Antwort bleibt alles.
+let private stateExpected (before: Before) (called: bool) (answer: Answer) : bool * LoginRejectionKind option =
+    let unchanged =
+        match before with
+        | Nothing -> false, None
+        | TanSet | TanUnexpected -> true, None
+        | Refused -> false, Some LoginRefused
+        | WrongPin | BlockUnreadable -> false, Some WrongPassword
+    match called, answer with
+    | false, _
+    | true, StaysUnclear -> unchanged
+    | true, Delivers -> false, None
+    | true, (DemandsTan | RejectsTan) -> true, None
+    | true, RejectsPin -> false, Some WrongPassword
+    | true, RejectsLogin -> false, Some LoginRefused
+
+[<Tests>]
+let stateTests =
+    testList "Consors: „TAN nötig“ und Sperre über alle Wege" [
+        testCase "Jeder Zustand vorher mal jeder Weg mal jede Antwort: Aufruf und Zustand danach wie im ADR" <| fun () ->
+            for before, way in
+                List.allPairs
+                    [ Nothing; TanSet; TanUnexpected; Refused; WrongPin; BlockUnreadable ]
+                    [ TestConnection; TanWithoutDepot; TanWithDepot; ScheduledRun; ManualRun ] do
+                for answer in [ Delivers; DemandsTan; RejectsTan; RejectsPin; RejectsLogin; StaysUnclear ] do
+                    let label = $"{before} × {way} × {answer}"
+                    let probe =
+                        match answer with
+                        | Delivers -> working ()
+                        | DemandsTan -> always tanDemanded
+                        | RejectsTan -> always tanRejected
+                        | RejectsPin -> always pinRejected
+                        | RejectsLogin -> always otherRejection
+                        | StaysUnclear -> always noAnswer
+                    match before with
+                    | Nothing -> ()
+                    | TanSet -> probe.MarkTanNeeded()
+                    | TanUnexpected -> probe.Values[tanNeededSettingKey] <- "kein json"
+                    | Refused -> probe.Block LoginRefused |> ignore
+                    | WrongPin -> probe.Block WrongPassword |> ignore
+                    | BlockUnreadable -> probe.Values[loginBlockSettingKey] <- "kein json"
+                    match way with
+                    | TestConnection -> probe.Test() |> ignore
+                    | TanWithoutDepot -> probe.Connect tan |> ignore
+                    | TanWithDepot ->
+                        probe.ChooseDepot() |> ignore
+                        probe.Connect tan |> ignore
+                    | ScheduledRun
+                    | ManualRun ->
+                        probe.ChooseDepot() |> ignore
+                        probe.Run (if way = ManualRun then Manual else Scheduled) |> ignore
+                    let called = callExpected before way
+                    Expect.equal probe.Calls.Length (if called then 1 else 0) $"{label}: Aufruf"
+                    Expect.equal probe.State (stateExpected before called answer) $"{label}: Zustand danach"
+
+        // Roman, 2026-12-02, wie bei der ING: sonst schickte jeder automatische Lauf dieselbe abgelehnte PIN.
+        testCase "Scheitert das Speichern der Sperre, fragt auch der nächste Lauf die Bank nicht, bis neue Zugangsdaten gespeichert sind" <| fun () ->
+            for trigger in [ Scheduled; Manual ] do
+                let probe = always pinRejected
+                probe.ChooseDepot() |> ignore
+                probe.FailingWrites <- Set.ofList [ loginBlockSettingKey ]
+                probe.Run Scheduled |> ignore
+                Expect.isNone probe.View.LoginBlock $"{trigger}: nicht gespeichert"
+                match probe.Run trigger with
+                | BankSkipped (LoginBlocked _) -> ()
+                | other -> failtestf "%A: gesperrt erwartet, war %A" trigger other
+                Expect.equal probe.Calls.Length 1 $"{trigger}: kein zweiter Aufruf"
+                Expect.isOk (saveConsorsCredentialsWith probe.Ports (entry "" "neue-pin-4242") |> run) "neue PIN"
+                probe.Run trigger |> ignore
+                Expect.equal probe.Calls.Length 2 $"{trigger}: mit der neuen PIN gefragt"
+
+        // Die festen Sätze an den Client verweisen auf dieses Log.
+        testCase "Der Grund steht im Server-Log: Endpunkt mit Codes oder der Typ der Ausnahme" <| fun () ->
+            for answer, line in
+                [ tanDemanded, "Consors: TAN nötig bei /v1/holdings"
+                  tanRejected, "Consors: TAN abgelehnt bei /v1/holdings, Codes 9050, 9941"
+                  pinRejected, "Consors: Anmeldung abgelehnt bei /v1/holdings, Codes 9800, 9942"
+                  (HttpStatusCode.InternalServerError, contract "error-500.json"), "Consors: FinTS-Dienst meldet bei /v1/holdings HTTP 500, Fehler internal" ] do
+                let probe = always answer
+                probe.ChooseDepot() |> ignore
+                probe.Connect tan |> ignore
+                Expect.contains (List.ofSeq probe.LogLines) line line
+            let unsaved = working ()
+            unsaved.FailingWrites <- Set.ofList [ pinSettingKey ]
+            Expect.isError (saveConsorsCredentialsWith unsaved.Ports (entry userId pin) |> run) "nicht gespeichert"
+            Expect.contains (List.ofSeq unsaved.LogLines) "Consors: save_consors_credentials fehlgeschlagen (Exception)" "Speichern"
+            let aborted = working ()
+            aborted.ChooseDepot() |> ignore
+            aborted.FailingReads <- Set.ofList [ pinSettingKey ]
+            let _, log = Tests.ServerLog.capture (fun () -> aborted.Run Manual)
+            Expect.stringContains log "Consors-Abruf abgebrochen: Exception" "abgebrochener Lauf"
+
+        testCase "Der Satz zur Ablehnung nennt die Consorsbank, ihre Codes und was hilft" <| fun () ->
+            let text kind codes = consorsLoginRejectedText { Kind = kind; Codes = codes; RejectedAt = now }
+            Expect.equal
+                (text WrongPassword [ "9942" ])
+                "Die Consorsbank hat das Passwort abgelehnt (Code 9942). Trag das Passwort fürs Online-Banking neu ein und speichere es. Bis dahin fragt BB die Consorsbank nicht an, damit kein weiterer Fehlversuch den Zugang sperrt."
+                "Passwort"
+            Expect.equal
+                (text LoginRefused [ "9800"; "9070" ])
+                "Die Consorsbank hat die Anmeldung abgelehnt (Code 9800, 9070). Prüfe den Zugang im Online-Banking und tippe danach in den Einstellungen auf „Verbindung testen“. Bis dahin ruft BB das Depot nicht ab."
+                "andere Ablehnung"
+
+        testCase "„Depot speichern“ scheitert im Kassenbuch oder beim Schreiben: nichts gewählt, das nächste Speichern übernimmt das Depot" <| fun () ->
+            let probe = working ()
+            probe.Test() |> ignore
+            let choice = Some { ChoiceKey = listedKey; ChoiceName = "Consors-Depot" }
+            let refusing = { probe.Ports with SetUpDepot = fun _ -> async.Return (Error [ "Kassenbuch gesperrt." ]) }
+            Expect.equal
+                (saveConsorsDepotWith refusing choice |> run)
+                (Error (ConsorsSettingsInvalid [ $"Depot …{listedKey}: Kassenbuch gesperrt." ]))
+                "Meldung am Depot"
+            probe.FailingWrites <- Set.ofList [ depotSettingKey ]
+            Expect.equal
+                (saveConsorsDepotWith probe.Ports choice |> run)
+                (Error (SettingsError.DatabaseError ("save_consors_depot", storageFailedText)))
+                "fester Satz"
+            Expect.isNone probe.View.Depot "nichts gewählt"
+            probe.FailingWrites <- Set.empty
+            Expect.equal (saveConsorsDepotWith probe.Ports choice |> run) (Ok ()) "zweites Speichern"
+            Expect.equal probe.SetUps.Count 1 "einmal eingerichtet"
+            Expect.isSome probe.View.Depot "gewählt"
+    ]
+
 [<Tests>]
 let ledgerTests =
     // Das Schema je Fall in der Closure (infra-sdad8).
@@ -675,6 +860,23 @@ let ledgerTests =
                 for secret in [ number; userId; pin; tan ] do
                     Expect.isFalse (answer.Contains secret) "kein Geheimnis und keine Depotnummer an den Client"
             Expect.isFalse (probe.Log.Contains number) "auch nicht im Log"
+
+        testCase "Verbindungstest und Einstellungen nennen das Konto im Kassenbuch, nicht das Depot, und keine Depotnummer" <| fun () ->
+            let number = depotNumber "4321"
+            let probe = ledgerProbe number
+            probe.Test() |> ignore
+            Expect.equal (choose probe $"khyrs-{Guid.NewGuid()} Depot") (Ok ()) "gewählt"
+            let depot = depotsWith number |> List.exactlyOne
+            let account = Ledger.Persistence.loadAccounts () |> run |> List.find (fun a -> a.Id = depot.CatchAllAccountId)
+            let renamed = $"khyrs-{Guid.NewGuid()} Konto"
+            Ledger.Persistence.saveAccount { account with Name = renamed } |> run
+            match probe.Test() with
+            | Ok (ConsorsConnected ([ offered ], _)) -> Expect.equal offered.LedgerAccountName (Some renamed) "Verbindungstest"
+            | other -> failtestf "ein Depot erwartet, war %A" other
+            let settings = Server.Api.readSettingsForClient probe.Ports.GetSetting |> run
+            let consors = Expect.wantSome settings.Consors "Consors-Sicht"
+            Expect.equal consors.Depot (Some { DepotLabel = "Depot"; DepotKey = "4321"; DepotAccountName = renamed }) "getSettings"
+            Expect.isFalse ((asJson settings).Contains number) "keine Depotnummer"
 
         testCase "Dieselbe Depotnummer bei ING und Consors sind zwei Depots, der Bestand geht nur an das der Bank" <| fun () ->
             let number = depotNumber "4321"

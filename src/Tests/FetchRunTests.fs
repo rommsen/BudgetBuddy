@@ -534,6 +534,17 @@ let manualTests =
             match startSyncWith (ohneIng.Build()) |> run with
             | Error (SyncError.ComdirectAuthFailed _) -> ()
             | other -> failtestf "Fehler von Comdirect erwartet: %A" other
+            // banking-import-khyrs: Consors zählt als gelaufene Bank wie die ING.
+            let mitConsors = Lauf([ importAccount giroIban IngGiro ])
+            mitConsors.RemoveIngCredentials ()
+            mitConsors.ConsorsOutcome <- Some (BankRan (emptyFetchCounts, Some "Bestand fehlt."))
+            mitConsors.Comdirect.Connected <- false
+            mitConsors.Comdirect.StartAuthError <- Some (ComdirectError.AuthenticationFailed "HTTP 401")
+            match startSyncWith (mitConsors.Build()) |> run with
+            | Error (SyncError.TransactionFetchFailed message) ->
+                Expect.stringContains message "Consors: Bestand fehlt." "nennt Consors"
+                Expect.stringContains message "Comdirect: " "nennt Comdirect"
+            | other -> failtestf "Meldung des Laufs erwartet: %A" other
     ]
 
 // ============================================
@@ -947,6 +958,13 @@ let private laufIn (comdirect: ComdirectLage) (ing: IngLage) (consors: ConsorsLa
     | CError -> lauf.Comdirect.FetchAnswer <- Error (ComdirectError.NetworkError (503, "service_unavailable"))
     lauf
 
+/// Welche Banken ein Lauf fragt, in der Reihenfolge ING, Consors, Comdirect (ADR 0126 Punkt 6). Den Consors-Teil ruft der
+/// Lauf auch bei „TAN nötig“ und Sperre auf, der fragt dann selbst nicht bei der Bank an (`ConsorsDepotTests`).
+let private callsExpected (comdirect: ComdirectLage) (ing: IngLage) (consors: ConsorsLage) : string list =
+    [ if ing <> INotSetUp && ing <> IBlocked then $"ING {giroIban}"
+      if consors <> KNotSetUp then "Consors"
+      if comdirect = CConnected || comdirect = CError then "Comdirect" ]
+
 let private ingLagen = [ INotSetUp; ISucceeds; IRejected; IBlocked; IUnreachable ]
 let private consorsLagen = [ KNotSetUp; KSucceeds; KTanNeeded; KBlocked; KFails ]
 
@@ -982,6 +1000,7 @@ let enumerationTests =
                         Expect.equal (Seq.last lauf.Sessions.Changed).Banks session.Banks $"{label}: gespeichert"
                     | None -> Expect.isEmpty banks $"{label}: keine Sitzung"
                     Expect.equal lauf.Comdirect.Challenges (if comdirect = CTanNeeded then 1 else 0) $"{label}: Challenge nur bei TAN"
+                    Expect.equal lauf.Calls (callsExpected comdirect ing consors) $"{label}: Reihenfolge der Aufrufe"
 
         testCase "Automatisch: Comdirect {nicht eingerichtet, verbunden, getrennt, Fehler} mal ING {nicht eingerichtet, gelingt, Ablehnung, gesperrt, nicht erreichbar} mal Consors {nicht eingerichtet, gelingt, TAN nötig, gesperrt, Fehler}" <| fun () ->
             let refused = { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = now.AddDays -1.0 }
@@ -1009,6 +1028,7 @@ let enumerationTests =
                         Expect.equal entry.Trigger Scheduled $"{label}: automatisch"
                         Expect.equal lauf.Sessions.Started.Count 1 $"{label}: ein Eintrag"
                     Expect.equal lauf.Comdirect.Challenges 0 $"{label}: nie eine Challenge"
+                    Expect.equal lauf.Calls (callsExpected comdirect ing consors) $"{label}: Reihenfolge der Aufrufe"
                     if ing = IBlocked then
                         Expect.equal lauf.Values[loginBlockSettingKey] (encodeLoginBlock refused) $"{label}: die Sperre steht"
     ]

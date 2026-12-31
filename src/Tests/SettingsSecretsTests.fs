@@ -141,7 +141,7 @@ let settingsSecretsServerTests =
         }
 
         // banking-import-khyrs: die Zugangsdaten von Consors stehen auch intern nicht in `AppSettings`.
-        test "Die Consors-Sicht meldet Kennung und PIN einzeln nur als gesetzt, dazu Sperre und „TAN nötig“ mit Zeitpunkt" {
+        test "Die Consors-Sicht meldet Kennung und PIN einzeln nur als gesetzt, dazu Sperre und „TAN nötig“" {
             let viewOf (stored: (string * string) list) =
                 let view = readSettingsForClient (SettingsProbe stored).Get |> run
                 Expect.wantSome view.Consors "Consors-Sicht"
@@ -159,6 +159,12 @@ let settingsSecretsServerTests =
                     [ Server.Consors.ConsorsDepot.tanNeededSettingKey, "true"
                       Server.Consors.ConsorsDepot.loginBlockSettingKey, Server.Ing.FintsSettings.encodeLoginBlock block ]
             Expect.equal (stopped.TanNeeded, stopped.LoginBlock) (true, Some block) "beide Zustände getrennt"
+            // Die Schlüssel als Literal: mit den Konstanten fiele ein gemeinsamer Schlüssel nicht auf.
+            for key, expected in [ "consors_login_block", (None, Some block); "ing_login_block", (Some block, None) ] do
+                let settings = readSettingsForClient (SettingsProbe [ key, Server.Ing.FintsSettings.encodeLoginBlock block ]).Get |> run
+                let ingBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock)
+                let consorsBlock = settings.Consors |> Option.bind (fun consors -> consors.LoginBlock)
+                Expect.equal (ingBlock, consorsBlock) expected $"{key} sperrt nur seine Bank"
         }
 
         test "Die interne Sicht behält die echten Zugangsdaten für den Comdirect-Import" {
