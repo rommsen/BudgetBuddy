@@ -135,7 +135,7 @@ type private Probe(answer: string -> HttpStatusCode * string) =
         let depot = Expect.wantOk (this.Ports.SetUpDepot request |> run) "Depot eingerichtet"
         values[depotSettingKey] <- encodeChosenDepot depot.Id
         depot
-    member this.MarkTanNeeded() = values[tanNeededSettingKey] <- encodeTanNeeded earlier
+    member this.MarkTanNeeded() = values[tanNeededSettingKey] <- "true"
     member this.Block(kind: LoginRejectionKind) : BankLoginBlock =
         let block = { Kind = kind; Codes = (if kind = WrongPassword then [ "9942" ] else [ "9800"; "9070" ]); RejectedAt = earlier }
         values[loginBlockSettingKey] <- encodeLoginBlock block
@@ -144,9 +144,9 @@ type private Probe(answer: string -> HttpStatusCode * string) =
         let ports = this.Ports
         readConsorsViewWith true ports.Log ports.GetSetting ports.LoadDepots ports.LoadLedgerAccounts |> run
     /// „TAN nötig“ und Sperre, wie die Karte sie sähe.
-    member this.State : DateTime option * LoginRejectionKind option =
+    member this.State : bool * LoginRejectionKind option =
         let view = this.View
-        view.TanNeededSince, view.LoginBlock |> Option.map (fun b -> b.Kind)
+        view.TanNeeded, view.LoginBlock |> Option.map (fun b -> b.Kind)
     member this.Test() = testConsorsConnectionWith this.Ports |> run
     member this.Connect(tan: string) = connectConsorsWithTanWith this.Ports tan |> run
     /// Der Consors-Teil eines Laufs über den Port des Abruflaufs.
@@ -210,7 +210,7 @@ let credentialTests =
                 Expect.isError (probe.Test()) "abgelehnt, auch im Gate gemerkt"
                 probe.MarkTanNeeded()
                 Expect.isOk (saveConsorsCredentialsWith probe.Ports entered |> run) "gespeichert"
-                Expect.equal probe.State (None, None) "beide Zustände weg"
+                Expect.equal probe.State (false, None) "beide Zustände weg"
                 probe.Test() |> ignore
                 Expect.equal probe.Calls.Length 2 "ein neuer Aufruf"
 
@@ -221,7 +221,7 @@ let credentialTests =
                 probe.Block WrongPassword |> ignore
                 Expect.isOk (saveConsorsCredentialsWith probe.Ports entered |> run) "gespeichert"
                 Expect.equal (probe.Values[userSettingKey], probe.Values[pinSettingKey]) (userId, pin) "Zugangsdaten behalten"
-                Expect.equal probe.State (Some earlier, Some WrongPassword) "beide Zustände bleiben"
+                Expect.equal probe.State (true, Some WrongPassword) "beide Zustände bleiben"
 
         testCase "Scheitert das Speichern, nennt weder Antwort noch Log den Text der Ausnahme" <| fun () ->
             let probe = working ()
@@ -249,12 +249,12 @@ let connectionTests =
             Expect.isOk (probe.Test()) "verbunden"
             Expect.equal (pathsOf probe) [ "/v1/accounts" ] "kein Bestand ohne TAN-Eingabe"
 
-        testCase "Verlangt die Bank eine TAN, steht „TAN nötig“ mit Zeitpunkt, der nächste Test fragt die Bank nicht" <| fun () ->
+        testCase "Verlangt die Bank eine TAN, steht „TAN nötig“, der nächste Test fragt die Bank nicht" <| fun () ->
             let probe = always tanDemanded
-            Expect.equal (probe.Test()) (Ok (ConsorsTanNeeded now)) "TAN nötig"
-            Expect.equal probe.State (Some now, None) "Zustand, keine Sperre"
+            Expect.equal (probe.Test()) (Ok ConsorsTanNeeded) "TAN nötig"
+            Expect.equal probe.State (true, None) "Zustand, keine Sperre"
             probe.Gate <- BankLoginGate()
-            Expect.equal (probe.Test()) (Ok (ConsorsTanNeeded now)) "auch nach einem Neustart"
+            Expect.equal (probe.Test()) (Ok ConsorsTanNeeded) "auch nach einem Neustart"
             Expect.equal probe.Calls.Length 1 "ein Aufruf"
 
         testCase "Ohne Dienst oder ohne Zugangsdaten kein Aufruf" <| fun () ->
@@ -271,7 +271,7 @@ let connectionTests =
             let probe = always pinRejected
             let block = { Kind = WrongPassword; Codes = [ "9800"; "9942" ]; RejectedAt = now }
             Expect.equal (probe.Test()) (Error (ConsorsLoginRejected block)) "abgelehnt"
-            Expect.equal probe.State (None, Some WrongPassword) "Sperre, kein „TAN nötig“"
+            Expect.equal probe.State (false, Some WrongPassword) "Sperre, kein „TAN nötig“"
             Expect.equal (probe.Test()) (Error (ConsorsLoginRejected block)) "gesperrt"
             Expect.equal (probe.Connect tan) (Error (ConsorsLoginRejected block)) "auch mit TAN"
             Expect.equal probe.Calls.Length 1 "ein Aufruf"
@@ -280,7 +280,7 @@ let connectionTests =
             let probe = working ()
             probe.Block LoginRefused |> ignore
             Expect.isOk (probe.Test()) "verbunden"
-            Expect.equal probe.State (None, None) "Sperre weg"
+            Expect.equal probe.State (false, None) "Sperre weg"
 
         testCase "Lässt sich die Sperre nicht speichern, verhindert die gemerkte Ablehnung den nächsten Aufruf" <| fun () ->
             let probe = always pinRejected
@@ -291,13 +291,13 @@ let connectionTests =
                 | other -> failtestf "9942-Ablehnung erwartet, war %A" other
             Expect.equal probe.Calls.Length 1 "ein Aufruf"
 
-        testCase "Unlesbare Zustände halten die Bank an: die Sperre wie eine 9942, „TAN nötig“ wie gesetzt" <| fun () ->
+        testCase "Unerwartete Werte halten die Bank an: die Sperre wie eine 9942, „TAN nötig“ wie gesetzt" <| fun () ->
             let blocked = working ()
             blocked.Values[loginBlockSettingKey] <- "kein json"
             Expect.equal (blocked.Test()) (Error (ConsorsLoginRejected unreadableLoginBlock)) "gesperrt"
             let waiting = working ()
             waiting.Values[tanNeededSettingKey] <- "kein json"
-            Expect.equal (waiting.Test()) (Ok (ConsorsTanNeeded unreadableTanNeededSince)) "TAN nötig"
+            Expect.equal (waiting.Test()) (Ok ConsorsTanNeeded) "TAN nötig"
             Expect.isEmpty (blocked.Calls @ waiting.Calls) "kein Aufruf"
 
         testCase "Läuft schon ein Anmeldeversuch, kommt ein zweiter ohne Aufruf zurück" <| fun () ->
@@ -325,7 +325,7 @@ let tanTests =
             Expect.equal (probe.Connect "271 828") (Ok (ConsorsConnected ([ offer ], HoldingsNotAsked))) "verbunden"
             Expect.equal (pathsOf probe) [ "/v1/accounts" ] "ein Aufruf"
             Expect.stringContains (body probe.Calls) $"\"tan\":\"{tan}\"" "mit der TAN ohne Leerzeichen"
-            Expect.equal probe.State (None, None) "TAN nicht mehr nötig"
+            Expect.equal probe.State (false, None) "TAN nicht mehr nötig"
 
         testCase "Mit gewähltem Depot holt der eine Aufruf den Bestand, die Depots kommen aus der gespeicherten Liste" <| fun () ->
             let probe = working ()
@@ -341,15 +341,15 @@ let tanTests =
             Expect.equal path "/v1/holdings" "nur der Bestand, die TAN gilt für einen Aufruf"
             Expect.stringContains request $"\"tan\":\"{tan}\",\"depotNumber\":\"{listedNumber}\"" "TAN und Depot"
             Expect.equal (probe.Recorded |> Seq.map (fun o -> o.DepotId) |> List.ofSeq) [ depot.Id ] "Bestand für dieses Depot"
-            Expect.equal probe.State (None, None) "TAN nicht mehr nötig"
+            Expect.equal probe.State (false, None) "TAN nicht mehr nötig"
 
-        testCase "Eine abgelehnte TAN lässt „TAN nötig“ mit seinem Zeitpunkt stehen, sperrt nicht und wird nicht wiederholt" <| fun () ->
+        testCase "Eine abgelehnte TAN lässt „TAN nötig“ stehen, sperrt nicht und wird nicht wiederholt" <| fun () ->
             for withDepot in [ false; true ] do
                 let probe = always tanRejected
                 if withDepot then probe.ChooseDepot() |> ignore
                 probe.MarkTanNeeded()
-                Expect.equal (probe.Connect tan) (Ok (ConsorsTanRejected earlier)) "abgelehnt"
-                Expect.equal probe.State (Some earlier, None) "TAN nötig, keine Sperre"
+                Expect.equal (probe.Connect tan) (Ok ConsorsTanRejected) "abgelehnt"
+                Expect.equal probe.State (true, None) "TAN nötig, keine Sperre"
                 Expect.equal probe.Calls.Length 1 "genau ein Aufruf"
                 Expect.isEmpty probe.Recorded "kein Bestand"
 
@@ -357,10 +357,10 @@ let tanTests =
             let answers = Collections.Concurrent.ConcurrentQueue [ tanRejected; accountsOk ]
             let probe = Probe(fun _ -> match answers.TryDequeue() with | true, answer -> answer | _ -> failtest "ein Aufruf zu viel")
             probe.MarkTanNeeded()
-            Expect.equal (probe.Connect "111111") (Ok (ConsorsTanRejected earlier)) "erste abgelehnt"
+            Expect.equal (probe.Connect "111111") (Ok ConsorsTanRejected) "erste abgelehnt"
             Expect.isOk (probe.Connect "222222") "zweite angenommen"
             Expect.equal (probe.Calls |> List.map (fun (_, b) -> b.Contains "111111", b.Contains "222222")) [ true, false; false, true ] "je Eingabe ein Aufruf"
-            Expect.equal probe.State (None, None) "TAN nicht mehr nötig"
+            Expect.equal probe.State (false, None) "TAN nicht mehr nötig"
 
         testCase "Eine abgelehnte PIN sperrt auch beim Anmelden mit TAN" <| fun () ->
             let probe = always pinRejected
@@ -369,7 +369,7 @@ let tanTests =
             | Error (ConsorsLoginRejected { Kind = WrongPassword }) -> ()
             | other -> failtestf "9942-Ablehnung erwartet, war %A" other
             Expect.equal probe.Calls.Length 1 "ein Aufruf"
-            Expect.equal probe.State (Some earlier, Some WrongPassword) "gesperrt, „TAN nötig“ bleibt bis zu neuen Zugangsdaten"
+            Expect.equal probe.State (true, Some WrongPassword) "gesperrt, „TAN nötig“ bleibt bis zu neuen Zugangsdaten"
 
         // Entscheidung nach dem Vorbild der ING (ADR 0102 Punkt 6): unklar heißt keine Sperre, keine Wiederholung.
         testCase "Ein unklarer Ausgang ändert weder „TAN nötig“ noch die Sperre" <| fun () ->
@@ -377,7 +377,7 @@ let tanTests =
                 for tanNeeded in [ false; true ] do
                     let probe = always answer
                     if tanNeeded then probe.MarkTanNeeded()
-                    let expected = (if tanNeeded then Some earlier else None), None
+                    let expected = tanNeeded, None
                     match probe.Connect tan with
                     | Error (ConsorsConnectionFailed _) -> ()
                     | other -> failtestf "%s: Fehler erwartet, war %A" name other
@@ -394,7 +394,7 @@ let tanTests =
                 probe.MarkTanNeeded()
                 Expect.equal (probe.Connect entered) (Error (ConsorsSettingsInvalid [ "Die TAN besteht aus 4 bis 9 Ziffern." ])) $"„{entered}“"
                 Expect.isEmpty probe.Calls "kein Aufruf"
-                Expect.equal probe.State (Some earlier, None) "unverändert"
+                Expect.equal probe.State (true, None) "unverändert"
             for entered in [ "1234"; "123456789" ] do
                 Expect.isOk ((working ()).Connect entered) $"{entered} geht raus"
 
@@ -406,7 +406,7 @@ let tanTests =
                 probe.ChooseDepot() |> ignore
                 probe.MarkTanNeeded()
                 Expect.equal (probe.Connect tan) (Ok (ConsorsConnected ([], HoldingsFailed problem))) name
-                Expect.equal probe.State (None, None) $"{name}: angemeldet"
+                Expect.equal probe.State (false, None) $"{name}: angemeldet"
                 Expect.isEmpty probe.Recorded $"{name}: nichts ins Kassenbuch"
 
         testCase "Nach keinem Ausgang steht die TAN in Einstellungen, Log oder Antwort, ebenso wenig Kennung und PIN" <| fun () ->
@@ -442,7 +442,7 @@ let runTests =
                 waiting.ChooseDepot() |> ignore
                 waiting.MarkTanNeeded()
                 Expect.equal (waiting.Run trigger) (BankSkipped TanNeeded) $"{trigger}: TAN nötig"
-                Expect.equal waiting.State (Some earlier, None) $"{trigger}: der Zustand bleibt"
+                Expect.equal waiting.State (true, None) $"{trigger}: der Zustand bleibt"
                 Expect.isEmpty waiting.Calls $"{trigger}: kein Aufruf"
                 for kind in [ WrongPassword; LoginRefused ] do
                     for tanNeeded in [ false; true ] do
@@ -459,7 +459,7 @@ let runTests =
             probe.ChooseDepot() |> ignore
             for trigger in [ Scheduled; Scheduled; Manual ] do
                 Expect.equal (probe.Run trigger) (BankSkipped TanNeeded) "TAN nötig, kein Problem"
-            Expect.equal probe.State (Some now, None) "Zustand, keine Sperre"
+            Expect.equal probe.State (true, None) "Zustand, keine Sperre"
             Expect.equal probe.Calls.Length 1 "ein Aufruf über drei Läufe"
             Expect.isEmpty probe.Recorded "kein Bestand"
 
@@ -485,7 +485,7 @@ let runTests =
                         Expect.equal counts emptyFetchCounts $"{name}: nichts gebucht"
                         Expect.stringStarts problem "Depotbestand nicht abgerufen: " name
                     | other -> failtestf "%s: Problem erwartet, war %A" name other
-                Expect.equal probe.State (None, None) $"{name}: kein Zustand"
+                Expect.equal probe.State (false, None) $"{name}: kein Zustand"
                 Expect.equal probe.Calls.Length 2 $"{name}: je Lauf ein Aufruf"
                 Expect.isEmpty probe.Recorded $"{name}: kein Bestand"
 

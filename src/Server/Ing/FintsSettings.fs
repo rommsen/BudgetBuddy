@@ -14,12 +14,12 @@ open Server.Ing.FintsSidecarClient
 // ============================================
 
 /// Ein gespeicherter JSON-Wert: fehlt, lesbar oder gesetzt und unlesbar.
-type Stored<'T> =
+type private Stored<'T> =
     | Absent
     | Readable of 'T
     | Unreadable
 
-let readStored (getSetting: string -> Async<string option>) (key: string) (decoder: Decoder<'T>) : Async<Stored<'T>> =
+let private readStored (getSetting: string -> Async<string option>) (key: string) (decoder: Decoder<'T>) : Async<Stored<'T>> =
     async {
         match! getSetting key with
         | None -> return Absent

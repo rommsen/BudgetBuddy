@@ -872,7 +872,7 @@ async function mockSettings(page) {
       DefaultAccountId: W("YnabAccountId", SETTINGS_GIRO), QuickAddAccountId: W("YnabAccountId", SETTINGS_CASH),
       Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
       Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false, Depots: [] },
-      Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeededSince: null, SidecarConfigured: false },
+      Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeeded: false, SidecarConfigured: false },
     })
   );
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
@@ -947,7 +947,7 @@ export const mockSettingsIng = (ing) => async (page) => {
       DefaultAccountId: null, QuickAddAccountId: null,
       Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
       Ing: ing,
-      Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeededSince: null, SidecarConfigured: false },
+      Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeeded: false, SidecarConfigured: false },
     })
   );
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>

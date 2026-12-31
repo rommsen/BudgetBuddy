@@ -27,14 +27,12 @@ let userSettingKey = "consors_fints_user"
 let pinSettingKey = "consors_fints_pin"
 /// Sperre nach Anmeldeablehnung (`encodeLoginBlock`). Fehlt der Schlüssel, ist nichts gesperrt.
 let loginBlockSettingKey = "consors_login_block"
-/// „TAN nötig“ seit diesem Zeitpunkt (`encodeTanNeeded`). Fehlt der Schlüssel, ist keine TAN nötig.
+/// „TAN nötig“ steht, solange der Schlüssel gesetzt ist. Der Wert zählt nicht, auch ein unerwarteter hält die Bank an.
 let tanNeededSettingKey = "consors_tan_needed"
 /// Die zuletzt gelieferten Depots der Consorsbank mit Depotnummer. Gegen sie löst „Depot speichern“ den Schlüssel auf.
 let knownDepotsSettingKey = "consors_known_depots"
 /// Das gewählte Depot als Kassenbuch-Depot-Id. Die Depotnummer steht in `ledger_depots`.
 let depotSettingKey = "consors_depot"
-
-let encodeTanNeeded (since: DateTime) : string = Encode.datetime (since.ToUniversalTime()) |> Encode.toString 0
 
 let encodeKnownDepots (depots: Server.Validation.ListedDepot list) : string =
     depots
@@ -86,19 +84,10 @@ let private loginBlockPortsOf (ports: ConsorsPorts) : LoginBlockPorts =
       Now = ports.Now
       LoginGate = ports.LoginGate }
 
-/// Der Zeitpunkt für einen gesetzten, aber unlesbaren Wert unter `consors_tan_needed`: er gilt als „TAN nötig“, weil BB
-/// die Bank sonst ohne Handlung von Roman fragte.
-let unreadableTanNeededSince = DateTime(0L, DateTimeKind.Utc)
-
-/// „TAN nötig“: seit wann, `None` ohne den Zustand.
-let private readTanNeededWith (log: string -> unit) (getSetting: string -> Async<string option>) : Async<DateTime option> =
+let private isTanNeededWith (getSetting: string -> Async<string option>) : Async<bool> =
     async {
-        match! readStored getSetting tanNeededSettingKey Decode.datetimeUtc with
-        | Absent -> return None
-        | Readable since -> return Some since
-        | Unreadable ->
-            log $"Consors: gespeicherter Wert {tanNeededSettingKey} ist nicht lesbar und gilt als „TAN nötig“"
-            return Some unreadableTanNeededSince
+        let! stored = getSetting tanNeededSettingKey
+        return stored.IsSome
     }
 
 let private readKnownDepotsWith log getSetting : Async<Server.Validation.ListedDepot list> =
@@ -153,7 +142,7 @@ let readConsorsViewWith
         let! userId = getSetting userSettingKey
         let! pin = getSetting pinSettingKey
         let! block = readLoginBlockWith ImportBank.Consors loginBlockSettingKey log getSetting
-        let! tanNeeded = readTanNeededWith log getSetting
+        let! tanNeeded = isTanNeededWith getSetting
         let! chosen = loadChosenDepotWith log getSetting loadDepots
         let! depot = async {
             match chosen with
@@ -168,7 +157,7 @@ let readConsorsViewWith
               HasPin = isSet pin
               Depot = depot
               LoginBlock = block
-              TanNeededSince = tanNeeded
+              TanNeeded = tanNeeded
               SidecarConfigured = sidecarConfigured }
     }
 
@@ -224,19 +213,8 @@ type private NotDelivered =
     /// Anmeldung abgelehnt, die Sperre ist gesetzt.
     | Rejected of BankLoginBlock
     /// „TAN nötig“ steht; `tanRejected`: die mitgeschickte TAN war falsch.
-    | AwaitingTanInput of since: DateTime * tanRejected: bool
+    | AwaitingTanInput of tanRejected: bool
     | Unanswered of SidecarError
-
-/// Setzt „TAN nötig“; steht der Zustand schon, bleibt sein Zeitpunkt.
-let private markTanNeeded (ports: ConsorsPorts) : Async<DateTime> =
-    async {
-        match! readTanNeededWith ports.Log ports.GetSetting with
-        | Some since -> return since
-        | None ->
-            let since = ports.Now ()
-            do! ports.SetSetting tanNeededSettingKey (encodeTanNeeded since) false
-            return since
-    }
 
 /// Zieht Sperre und „TAN nötig“ nach einem Aufruf nach. Gelang die Anmeldung, auch wenn die Bank danach den Auftrag
 /// ablehnte, gilt keines von beiden mehr. Nach einem unklaren Ausgang bleibt alles, wie es war.
@@ -251,18 +229,19 @@ let private settle
             do! liftLoginBlockWith (loginBlockPortsOf ports) access
             do! ports.DeleteSetting tanNeededSettingKey
         }
+        let markTanNeeded = ports.SetSetting tanNeededSettingKey "true" false
         match answer with
         | Ok value ->
             do! loginSucceeded
             return Ok value
         | Error TanDemanded ->
             ports.Log $"Consors: TAN nötig bei {endpoint}"
-            let! since = markTanNeeded ports
-            return Error (AwaitingTanInput (since, false))
+            do! markTanNeeded
+            return Error (AwaitingTanInput false)
         | Error (TanRejected codes) ->
             ports.Log $"Consors: TAN abgelehnt bei {endpoint}, Codes {joinCodes codes}"
-            let! since = markTanNeeded ports
-            return Error (AwaitingTanInput (since, true))
+            do! markTanNeeded
+            return Error (AwaitingTanInput true)
         | Error (ConsorsCallFailed (LoginRejectedAtDialog codes)) ->
             let! block = recordLoginRejectionWith (loginBlockPortsOf ports) access endpoint codes
             return Error (Rejected block)
@@ -305,15 +284,15 @@ let private attemptConnection
         let notConnected (reason: NotDelivered) : SettingsResult<ConsorsConnection> =
             match reason with
             | Rejected block -> Error (ConsorsLoginRejected block)
-            | AwaitingTanInput (since, true) -> Ok (ConsorsTanRejected since)
-            | AwaitingTanInput (since, false) -> Ok (ConsorsTanNeeded since)
+            | AwaitingTanInput true -> Ok ConsorsTanRejected
+            | AwaitingTanInput false -> Ok ConsorsTanNeeded
             | Unanswered error -> Error (ConsorsConnectionFailed (sidecarErrorText ImportBank.Consors error))
         let! block = loginBlockBehindGateWith (loginBlockPortsOf ports) access
-        let! tanNeeded = readTanNeededWith ports.Log ports.GetSetting
+        let! tanNeeded = isTanNeededWith ports.GetSetting
         let! credentials = readCredentialsWith ports.GetSetting
         match block, tanNeeded, tan, credentials with
         | Some ({ Kind = WrongPassword } as block), _, _, _ -> return Error (ConsorsLoginRejected block)
-        | _, Some since, None, _ -> return Ok (ConsorsTanNeeded since)
+        | _, true, None, _ -> return Ok ConsorsTanNeeded
         | _, _, _, None -> return Error (NotConfigured "Consors-Zugangsdaten")
         | _, _, _, Some { UserId = userId; Pin = pin } ->
             let! chosen =
@@ -416,13 +395,13 @@ let private fetchHoldingsInRun (ports: ConsorsPorts) (endpoint: SidecarEndpoint)
         let! credentials = readCredentialsWith ports.GetSetting
         let! chosen = loadChosenDepotWith ports.Log ports.GetSetting ports.LoadDepots
         let! block = loginBlockBehindGateWith (loginBlockPortsOf ports) access
-        let! tanNeeded = readTanNeededWith ports.Log ports.GetSetting
+        let! tanNeeded = isTanNeededWith ports.GetSetting
         match credentials, chosen, block, tanNeeded with
         | None, _, _, _
         | _, None, _, _ -> return BankSkipped NotSetUp
         | _, _, Some block, _ -> return BankSkipped (LoginBlocked (consorsLoginRejectedText block))
-        | _, _, _, Some _ -> return BankSkipped TanNeeded
-        | Some { UserId = userId; Pin = pin }, Some depot, None, None ->
+        | _, _, _, true -> return BankSkipped TanNeeded
+        | Some { UserId = userId; Pin = pin }, Some depot, None, false ->
             let! answer = fetchConsorsHoldingsWith endpoint userId pin None depot.DepotNumber
             match! settle ports access "/v1/holdings" answer with
             | Ok parts ->

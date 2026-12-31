@@ -644,8 +644,8 @@ type ConsorsSettingsView = {
     /// Das gewählte Depot, für das BB beim Abrufen den Bestand holt.
     Depot: ChosenDepot option
     LoginBlock: BankLoginBlock option
-    /// „TAN nötig“ (ADR 0126 Punkt 4): seit wann (UTC). Bis zu einer angenommenen TAN fragt BB Consors nicht an.
-    TanNeededSince: DateTime option
+    /// „TAN nötig“ (ADR 0126 Punkt 4). Bis zu einer angenommenen TAN fragt BB Consors nicht an.
+    TanNeeded: bool
     /// Falsch, wenn der Server keinen FinTS-Dienst kennt (`FINTS_SIDECAR_URL` fehlt). Dann ist Consors abgeschaltet.
     SidecarConfigured: bool
 }
@@ -665,10 +665,10 @@ type ConsorsConnection =
     /// Angemeldet: die Depots zur Auswahl ohne Depotnummer (nach einer TAN mit gewähltem Depot aus der zuletzt
     /// gelieferten Kontenliste).
     | ConsorsConnected of offered: DepotOffer list * holdings: ConsorsHoldings
-    /// „TAN nötig“ seit diesem Zeitpunkt. Stand der Zustand schon, ging kein Aufruf an die Bank.
-    | ConsorsTanNeeded of since: DateTime
+    /// „TAN nötig“. Stand der Zustand schon, ging kein Aufruf an die Bank.
+    | ConsorsTanNeeded
     /// Die Bank hat die eingegebene TAN abgelehnt. „TAN nötig“ bleibt, BB wiederholt nichts.
-    | ConsorsTanRejected of since: DateTime
+    | ConsorsTanRejected
 
 // ============================================
 // ING per FinTS (ADR 0102, banking-import-jjwms)

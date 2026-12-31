@@ -70,7 +70,7 @@ let private formWithoutSecrets : ComdirectSettings =
 
 /// Eine leere Consors-Sicht für `toSettingsView`; die echte liest `readSettingsForClient`.
 let private consorsView : ConsorsSettingsView =
-    { HasUser = false; HasPin = false; Depot = None; LoginBlock = None; TanNeededSince = None; SidecarConfigured = false }
+    { HasUser = false; HasPin = false; Depot = None; LoginBlock = None; TanNeeded = false; SidecarConfigured = false }
 
 let private settingsWithEverything : AppSettings =
     { DefaultAccountId = None
@@ -156,9 +156,9 @@ let settingsSecretsServerTests =
             let block = { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = since }
             let stopped =
                 viewOf
-                    [ Server.Consors.ConsorsDepot.tanNeededSettingKey, Server.Consors.ConsorsDepot.encodeTanNeeded since
+                    [ Server.Consors.ConsorsDepot.tanNeededSettingKey, "true"
                       Server.Consors.ConsorsDepot.loginBlockSettingKey, Server.Ing.FintsSettings.encodeLoginBlock block ]
-            Expect.equal (stopped.TanNeededSince, stopped.LoginBlock) (Some since, Some block) "beide Zustände getrennt"
+            Expect.equal (stopped.TanNeeded, stopped.LoginBlock) (true, Some block) "beide Zustände getrennt"
         }
 
         test "Die interne Sicht behält die echten Zugangsdaten für den Comdirect-Import" {
