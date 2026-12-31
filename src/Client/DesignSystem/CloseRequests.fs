@@ -113,7 +113,7 @@ let useLayer (kind: LayerKind) (isOpen: bool) (onClose: unit -> unit) : IRefValu
             else
                 if not followsViewport then
                     followsViewport <- true
-                    Viewport.onInspectorPanelChange registry.Sync
+                    Viewport.onInspectorPanelChange registry.Sync |> ignore
                 let opened = id.current
                 registry.Open { Id = opened; Kind = kind; Close = fun () -> latest.current () }
                 FsReact.createDisposable (fun () -> registry.Remove opened)),

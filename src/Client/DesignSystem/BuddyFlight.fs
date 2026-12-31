@@ -89,8 +89,8 @@ let private paint (shown: BuddyFace.Face) =
 /// Bricht ein laufendes Halten ab.
 let mutable private stopHolding : unit -> unit = ignore
 
-let private animatedNow () : bool =
-    Viewport.isInspectorPanelViewport () && not (reducedMotion ()) && (find tileTestId).IsSome
+/// Darf der Kopf den Wechsel zeigen? Wie beim Flug, nur ohne die Sperre.
+let private animatedNow () : bool = allowed (Viewport.isInspectorPanelViewport ()) (reducedMotion ()) false
 
 /// Übernimmt den nächsten Zustand: das gezeigte Gesicht steht in der Kachel und im Gerätespeicher, ein neuer Wechsel
 /// startet. Während eines Wechsels trägt die Kachel schon das neue Bild, dann bleibt sie, wie sie ist.
@@ -131,7 +131,7 @@ let private faceInFlight () : obj =
     createObj [
         "shown" ==> fun () -> BuddyFace.key face.Shown
         "wanted" ==> fun () -> face.Wanted |> Option.defaultValue face.Shown |> BuddyFace.key
-        "swap" ==> fun (name: string) -> BuddyFace.ofKey name |> Option.iter (fun next -> apply (BuddyFace.swappedInFlight next face))
+        "swap" ==> fun () -> apply (BuddyFace.swappedInFlight face)
     ]
 
 /// Lädt Zeichner und Bilder. `None`, wenn Buddy nicht fliegen kann (kein WebGL 2, Modul oder Bild nicht geladen).

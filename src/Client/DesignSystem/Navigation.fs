@@ -238,9 +238,10 @@ let private brandMarkWith (size: BrandMarkSize) (face: BuddyFace.Face) (trigger:
 /// `public/brand/`, der Browser wählt nach Pixeldichte. Es gibt drei Gesichter (design-system-de2yr): grün lächelt, gelb
 /// schaut neutral, rot ist traurig, die beiden letzten aus `buddy-kopf-gelb-1024.jpeg` und `buddy-kopf-rot-1024.jpeg`.
 ///
-/// Einzige Ausnahme (Roman, 2026-12-22, design-system-bf7ry): Im Flug (`buddyFlight`) erscheint die ganze Figur,
-/// freigestellt, als 3D-Form mit Schattierung und mit neu gestalteten Rückseiten von Kopf und Rumpf. Regeln in
-/// `standards/frontend/brand/README.md`.
+/// Zwei Ausnahmen, beide in der Bühne (`buddyFlight`): Im Flug (Roman, 2026-12-22, design-system-bf7ry) erscheint die ganze
+/// Figur, freigestellt, als 3D-Form mit Schattierung und mit neu gestalteten Rückseiten von Kopf und Rumpf. Im Wechsel des
+/// Gesichts (Roman, 2026-12-31, design-system-de2yr) wächst der freigestellte Kopf auf 120 px, Augen und Mund liegen als
+/// eigene Schichten darauf. Regeln in `standards/frontend/brand/README.md`.
 let brandMark (size: BrandMarkSize) (face: BuddyFace.Face) = brandMarkWith size face []
 
 /// Die Marke: Zeichen 30 × 30 px (`brandMark MarkSide`), „BudgetBuddy“ in der Display-Schrift 17 px, „Buddy“ im Akzent.
@@ -283,9 +284,9 @@ let private FlyingBrand (onClick: unit -> unit) =
         calm ()
         onClick ())
 
-/// Die Bühne für Buddys Flug und den Wechsel seines Gesichts (Styleguide §6): Figur, Flamme, Funken und der große Kopf über Seite, Navigation und Dialogen, unter Toast,
-/// offenem Sheet und der Rückfrage über einem Sheet. Sie nimmt keine Klicks an, ist für Screenreader verborgen und außerhalb von
-/// Flug und Wechsel unsichtbar. Der große Kopf (`buddy-wechsel`) hat ein eigenes `invisible`, sonst erschiene er im Flug mit.
+/// Die Bühne für Buddys Flug und den Wechsel seines Gesichts (Styleguide §6): Figur, Flamme, Funken und der große Kopf über
+/// Seite, Navigation und Dialogen, unter Toast, offenem Sheet und der Rückfrage über einem Sheet. Sie nimmt keine Klicks an,
+/// ist für Screenreader verborgen und außerhalb von Flug und Wechsel unsichtbar. Der große Kopf (`buddy-wechsel`) hat ein eigenes `invisible`, sonst erschiene er im Flug mit.
 /// Einmal in der Haupt-`View.fs`. Die Bilder haben erst eine Quelle, wenn das Modul mit dem Zeichner geladen ist
 /// (`BuddyFlight`).
 let buddyFlight () =
@@ -308,9 +309,9 @@ let buddyFlight () =
                 prop.className "invisible absolute top-0 left-0 w-[120px] h-[120px] will-change-transform"
                 prop.children [
                     layer "kopf" false
-                    for face in [ "gruen"; "gelb"; "rot" ] do
+                    for face in BuddyFace.all do
                         for part in [ "augen"; "mund" ] do
-                            layer $"{part}-{face}" true
+                            layer $"{part}-{BuddyFace.key face}" true
                 ]
             ]
             Html.canvas [ testId "buddy-funken"; prop.className "absolute inset-0 w-full h-full" ]

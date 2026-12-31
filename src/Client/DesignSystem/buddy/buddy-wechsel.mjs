@@ -34,7 +34,7 @@ const layer = (stage, name) => big(stage).querySelector(`[data-schicht="${name}"
 export const turn = async (stage, tile, from, to, paint) => {
   await Promise.all(Object.entries(IMAGES).map(([name, url]) => {
     const image = layer(stage, name);
-    if (!image.src) image.src = url;
+    if (!image.naturalWidth) image.src = url; // auch ein gescheitertes Bild lädt beim nächsten Wechsel neu
     return image.decode();
   }));
   const head = tile.querySelector("img"), figure = big(stage), runs = [];

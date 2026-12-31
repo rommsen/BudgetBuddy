@@ -28,8 +28,9 @@ type Msg =
     /// Die App kam in den Vordergrund, das Fenster zeigt jetzt den Kopf, oder ein neuer Monat hat begonnen: lesen, wenn der
     /// Stand alt ist.
     | Refresh of now: DateTime * today: DateTime
-    /// Eine Seite hat diesen Monat gelesen. Widerspricht er dem Status und läuft kein Lesen, liest das Gesicht nach: so folgt
-    /// es auch einer Änderung von einem anderen Gerät, und die Antwort einer Seite kann es nie auf einen älteren Stand setzen.
+    /// Eine Seite hat diesen Monat gelesen. Widerspricht er dem Status oder fehlt der noch, und läuft kein Lesen, liest das
+    /// Gesicht nach: so folgt es auch einer Änderung von einem anderen Gerät, und die Antwort einer Seite kann es nie auf einen
+    /// älteren Stand setzen.
     | MonthSeen of Shared.Budgeting.BudgetMonth
     | MonthRead of request: int * now: DateTime * Result<Shared.Budgeting.BudgetMonth, string>
 
@@ -64,20 +65,30 @@ let private stale (now: DateTime) (month: string) (model: Model) : bool =
     && (model.Month <> month
         || (not model.Reading && model.ReadAt |> Option.forall (fun at -> now - at > dataFreshness)))
 
+/// Der Monat von `today`, wenn er nicht mehr `known` ist. Für den Takt bei offener App.
+let newMonth (known: string) (today: DateTime) : string option =
+    let month = Client.BerlinDate.monthKey today
+    if month = known then None else Some month
+
 let update (ports: Ports) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
-    // Ohne Kopf gilt der Stand als alt: wird das Fenster breiter, liest `Refresh`.
+    // Ohne Kopf gilt der Stand als alt, und ein laufendes Lesen ist überholt: wird das Fenster breiter, liest `Refresh`.
     | Needed today when not (ports.HeadShown ()) ->
-        { model with Month = Client.BerlinDate.monthKey today; ReadAt = None }, Cmd.none
+        { model with
+            Month = Client.BerlinDate.monthKey today
+            ReadAt = None
+            Request = model.Request + 1
+            Reading = false },
+        Cmd.none
     | Needed today -> read ports (Client.BerlinDate.monthKey today) model
     | Refresh (now, today) ->
         let month = Client.BerlinDate.monthKey today
         if stale now month model && ports.HeadShown () then read ports month model else model, Cmd.none
     | MonthSeen seen ->
-        match model.Status with
-        | Some status when not model.Reading && seen.Month = model.Month && budgetStatus seen <> status && ports.HeadShown () ->
+        if not model.Reading && seen.Month = model.Month && model.Status <> Some (budgetStatus seen) && ports.HeadShown () then
             read ports model.Month model
-        | _ -> model, Cmd.none
+        else
+            model, Cmd.none
     | MonthRead (request, _, _) when request <> model.Request -> model, Cmd.none
     | MonthRead (_, now, Ok month) ->
         let status = budgetStatus month

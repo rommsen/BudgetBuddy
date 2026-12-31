@@ -82,7 +82,7 @@ let private walk (animated: bool) (first: State) (steps: Step list) : (Step * St
             match step with
             | Reads face -> Some (want animated face state)
             | Starts -> takeOff state
-            | Swaps when state.Activity = Flying -> state.Wanted |> Option.map (fun face -> swappedInFlight face state)
+            | Swaps when state.Activity = Flying -> Some (swappedInFlight state)
             | Ends when state.Activity <> Resting -> Some (ended animated state)
             | Swaps
             | Ends -> None
@@ -135,7 +135,7 @@ let faceTests =
         testCase "Nach einem Tausch im Flug steht das Gesicht in der Kachel, ohne zweiten Wechsel" <| fun () ->
             let flying = start (Some Green) |> takeOff |> Option.get |> want true Red
             Expect.equal (flying.Shown, flying.Activity) (Green, Flying) "bis zum Blinzeln das alte"
-            let landed = flying |> swappedInFlight Red |> ended true
+            let landed = flying |> swappedInFlight |> ended true
             Expect.equal (landed.Shown, landed.Activity) (Red, Resting) "gelandet"
             Expect.equal (ended true flying).Activity (Turning Red) "kam der Status zu spät für das Blinzeln, folgt der Wechsel"
 
@@ -148,19 +148,21 @@ let faceTests =
             for remembered in [ None; Some Green; Some Red ] do
                 for steps in sequences 5 do
                     let first = start remembered
+                    // Der Text nur im Fehlerfall: je Reihenfolge gebaut, kostete er Sekunden.
+                    let holds (ok: bool) (what: string) = if not ok then failtest $"{remembered} {steps}: {what}"
                     let states = walk true first steps
                     for (_, before), (step, after) in List.pairwise ((Ends, first) :: states) do
                         // Ein neuer Wechsel beginnt nie mitten in einem Wechsel oder Flug und nie zum gezeigten Gesicht.
                         if isTurn after && after.Activity <> before.Activity then
-                            Expect.isTrue (before.Activity = Resting || step = Ends) $"{remembered} {steps}: Wechsel in Ruhe"
-                            Expect.notEqual after.Activity (Turning after.Shown) $"{remembered} {steps}: Wechsel ändert etwas"
+                            holds (before.Activity = Resting || step = Ends) "Wechsel in Ruhe"
+                            holds (after.Activity <> Turning after.Shown) "Wechsel ändert etwas"
                         if after.Activity = Flying && before.Activity <> Flying then
-                            Expect.equal before.Activity Resting $"{remembered} {steps}: Flug aus der Ruhe"
+                            holds (before.Activity = Resting) "Flug aus der Ruhe"
                         if step <> Swaps && before.Known && isTurn before && step <> Ends then
-                            Expect.equal after.Shown before.Shown $"{remembered} {steps}: im Wechsel bleibt der Stand bis zum Ende"
+                            holds (after.Shown = before.Shown) "im Wechsel bleibt der Stand bis zum Ende"
                     let last = states |> List.tryLast |> Option.map snd |> Option.defaultValue first |> settled
                     let expected = lastRead steps |> Option.orElse remembered |> Option.defaultValue Green
-                    Expect.equal last.Shown expected $"{remembered} {steps}: letzter Status"
+                    holds (last.Shown = expected) $"letzter Status {expected}, gezeigt {last.Shown}"
 
         testCase "Das gemerkte Gesicht liest sich zurück, Unbekanntes zählt wie der erste Besuch" <| fun () ->
             for face in [ Green; Yellow; Red ] do
@@ -204,6 +206,26 @@ let private answer (probe: Probe) (now: DateTime) (result: Result<BudgetMonth, s
     let next, cmd = BudgetFace.update (portsOf probe) (BudgetFace.MonthRead (model.Request, now, result)) model
     cmd |> List.iter (fun effect -> effect ignore)
     next
+
+type private ReadStep =
+    /// BB ändert das Budget, der Status auf dem Server ist danach ein anderer.
+    | Changes
+    /// Das älteste laufende Lesen antwortet mit dem Stand von seinem Start.
+    | Answers
+    /// Das älteste laufende Lesen scheitert.
+    | Fails
+    /// Eine Seite zeigt den Stand des Servers.
+    | Sees
+    /// Das Fenster wird schmal.
+    | Narrows
+    /// Das Fenster wird breit.
+    | Widens
+
+let rec private readSequences (length: int) : ReadStep list list =
+    if length = 0 then [ [] ]
+    else
+        [ for rest in readSequences (length - 1) do
+              for step in [ Changes; Answers; Fails; Sees; Narrows; Widens ] -> step :: rest ]
 
 let private send (probe: Probe) (msg: BudgetFace.Msg) (model: BudgetFace.Model) = BudgetFace.update (portsOf probe) msg model |> fst
 
@@ -281,6 +303,55 @@ let readTests =
             let reading = send probe (BudgetFace.Needed dec31) read
             Expect.isFalse (reads (red december) reading) "es liest schon"
             Expect.isFalse (reads (red december) BudgetFace.init) "vor dem ersten Lesen"
+            let failed = send probe (BudgetFace.Needed dec31) BudgetFace.init |> answer probe (noon dec31) (Error "Netz")
+            Expect.isTrue (reads (green december) failed) "das eigene Lesen scheiterte bisher, die Seite kommt durch"
+
+        testCase "Bei offener App beginnt ein neuer Monat genau einmal" <| fun () ->
+            Expect.isNone (BudgetFace.newMonth december dec31) "am letzten Tag noch nicht"
+            Expect.equal (BudgetFace.newMonth december jan1) (Some january) "am ersten Tag"
+            Expect.isNone (BudgetFace.newMonth january jan1) "danach nicht wieder"
+
+        // Doktrin Punkt 20. Verhindert (Review 2026-12-31): Eine Änderung bei schmalem Fenster ließ ein laufendes Lesen gültig,
+        // dessen alte Antwort galt danach zwei Minuten als frisch. Das Orakel ist der Status auf dem Server.
+        testCase "In jeder Reihenfolge von Änderung, Antwort und Fensterbreite zeigt das Gesicht am Ende den Stand des Servers" <| fun () ->
+            for steps in readSequences 5 do
+                let probe = probe ()
+                let mutable model = BudgetFace.init
+                let mutable server = [ green december; yellow december; red december ]
+                let mutable underway : (int * BudgetMonth) list = []
+                let send msg =
+                    let next, cmd = BudgetFace.update (portsOf probe) msg model
+                    model <- next
+                    if not (List.isEmpty cmd) then underway <- underway @ [ next.Request, List.head server ]
+                let answer (failed: bool) =
+                    match underway with
+                    | [] -> ()
+                    | (request, read) :: rest ->
+                        underway <- rest
+                        let result = if failed then Error "Netz" else Ok read
+                        let next, cmd = BudgetFace.update (portsOf probe) (BudgetFace.MonthRead (request, noon dec31, result)) model
+                        model <- next
+                        cmd |> List.iter (fun effect -> effect ignore)
+                let refresh () = send (BudgetFace.Refresh (noon dec31, dec31))
+                send (BudgetFace.Needed dec31)
+                for step in steps do
+                    match step with
+                    | Changes ->
+                        server <- List.tail server @ [ List.head server ]
+                        send (BudgetFace.Needed dec31)
+                    | Answers -> answer false
+                    | Fails -> answer true
+                    | Sees -> send (BudgetFace.MonthSeen (List.head server))
+                    | Narrows -> probe.Head <- false
+                    | Widens ->
+                        probe.Head <- true
+                        refresh ()
+                probe.Head <- true
+                refresh ()
+                while not (List.isEmpty underway) do answer false
+                let expected = BudgetFace.faceOf (budgetStatus (List.head server))
+                // Der Text nur im Fehlerfall: je Reihenfolge gebaut, kostete er Sekunden.
+                if Seq.tryLast probe.Shown <> Some expected then failtest $"{steps}: {Seq.tryLast probe.Shown} statt {expected}"
     ]
 
 // ============================================
@@ -358,6 +429,15 @@ let rootTests =
                         Expect.equal (timesAsked (State.BudgetMsg msg) (RootModelFixture.rootModel page)) 1 $"{page}: {msg}"
                     for msg in refusals do
                         Expect.equal (timesAsked (State.BudgetMsg msg) (RootModelFixture.rootModel page)) 0 $"{page}: {msg}"
+
+        testCase "Name, Reihenfolge, Ausblenden der Leiste und das Zeigen des Abrufs lesen nicht neu" <| fun () ->
+            for page in pages do
+                for msg in
+                    [ State.BudgetMsg (Components.Budget.Types.CategoryAdminMsg (Components.Budget.Categories.GroupSaved ("Alltag", Ok id)))
+                      State.BudgetMsg (Components.Budget.Types.CategoryAdminMsg (Components.Budget.Categories.OrderSaved (id, Ok ())))
+                      State.BudgetMsg (Components.Budget.Types.MonthStartHideAnswered (Ok ()))
+                      State.FetchMsg Components.Fetch.Types.ResultShown ] do
+                    Expect.equal (timesAsked msg (RootModelFixture.rootModel page)) 0 $"{page}: {msg}"
 
         testCase "Jede Antwort der Budget-Seite ist eingeordnet" <| fun () ->
             let sent = budgetAnswers |> List.collect (fun (_, writes, _) -> writes)

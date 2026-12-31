@@ -243,7 +243,7 @@ export const prepare = (stage) => (warm ??= (async () => {
 // wenn Buddy gelandet, der letzte Funke verloschen und die Kachel wieder ruhig ist; danach läuft kein requestAnimationFrame mehr. Hat die
 // Grafikkarte die Fläche inzwischen verworfen, fliegt er nicht (false). Bei einem Fehler im Flug verschwindet die Bühne,
 // der Kopf steht wieder in der Kachel, und das Promise wird abgelehnt.
-// `face` ist Buddys Gesicht ("gruen", "gelb", "rot"): `shown()` das gezeigte, `wanted()` das zum Budgetstatus, `swap(name)`
+// `face` ist Buddys Gesicht ("gruen", "gelb", "rot"): `shown()` das gezeigte, `wanted()` das zum Budgetstatus, `swap()`
 // meldet den Tausch im Flug (design-system-de2yr).
 export const fly = (stage, tile, name, face) => new Promise((done, fail) => {
   if (view3d.lost()) { done(false); return; }
@@ -273,7 +273,7 @@ export const fly = (stage, tile, name, face) => new Promise((done, fail) => {
     if (!turnAt && face.shown() !== face.wanted()) { turnAt = now; swapped = false; }
     if (!turnAt) return p;
     const u = (now - turnAt) / 300, shut = 1 - 0.95 * Math.sin(Math.PI * Math.min(1, u));
-    if (u >= 0.5 && !swapped) { swapped = true; face.swap(face.wanted()); }
+    if (u >= 0.5 && !swapped) { swapped = true; face.swap(); }
     if (u >= 1) turnAt = 0;
     p.lidL *= shut; p.lidR *= shut; p.mouthX *= 0.3 + 0.7 * shut;
     return p;

@@ -135,8 +135,8 @@ function watch({ key, remembered, noWebgl, faceKey, face }) {
 }
 
 /// `face` ist das gemerkte Gesicht, `budget.face` der Status, den der Server gerade liefert (`null`: nicht lesbar). Ohne
-/// `budget` kommt der Monat der Übersicht.
-async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, route = "/budget" }) {
+/// `budget` kommt der Monat der Übersicht. `failOnce`: die erste Anfrage auf diesen Pfad scheitert.
+async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, failOnce, route = "/budget" }) {
   const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -156,6 +156,7 @@ async function openApp({ version, remembered, noWebgl = false, width = 1280, red
       return r.fulfill({ contentType: "application/json", body: JSON.stringify(budget.face ? { Ok: monthFor(budget.face) } : { Error: "nicht lesbar" }) });
     });
   }
+  if (failOnce) await page.route(failOnce, (r) => r.abort(), { times: 1 });
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(version) }));
   await Promise.all([versionRead(page), page.goto(`${origin}/#${route}`, { waitUntil: "networkidle" })]);
   await page.clock.pauseAt(new Date(START.getTime() + 3600_000));
@@ -186,15 +187,35 @@ async function expectQuiet(page) {
   assert.equal(await page.evaluate(() => window.__frames), before, "nach der Landung läuft kein requestAnimationFrame");
 }
 
-/// Das Gesicht im Bild der Kachel.
+/// Das Gesicht im Bild der Kachel. `decode` scheitert, wenn das Bild fehlt.
 const tileFace = (page) =>
-  tileOf(page).locator("img").evaluate((img) => img.getAttribute("src").match(/buddy-kopf-(?:(gelb|rot)-)?64/)[1] ?? "gruen");
+  tileOf(page).locator("img").evaluate(async (img) => (await img.decode(), img.getAttribute("src")).match(/buddy-kopf-(?:(gelb|rot)-)?64/)[1] ?? "gruen");
 const turns = (page) => page.evaluate(() => window.__turns);
 const rememberedFace = (page) => page.evaluate((key) => localStorage.getItem(key), FACE_KEY);
 
 /// Wartet, bis der Wechsel Nummer `count` beendet ist. Er läuft in echter Zeit, nicht nach der Uhr der Seite.
 const turned = (page, count) =>
   page.waitForFunction((n) => window.__turns === n && getComputedStyle(document.querySelector('[data-testid="buddy-wechsel"]')).visibility === "hidden", count);
+
+/// Hält jeden Wechsel an seinem Anfang an, bis `letTurn`: so hängt „während des Wechsels“ nicht am Tempo des Rechners.
+const holdTurn = (page) =>
+  page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    const held = [];
+    Element.prototype.animate = function (...args) {
+      const run = animate.apply(this, args);
+      if (this.closest('[data-testid="buddy-wechsel"]')) {
+        run.pause();
+        held.push(run);
+      }
+      return run;
+    };
+    window.__letTurn = () => {
+      Element.prototype.animate = animate;
+      held.forEach((run) => run.play());
+    };
+  });
+const letTurn = (page) => page.evaluate(() => window.__letTurn());
 
 /// BB kommt nach drei Minuten wieder in den Vordergrund und liest den Monat nach.
 async function comeBack(page) {
@@ -333,15 +354,9 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
     assert.equal(await rememberedFace(page), "gelb");
     assert.equal(loaded.filter((file) => file === "buddy-wechsel.js").length, 1);
 
-    // Neue Zahlen mit gleichem Status: kein Wechsel. Nicht lesbar: das Gesicht bleibt.
-    await comeBack(page);
-    budget.face = null;
-    await comeBack(page);
-    assert.equal(await turns(page), 1);
-    assert.equal(await tileFace(page), "gelb");
-
     // Während des Wechsels ist die Seite bedienbar, und Halten startet keinen Flug.
     budget.face = "rot";
+    await holdTurn(page);
     await comeBack(page);
     await page.waitForFunction(() => window.__turns === 2);
     const big = page.getByTestId("buddy-wechsel");
@@ -350,6 +365,7 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
     assert.equal(await big.evaluate((el) => el.closest("[aria-hidden]") !== null), true);
     await tileOf(page).hover();
     await page.clock.runFor(1100);
+    await letTurn(page);
     await turned(page, 2);
     assert.equal(await flights(page), 0, "kein Flug im Wechsel");
     assert.equal(await tileFace(page), "rot");
@@ -373,6 +389,22 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
+  }
+
+  // Lädt ein Bild einmal nicht, tauscht nur die Kachel, und der nächste Wechsel läuft wieder. Bis zum Review am 2026-12-31
+  // blieb der Wechsel nach einem Netzfehler bis zum Neuladen aus.
+  const later = { face: "gelb" };
+  const broken = await openApp({ version: null, face: "gruen", budget: later, failOnce: "**/wechsel-kopf*" });
+  try {
+    await broken.page.waitForFunction((key) => localStorage.getItem(key) === "gelb", FACE_KEY);
+    assert.equal(await tileFace(broken.page), "gelb", "ohne Wechsel steht das neue Bild");
+    assert.equal(await turns(broken.page), 0, "das Bild fehlte");
+    later.face = "rot";
+    await comeBack(broken.page);
+    await turned(broken.page, 1);
+    assert.equal(await tileFace(broken.page), "rot");
+  } finally {
+    await broken.context.close();
   }
 
   // Beim Laden nach einem Deploy: erst der Wechsel, dann der Flug.

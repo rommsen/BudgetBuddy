@@ -64,16 +64,19 @@ let private budgetFaceSubscription (_model: State.Model) : Elmish.Sub<State.Msg>
         [ "budget-face" ],
         fun dispatch ->
             let refresh () = dispatch (State.BudgetFaceMsg (BudgetFace.Refresh (System.DateTime.Now, Client.BerlinDate.today ())))
-            Client.DesignSystem.Viewport.onInspectorPanelChange refresh
+            let stopWatching = Client.DesignSystem.Viewport.onInspectorPanelChange refresh
             let mutable month = Client.BerlinDate.monthKey (Client.BerlinDate.today ())
             let tick () =
-                let current = Client.BerlinDate.monthKey (Client.BerlinDate.today ())
-                if current <> month then
+                match BudgetFace.newMonth month (Client.BerlinDate.today ()) with
+                | Some current ->
                     month <- current
                     refresh ()
+                | None -> ()
             let timer = window.setInterval (tick, 60000)
             { new System.IDisposable with
-                member _.Dispose() = window.clearInterval timer }
+                member _.Dispose() =
+                    window.clearInterval timer
+                    stopWatching () }
     ]
 
 // Wechselt ein anderer Tab den Nutzer dieses Geräts, lädt dieser neu (infrastructure-hndrc).

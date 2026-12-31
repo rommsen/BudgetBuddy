@@ -15,7 +15,9 @@ let key (face: Face) : string =
     | Yellow -> "gelb"
     | Red -> "rot"
 
-let ofKey (text: string) : Face option = [ Green; Yellow; Red ] |> List.tryFind (fun face -> key face = text)
+let all = [ Green; Yellow; Red ]
+
+let ofKey (text: string) : Face option = all |> List.tryFind (fun face -> key face = text)
 
 /// Die Bilder der Kachel mit 64 und 128 px (`npm run brand:icons`).
 let tileImages (face: Face) : string * string =
@@ -68,5 +70,5 @@ let ended (animated: bool) (state: State) : State =
 let takeOff (state: State) : State option =
     if state.Activity = Resting then Some { state with Activity = Flying } else None
 
-/// Buddy hat im Flug bei geschlossenen Augen das Gesicht getauscht.
-let swappedInFlight (face: Face) (state: State) : State = { state with Shown = face; Known = true }
+/// Buddy hat im Flug bei geschlossenen Augen auf das gewünschte Gesicht getauscht.
+let swappedInFlight (state: State) : State = settle false state
