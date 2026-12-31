@@ -10,7 +10,7 @@ import app
 from bank import BankDialogFailed, BankTimeout, BankUnreachable
 from contract import AccountsResult, Balance, Feedback, HoldingsResult, StatementsResult
 from tests.helpers import (
-    DIALOG_OK, MT535_PART_1, MT535_PART_2, OTHER_DEPOT, REJECTED_9942, TEST_DEPOT, TEST_IBAN, TEST_PIN, TEST_USER,
+    DIALOG_OK, MT535_PART_1, MT535_PART_2, OTHER_DEPOT, REJECTED_9942, TEST_DEPOT, TEST_IBAN, TEST_PIN, TEST_TAN, TEST_USER,
     FakeBank, FakeFactory, RunningSidecar, accounts_body, b64decode, camt_document, holdings_body, load_contract,
     statements_body,
 )
@@ -23,7 +23,7 @@ class AccountsTests(unittest.TestCase):
             status, body, _ = sidecar.post("/v1/accounts", accounts_body())
         self.assertEqual(status, 200)
         self.assertEqual(body, load_contract("accounts-ok.json"))
-        self.assertEqual(factory.bank.calls, [("accounts", TEST_USER, TEST_PIN)])
+        self.assertEqual(factory.bank.calls, [("accounts", TEST_USER, TEST_PIN, None)])
 
 
 class StatementsTests(unittest.TestCase):
@@ -79,7 +79,7 @@ class HoldingsTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body, load_contract("holdings-ok.json"))
         self.assertEqual([b64decode(part) for part in body["parts"]], [MT535_PART_1, MT535_PART_2])
-        self.assertEqual(factory.bank.calls, [("holdings", TEST_USER, TEST_PIN, TEST_DEPOT)])
+        self.assertEqual(factory.bank.calls, [("holdings", TEST_USER, TEST_PIN, TEST_DEPOT, None)])
 
     def test_unknown_depot_matches_contract(self):
         fake = FakeBank(holdings_result=HoldingsResult(dialog=DIALOG_OK, order=(), depot_found=False))
@@ -87,7 +87,7 @@ class HoldingsTests(unittest.TestCase):
             status, body, _ = sidecar.post("/v1/holdings", holdings_body(depotNumber=OTHER_DEPOT))
         self.assertEqual(status, 200)
         self.assertEqual(body, load_contract("holdings-depot-unbekannt.json"))
-        self.assertEqual(fake.calls, [("holdings", TEST_USER, TEST_PIN, OTHER_DEPOT)])
+        self.assertEqual(fake.calls, [("holdings", TEST_USER, TEST_PIN, OTHER_DEPOT, None)])
 
     def test_rejected_hkwpd_matches_contract_as_rejection_not_unknown_depot(self):
         # `depotFound` ist `false` wie beim unbekannten Depot; die 9210 in `order` macht es zur Ablehnung.
@@ -249,7 +249,8 @@ class InvalidRequestTests(unittest.TestCase):
 class BankTargetTests(unittest.TestCase):
     def test_url_or_blz_fields_in_the_request_are_rejected(self):
         extras = ({"url": "https://boese.example/fints"}, {"blz": "12345678"}, {"server": "https://x.example"})
-        for path, make_body in (("/v1/statements", statements_body), ("/v1/holdings", holdings_body)):
+        for path, make_body in (("/v1/statements", statements_body), ("/v1/holdings", holdings_body),
+                                ("/v1/accounts", lambda **extra: accounts_body(bank="consors", **extra))):
             for extra in extras:
                 with self.subTest(path=path, extra=list(extra)):
                     self._assert_rejected(path, make_body(**extra))
@@ -263,16 +264,34 @@ class BankTargetTests(unittest.TestCase):
         self.assertNotIn("boese", text)
         self.assertEqual(factory.calls, [])
 
-    def test_factory_always_gets_the_ing_constants(self):
+    def test_the_factory_gets_the_bank_of_the_request_and_statements_always_the_ing(self):
         factory = FakeFactory()
         with RunningSidecar(factory) as sidecar:
             sidecar.post("/v1/accounts", accounts_body())
-            sidecar.post("/v1/statements", statements_body())
             sidecar.post("/v1/holdings", holdings_body())
-        self.assertEqual(
-            factory.calls,
-            [{"url": "https://fints.ing.de/fints/", "blz": "50010517", "product_id": "TESTPRODUKT0815XYZ"}] * 3,
-        )
+            sidecar.post("/v1/statements", statements_body())
+            sidecar.post("/v1/accounts", accounts_body(bank="consors"))
+            sidecar.post("/v1/holdings", holdings_body(bank="consors"))
+        self.assertEqual([call["bank"] for call in factory.calls], ["ing", "ing", "ing", "consors", "consors"])
+        self.assertEqual({call["product_id"] for call in factory.calls}, {"TESTPRODUKT0815XYZ"})
+
+    def test_an_unknown_or_missing_bank_never_reaches_a_bank(self):
+        for path, make_body in (("/v1/accounts", accounts_body), ("/v1/holdings", holdings_body)):
+            for bank, problem in ((None, "bank-missing"), ("dkb", "bank-unknown")):
+                with self.subTest(path=path, bank=bank):
+                    factory = FakeFactory()
+                    with RunningSidecar(factory) as sidecar:
+                        status, response, _ = sidecar.post(path, make_body(bank=bank))
+                    self.assertEqual((status, response["problems"]), (400, [problem]))
+                    self.assertEqual(factory.calls, [])
+
+    def test_the_tan_reaches_the_bank(self):
+        factory = FakeFactory()
+        with RunningSidecar(factory) as sidecar:
+            sidecar.post("/v1/accounts", accounts_body(bank="consors", tan=TEST_TAN))
+            sidecar.post("/v1/holdings", holdings_body(bank="consors", tan=TEST_TAN))
+        self.assertEqual(factory.bank.calls, [("accounts", TEST_USER, TEST_PIN, TEST_TAN),
+                                              ("holdings", TEST_USER, TEST_PIN, TEST_DEPOT, TEST_TAN)])
 
 
 class ConcurrencyTests(unittest.TestCase):
@@ -302,11 +321,11 @@ class ConcurrencyTests(unittest.TestCase):
         class HoldingBank(FakeBank):
             """Der erste Aufruf hält die Bank fest, bis der Test ihn freigibt."""
 
-            def accounts(self, user_id, pin):
+            def accounts(self, user_id, pin, tan=None):
                 entered.append(1)
                 (first_entered if len(entered) == 1 else second_entered).set()
                 release.wait(10)
-                return super().accounts(user_id, pin)
+                return super().accounts(user_id, pin, tan)
 
         fake = HoldingBank()
         with RunningSidecar(FakeFactory(fake)) as sidecar:

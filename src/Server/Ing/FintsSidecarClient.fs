@@ -2,7 +2,8 @@
 /// `fints-sidecar/README.md` und `fints-sidecar/contract/`; die Decoder hier werden an genau diesen Dateien geprüft
 /// (`src/Tests/FintsSidecarContractTests.fs`). Das Urteil über die Rückmeldungen der Bank fällt hier, nicht im Dienst.
 ///
-/// Jeder Aufruf ist ein Anmeldeversuch bei der ING. Nichts hier wiederholt einen Aufruf. Fehler tragen nur Codes und
+/// Alle Aufrufe hier gehen an die ING. Der Dienst kennt dazu die Consorsbank (ADR 0126), BB fragt sie erst mit
+/// banking-import-khyrs an. Jeder Aufruf ist ein Anmeldeversuch bei der ING. Nichts hier wiederholt einen Aufruf. Fehler tragen nur Codes und
 /// feste Sätze, nie Rumpf, Kennung, PIN oder IBAN.
 module Server.Ing.FintsSidecarClient
 
@@ -306,10 +307,17 @@ let private post (endpoint: SidecarEndpoint) (path: string) (body: string) (judg
         | :? AggregateException as ex when (ex.InnerException :? HttpRequestException) -> return Error SidecarUnreachable
     }
 
+/// Der Schlüssel der ING im Vertrag, Pflicht bei der Kontenliste und beim Depotbestand. Umsätze gibt es nur bei der ING,
+/// dort nimmt der Dienst das Feld nicht an.
+let private ingBank = "bank", Encode.string "ing"
+
 /// Die Kontenliste der ING (`POST /v1/accounts`). Ein Anmeldeversuch.
 let fetchAccountsWith (endpoint: SidecarEndpoint) (userId: string) (pin: string) : Async<Result<IngListedAccount list, SidecarError>> =
     let body =
-        Encode.object [ "userId", Encode.string (Server.Validation.normalizeIngUserId userId); "pin", Encode.string pin ]
+        Encode.object [
+            ingBank
+            "userId", Encode.string (Server.Validation.normalizeIngUserId userId)
+            "pin", Encode.string pin ]
         |> Encode.toString 0
     post endpoint "v1/accounts" body judgeAccounts
 
@@ -343,6 +351,7 @@ let fetchHoldingsWith
     : Async<Result<byte[] list, SidecarError>> =
     let body =
         Encode.object [
+            ingBank
             "userId", Encode.string (Server.Validation.normalizeIngUserId userId)
             "pin", Encode.string pin
             "depotNumber", Encode.string depotNumber ]

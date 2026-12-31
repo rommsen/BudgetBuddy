@@ -33,12 +33,12 @@ const OLD_COMPOSE = "name: budgetbuddy\n# alter Stand im Stack\n";
 /// und ob dort schon die neue `compose.yaml` aus `build/` liegt.
 /// `started`: was `docker inspect` als StartedAt je Container meldet.
 /// `probe`: Exit-Code des Stellvertreters für `docker exec ... <fall>` je Fall der
-/// Probe (direkt, fremd, ing); Vorgabe: (a) und (b) scheitern, (c) klappt.
+/// Probe (direkt, fremd, ing, consors); Vorgabe: (a) und (b) scheitern, (c) und (d) klappen.
 function run({
   failBuildOf = null,
   health = {},
   started = {},
-  probe = { direkt: 3, fremd: 3, ing: 0 },
+  probe = { direkt: 3, fremd: 3, ing: 0, consors: 0 },
   timeout = "0",
   interval = "0",
 } = {}) {
@@ -235,7 +235,7 @@ test("die Egress-Probe läuft im Sidecar erst nach der letzten Health-Abfrage", 
 // Die Fälle der Probe selbst prüft fints-egress-probe.test.mjs; hier nur, dass ihr
 // Exit 1 den Deploy rot macht.
 test("schlägt die Egress-Probe fehl, endet der Deploy mit Exit 1", () => {
-  const r = run({ health: healthy, probe: { direkt: 0, fremd: 3, ing: 0 } });
+  const r = run({ health: healthy, probe: { direkt: 0, fremd: 3, ing: 0, consors: 0 } });
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /ohne Proxy https:\/\/example\.org/);
   assert.doesNotMatch(r.out, /Deploy erfolgreich/);

@@ -34,12 +34,13 @@
 #
 # Egress des Sidecars (infrastructure-wn83c, ADR 0102 Punkt 2, Nachtrag 2026-12-04):
 # `fints` ist `internal: true`, wer nur darin hängt, hat keine Route nach außen. Die
-# App hat ihren Weg nach außen über `default`. Der Sidecar erreicht die ING nur über
+# App hat ihren Weg nach außen über `default`. Der Sidecar erreicht die Banken nur über
 # `budgetbuddy-fints-egress` (fints-egress/, tinyproxy): Er findet ihn über
-# `HTTPS_PROXY`, der Proxy lässt nur CONNECT zu `fints.ing.de:443` durch und lehnt
-# alles andere ab, auch einfaches HTTP. TLS bleibt Ende zu Ende zwischen Sidecar und
-# ING. Der Proxy hängt in `fints` und im eigenen Netz `fints-egress` (normales
-# Bridge-Netz, nur für ihn), nie in `default`, damit `bb-bot` ihn nicht erreicht.
+# `HTTPS_PROXY`, der Proxy lässt nur CONNECT zu `fints.ing.de:443` und
+# `brokerage-hbci.consorsbank.de:443` (ADR 0126) durch und lehnt alles andere ab, auch
+# einfaches HTTP. TLS bleibt Ende zu Ende zwischen Sidecar und Bank. Der Proxy hängt
+# in `fints` und im eigenen Netz `fints-egress` (normales Bridge-Netz, nur für ihn),
+# nie in `default`, damit `bb-bot` ihn nicht erreicht.
 # scripts/fints-egress-probe.sh prüft das nach jedem Deploy im laufenden Stack.
 name: budgetbuddy
 
@@ -90,12 +91,12 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       - FINTS_PRODUCT_ID=${FINTS_PRODUCT_ID:-}
-      # Einziger Weg nach außen, nur zu fints.ing.de:443 (Netz fints ist internal)
+      # Einziger Weg nach außen, nur zu den zwei Banken aus fints-egress/filter (Netz fints ist internal)
       - HTTPS_PROXY=http://budgetbuddy-fints-egress:8888
       - NO_PROXY=localhost,127.0.0.1
 
-  # Egress-Proxy des Sidecars (fints-egress/). Lässt nur CONNECT zu fints.ing.de:443
-  # durch. Kein Port nach außen, nicht im Netz default.
+  # Egress-Proxy des Sidecars (fints-egress/). Lässt nur CONNECT zu fints.ing.de:443 und
+  # brokerage-hbci.consorsbank.de:443 durch. Kein Port nach außen, nicht im Netz default.
   budgetbuddy-fints-egress:
     image: budgetbuddy-fints-egress:latest
     container_name: budgetbuddy-fints-egress

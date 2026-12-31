@@ -30,7 +30,7 @@ set -euo pipefail
 #   3. wartet, bis budgetbuddy-app, budgetbuddy-fints und budgetbuddy-fints-egress
 #      `healthy` melden. Sonst Exit 1 mit dem Hinweis auf `docker logs`.
 #   4. ruft scripts/fints-egress-probe.sh: erreicht der Sidecar ein anderes Ziel als
-#      fints.ing.de:443, Exit 1.
+#      fints.ing.de:443 und brokerage-hbci.consorsbank.de:443, Exit 1.
 #
 # Die Produktnummer FINTS_PRODUCT_ID steht in der .env des Stack-Verzeichnisses
 # (nie im Repo). Fehlt sie, läuft der Stack, nur budgetbuddy-fints bleibt

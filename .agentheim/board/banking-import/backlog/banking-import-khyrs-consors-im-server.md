@@ -38,3 +38,11 @@ Einstellungen, Endpoints und Abruflauf für Consors nach ADR 0126 Punkte 3 bis 7
 ## Notes
 `IngSettings` und `IngImport` sind auf die ING zugeschnitten (Konten, Stichtage, CAMT). Für Consors ein eigenes schmales Modul, geteilt wird nur, was gleich ist
 (Sperre, Anmelde-Gate, Ablegen des Bestands).
+
+**Aus banking-import-x8aj9 (Sidecar, Vertrag in `fints-sidecar/README.md`, „TAN bei Consors“):**
+- `tanRequired` ohne 9xxx bei `stage` `tan`: TAN nötig. Mit 9xxx dort: TAN abgelehnt. Ohne `tanRequired` und 9xxx bei `sync`, `init` oder `tan`: Anmeldung abgelehnt.
+  `loginRejectionCodes` kennt die Stufe `tan` noch nicht.
+- Das Consors-Depot kommt mit `iban` `null`, `judgeAccounts` verlangt eine IBAN. Consors braucht einen eigenen Leser.
+- Antwortet die Bank auf HKWPD selbst mit 0030, kommt `depotFound` `true` mit null Teilen und 0030 in `order` (nie beobachtet, bei der ING ebenso). BB darf das nicht als
+  leeren Bestand ins Kassenbuch schreiben.
+- Die TAN muss 4 bis 9 Ziffern haben, sonst 400. BB prüft das vor dem Aufruf mit einem eigenen Satz.

@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 18:15 -- Task verified and completed: banking-import-x8aj9 - "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
+
+**Type:** Work / Task completion
+**Task:** banking-import-x8aj9 - "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
+**Summary:** FinTS-Sidecar kennt die Consorsbank als zweite Bank für Kontenliste und Depotbestand, mit TAN beim Login ohne offenen Dialog, der Egress-Proxy lässt genau die Hosts der zwei Banken durch
+**Duration:** 43m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 34
+**Tests added:** 36
+**ADRs written:** none
+
+---
+
+## 2026-12-31 18:11 -- Verification failed: banking-import-x8aj9 - FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress
+
+**Type:** Work / Verification failure
+**Task:** banking-import-x8aj9 - FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress
+**Iteration:** 1 of 3
+**Reasons:** Test gegen Rumpftext im Fehler prüfte nach der Umbenennung zweier Sätze nichts mehr, eine 9xxx auf das Ende der Synchronisierung zählte bei Consors als abgelehnter Login
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor im Worktree behoben (CLAUDE.md, „Wann was läuft“), Verifier prüft die geänderten Stellen
+
+---
+
 ## 2026-12-31 17:32 -- Batch started: [banking-import-x8aj9]
 
 **Type:** Work / Batch start

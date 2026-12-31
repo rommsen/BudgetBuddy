@@ -1,0 +1,72 @@
+{
+  "dialog": [
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen.",
+      "stage": "sync"
+    },
+    {
+      "code": "3920",
+      "text": "Zugelassene Verfahren",
+      "stage": "sync"
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet.",
+      "stage": "end"
+    },
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen.",
+      "stage": "init"
+    },
+    {
+      "code": "0030",
+      "text": "Bitte die TAN aus der App eingeben.",
+      "stage": "init"
+    },
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen.",
+      "stage": "tan"
+    },
+    {
+      "code": "0020",
+      "text": "Angemeldet.",
+      "stage": "tan"
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet.",
+      "stage": "end"
+    }
+  ],
+  "order": [],
+  "accounts": [
+    {
+      "iban": "DE02120300000000202051",
+      "accountNumber": "0000202051",
+      "productName": "Verrechnungskonto",
+      "operations": [
+        "HKKAZ",
+        "HKSAL"
+      ]
+    },
+    {
+      "iban": null,
+      "accountNumber": "9900012345",
+      "productName": "Depot",
+      "operations": [
+        "HKWPD"
+      ]
+    },
+    {
+      "iban": null,
+      "accountNumber": "9900054321",
+      "productName": "Tagesgeld",
+      "operations": [
+        "HKSAL"
+      ]
+    }
+  ]
+}

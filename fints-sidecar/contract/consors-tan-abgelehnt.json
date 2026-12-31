@@ -1,0 +1,46 @@
+{
+  "dialog": [
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen.",
+      "stage": "sync"
+    },
+    {
+      "code": "3920",
+      "text": "Zugelassene Verfahren",
+      "stage": "sync"
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet.",
+      "stage": "end"
+    },
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen.",
+      "stage": "init"
+    },
+    {
+      "code": "0030",
+      "text": "Bitte die TAN aus der App eingeben.",
+      "stage": "init"
+    },
+    {
+      "code": "9050",
+      "text": "Nachricht teilweise fehlerhaft.",
+      "stage": "tan"
+    },
+    {
+      "code": "9941",
+      "text": "Die TAN ist falsch.",
+      "stage": "tan"
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet.",
+      "stage": "end"
+    }
+  ],
+  "order": [],
+  "tanRequired": true
+}

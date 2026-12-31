@@ -1,9 +1,10 @@
 // scripts/fints-egress-config.test.mjs
 //
-// Wächter für infrastructure-wn83c (ADR 0102 Punkt 2, Nachtrag 2026-12-04): Der
-// Egress-Proxy des FinTS-Sidecars (fints-egress/, tinyproxy) lässt genau den Host
-// `fints.ing.de` auf genau Port 443 durch, alles andere lehnt er ab. Das prüft kein
-// Laufzeittest, weil der Gate keinen Proxy startet und die ING nie aufruft; deshalb
+// Wächter für infrastructure-wn83c (ADR 0102 Punkt 2, Nachtrag 2026-12-04) und ADR
+// 0126 Punkt 8: Der Egress-Proxy des FinTS-Sidecars (fints-egress/, tinyproxy) lässt
+// genau die zwei Hosts der Banken (ING und Consorsbank) auf genau Port 443 durch, alles
+// andere lehnt er ab. Das prüft kein Laufzeittest, weil das Gate keinen Proxy startet
+// und keine Bank aufruft; deshalb
 // ein Strukturtest über `fints-egress/tinyproxy.conf` und `fints-egress/filter` mit
 // Gegenbeweis (Test-Doktrin Punkt 7).
 //
@@ -57,7 +58,7 @@ const REQUIRED = [
   ["FilterDefaultDeny", "Yes"],
 ];
 
-const ALLOWED_TARGET = "fints.ing.de:443";
+const ALLOWED_TARGETS = ["fints.ing.de:443", "brokerage-hbci.consorsbank.de:443"];
 // Was der Proxy als Ziel sieht und ablehnen muss.
 const DENIED_TARGETS = [
   "fints.ing.de.evil.com:443",
@@ -73,6 +74,11 @@ const DENIED_TARGETS = [
   "http://fints.ing.de:443/fints/",
   "example.org:443",
   "www.ing.de:443",
+  "brokerage-hbci.consorsbank.de.evil.com:443",
+  "xbrokerage-hbci.consorsbank.de:443",
+  "brokerage-hbci.consorsbank.de:80",
+  "http://brokerage-hbci.consorsbank.de/hbci",
+  "www.consorsbank.de:443",
 ];
 const SAFE_PATTERN = /^\^(?:[A-Za-z0-9:-]|\\\.)+\$$/;
 
@@ -111,19 +117,23 @@ export function egressViolations(conf, filter) {
       problems.push(`Muster ${p} ist nicht verankert oder enthält Zeichen außerhalb von Buchstaben, Ziffern, -, :, \\.`);
       continue;
     }
+    // Ein sicheres Muster enthält nur wörtliche Zeichen, trifft also genau dieses eine Ziel.
+    const target = p.slice(1, -1).replaceAll("\\.", ".");
+    if (!ALLOWED_TARGETS.includes(target)) problems.push(`Muster ${p} lässt ${target} durch`);
     const re = new RegExp(p, flags);
-    for (const target of DENIED_TARGETS)
-      if (re.test(target)) problems.push(`Muster ${p} lässt ${target} durch`);
+    for (const denied of DENIED_TARGETS)
+      if (re.test(denied)) problems.push(`Muster ${p} lässt ${denied} durch`);
   }
-  if (!patterns.some((p) => SAFE_PATTERN.test(p) && new RegExp(p, flags).test(ALLOWED_TARGET)))
-    problems.push(`kein Muster lässt ${ALLOWED_TARGET} durch`);
+  for (const target of ALLOWED_TARGETS)
+    if (!patterns.some((p) => SAFE_PATTERN.test(p) && new RegExp(p, flags).test(target)))
+      problems.push(`kein Muster lässt ${target} durch`);
   return problems;
 }
 
 const CONF = read("tinyproxy.conf");
 const FILTER = read("filter");
 
-test("die echte Proxy-Konfiguration lässt nur fints.ing.de:443 durch", () => {
+test("die echte Proxy-Konfiguration lässt genau die ING und die Consorsbank durch", () => {
   assert.deepEqual(egressViolations(CONF, FILTER), []);
 });
 
@@ -163,19 +173,31 @@ test("Gegenbeweis: ein unverankertes oder zu weites Muster wird gemeldet", () =>
     "^fints\\.ing\\.de$",
     "^(x)?fints\\.ing\\.de:443$",
   ]) {
-    const problems = egressViolations(CONF, `${pattern}\n`);
+    // Neben beiden richtigen Mustern, sonst meldete schon das fehlende Ziel.
+    const problems = egressViolations(CONF, `${FILTER}${pattern}\n`);
     assert.ok(problems.length > 0, `nicht erkannt: ${pattern}`);
   }
 });
 
-test("Gegenbeweis: ein zweites Muster für ein anderes Ziel wird gemeldet", () => {
-  const problems = egressViolations(CONF, `${FILTER}^example\\.org:443$\n`);
-  assert.ok(problems.some((p) => p.includes("lässt example.org:443 durch")));
+test("Gegenbeweis: ein drittes Muster für ein anderes Ziel wird gemeldet", () => {
+  // example.net steht nicht in DENIED_TARGETS: jedes Ziel außer den beiden Banken zählt.
+  for (const [pattern, target] of [
+    ["^example\\.org:443$", "example.org:443"],
+    ["^example\\.net:443$", "example.net:443"],
+  ]) {
+    const problems = egressViolations(CONF, `${FILTER}${pattern}\n`);
+    assert.ok(problems.some((p) => p.includes(`lässt ${target} durch`)), `nicht erkannt: ${pattern}`);
+  }
 });
 
-test("Gegenbeweis: ein leerer Filter oder einer ohne fints.ing.de:443 wird gemeldet", () => {
+test("Gegenbeweis: ein leerer Filter oder einer, dem eine der beiden Banken fehlt, wird gemeldet", () => {
   assert.ok(egressViolations(CONF, "# leer\n").some((p) => p.includes("kein Muster")));
-  assert.ok(egressViolations(CONF, "^fints\\.ing\\.de:8443$\n").some((p) => p.includes("kein Muster lässt")));
+  const lines = FILTER.split("\n").filter((l) => l !== "");
+  for (const target of ALLOWED_TARGETS) {
+    const without = lines.filter((l) => l.replaceAll("\\.", ".") !== `^${target}$`);
+    assert.equal(without.length, lines.length - 1, `Filter enthält ${target} nicht genau einmal`);
+    assert.deepEqual(egressViolations(CONF, `${without.join("\n")}\n`), [`kein Muster lässt ${target} durch`]);
+  }
 });
 
 test("Gegenbeweis: Default allow, Filter nur auf Hosts oder andere Ports werden gemeldet", () => {

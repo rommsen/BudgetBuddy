@@ -1,11 +1,12 @@
-"""HTTP-Rahmen des FinTS-Sidecars (ADR 0102 Punkt 2).
+"""HTTP-Rahmen des FinTS-Sidecars (ADR 0102 Punkt 2, ADR 0126).
 
 Standardbibliothek statt Web-Framework. `ThreadingHTTPServer`, damit `/health` antwortet, während ein langer Abruf
 läuft; die Bankaufrufe selbst laufen hinter einer Sperre nacheinander.
 
-`build_server` bekommt eine Fabrik `bank_factory(url=..., blz=..., product_id=...)`, die eine Bank mit `accounts`,
-`statements` und `holdings` liefert. Die Produktion setzt `bank.make_ing_bank` ein, Tests eine Fake-Bank. URL und BLZ kommen immer aus
-den Konstanten in `bank.py`, nie aus der Anfrage.
+`build_server` bekommt eine Fabrik `bank_factory(bank=..., product_id=...)`, die zu einem Schlüssel aus dem Vertrag
+(`ing` oder `consors`) eine Bank mit `accounts` und `holdings` liefert, die ING dazu mit `statements`. Die Produktion
+setzt `make_bank` ein, Tests eine Fake-Bank. URL, BLZ und Verfahren stehen je Bank in `bank.py` und `consors.py` und
+kommen nie aus der Anfrage.
 """
 
 import json
@@ -17,7 +18,8 @@ from urllib.parse import urlsplit
 
 import contract
 import logsetup
-from bank import ING_BLZ, ING_URL, BankDialogFailed, BankTimeout, BankUnreachable, make_ing_bank
+from bank import BankDialogFailed, BankTimeout, BankUnreachable, make_ing_bank
+from consors import ConsorsBank
 
 MAX_BODY_BYTES = 16 * 1024
 DEFAULT_PORT = 8080
@@ -34,14 +36,17 @@ def read_product_id(environ) -> str | None:
     return value or None
 
 
+def make_bank(bank: str, product_id: str):
+    return ConsorsBank(product_id) if bank == contract.BANK_CONSORS else make_ing_bank(product_id)
+
+
 def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", port: int = DEFAULT_PORT):
-    """Baut den Server. Das Bankziel ist fest (`ING_URL`, `ING_BLZ`), es gibt keinen Parameter dafür."""
+    """Baut den Server. Das Bankziel steht je Bank fest, es gibt keinen Parameter dafür."""
     bank_lock = threading.Lock()
 
-    def call_bank(operation):
+    def call_bank(bank_key, operation):
         with bank_lock:
-            bank = bank_factory(url=ING_URL, blz=ING_BLZ, product_id=product_id)
-            return operation(bank)
+            return operation(bank_factory(bank=bank_key, product_id=product_id))
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "fints-sidecar"
@@ -133,23 +138,29 @@ def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", po
             self._finish(started, status, response, codes=codes, counts=counts)
 
         def _accounts(self, request: contract.AccountsRequest):
-            result = call_bank(lambda bank: bank.accounts(request.user_id, request.pin))
+            result = call_bank(
+                request.bank, lambda bank: bank.accounts(request.user_id, request.pin, request.tan)
+            )
             return 200, contract.accounts_response(result), contract.feedback_codes(result), {
                 "accounts": len(result.accounts)
             }
 
         def _statements(self, request: contract.StatementsRequest):
             result = call_bank(
+                contract.BANK_ING,
                 lambda bank: bank.statements(
                     request.user_id, request.pin, request.iban, request.date_from, request.date_to
-                )
+                ),
             )
             return 200, contract.statements_response(result), contract.feedback_codes(result), {
                 "documents": len(result.documents)
             }
 
         def _holdings(self, request: contract.HoldingsRequest):
-            result = call_bank(lambda bank: bank.holdings(request.user_id, request.pin, request.depot_number))
+            result = call_bank(
+                request.bank,
+                lambda bank: bank.holdings(request.user_id, request.pin, request.depot_number, request.tan),
+            )
             return 200, contract.holdings_response(result), contract.feedback_codes(result), {
                 "parts": len(result.parts)
             }
@@ -169,7 +180,7 @@ def main() -> None:
     product_id = read_product_id(os.environ)
     if product_id is None:
         logsetup.log_product_id_missing()
-    server = build_server(product_id, make_ing_bank)
+    server = build_server(product_id, make_bank)
     server.serve_forever()
 
 

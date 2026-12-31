@@ -231,12 +231,14 @@ let secretTests =
     testList "ING: keine Zugangsdaten an den Client und in Meldungen" [
         test "Ablehnung und 502 tragen weder PIN noch Rumpf des Dienstes" {
             let marker = "rumpf-marker-des-dienstes"
-            for status, body in
-                [ HttpStatusCode.OK, (contract "login-rejected-9942.json").Replace("Log-in fehlgeschlagen", marker)
-                  HttpStatusCode.OK, (contract "login-rejected-9xxx.json").Replace("erfundener Testtext", marker)
-                  HttpStatusCode.BadGateway, (contract "error-502.json").Replace("Die ING ist nicht erreichbar.", marker)
-                  HttpStatusCode.BadGateway, (contract "error-502-timeout.json").Replace("Die ING hat nicht", marker)
-                  HttpStatusCode.BadGateway, (contract "error-502-dialog.json").Replace("Der Bankdialog", marker) ] do
+            for status, file, sentence in
+                [ HttpStatusCode.OK, "login-rejected-9942.json", "Log-in fehlgeschlagen"
+                  HttpStatusCode.OK, "login-rejected-9xxx.json", "erfundener Testtext"
+                  HttpStatusCode.BadGateway, "error-502.json", "Die Bank ist nicht erreichbar."
+                  HttpStatusCode.BadGateway, "error-502-timeout.json", "Die Bank hat nicht"
+                  HttpStatusCode.BadGateway, "error-502-dialog.json", "Der Bankdialog" ] do
+                let body = (contract file).Replace(sentence, marker)
+                Expect.stringContains body marker $"Der Satz '{sentence}' steht in {file}, sonst prüft der Fall nichts"
                 let probe = probeOn credentialsStored (new FakeSidecar(status, body))
                 let result = testIngConnectionWith probe.Ports |> run
                 Expect.isError result "Fehler"

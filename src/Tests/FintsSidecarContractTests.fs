@@ -9,6 +9,7 @@ open System.IO
 open System.Net
 open System.Net.Http
 open Expecto
+open Thoth.Json.Net
 open Shared.Domain
 open Server.Ing.FintsSidecarClient
 open Server.Ing.Mt535
@@ -44,6 +45,11 @@ let private judgedByHoldings : (string * int * Result<byte[] list, SidecarError>
       "holdings-login-rejected.json", 200, Error (LoginRejectedAtDialog [ "9800"; "9942" ])
       "holdings-timeout.json", 502, Error IngTimeout ]
 
+/// Antworten der Consorsbank (banking-import-x8aj9, ADR 0126). BB fragt Consors erst mit banking-import-khyrs an. Bis
+/// dahin darf keiner der beiden Leser eine solche Antwort für eine leere Kontenliste oder ein unbekanntes Depot halten.
+let private consorsAnswers =
+    [ "consors-accounts-ok.json"; "consors-tan-noetig.json"; "consors-tan-abgelehnt.json" ]
+
 let private camtOf (name: string) =
     match judgeStatements 200 (contract name) with
     | Ok { Documents = [ document ] } -> Text.Encoding.UTF8.GetString document
@@ -67,7 +73,8 @@ let private handledFiles =
         "statements-ok.json"; "statements-3010-mit-daten.json"; "statements-mit-saldo.json"; "login-rejected-9xxx.json"
         "health-ok.json"; "health-503.json"
         yield! judgedByHoldings |> List.map (fun (name, _, _) -> name)
-        "holdings-ok.json" ]
+        "holdings-ok.json"
+        yield! consorsAnswers ]
 
 /// Ein Handler, der jede Anfrage mit `status` und `body` beantwortet und sie festhält.
 type private FakeSidecar(status: HttpStatusCode, body: string) =
@@ -104,6 +111,30 @@ let contractTests =
             test $"Depotbestand: {name} mit HTTP {status} wird richtig eingeordnet" {
                 Expect.equal (judgeHoldings status (contract name)) expected name
             }
+
+        for name in consorsAnswers do
+            test $"Consors: {name} gilt den Lesern der ING als unlesbar, nie als Erfolg" {
+                let unreadable = IngResponseInvalid (200, None)
+                Expect.equal (judgeAccounts 200 (contract name)) (Error unreadable) "Kontenliste"
+                Expect.equal (judgeHoldings 200 (contract name)) (Error unreadable) "Depotbestand"
+            }
+
+        test "Consors: TAN nötig, TAN abgelehnt, PIN abgelehnt und Erfolg sind am Vertrag zu unterscheiden" {
+            // Die Felder, an denen banking-import-khyrs urteilt: `tanRequired`, die 9xxx je Stufe und die Daten.
+            let feedback = Decode.map2 (fun code stage -> code, stage) (Decode.field "code" Decode.string) (Decode.field "stage" Decode.string)
+            let read (name: string) =
+                let decoder =
+                    Decode.object (fun get ->
+                        get.Optional.Field "tanRequired" Decode.bool,
+                        get.Required.Field "dialog" (Decode.list feedback)
+                        |> List.filter (fun (code, stage) -> code.StartsWith "9" && stage <> "end"),
+                        get.Optional.Field "accounts" (Decode.list Decode.value) |> Option.map List.length)
+                Expect.wantOk (Decode.fromString decoder (contract name)) name
+            Expect.equal (read "consors-tan-noetig.json") (Some true, [], None) "TAN nötig"
+            Expect.equal (read "consors-tan-abgelehnt.json") (Some true, [ "9050", "tan"; "9941", "tan" ], None) "TAN abgelehnt"
+            Expect.equal (read "login-rejected-9942.json") (None, [ "9800", "sync"; "9942", "sync" ], Some 0) "PIN abgelehnt"
+            Expect.equal (read "consors-accounts-ok.json") (None, [], Some 3) "Erfolg"
+        }
 
         test "Depotbestand: zwei MT535-Teile ergeben die Positionen beider Teile mit Stichtag und Gesamtwert" {
             let parts = Expect.wantOk (judgeHoldings 200 (contract "holdings-ok.json")) "Teile"
@@ -293,7 +324,16 @@ let requestTests =
             Expect.isOk result "Konten"
             let path, body = Seq.exactlyOne fake.Requests
             Expect.equal path "/v1/accounts" "Pfad"
-            Expect.equal body """{"userId":"kennung-1","pin":" pin mit leerzeichen "}""" "Rumpf"
+            Expect.equal body """{"bank":"ing","userId":"kennung-1","pin":" pin mit leerzeichen "}""" "Rumpf"
+        }
+
+        test "Der Depotabruf schickt die Bank, die Kennung und die Depotnummer an /v1/holdings" {
+            let fake = new FakeSidecar(HttpStatusCode.OK, contract "holdings-ok.json")
+            let result = fetchHoldingsWith (endpointOn fake) " kennung-1 " "pin-12345" "9900012345" |> Async.RunSynchronously
+            Expect.isOk result "Bestand"
+            let path, body = Seq.exactlyOne fake.Requests
+            Expect.equal path "/v1/holdings" "Pfad"
+            Expect.equal body """{"bank":"ing","userId":"kennung-1","pin":"pin-12345","depotNumber":"9900012345"}""" "Rumpf"
         }
 
         test "Der Umsatzabruf schickt die IBAN großgeschrieben ohne Leerzeichen und die Tage als ISO-Datum" {

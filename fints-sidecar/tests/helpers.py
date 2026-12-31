@@ -19,6 +19,7 @@ CONTRACT_DIR = os.path.join(os.path.dirname(HERE), "contract")
 
 TEST_USER = "testkennung-4711"
 TEST_PIN = "Test?Pin+4:2'@x"
+TEST_TAN = "70815429"
 TEST_PRODUCT_ID = "TESTPRODUKT0815XYZ"
 TEST_IBAN = "DE02120300000000202051"
 SECOND_IBAN = "DE02100100109307118603"
@@ -103,28 +104,28 @@ class FakeBank:
         if self.error is not None:
             raise self.error
 
-    def accounts(self, user_id, pin):
-        self._login(("accounts", user_id, pin))
+    def accounts(self, user_id, pin, tan=None):
+        self._login(("accounts", user_id, pin, tan))
         return self.accounts_result
 
     def statements(self, user_id, pin, iban, date_from, date_to):
         self._login(("statements", user_id, pin, iban, date_from, date_to))
         return self.statements_result
 
-    def holdings(self, user_id, pin, depot_number):
-        self._login(("holdings", user_id, pin, depot_number))
+    def holdings(self, user_id, pin, depot_number, tan=None):
+        self._login(("holdings", user_id, pin, depot_number, tan))
         return self.holdings_result
 
 
 class FakeFactory:
-    """Fabrik wie `bank.make_ing_bank`, merkt sich URL, BLZ und Produktnummer jedes Aufrufs."""
+    """Fabrik wie `app.make_bank`, merkt sich Bank und Produktnummer jedes Aufrufs."""
 
     def __init__(self, bank: FakeBank | None = None):
         self.bank = bank or FakeBank()
         self.calls = []
 
-    def __call__(self, url, blz, product_id):
-        self.calls.append({"url": url, "blz": blz, "product_id": product_id})
+    def __call__(self, bank, product_id):
+        self.calls.append({"bank": bank, "product_id": product_id})
         return self.bank
 
 
@@ -186,7 +187,7 @@ class RunningSidecar:
 
 
 def accounts_body(**overrides):
-    body = {"userId": TEST_USER, "pin": TEST_PIN}
+    body = {"bank": "ing", "userId": TEST_USER, "pin": TEST_PIN}
     body.update(overrides)
     return body
 
@@ -198,7 +199,7 @@ def statements_body(**overrides):
 
 
 def holdings_body(**overrides):
-    body = {"userId": TEST_USER, "pin": TEST_PIN, "depotNumber": TEST_DEPOT}
+    body = {"bank": "ing", "userId": TEST_USER, "pin": TEST_PIN, "depotNumber": TEST_DEPOT}
     body.update(overrides)
     return body
 

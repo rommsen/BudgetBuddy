@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes --no-d
 
 # Tests laufen beim Bauen; ein roter Test bricht docker build ab. Ohne Netz, damit kein Test eine echte Bank erreicht.
 FROM base AS test
-COPY app.py bank.py contract.py logsetup.py ./
+COPY app.py bank.py consors.py contract.py logsetup.py ./
 COPY contract/ ./contract/
 COPY tests/ ./tests/
 USER fints
@@ -21,7 +21,7 @@ RUN --network=none python -m unittest discover -s tests -t . -v \
 # Laufzeit ohne Tests. Die Kopie der Marke zwingt BuildKit, auch hier die Teststufe zu bauen.
 FROM base AS runtime
 COPY --from=test /tmp/tests-passed /app/.tests-passed
-COPY app.py bank.py contract.py logsetup.py ./
+COPY app.py bank.py consors.py contract.py logsetup.py ./
 USER fints
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

@@ -128,6 +128,8 @@ class StubClient:
     def __enter__(self):
         error = self.scenario.get("enter_error")
         self.recorder.record(self.scenario.get("init", INIT_OK), internal_send=True, stage="sync")
+        if "sync_end" in self.scenario:
+            self.recorder.record(self.scenario["sync_end"], internal_send=True, stage="end")
         if error is not None:
             raise error
         return self
@@ -424,6 +426,14 @@ class HoldingsTests(unittest.TestCase):
                 self.assertIn("parts=2", line)
                 for secret in (TEST_ISIN, TEST_DEPOT, TEST_PIN, TEST_USER):
                     self.assertNotIn(secret, line)
+
+    def test_a_rejected_end_of_the_synchronisation_does_not_cost_the_collected_parts(self):
+        # Abgelehnt ist nur das Ende eines anderen Dialogs. Ohne die Teile läse BB „Depot nicht gefunden“.
+        rejected = FakeMessage(hirmg=[response("9800", "Dialog abgebrochen, erfundener Testtext.")])
+        with self.assertLogs(LOGGER_NAME, level="WARNING"):
+            result = fetch_holdings(sync_end=rejected, wpd_error=UnicodeDecodeError("utf-8", MT535_PART_1, 0, 1, "invalid"))
+        self.assertTrue(result.depot_found)
+        self.assertEqual(result.parts, (MT535_PART_1, MT535_PART_2))
 
     def test_a_missing_part_is_no_holdings(self):
         # Nach dem ersten Teil steht noch ein Aufsetzpunkt aus; ein Fehler dann heißt, dass ein Teil fehlt.

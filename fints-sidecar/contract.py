@@ -1,4 +1,4 @@
-"""Vertrag zwischen BudgetBuddy und dem FinTS-Sidecar (ADR 0102 Punkt 2), rein und ohne Ein- und Ausgabe.
+"""Vertrag zwischen BudgetBuddy und dem FinTS-Sidecar (ADR 0102 Punkt 2, ADR 0126), rein und ohne Ein- und Ausgabe.
 
 Hier wird eine Anfrage geprüft und eine Antwort gebaut. Die Beispieldateien unter `contract/` zeigen jede Antwortform
 (jeder Fehlercode und beide Formen von `/health`); die Tests vergleichen jede Datei mit einer erzeugten Antwort.
@@ -6,9 +6,9 @@ BudgetBuddy prüft seine Decoder an denselben Dateien.
 
 Rückmeldungen der Bank gehen als Liste aus Code und Text zurück, getrennt nach Ebene:
 - `dialog`: Rückmeldungen auf die Nachrichten des Dialogs selbst, jede mit `stage`: `sync` (Aufbau mit
-  Synchronisierung, damit beginnt jeder Aufruf), `init` (Aufbau des Arbeitsdialogs), `end` (Dialogende). Eine 9xxx
-  bei `sync` oder `init` ist eine abgelehnte Anmeldung. Eine 9xxx nur bei `end` lehnt das Dialogende ab; die Daten
-  davor gehen dann mit zurück.
+  Synchronisierung, damit beginnt jeder Aufruf), `init` (Aufbau des Arbeitsdialogs), `tan` (Antwort auf die TAN, nur
+  Consors), `end` (Dialogende). Eine 9xxx bei `sync` oder `init` ist eine abgelehnte Anmeldung. Eine 9xxx nur bei
+  `end` lehnt das Dialogende ab; die Daten davor gehen dann mit zurück.
 - `order`: Rückmeldungen auf die Nachrichten mit Geschäftsvorfällen (Konten, Umsätze), etwa 3010 und 3997, ohne `stage`.
   Die Rückmeldungen auf den Saldoabruf (HKSAL) stehen nicht darin: eine Ablehnung des Saldos lehnt die Umsätze nicht ab.
 
@@ -22,6 +22,11 @@ oder den Abruf vor dem Dialogende ablehnt (wie `accountFound` bei `/v1/statement
 Blick in die Rückmeldungen: eine 9xxx in `order` (etwa 9210 auf HKWPD) oder bei `sync`/`init` in `dialog` ist eine
 Ablehnung, kein unbekanntes Depot.
 
+`/v1/accounts` und `/v1/holdings` tragen `bank` (`ing` oder `consors`), bei Consors optional `tan`. Umsätze gibt es nur
+bei der ING, `/v1/statements` hat deshalb kein Feld `bank`. Fehlt der Bank noch eine TAN, trägt die Antwort
+`tanRequired` (immer `true`) und keine Datenfelder; steht daneben eine 9xxx bei `tan`, hat die Bank die mitgeschickte TAN
+abgelehnt. Ohne `tanRequired` ist eine 9xxx bei `sync`, `init` oder `tan` eine abgelehnte Anmeldung.
+
 Ein Fehlerrumpf trägt nur einen Code, einen festen Satz und Codes, nie Werte aus der Anfrage oder Text einer Ausnahme.
 """
 
@@ -31,6 +36,10 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
+BANK_ING = "ing"
+BANK_CONSORS = "consors"
+BANKS = (BANK_ING, BANK_CONSORS)
+
 PIN_MIN_LENGTH = 5
 PIN_MAX_LENGTH = 64
 USER_MAX_LENGTH = 64
@@ -38,15 +47,18 @@ USER_MAX_LENGTH = 64
 IBAN_PATTERN = re.compile(r"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$")
 # Kontonummer im FinTS-Sinn (Account2/Account3, höchstens 30 Zeichen).
 DEPOT_NUMBER_PATTERN = re.compile(r"^[A-Za-z0-9]{1,30}$")
+# Die Consorsbank-App zeigt eine Zahl. Die Länge steht nicht in den Bankparametern, 9 Stellen erlaubt ihr anderes
+# Verfahren (900) höchstens.
+TAN_PATTERN = re.compile(r"[0-9]{4,9}")
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
-ACCOUNTS_FIELDS = frozenset({"userId", "pin"})
+ACCOUNTS_FIELDS = frozenset({"bank", "userId", "pin"})
 STATEMENTS_FIELDS = frozenset({"userId", "pin", "iban", "from", "to"})
-HOLDINGS_FIELDS = frozenset({"userId", "pin", "depotNumber"})
+HOLDINGS_FIELDS = frozenset({"bank", "userId", "pin", "depotNumber"})
 
 MESSAGE_INVALID_REQUEST = "Ungültige Anfrage."
-MESSAGE_BANK_UNREACHABLE = "Die ING ist nicht erreichbar."
-MESSAGE_BANK_TIMEOUT = "Die ING hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar."
+MESSAGE_BANK_UNREACHABLE = "Die Bank ist nicht erreichbar."
+MESSAGE_BANK_TIMEOUT = "Die Bank hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar."
 MESSAGE_BANK_DIALOG_FAILED = "Der Bankdialog ist fehlgeschlagen."
 MESSAGE_PRODUCT_ID_MISSING = "Produktnummer fehlt."
 MESSAGE_NOT_FOUND = "Unbekannter Pfad."
@@ -74,9 +86,12 @@ class Account:
 
 @dataclass(frozen=True)
 class AccountsResult:
+    """`tan_required`: der Bank fehlt für die Anmeldung noch eine TAN, oder sie hat die mitgeschickte abgelehnt."""
+
     dialog: tuple[Feedback, ...]
     order: tuple[Feedback, ...]
     accounts: tuple[Account, ...] = ()
+    tan_required: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,18 +114,24 @@ class StatementsResult:
 
 @dataclass(frozen=True)
 class HoldingsResult:
-    """Depotbestand aus HKWPD: je HIWPD-Segment ein MT535-Teil, unverändert, über alle Aufsetzpunkte gesammelt."""
+    """Depotbestand aus HKWPD: je HIWPD-Segment ein MT535-Teil, unverändert, über alle Aufsetzpunkte gesammelt.
+
+    `tan_required` wie bei `AccountsResult`.
+    """
 
     dialog: tuple[Feedback, ...]
     order: tuple[Feedback, ...]
     depot_found: bool = False
     parts: tuple[bytes, ...] = ()
+    tan_required: bool = False
 
 
 @dataclass(frozen=True)
 class AccountsRequest:
+    bank: str
     user_id: str
     pin: str
+    tan: str | None = None
 
 
 @dataclass(frozen=True)
@@ -124,9 +145,11 @@ class StatementsRequest:
 
 @dataclass(frozen=True)
 class HoldingsRequest:
+    bank: str
     user_id: str
     pin: str
     depot_number: str
+    tan: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +183,20 @@ def _check_unknown_fields(body: dict, allowed: frozenset, problems: list[str]) -
         problems.append("unknown-field")
 
 
+def _check_bank(body: dict, fields: frozenset, problems: list[str]) -> None:
+    """Prüft `bank` und `tan` samt den unbekannten Feldern: `tan` kennt nur Consors, bei der ING ist sie unbekannt."""
+    bank = body.get("bank")
+    _check_unknown_fields(body, fields | {"tan"} if bank == BANK_CONSORS else fields, problems)
+    if bank is None or bank == "":
+        problems.append("bank-missing")
+    elif bank not in BANKS:
+        problems.append("bank-unknown")
+    if bank == BANK_CONSORS:
+        tan = body.get("tan")
+        if tan is not None and (not isinstance(tan, str) or not TAN_PATTERN.fullmatch(tan)):
+            problems.append("tan-invalid")
+
+
 def _parse_date(value, name: str, problems: list[str]) -> datetime.date | None:
     if value is None or value == "":
         problems.append(f"{name}-missing")
@@ -178,11 +215,11 @@ def parse_accounts_request(body) -> AccountsRequest | Invalid:
     if not isinstance(body, dict):
         return Invalid(("body-not-object",))
     problems: list[str] = []
-    _check_unknown_fields(body, ACCOUNTS_FIELDS, problems)
+    _check_bank(body, ACCOUNTS_FIELDS, problems)
     _check_credentials(body, problems)
     if problems:
         return Invalid(tuple(problems))
-    return AccountsRequest(user_id=body["userId"], pin=body["pin"])
+    return AccountsRequest(bank=body["bank"], user_id=body["userId"], pin=body["pin"], tan=body.get("tan"))
 
 
 def parse_statements_request(body) -> StatementsRequest | Invalid:
@@ -214,7 +251,7 @@ def parse_holdings_request(body) -> HoldingsRequest | Invalid:
     if not isinstance(body, dict):
         return Invalid(("body-not-object",))
     problems: list[str] = []
-    _check_unknown_fields(body, HOLDINGS_FIELDS, problems)
+    _check_bank(body, HOLDINGS_FIELDS, problems)
     _check_credentials(body, problems)
 
     depot_number = body.get("depotNumber")
@@ -225,7 +262,9 @@ def parse_holdings_request(body) -> HoldingsRequest | Invalid:
 
     if problems:
         return Invalid(tuple(problems))
-    return HoldingsRequest(user_id=body["userId"], pin=body["pin"], depot_number=depot_number)
+    return HoldingsRequest(
+        bank=body["bank"], user_id=body["userId"], pin=body["pin"], depot_number=depot_number, tan=body.get("tan")
+    )
 
 
 def _feedback_list(items) -> list[dict]:
@@ -236,7 +275,14 @@ def _dialog_list(items) -> list[dict]:
     return [{"code": item.code, "text": item.text, "stage": item.stage} for item in items]
 
 
+def _tan_required_response(result) -> dict:
+    """Ohne Datenfelder, damit niemand die Antwort für eine leere Kontenliste oder ein unbekanntes Depot hält."""
+    return {"dialog": _dialog_list(result.dialog), "order": _feedback_list(result.order), "tanRequired": True}
+
+
 def accounts_response(result: AccountsResult) -> dict:
+    if result.tan_required:
+        return _tan_required_response(result)
     return {
         "dialog": _dialog_list(result.dialog),
         "order": _feedback_list(result.order),
@@ -270,6 +316,8 @@ def statements_response(result: StatementsResult) -> dict:
 
 
 def holdings_response(result: HoldingsResult) -> dict:
+    if result.tan_required:
+        return _tan_required_response(result)
     return {
         "dialog": _dialog_list(result.dialog),
         "order": _feedback_list(result.order),

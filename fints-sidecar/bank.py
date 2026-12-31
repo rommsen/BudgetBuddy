@@ -1,6 +1,6 @@
-"""Dünner Adapter auf python-fints (ADR 0102 Punkt 1 und 2).
+"""Dünner Adapter auf python-fints (ADR 0102 Punkt 1 und 2): die ING und was sie mit der Consorsbank (`consors.py`) teilt.
 
-Das Bankziel steht hier als Konstante und kommt nie aus einer Anfrage. Ein Aufruf ist ein FinTS-Dialog und genau ein
+Das Bankziel steht je Bank als Konstante und kommt nie aus einer Anfrage. Ein Aufruf ist ein FinTS-Dialog und genau ein
 Anmeldeversuch: python-fints sperrt die PIN nach einer Ablehnung selbst (`Password.block`), und dieser Adapter
 wiederholt nichts.
 
@@ -45,15 +45,16 @@ REQUEST_TIMEOUT = (CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS)
 
 STAGE_INIT = "init"
 STAGE_SYNC = "sync"
+STAGE_TAN = "tan"
 STAGE_END = "end"
 
 
 class BankUnreachable(Exception):
-    """Die ING war nicht erreichbar. Trägt bewusst keinen Text."""
+    """Die Bank war nicht erreichbar. Trägt bewusst keinen Text."""
 
 
 class BankTimeout(Exception):
-    """Die ING hat nach dem Senden nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist offen.
+    """Die Bank hat nach dem Senden nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist offen.
 
     Trägt bewusst keinen Text.
     """
@@ -72,6 +73,7 @@ def dialog_stage(sent_message) -> str:
 
     `sync`: Dialogaufbau mit Synchronisierung (HKSYN). Der Sidecar speichert keine Kundensystem-ID, deshalb beginnt
     jeder Aufruf damit, und eine abgelehnte Anmeldung kommt bei der ING meist hier an. `end`: Dialogende (HKEND).
+    `tan`: die TAN zum Login (HKTAN mit TAN-Prozess 2), nur bei der Consorsbank.
     `init`: jeder andere Dialogaufbau. Ist die gesendete Nachricht unbekannt, gilt `init`, damit eine 9xxx im
     Zweifel als abgelehnte Anmeldung zählt und BB nicht wiederholt.
     """
@@ -81,12 +83,16 @@ def dialog_stage(sent_message) -> str:
         return STAGE_END
     if sent_message.find_segment_first(HKSYN3) is not None:
         return STAGE_SYNC
+    tan = sent_message.find_segment_first("HKTAN")
+    if tan is not None and tan.tan_process == "2":
+        return STAGE_TAN
     return STAGE_INIT
 
 
-def _last_sent_message(dialog):
-    sent = getattr(dialog, "messages", {}).get(MessageDirection.FROM_CUSTOMER) or {}
-    return sent[max(sent)] if sent else None
+def last_message(dialog, direction: MessageDirection):
+    """Die letzte Nachricht eines python-fints-Dialogs in dieser Richtung, `None` ohne eine."""
+    messages = getattr(dialog, "messages", {}).get(direction) or {}
+    return messages[max(messages)] if messages else None
 
 
 class FeedbackRecorder:
@@ -94,7 +100,7 @@ class FeedbackRecorder:
 
     python-fints schickt Nachrichten des Dialogs selbst (Aufbau, Synchronisierung, Ende) mit `internal_send=True`,
     Geschäftsvorfälle mit `internal_send=False`. Eine Antwort kann zweimal ankommen (Synchronisierung), sie zählt
-    einmal. Dialog-Rückmeldungen tragen die Stufe (`init`, `sync`, `end`).
+    einmal. Dialog-Rückmeldungen tragen die Stufe (`init`, `sync`, `tan`, `end`).
 
     Rückmeldungen auf Geschäftsvorfälle innerhalb von `balance_section` (der Saldoabruf) landen in `balance_feedback`.
     Sie zählen weder als Ablehnung noch als Code des Dialogs: ein abgelehnter Saldo lehnt die Umsätze nicht ab.
@@ -189,16 +195,19 @@ class RecordingPinTanClient(FinTS3PinTanClient):
         self.connection.session = _TimeoutSession()
 
     def process_response_message(self, dialog, message, internal_send=True):
-        self._recorder.record(message, internal_send, dialog_stage(_last_sent_message(dialog)))
+        stage = dialog_stage(last_message(dialog, MessageDirection.FROM_CUSTOMER))
+        # python-fints schickt die TAN zum Login wie einen Geschäftsvorfall, sie gehört aber zum Dialogaufbau.
+        self._recorder.record(message, internal_send or stage == STAGE_TAN, stage)
         return super().process_response_message(dialog, message, internal_send=internal_send)
 
 
-def _accounts_from_upd(upd) -> tuple[Account, ...]:
+def accounts_from_upd(upd) -> tuple[Account, ...]:
     accounts = []
     for segment in upd.find_segments("HIUPD"):
         info = segment.account_information
         operations = tuple(
-            sorted({str(allowed.transaction) for allowed in (segment.allowed_transactions or []) if allowed})
+            # python-fints füllt die Liste mit leeren Einträgen auf 999 auf.
+            sorted({str(a.transaction) for a in (segment.allowed_transactions or []) if a and a.transaction})
         )
         accounts.append(
             Account(
@@ -233,7 +242,7 @@ def _balance_of(answer) -> Balance | None:
     return Balance(amount=value, currency=currency, date=datetime.date(day.year, day.month, day.day))
 
 
-def _is_transport_error(error: BaseException) -> bool:
+def is_transport_error(error: BaseException) -> bool:
     """Verbindungsfehler oder Zeitüberschreitung, auch eingepackt in `FinTSConnectionError`."""
     return _is_read_timeout(error) or isinstance(error, (FinTSConnectionError, requests.RequestException, OSError))
 
@@ -254,7 +263,7 @@ def _fetch_balance(client, account, recorder: "FeedbackRecorder") -> tuple[Balan
         except Exception as error:  # noqa: BLE001 - ohne Saldo laufen die Umsätze normal
             balance = None
             failure = type(error).__name__
-            transport_failed = _is_transport_error(error)
+            transport_failed = is_transport_error(error)
     if balance is None:
         logging.getLogger(LOGGER_NAME).warning(
             "Saldoabruf ohne Saldo: failure=%s codes=%s", failure, ",".join(f.code for f in recorder.balance_feedback)
@@ -269,14 +278,14 @@ def _raw_holdings(value) -> bytes:
     return bytes(value or b"")
 
 
-def _fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes, ...]:
+def fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes, ...]:
     """HKWPD im offenen Dialog, die rohen MT535-Teile über alle Aufsetzpunkte.
 
     `get_holdings` ist die öffentliche API von python-fints 5.0.1. Sie holt alle Aufsetzpunkte und parst danach mit
     `MT535_Miniparser`, vorher dekodiert sie die Bytes als UTF-8. Die rohen Teile sammelt der Recorder schon beim
     Eintreffen (`holdings_section`). Wirft die Bibliothek erst danach (Dekodieren, Miniparser) und sind alle Teile da,
     gilt der Bestand; BB liest das MT535 selbst. Ein Fehler der Verbindung, eine Ablehnung oder ein fehlender Teil
-    geht weiter an `_raise_or_reject`. Verlangt die Bank eine TAN, ist das ein abgebrochener Dialog.
+    geht weiter an `raise_or_reject`. Verlangt die Bank eine TAN, ist das ein abgebrochener Dialog.
     """
     with recorder.holdings_section():
         try:
@@ -287,8 +296,10 @@ def _fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[byte
             # der MT535_Miniparser ValueError (`float`, `strptime`) oder UnboundLocalError (`total_value` ohne
             # `:19A:`). Eine engere Liste würde bei einer nicht bedachten Klasse den ganzen Bestand kosten. Die
             # Grenze zieht der Recorder: geschluckt wird nur bei allen Teilen, ohne Verbindungsfehler und ohne 9xxx.
+            # Eine 9xxx auf das Ende der Synchronisierung davor zählt nicht, sie betrifft einen anderen Dialog.
             collected = recorder.holdings_parts and recorder.holdings_complete
-            if not collected or _is_transport_error(error) or recorder.rejected():
+            rejected = recorder.rejected() and not recorder.rejected_only_at_end()
+            if not collected or is_transport_error(error) or rejected:
                 raise
             logging.getLogger(LOGGER_NAME).warning(
                 "Depotabruf: python-fints scheiterte nach dem Sammeln, rohe Teile gelten: failure=%s parts=%d",
@@ -332,15 +343,16 @@ class FintsBank:
             recorder=recorder,
         )
 
-    def accounts(self, user_id: str, pin: str) -> AccountsResult:
+    def accounts(self, user_id: str, pin: str, tan: None = None) -> AccountsResult:
+        """`tan` ist bei der ING immer `None`, `contract` lehnt eine ab. Dasselbe gilt für `holdings`."""
         recorder = FeedbackRecorder()
         accounts = None
         try:
             client = self._client(user_id, pin, recorder)
             with client:
-                accounts = _accounts_from_upd(client.upd)
+                accounts = accounts_from_upd(client.upd)
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
-            _raise_or_reject(error, recorder)
+            raise_or_reject(error, recorder)
             if accounts is None or not recorder.rejected_only_at_end():
                 return AccountsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
         return AccountsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order), accounts=accounts)
@@ -370,7 +382,7 @@ class FintsBank:
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
             # Brach die Verbindung beim Saldoabruf, scheitert auch das Dialogende. Die Umsätze sind schon da und gehen
             # ohne Saldo zurück: ein Saldo, der nur mitkommen soll, darf den Umsatzabruf nicht kosten.
-            if balance_transport_failed and documents is not None and _is_transport_error(error):
+            if balance_transport_failed and documents is not None and is_transport_error(error):
                 return StatementsResult(
                     dialog=tuple(recorder.dialog),
                     order=tuple(recorder.order),
@@ -378,7 +390,7 @@ class FintsBank:
                     documents=documents,
                     balance=None,
                 )
-            _raise_or_reject(error, recorder)
+            raise_or_reject(error, recorder)
             # Lehnt die Bank erst das Dialogende ab, sind die Umsätze davor schon da und gehen zurück.
             if not fetched or not recorder.rejected_only_at_end():
                 return StatementsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
@@ -390,7 +402,7 @@ class FintsBank:
             balance=balance,
         )
 
-    def holdings(self, user_id: str, pin: str, depot_number: str) -> HoldingsResult:
+    def holdings(self, user_id: str, pin: str, depot_number: str, tan: None = None) -> HoldingsResult:
         """Depotbestand per HKWPD. Ein Depot hat keine IBAN: es wird über die Kontonummer aus HISPA gewählt
         (`SEPAAccount.accountnumber`); die ING führt ihre Depots dort (Depot-Sonde 2026-12-18)."""
         recorder = FeedbackRecorder()
@@ -402,10 +414,10 @@ class FintsBank:
                 sepa_accounts = client.get_sepa_accounts()
                 account = next((a for a in sepa_accounts if a.accountnumber == depot_number), None)
                 if account is not None:
-                    parts = _fetch_holdings(client, account, recorder)
+                    parts = fetch_holdings(client, account, recorder)
                 fetched = True
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
-            _raise_or_reject(error, recorder)
+            raise_or_reject(error, recorder)
             if not fetched or not recorder.rejected_only_at_end():
                 return HoldingsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
         return HoldingsResult(
@@ -416,7 +428,7 @@ class FintsBank:
         )
 
 
-def _raise_or_reject(error: Exception, recorder: FeedbackRecorder) -> None:
+def raise_or_reject(error: Exception, recorder: FeedbackRecorder) -> None:
     """Übersetzt eine Ausnahme. Kehrt nur zurück, wenn die Bank abgelehnt hat (9xxx); dann ist es eine Antwort."""
     if _is_read_timeout(error):
         raise BankTimeout() from None
@@ -443,5 +455,5 @@ def _is_read_timeout(error: BaseException) -> bool:
     return False
 
 
-def make_ing_bank(url: str, blz: str, product_id: str) -> FintsBank:
-    return FintsBank(url=url, blz=blz, product_id=product_id)
+def make_ing_bank(product_id: str) -> FintsBank:
+    return FintsBank(url=ING_URL, blz=ING_BLZ, product_id=product_id)

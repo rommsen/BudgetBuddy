@@ -10,7 +10,7 @@ module NetworkCallGuardTests
 //     `HttpClientHandler`/`SocketsHttpHandler`, `Request.sendAsync` (FsHttp),
 //   * ein Push-Client ohne eingespeisten `HttpClient` (`PushServiceClient()`, ledger-fkbqw). Die Hosts der Push-Dienste
 //     zählen nicht: sie stehen in jedem Abo, auch in einem erfundenen,
-//   * die echten Hosts von Comdirect und dem FinTS-Dienst als Text, dazu die Hosts von YNAB,
+//   * die echten Hosts von Comdirect, dem FinTS-Dienst und seinen zwei Banken als Text, dazu die Hosts von YNAB,
 //   * ein Aufruf einer Client-Funktion, die selbst ins Netz geht. Diese Menge wird aus
 //     den Quellen der Module aus `clientModules` abgeleitet: eine Funktion geht ins Netz, wenn ihr Rumpf eine der Markierungen oben
 //     enthält oder eine solche Funktion aufruft (transitiv). Funktionen mit eingespeistem
@@ -58,7 +58,7 @@ let private clientModulePath (moduleName: string) =
 
 let private directMarker =
     Regex(
-        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\(|api\.youneedabudget\.com|api\.ynab\.com|api\.comdirect\.de|fints\.ing\.de|budgetbuddy-fints|PushServiceClient\s*\(\s*(?:\)|\w+\s*=)"
+        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\(|api\.youneedabudget\.com|api\.ynab\.com|api\.comdirect\.de|fints\.ing\.de|brokerage-hbci\.consorsbank\.de|budgetbuddy-fints|PushServiceClient\s*\(\s*(?:\)|\w+\s*=)"
     )
 
 /// Markierungen für die Ableitung in den Client-Quellen: ohne die Hosts, denn dort steht
@@ -315,6 +315,18 @@ let networkGuardTests =
                     "    ]" ]
             let violations = findViolations Map.empty source
             Expect.equal (violations |> List.map fst) [ 7; 8 ] "nur der Testfall ohne Handler"
+
+        testCase "Gegenbeweis: der Host einer FinTS-Bank wird ohne Schalter gemeldet" <| fun () ->
+            for host in [ "fints.ing.de"; "brokerage-hbci.consorsbank.de" ] do
+                let source =
+                    String.concat "\n" [
+                        "let tests ="
+                        "    testList \"x\" ["
+                        "        testCase \"ohne Schalter\" <| fun () ->"
+                        "            use client = new HttpClient(handler)"
+                        $"            client.GetStringAsync(\"https://{host}/\") |> ignore"
+                        "    ]" ]
+                Expect.equal (findViolations Map.empty source |> List.map fst) [ 5 ] host
 
         testCase "Gegenbeweis: ein Push-Client ohne Attrappe und der echte Versand werden ohne Schalter gemeldet" <| fun () ->
             let net = Map.ofList [ "Notifications", Set.ofList [ "liveSend" ] ]
