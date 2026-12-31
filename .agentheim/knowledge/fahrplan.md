@@ -4,7 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-31. Zuletzt deployt am 2026-12-31 10:05 auf Romans Auftrag (Stand ae656651, über `scripts/deploy.sh`, Sweeps
+Zuletzt aktualisiert: 2026-12-31. Zuletzt deployt am 2026-12-31 13:56 auf Romans Auftrag (Stand f0a0db09, über `scripts/deploy.sh`, Sweeps
+64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): design-system-de2yr samt Review-Fixes. Messzeilen gesichert
+(16 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1354.log`), alle Container healthy, Egress des Sidecars nur
+fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-31 10:05 auf Romans Auftrag (Stand ae656651, über `scripts/deploy.sh`, Sweeps
 64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): budgeting-xzcnk und ledger-s7chc samt Review-Fixes. Messzeilen
 gesichert (48 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1003.log`), alle Container healthy, Egress des Sidecars nur
 fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:40 auf Romans Auftrag (Stand de739bd7, Code wie b48061de, über
@@ -77,6 +80,14 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-31 (Buddys Gesicht zeigt den Budgetstatus, deployt um 13:56):** Auftrag Roman, eine Task: design-system-de2yr (Gesicht grün, gelb
+  oder rot in der Seitenleiste und im Flug, mit Animation beim Wechsel, 4a220bb7). PASS in Iteration 2, das FAIL davor betraf nur zwei
+  README-Sätze. Der Review-Lauf fand einen echten Fehler (überholte Antwort galt bei schmalem Fenster als frisch), behoben mit
+  Regressionstest. Endstand f0a0db09: VERIFY: PASS (dotnet 8000, node 602), Sweeps 64/64. Ein Gate und ein Sweep-Lauf davor waren rot,
+  beide Male wegen der Tests (gestellte Uhr im Browser-Test, fehlende Antwort im Sweep). Prüfliste: Gruppe 94 mit vier Punkten.
+  **Nächster Schritt:** Roman sieht Gruppe 94 durch. Am 1. Januar von Hand: den ersten Monatswechsel ohne YNAB prüfen (Vortrag und Zu
+  verteilen im Dezember und Januar), dabei auch, ob Buddys Gesicht dem Januar folgt. Sonst gilt der nächste Schritt aus dem Eintrag
+  darunter weiter, auch `/architecture-review budgeting` als Vorschlag.
 - **2026-12-31 (Decken ins Minus und „Regeln“ im Kopf, deployt um 10:05):** Auftrag Roman, zwei Tasks nacheinander, beide PASS im ersten
   Anlauf: budgeting-xzcnk (überzogene Kategorien zusammen decken bei jedem Stand von Zu verteilen, negativer Rest rot, 47068f4a) und
   ledger-s7chc („Regeln“ im Kopf des Kassenbuchs wie „Abrufen“ daneben, 62ba1950). Nach jeder Task ein Review-Lauf, nichts Kritisches.
