@@ -22,9 +22,9 @@ Einstellungen, Endpoints und Abruflauf für Consors nach ADR 0126 Punkte 3 bis 7
 `ImportBank`), die Karte kommt mit banking-import-nqgt0.
 
 ## Acceptance criteria
-- [ ] Kennung (Ziffern, ohne Leerzeichen), PIN und Kundensystem-ID liegen verschlüsselt in den Einstellungen. Ohne Verschlüsselungsschlüssel speichert BB
+- [ ] Kennung (Ziffern, ohne Leerzeichen) und PIN liegen verschlüsselt in den Einstellungen. Ohne Verschlüsselungsschlüssel speichert BB
       sie nicht. Keine davon steht in `AppSettingsView` oder einem Fehlertext (`SettingsSecretsTests`).
-- [ ] „Zugangsdaten speichern“ verwirft Kundensystem-ID, Sperre und „TAN nötig“.
+- [ ] „Zugangsdaten speichern“ verwirft Sperre und „TAN nötig“.
 - [ ] Verbinden ohne TAN liefert die Depots oder setzt „TAN nötig“. Verbinden mit TAN liefert die Depots, ist schon eines gewählt, auch den Bestand.
 - [ ] Bei „TAN nötig“ ruft weder der automatische Abruf noch „Abrufen“ Consors an. Der Lauf zeigt für Consors „TAN nötig“, ING und Comdirect laufen.
 - [ ] Eine abgelehnte TAN lässt „TAN nötig“ stehen, eine abgelehnte PIN sperrt wie bei der ING. Je Eingabe genau ein Aufruf.

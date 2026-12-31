@@ -15,19 +15,20 @@ related_research: [consors-depot-und-kursquellen-2026-12-18]
 
 ## Context
 Roman will sein Consors-Depot in BB, nur das Depot, außerhalb des Budgets (2026-12-31). Die Sonde banking-import-krjey hat gezeigt: Der
-Bestand kommt per HKWPD, BBs MT535-Leser versteht ihn. Mit einer neuen Kundensystem-ID verlangt die Bank beim Login eine TAN, die Roman in der
-Consorsbank-App erzeugt und abtippt. Fünf Minuten später ging der Login mit derselben Kundensystem-ID ohne TAN. Wie lange das hält, ist nicht
-gemessen. Der Sidecar kennt heute nur die ING und ist zustandslos (ADR 0102 Punkt 2). ADR 0117 Punkt 10 verlangt für eine zweite Bank ein eigenes ADR.
+Bestand kommt per HKWPD, BBs MT535-Leser versteht ihn. Beim ersten Login verlangt die Bank eine TAN, die Roman in der
+Consorsbank-App erzeugt und abtippt. Fünf Minuten später ging der Login mit derselben Kundensystem-ID ohne TAN, 54 Minuten später auch mit
+einer neuen. Wie lange das hält, ist nicht gemessen. Der Sidecar kennt heute nur die ING und ist zustandslos (ADR 0102 Punkt 2). ADR 0117 Punkt 10 verlangt für eine zweite Bank ein eigenes ADR.
 
 ## Decision
 1. **Bank per Schlüssel.** Jede Anfrage an `/v1/accounts` und `/v1/holdings` trägt `bank` mit `ing` oder `consors`, ein anderer Wert ist 400. URL, BLZ und
    Verfahren stehen je Bank fest im Sidecar und kommen nie aus der Anfrage. `/v1/statements` bleibt der ING vorbehalten.
 2. **Kein offener Dialog.** Der Sidecar bleibt zustandslos, ein Aufruf ist ein Dialog. Verlangt Consors eine TAN und die Anfrage trägt keine, beendet er
    den Dialog und antwortet mit `tanRequired`. Mit der TAN ruft BB neu auf, der Sidecar meldet sich an, schickt sie auf die 0030 und liest im selben
-   Dialog weiter. Das geht, weil die App die TAN ohne Bezug zu einer Anfrage erzeugt. **Voraussetzung, vor der Annahme zu prüfen:** eine TAN,
-   die vor dem Login erzeugt wurde, gilt (`consors.sh --tan-vorab`).
-3. **Kundensystem-ID.** Fehlt sie in der Anfrage, synchronisiert der Sidecar und gibt sie zurück. BB speichert sie verschlüsselt neben Kennung und PIN,
-   sie geht nie an den Client. „Zugangsdaten speichern“ verwirft sie.
+   Dialog weiter. Das geht, weil die App die TAN ohne Bezug zu einer Anfrage erzeugt. **Noch nicht belegt:** dass eine TAN gilt,
+   die vor dem Login erzeugt wurde. Die Probe am 2026-12-31 (`consors.sh --tan-vorab`) kam ohne TAN durch und sagt dazu nichts. Belegt wird es, sobald
+   die Bank wieder eine verlangt. Scheitert es, gilt die erste Alternative unten; betroffen ist nur der Sidecar und der Aufruf mit TAN.
+3. **Keine gespeicherte Kundensystem-ID.** Der Sidecar synchronisiert bei jedem Aufruf wie bei der ING. Die Ausnahme von der TAN hängt laut Messung nicht
+   an ihr. BB hat damit ein Geheimnis weniger.
 4. **„TAN nötig“ ist ein gespeicherter Zustand.** Nach `tanRequired` fragt BB Consors nicht mehr an, weder automatisch noch über „Abrufen“, bis Roman
    eine TAN eingibt oder die Zugangsdaten neu speichert. Damit braucht es keinen Schalter zwischen Abruf im Hintergrund und von Hand: Hält die
    Ausnahme Monate, läuft Consors im automatischen Abruf mit. Hält sie einen Tag, steht nach dem nächsten Lauf „TAN nötig“.
@@ -51,6 +52,8 @@ gemessen. Der Sidecar kennt heute nur die ING und ist zustandslos (ADR 0102 Punk
 ## Alternatives considered
 - **Dialog offen halten und die TAN nachreichen:** Zustand im Sidecar oder ein Blob von python-fints, das die PIN enthält und per Pickle gelesen wird. Nur
   nötig, falls die Prüfung zu Punkt 2 scheitert, dann im Speicher des Sidecars mit kurzer Frist.
+- **Kundensystem-ID speichern** und die Synchronisierung sparen: ein Dialog weniger je Aufruf, dafür ein weiteres Geheimnis in den Einstellungen und im
+  Vertrag. Kommt dazu, falls sich zeigt, dass die Ausnahme doch an ihr hängt.
 - **Schalter „automatisch abrufen“ je Bank:** Punkt 4 entscheidet dasselbe von selbst.
 - **Zweiter Sidecar für Consors:** doppelte Abhängigkeiten und Netze für zwei abweichende Stellen.
 - **Eigener Port `BankPort` wie Comdirect (ADR 0071):** dort geht es um Push-TAN und Token, nichts davon passt.

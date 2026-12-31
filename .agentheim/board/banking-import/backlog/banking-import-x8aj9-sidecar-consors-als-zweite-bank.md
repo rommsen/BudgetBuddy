@@ -1,6 +1,6 @@
 ---
 id: banking-import-x8aj9
-title: "FinTS-Sidecar: Consors als zweite Bank mit Kundensystem-ID und TAN, dazu der Egress"
+title: "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
 status: backlog
 type: feature
 context: banking-import
@@ -18,12 +18,12 @@ prior_art: [banking-import-krjey, banking-import-vypb5]
 Erster Teil von banking-import-nqgt0 (Consors-Depot in BB abrufen): der Sidecar kennt nur die ING.
 
 ## What
-`/v1/accounts` und `/v1/holdings` bekommen `bank` (Pflicht), für Consors dazu optional `systemId` und `tan`. Umsetzung nach ADR 0126 Punkte 1 bis 3, 8 und 9.
+`/v1/accounts` und `/v1/holdings` bekommen `bank` (Pflicht), für Consors dazu optional `tan`. Umsetzung nach ADR 0126 Punkte 1 bis 3, 8 und 9.
 Der Server schickt in dieser Task überall `bank: "ing"`, sonst ändert sich an ihm nichts.
 
 ## Acceptance criteria
 - [ ] Unbekannte oder fehlende `bank` ergibt 400, eine URL oder BLZ in der Anfrage bleibt ohne Wirkung.
-- [ ] Consors ohne `systemId`: der Sidecar synchronisiert und gibt die Kundensystem-ID zurück. Mit `systemId`: keine Synchronisierung.
+- [ ] Consors synchronisiert je Aufruf wie die ING. Die Kundensystem-ID verlässt den Sidecar nicht.
 - [ ] 0030 ohne `tan`: Dialog beendet, Antwort `tanRequired`, kein HKWPD gesendet. 0030 mit `tan`: TAN gesendet, Konten oder Bestand im selben Dialog.
       3076: Konten oder Bestand ohne TAN. Die 0030 zählt an HKIDN und an HKTAN.
 - [ ] Eine abgelehnte TAN (9941) ist in der Antwort von einer abgelehnten PIN (9942) unterscheidbar. Je Aufruf höchstens eine TAN.
@@ -36,4 +36,4 @@ Der Server schickt in dieser Task überall `bank: "ing"`, sonst ändert sich an 
 
 ## Notes
 Kein Test ruft die Bank an. Die Antworten der Bank stehen im README-Abschnitt „Live-Befund Consorsbank per FinTS“.
-Vor dem Promoten: ADR 0126 angenommen, `consors.sh --tan-vorab` gelaufen.
+Vor dem Promoten: ADR 0126 angenommen. Ob eine vor dem Login erzeugte TAN gilt, ist offen (ADR 0126 Punkt 2) und blockiert nicht.

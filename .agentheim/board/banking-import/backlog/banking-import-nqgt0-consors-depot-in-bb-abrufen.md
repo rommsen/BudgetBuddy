@@ -45,4 +45,4 @@ Skizze ohne eigene Ansicht: „Gesperrt“ und „Zu tun“, beide sind in BB al
 
 Offen:
 - **Freigabe der Skizze** durch Roman.
-- **Wie lange geht es ohne TAN?** `consors.sh --wieder` etwa am 7. Januar und Ende Januar. Entscheidet nichts am Bau.
+- **Wie lange geht es ohne TAN, und gilt eine TAN von vor dem Login?** `consors.sh --tan-vorab` etwa am 7. Januar und Ende Januar beantwortet beides.

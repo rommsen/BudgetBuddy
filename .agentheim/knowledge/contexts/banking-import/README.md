@@ -169,16 +169,17 @@ Nur Struktur und Zählungen.
 
 ## Live-Befund Consorsbank per FinTS (2026-12-31, `banking-import-krjey`)
 
-Ein anonymer Dialog und zwei erfolgreiche Sitzungen mit python-fints 5.0.1, eigene Produktnummer, Wegwerf-Sonden außerhalb des
+Ein anonymer Dialog und drei erfolgreiche Sitzungen mit python-fints 5.0.1, eigene Produktnummer, Wegwerf-Sonden außerhalb des
 Repos. Nur Struktur. In BB ist davon nichts gebaut, der Sidecar kennt nur die ING.
 
 - **Zugang:** `https://brokerage-hbci.consorsbank.de/hbci`, BLZ 76030080 (frühere DAB-Konten 70120400, gleiche BPD). Kennung ist die
   Kontonummer plus dreistellige Berechtigtennummer, die PIN ist die vom Online-Banking. Die BPD kommen auch anonym, ohne Kennung und PIN.
 - **BPD:** HIWPDS 2 bis 6, HIKAZS 3 bis 7, HISALS 3 bis 6, HITANS 7. **Kein HKWDU** (Depotumsätze) und kein HKCAZ (CAMT).
-- **TAN beim Login:** Mit einer neuen Kundensystem-ID verlangt die Bank eine TAN (0030), bei Verfahren 900 und 901. Bei 901 („Consorsbank/myPrivateBank
+- **TAN beim Login:** Beim ersten Mal verlangt die Bank eine TAN (0030), bei Verfahren 900 und 901. Bei 901 („Consorsbank/myPrivateBank
   App“) wird sie in der App erzeugt und abgetippt, eine Freigabe per Push (3955) kam nicht. Fünf Minuten später liefen zwei Logins mit
-  derselben Kundensystem-ID **ohne TAN** (3076 „Keine starke Authentifizierung erforderlich.“), wieder mit 900 und 901. Wie lange
-  das hält, ist nicht gemessen. Die Synchronisierung (HKSYN, Verfahren 999) lief ohne TAN.
+  derselben Kundensystem-ID **ohne TAN** (3076 „Keine starke Authentifizierung erforderlich.“), wieder mit 900 und 901, und 54 Minuten nach
+  der TAN ein Login mit einer **neuen** Kundensystem-ID. Die Ausnahme hängt also nicht an der Kundensystem-ID. Woran sie hängt und wie lange
+  sie hält, ist nicht gemessen, ebenso, ob eine TAN gilt, die vor dem Login erzeugt wurde. Die Synchronisierung (HKSYN, Verfahren 999) lief ohne TAN.
 - **Depot:** HKWPD 6 liefert den Bestand als MT535, ohne eigene TAN. Mit HKTAN steht neben den Daten eine 9050 („Nachricht teilweise
   fehlerhaft.“), ohne HKTAN nur 0010 und 0020. BBs MT535-Leser liest das Dokument unverändert, samt Einstandskurs, und die Summe
   passt zum Gesamtwert. Der Kurs trägt nur den Tag (`:98A::PRIC`), ein Handelsplatz fehlt.

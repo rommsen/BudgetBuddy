@@ -55,4 +55,7 @@ Erledigt 2026-12-31 mit Roman und der Consorsbank-App. Befund in der README von 
 
 Empfehlung: erst messen, dann bauen. `consors.sh --wieder` nach etwa einer Woche und Ende Januar. Hält die Ausnahme so lange, A, sonst C.
 
+**Nachtrag (2026-12-31, 17:20):** Auch mit einer neuen Kundensystem-ID kam 54 Minuten nach der TAN keine neue. Die Ausnahme hängt nicht an ihr.
+Weitere Läufe deshalb mit `consors.sh --tan-vorab`.
+
 **Entscheidung Roman (2026-12-31):** A oder B, C und D entfallen. Folge-Task ist `banking-import-nqgt0` (Consors-Depot in BB abrufen), ein Bau für beide.
