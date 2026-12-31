@@ -564,7 +564,7 @@ let menuTests =
                   Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
                   Trend = Components.Reports.TrendTypes.initAt (System.DateTime(2026, 12, 1))
                   Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-                  SettingsReturn = Page.Overview; Linking = State.noLinking }
+                  SettingsReturn = Page.Overview; Linking = State.noLinking; BudgetFace = BudgetFace.init }
             Expect.isFalse (State.isPageReady (model Loading)) "lädt"
             Expect.isTrue (State.isPageReady (model (Success sample))) "geladen"
             Expect.isTrue (State.isPageReady (model (Failure "x"))) "Fehler ist auch fertig"

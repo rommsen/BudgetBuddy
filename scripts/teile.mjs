@@ -3,7 +3,8 @@
 //
 // Zerlegt Buddy in die Teile der 3D-Figur für den Flug (design-system-bf7ry). Liest den Master
 // standards/frontend/brand/master/buddy-figur-2048.jpeg und schreibt nach src/Client/DesignSystem/buddy/:
-//   - buddy-teile.webp: die Farben je Teil, dazu die neu gezeichneten Rückseiten von Kopf und Rumpf
+//   - buddy-teile.webp: die Farben je Teil, dazu die neu gezeichneten Rückseiten von Kopf und Rumpf und in der untersten
+//     Zeile Augen und Mund in Gelb und Rot aus buddy-figur-{gelb,rot}-1024.jpeg (design-system-de2yr)
 //   - buddy-teile.json: TEILE, also Umriss, Tiefe und Lage im Bild je Teil (gelesen von buddy-flug.mjs)
 // Beide gehören zusammen und entstehen immer im selben Lauf. buddy-flamme.webp erzeugt das Skript nicht, sie ist einmalig
 // freigestellt. Das Skript stammt aus der Skizze (design/skizzen/design-system-bf7ry/teile.mjs) und rechnet gleich.
@@ -14,14 +15,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { loadLift } from "./gesicht-loesen.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const MASTER = path.join(ROOT, "standards/frontend/brand/master/buddy-figur-2048.jpeg");
+const MASTERS = path.join(ROOT, "standards/frontend/brand/master");
 const OUT = path.join(ROOT, "src/Client/DesignSystem/buddy");
 
-const src = "data:image/jpeg;base64," + fs.readFileSync(MASTER).toString("base64");
-const b = await chromium.launch(); const p = await b.newPage(); p.on("console", (m) => console.log(m.text()));
-const r = await p.evaluate(async (src) => {
+const uri = (name) => "data:image/jpeg;base64," + fs.readFileSync(path.join(MASTERS, name)).toString("base64");
+const src = uri("buddy-figur-2048.jpeg"), faces = { gelb: uri("buddy-figur-gelb-1024.jpeg"), rot: uri("buddy-figur-rot-1024.jpeg") };
+const b = await chromium.launch(); const p = await b.newPage(); p.on("console", (m) => console.log(m.text())); await loadLift(p);
+const r = await p.evaluate(async ({ src, faces }) => {
   const N = 2048, K = 0.625, A = 144, img = new Image(); img.src = src; await img.decode();
   const cv = new OffscreenCanvas(N, N), x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
   const d = x.getImageData(0, 0, N, N).data;
@@ -112,8 +115,17 @@ const r = await p.evaluate(async (src) => {
   // Atlas packen
   tiles.sort((a, b) => b.c.height - a.c.height); const AW = 1408; let X = 4, Y = 4, h = 0; const pos = {};
   for (const t of tiles) { if (X + t.c.width + 4 > AW) { X = 4; Y += h + 8; h = 0; } pos[t.n] = [X, Y, t.c.width, t.c.height]; X += t.c.width + 8; h = Math.max(h, t.c.height); }
+  // Die Gesichter in Gelb und Rot: Stellen und Maße wie Augen und Mund in Grün (`sprites`), eine Zeile unter allem anderen.
+  Y += h + 8; X = 4; h = 0; const moods = [];
+  for (const [mood, url] of Object.entries(faces)) {
+    const i = new Image(); i.src = url; await i.decode();
+    const m = new OffscreenCanvas(N, N), mc = m.getContext("2d", { willReadFrequently: true }); mc.imageSmoothingQuality = "high"; mc.drawImage(i, 0, 0, N, N);
+    for (const n of ["auge-l", "auge-r", "mund"]) {
+      const { c: [ex, ey], s: [bw, bh] } = sprites[n], [, , w, hh] = pos[n], f = lift(mc, [ex, ey, (bw - 4) / 2, (bh - 4) / 2]);
+      pos[`${n}-${mood}`] = [X, Y, w, hh]; moods.push([f.layer, X, Y, w, hh]); X += w + 8; h = Math.max(h, hh); } }
   const at = document.createElement("canvas"); at.width = AW; at.height = Y + h + 4; const ac = at.getContext("2d"); for (const t of tiles) { const [px, py] = pos[t.n]; if (!sprites[t.n]) for (const [ox, oy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) ac.drawImage(t.c, px + ox, py + oy); ac.drawImage(t.c, px, py); }
+  ac.imageSmoothingQuality = "high"; for (const m of moods) ac.drawImage(...m);
   return { url: at.toDataURL("image/webp", 0.92), json: { size: [at.width, at.height], pos, parts: data, sprites } };
-}, src);
+}, { src, faces });
 fs.writeFileSync(`${OUT}/buddy-teile.webp`, Buffer.from(r.url.split(",")[1], "base64")); fs.writeFileSync(`${OUT}/buddy-teile.json`, JSON.stringify(r.json) + "\n");
 console.log(r.json.size, fs.statSync(`${OUT}/buddy-teile.webp`).size, JSON.stringify(r.json).length); await b.close();

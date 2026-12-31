@@ -616,7 +616,7 @@ let viewTests =
                   Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
                   Trend = Components.Reports.TrendTypes.initAt (System.DateTime(2026, 12, 1))
                   Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-                  SettingsReturn = Page.Overview; Linking = State.noLinking }
+                  SettingsReturn = Page.Overview; Linking = State.noLinking; BudgetFace = BudgetFace.init }
             let model, _ = State.update (State.LedgerMsg LoadCategories) root
             Expect.equal model.Ledger.Categories Loading "der Abruf beginnt, der Picker zeigt den Ladehinweis"
 

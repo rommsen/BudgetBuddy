@@ -34,7 +34,7 @@ let private baseModel (page: Page) : State.Model =
         Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
         Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
         Trend = Components.Reports.TrendTypes.initAt (System.DateTime(2026, 12, 1))
-        Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview; Linking = State.noLinking
+        Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview; Linking = State.noLinking; BudgetFace = BudgetFace.init
     }
 
 let private loadedSettings : AppSettingsView = {
@@ -110,7 +110,8 @@ let ledgerCategoriesAwaitSettingsTests =
             let calls = ref 0
             let ports : UpdatePorts =
                 { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [ category ] })
-                  LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
+                  LoadFactsheetOverview = (fun () -> async { return Error "nicht gefragt" })
+                  BudgetFace = RootModelFixture.noFacePorts }
             let b = baseModel Ledger
             let waiting = { b with Ledger = { b.Ledger with Categories = Loading; CategoriesAwaitSettings = true } }
             let m, cmd = waiting |> withSettings (Success loadedSettings) |> State.updateWith ports loadCategoriesMsg
@@ -134,7 +135,8 @@ let ledgerCategoriesAwaitSettingsTests =
             let calls = ref 0
             let ports : UpdatePorts =
                 { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [] })
-                  LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
+                  LoadFactsheetOverview = (fun () -> async { return Error "nicht gefragt" })
+                  BudgetFace = RootModelFixture.noFacePorts }
             let m, cmd =
                 baseModel LedgerRules
                 |> withSettings (Success loadedSettings)

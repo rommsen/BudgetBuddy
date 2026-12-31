@@ -705,7 +705,7 @@ let private rootModel (page: Page) : State.Model =
       Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
       Trend = Components.Reports.TrendTypes.initAt (System.DateTime(2026, 12, 1))
       Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-      SettingsReturn = Page.Overview; Linking = State.noLinking }
+      SettingsReturn = Page.Overview; Linking = State.noLinking; BudgetFace = BudgetFace.init }
 
 let private dispatched (cmd: Elmish.Cmd<'msg>) : 'msg list =
     let collected = ResizeArray<'msg>()

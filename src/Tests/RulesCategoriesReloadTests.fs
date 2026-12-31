@@ -49,7 +49,7 @@ let private rootModel (page: Page) (categories: YnabCategory list) : State.Model
       Trend = Components.Reports.TrendTypes.initAt (System.DateTime(2026, 12, 1))
       Factsheets = Components.Factsheets.Types.initAt (DateTime(2026, 12, 1))
       SettingsReturn = Page.Overview
-      Linking = State.noLinking }
+      Linking = State.noLinking; BudgetFace = BudgetFace.init }
 
 /// Ein Port, der der Reihe nach die übergebenen Listen liefert.
 let private portsAnswering (answers: YnabCategory list list) : UpdatePorts =
@@ -61,7 +61,8 @@ let private portsAnswering (answers: YnabCategory list list) : UpdatePorts =
                 | true, answer -> return Ok answer
                 | _ -> return Error (YnabError.NetworkError "keine Antwort mehr")
             }
-      LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
+      LoadFactsheetOverview = (fun () -> async { return Error "nicht gefragt" })
+      BudgetFace = RootModelFixture.noFacePorts }
 
 /// Nur für `Cmd.ofMsg`/`Cmd.batch`/`Cmd.map` zulässig, kein `Cmd.OfAsync`.
 let private dispatched (cmd: Elmish.Cmd<'msg>) : 'msg list =

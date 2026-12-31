@@ -4,7 +4,7 @@ Alle Dateien hier, dazu `../favicon.svg` und `../brand/buddy-kopf-*.png`, erzeug
 (`scripts/brand-icons.mjs`, design-system-x1abn) aus den Gemini-Mastern in `standards/frontend/brand/master/`.
 Nichts davon wird von Hand bearbeitet: Wer etwas ändern will, ändert den Master und erzeugt neu.
 
-Das Skript prüft, dass jeder Master quadratisch ist und mindestens 2048 px hat. Dann setzt es den Grund (nah an
+Das Skript prüft, dass jeder Master quadratisch ist und mindestens 2048 px hat, die Köpfe in Gelb und Rot mindestens 1024 px. Dann setzt es den Grund (nah an
 `#08081a` und mit dem Bildrand verbunden) auf genau `#08081a`, schneidet eng auf das Motiv zu und skaliert per
 Flächenmittel. Es schärft nicht nach und färbt nicht um. Alle Dateien sind deckend auf `#08081a`.
 
@@ -19,5 +19,6 @@ Flächenmittel. Es schärft nicht nach und färbt nicht um. Alle Dateien sind de
 | `favicon.ico` | 16 und 32 | wie die beiden PNGs | | klassisches Favicon |
 | `../favicon.svg` | 64 × 64 | `buddy-kopf-2048.jpeg` | Kopf als eingebettetes PNG | Favicon (SVG) |
 | `../brand/buddy-kopf-64.png`, `-128.png` | 64, 128 | `buddy-kopf-2048.jpeg` | Kopf eng | Zeichen in der Seitenleiste |
+| `../brand/buddy-kopf-gelb-*.png`, `../brand/buddy-kopf-rot-*.png` | 64, 128 | `buddy-kopf-gelb-1024.jpeg`, `buddy-kopf-rot-1024.jpeg` | Zuschnitt wie der Kopf in Grün | Zeichen in der Seitenleiste je Budgetstatus |
 
 `theme_color` und `background_color` im Manifest (`vite.config.js`) bleiben `#08081a` (`--bg-app`).

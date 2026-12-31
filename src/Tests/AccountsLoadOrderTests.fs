@@ -32,7 +32,7 @@ let private rootModel (page: Page) : State.Model =
       Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
       Trend = Components.Reports.TrendTypes.initAt (System.DateTime(2026, 12, 1))
       Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-      SettingsReturn = Overview; Linking = State.noLinking }
+      SettingsReturn = Overview; Linking = State.noLinking; BudgetFace = BudgetFace.init }
 
 let private freshLedger () = fst (Components.Ledger.State.init ())
 

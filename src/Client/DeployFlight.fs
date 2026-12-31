@@ -51,7 +51,7 @@ let read () : Async<Check> =
         let remembered = Browser.Dom.window.localStorage.getItem storageKey |> Option.ofObj
         let! pending =
             if serverVersion.IsSome && remembered.IsSome && serverVersion <> remembered
-               && Client.DesignSystem.BuddyFlight.allowedNow () then
+               && Client.DesignSystem.BuddyFlight.flyByPossible () then
                 Pwa.newWorkerPending ()
             else
                 async { return false }

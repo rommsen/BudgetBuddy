@@ -98,7 +98,7 @@ function createScene(gl, scene, atlas, fire) {
   const FACE = ["auge-l", "auge-r", "mund"], look = new Float32Array(12);
   gl.useProgram(solid.p);
   gl.uniform4fv(solid.u["spot[0]"], FACE.flatMap((n) => [...TEILE.sprites[n].c, ...TEILE.sprites[n].s]));
-  gl.uniform4fv(solid.u["area[0]"], FACE.flatMap((n) => { const [x, y, w, h] = TEILE.pos[n]; return [x / AW, y / AH, w / AW, h / AH]; }));
+  const AREA = Object.fromEntries(["gruen", "gelb", "rot"].map((mood) => [mood, new Float32Array(FACE.flatMap((n) => { const [x, y, w, h] = TEILE.pos[mood === "gruen" ? n : `${n}-${mood}`]; return [x / AW, y / AH, w / AW, h / AH]; }))])); // Lage von Augen und Mund je Gesicht
   gl.enable(gl.DEPTH_TEST); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   return {
     lost: () => gl.isContextLost(),
@@ -111,12 +111,12 @@ function createScene(gl, scene, atlas, fire) {
       gl.viewport(0, BUFFER[1] - ph, pw, ph); scene.style.transform = `translate3d(${x}px,${y}px,0) scale(${w / pw},${h / ph})`;
     },
     // list: [Teil, Matrix in der Figur]; coinM: Matrix der Münze; flameM: Fläche der Flamme im Fenster
-    draw(world, list, coinM, flameM, p, view, clip, crop) {
+    draw(world, list, coinM, flameM, p, view, clip, crop, mood) {
       this.clear();
       look.set([p.eyeX, p.eyeY, 1, p.lidL, p.eyeX, p.eyeY, 1, p.lidR, p.eyeX * 0.6, p.eyeY * 0.6, p.mouthX, p.mouthY]);
       gl.useProgram(flat.p); gl.uniform4fv(flat.u.view, view); gl.uniform4fv(flat.u.crop, crop); gl.uniformMatrix4fv(flat.u.world, false, flameM);
       gl.bindTexture(gl.TEXTURE_2D, fireTex); gl.enable(gl.BLEND); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.bindVertexArray(quad.vao); gl.drawElements(gl.TRIANGLES, quad.n, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
-      gl.useProgram(solid.p); gl.uniform4fv(solid.u.view, view); gl.uniform4fv(solid.u.crop, crop); gl.uniform2fv(solid.u.clip, clip); gl.uniformMatrix4fv(solid.u.world, false, world); gl.uniform4fv(solid.u["look[0]"], look); gl.enable(gl.CULL_FACE); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.useProgram(solid.p); gl.uniform4fv(solid.u.view, view); gl.uniform4fv(solid.u.crop, crop); gl.uniform2fv(solid.u.clip, clip); gl.uniformMatrix4fv(solid.u.world, false, world); gl.uniform4fv(solid.u["look[0]"], look); gl.uniform4fv(solid.u["area[0]"], AREA[mood]); gl.enable(gl.CULL_FACE); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
       const pass = (line) => { gl.uniform1f(solid.u.line, line); gl.uniform1f(solid.u.grow, line ? 21 : 0); gl.cullFace(line ? gl.BACK : gl.FRONT);
         for (const [n, m] of list) { gl.uniformMatrix4fv(solid.u.local, false, m); gl.uniform4fv(solid.u.flank, FLANK[n] ?? NONE); for (const g of parts[n]) { gl.uniform1f(solid.u.face, g.face ? 1 : 0); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0); } } };
       pass(1); pass(0);
@@ -235,7 +235,7 @@ export const prepare = (stage) => (warm ??= (async () => {
   sparkle.resize(innerWidth, innerHeight); sparkle.add(0, 0, 1, 0, 0, 0, 0.01); sparkle.flush(); sparkle.flush();
   const p = pose(0, performance.now(), [], { lean: 0, speed: 0, away: 0 }), j = joints(p);
   view3d.place([0, 0, 960, 768], 2, 1);
-  view3d.draw(S(0.2), j.list, j.coin, S(100, 100, 1), p, [960, 768, 4000, 1000], [1e6, 1e6], [0, 0, 960, 768]); view3d.finish(); view3d.clear();
+  view3d.draw(S(0.2), j.list, j.coin, S(100, 100, 1), p, [960, 768, 4000, 1000], [1e6, 1e6], [0, 0, 960, 768], "gruen"); view3d.finish(); view3d.clear();
   return true;
 })().catch((e) => { console.warn("Buddy fliegt nicht:", e); warm = null; return false; }));
 
@@ -243,7 +243,9 @@ export const prepare = (stage) => (warm ??= (async () => {
 // wenn Buddy gelandet, der letzte Funke verloschen und die Kachel wieder ruhig ist; danach läuft kein requestAnimationFrame mehr. Hat die
 // Grafikkarte die Fläche inzwischen verworfen, fliegt er nicht (false). Bei einem Fehler im Flug verschwindet die Bühne,
 // der Kopf steht wieder in der Kachel, und das Promise wird abgelehnt.
-export const fly = (stage, tile, name) => new Promise((done, fail) => {
+// `face` ist Buddys Gesicht ("gruen", "gelb", "rot"): `shown()` das gezeigte, `wanted()` das zum Budgetstatus, `swap(name)`
+// meldet den Tausch im Flug (design-system-de2yr).
+export const fly = (stage, tile, name, face) => new Promise((done, fail) => {
   if (view3d.lost()) { done(false); return; }
   const head = tile.querySelector("img"), box = tile.getBoundingClientRect();
   const from = { x: box.left + box.width / 2, y: box.top + box.height / 2, w: box.width };
@@ -265,6 +267,17 @@ export const fly = (stage, tile, name) => new Promise((done, fail) => {
   let t = 0, before = 0, landed = false, lean = 0, due = 0, caught = false, quality = 1, fastest = 100, late = 0, calmed = 0, waited = 0, step = 0;
   blinkAt = performance.now() + 900;
 
+  // Wechselt der Status im Flug: ein Blinzeln von 300 ms, bei geschlossenen Augen tauscht das Gesicht.
+  let turnAt = 0, swapped = false;
+  const blink = (p, now) => {
+    if (!turnAt && face.shown() !== face.wanted()) { turnAt = now; swapped = false; }
+    if (!turnAt) return p;
+    const u = (now - turnAt) / 300, shut = 1 - 0.95 * Math.sin(Math.PI * Math.min(1, u));
+    if (u >= 0.5 && !swapped) { swapped = true; face.swap(face.wanted()); }
+    if (u >= 1) turnAt = 0;
+    p.lidL *= shut; p.lidR *= shut; p.mouthX *= 0.3 + 0.7 * shut;
+    return p;
+  };
   // Ein Fehler in einem Bild erreicht das Promise nicht von selbst, der Aufruf kommt vom Browser.
   const frame = (now) => {
     try { draw(now); } catch (e) {
@@ -292,7 +305,7 @@ export const fly = (stage, tile, name) => new Promise((done, fail) => {
     const bob = Math.sin(now / 260) * w * 0.012 * away * (1 - speed);
 
     if (!landed) {
-      const k = w / SIZE, p = pose(t, now, route.acts, { lean, speed, away }), j = joints(p);
+      const k = w / SIZE, p = pose(t, now, route.acts, { lean, speed, away }), j = joints(blink(p, now));
       const world = all(T(x + (AXIS[0] - 1024) * k, y + bob), S(k), RZ(R(t) + lean * 13 * away), RY(Dr(t)), RX(P(t) * away), T(-AXIS[0], -AXIS[1]));
       // Flamme: steht immer zum Betrachter, folgt aber der Achse des Körpers
       const n0 = at(world, [970, 1615, 0]), n1 = at(world, [970, 1815, 0]), dx = (n1[0] - n0[0]) / 200, dy = (n1[1] - n0[1]) / 200, ang = Math.atan2(dy, dx) / rad - 90;
@@ -302,7 +315,7 @@ export const fly = (stage, tile, name) => new Promise((done, fail) => {
       const free = smooth(0.01, 0.09, go) * (1 - smooth(0.95, 0.995, back)), coinFree = smooth(0.04, 0.1, go) * (1 - smooth(0.93, 0.98, back));
       const half = 0.68 * w, cx = Math.max(0, Math.floor(x - half)), cy = Math.max(0, Math.floor(y + bob - half)), crop = [cx, cy, Math.max(1, Math.min(vw, Math.ceil(x + half)) - cx), Math.max(1, Math.min(vh, Math.ceil(y + bob + half)) - cy)];
       view3d.place(crop, dpr, quality);
-      view3d.draw(world, j.list, j.coin, free > 0.6 ? flameM : S(0), p, [vw, vh, eye, 1.4 * w + 10], [free > 0.99 && coinFree > 0.99 ? 1e6 : 1440 + 500 * coinFree, free > 0.99 ? 1e6 : 925 + 900 * free], crop);
+      view3d.draw(world, j.list, j.coin, free > 0.6 ? flameM : S(0), p, [vw, vh, eye, 1.4 * w + 10], [free > 0.99 && coinFree > 0.99 ? 1e6 : 1440 + 500 * coinFree, free > 0.99 ? 1e6 : 925 + 900 * free], crop, face.shown());
 
       // Lichtschein der Düse und Funken
       const [jx, jy] = project(at(world, [970, 1720, 0])), a = Math.atan2(dy, dx) - Math.PI / 2;

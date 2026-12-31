@@ -210,7 +210,8 @@ type BrandMarkSize =
     | MarkLarge
 
 /// `brandMark` mit Eigenschaften für die Kachel, etwa dem Auslöser für den Flug.
-let private brandMarkWith (size: BrandMarkSize) (trigger: IReactProperty list) =
+let private brandMarkWith (size: BrandMarkSize) (face: BuddyFace.Face) (trigger: IReactProperty list) =
+    let small, large = BuddyFace.tileImages face
     let sizeClass, displayPx =
         match size with
         | MarkSmall -> BrandMark.small, BrandMark.smallPx
@@ -222,8 +223,8 @@ let private brandMarkWith (size: BrandMarkSize) (trigger: IReactProperty list) =
         yield! trigger
         prop.children [
             Html.img [
-                prop.src "/brand/buddy-kopf-64.png"
-                prop.custom ("srcSet", "/brand/buddy-kopf-64.png 64w, /brand/buddy-kopf-128.png 128w")
+                prop.src small
+                prop.custom ("srcSet", $"{small} 64w, {large} 128w")
                 prop.custom ("sizes", $"{displayPx}px")
                 prop.alt ""
                 prop.className "block w-full h-full"
@@ -234,12 +235,13 @@ let private brandMarkWith (size: BrandMarkSize) (trigger: IReactProperty list) =
 /// Das Zeichen der Marke: Buddys Kopf, eng zugeschnitten aus `buddy-kopf-2048.jpeg` (`npm run brand:icons`), als
 /// Kachel mit dem Grund der App, ohne Rand (ADR 0087, Nachtrag 2026-12-18: der Akzent steht als Marke nur im
 /// Schriftzug „Buddy“). Das Bild wird nicht freigestellt oder umgefärbt; 64 px und 128 px liegen unter
-/// `public/brand/`, der Browser wählt nach Pixeldichte.
+/// `public/brand/`, der Browser wählt nach Pixeldichte. Es gibt drei Gesichter (design-system-de2yr): grün lächelt, gelb
+/// schaut neutral, rot ist traurig, die beiden letzten aus `buddy-kopf-gelb-1024.jpeg` und `buddy-kopf-rot-1024.jpeg`.
 ///
 /// Einzige Ausnahme (Roman, 2026-12-22, design-system-bf7ry): Im Flug (`buddyFlight`) erscheint die ganze Figur,
 /// freigestellt, als 3D-Form mit Schattierung und mit neu gestalteten Rückseiten von Kopf und Rumpf. Regeln in
 /// `standards/frontend/brand/README.md`.
-let brandMark (size: BrandMarkSize) = brandMarkWith size []
+let brandMark (size: BrandMarkSize) (face: BuddyFace.Face) = brandMarkWith size face []
 
 /// Die Marke: Zeichen 30 × 30 px (`brandMark MarkSide`), „BudgetBuddy“ in der Display-Schrift 17 px, „Buddy“ im Akzent.
 /// Ohne `title`: der Tooltip läge beim Halten über Buddys Kopf.
@@ -260,14 +262,17 @@ let private brandWith (mark: ReactElement) (onClick: unit -> unit) =
 
 /// Die Marke der Seitenleiste mit Auslöser: Ruht der Mauszeiger eine Sekunde auf der Kachel, fliegt Buddy eine Runde
 /// (`BuddyFlight.hold`). Geht der Zeiger vorher weg oder kommt ein Klick, passiert nichts, der Klick führt zur Übersicht.
+/// Ihr Gesicht zeigt den Budgetstatus; React rendert nur das erste Bild, danach setzt es `BuddyFlight.showFace`, damit es
+/// beim Ende eines Wechsels und bei der Landung im selben Bild da ist.
 [<ReactComponent>]
 let private FlyingBrand (onClick: unit -> unit) =
     let cancel = React.useRef<(unit -> unit) option> None
+    let firstFace, _ = React.useState BuddyFlight.shownFace
     let calm () =
         cancel.current |> Option.iter (fun stop -> stop ())
         cancel.current <- None
     let mark =
-        brandMarkWith MarkSide [
+        brandMarkWith MarkSide firstFace [
             prop.custom ("data-testid", BuddyFlight.tileTestId)
             prop.onPointerEnter (fun event ->
                 calm ()
@@ -278,16 +283,36 @@ let private FlyingBrand (onClick: unit -> unit) =
         calm ()
         onClick ())
 
-/// Die Bühne für Buddys Flug (Styleguide §6): Figur, Flamme und Funken über Seite, Navigation und Dialogen, unter Toast,
-/// offenem Sheet und der Rückfrage über einem Sheet. Sie nimmt keine Klicks an, ist für Screenreader verborgen und außerhalb eines Flugs unsichtbar. Einmal in der Haupt-`View.fs`. Die Bilder haben erst eine
-/// Quelle, wenn das Modul mit dem Zeichner geladen ist (`BuddyFlight`).
+/// Die Bühne für Buddys Flug und den Wechsel seines Gesichts (Styleguide §6): Figur, Flamme, Funken und der große Kopf über Seite, Navigation und Dialogen, unter Toast,
+/// offenem Sheet und der Rückfrage über einem Sheet. Sie nimmt keine Klicks an, ist für Screenreader verborgen und außerhalb von
+/// Flug und Wechsel unsichtbar. Der große Kopf (`buddy-wechsel`) hat ein eigenes `invisible`, sonst erschiene er im Flug mit.
+/// Einmal in der Haupt-`View.fs`. Die Bilder haben erst eine Quelle, wenn das Modul mit dem Zeichner geladen ist
+/// (`BuddyFlight`).
 let buddyFlight () =
     let testId (name: string) = prop.custom ("data-testid", name)
+    /// Eine Schicht des großen Kopfs, `buddy-wechsel.mjs` findet sie am Namen.
+    let layer (name: string) (isFace: bool) =
+        Html.img [
+            prop.key name
+            prop.custom ("data-schicht", name)
+            prop.alt ""
+            prop.className (if isFace then "absolute inset-0 w-full h-full opacity-0" else "absolute inset-0 w-full h-full")
+        ]
     Html.div [
         testId BuddyFlight.stageTestId
         prop.ariaHidden true
         prop.className "fixed inset-0 z-[60] overflow-hidden pointer-events-none invisible"
         prop.children [
+            Html.div [
+                testId "buddy-wechsel"
+                prop.className "invisible absolute top-0 left-0 w-[120px] h-[120px] will-change-transform"
+                prop.children [
+                    layer "kopf" false
+                    for face in [ "gruen"; "gelb"; "rot" ] do
+                        for part in [ "augen"; "mund" ] do
+                            layer $"{part}-{face}" true
+                ]
+            ]
             Html.canvas [ testId "buddy-funken"; prop.className "absolute inset-0 w-full h-full" ]
             Html.canvas [
                 testId "buddy-figur"
@@ -499,7 +524,7 @@ let sidebarPreview (props: Props) =
     Html.div [
         prop.className $"flex {NavWidths.sidebar} h-[520px] flex-col gap-0.5 px-3 py-4 border border-border-default rounded-lg {Backgrounds.dark}"
         prop.children [
-            brandWith (brandMark MarkSide) props.OnBrand
+            brandWith (brandMark MarkSide BuddyFace.Green) props.OnBrand
             for item in navItems do
                 React.KeyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
             sidebarGroupHead "Budget" None

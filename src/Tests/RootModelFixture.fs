@@ -4,6 +4,12 @@ module RootModelFixture
 
 open Types
 
+/// Ein Fenster ohne Kopf: Buddys Gesicht liest nichts.
+let noFacePorts : BudgetFace.Ports =
+    { HeadShown = (fun () -> false)
+      LoadMonth = (fun _ -> async { return Error "nicht gefragt" })
+      Show = ignore }
+
 let rootModel (page: Page) : State.Model =
     let settingsModel, _ = Components.Settings.State.init ()
     let rulesModel, _ = Components.Rules.State.init ()
@@ -21,4 +27,4 @@ let rootModel (page: Page) : State.Model =
       Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
       Trend = Components.Reports.TrendTypes.initAt (System.DateTime(2026, 12, 1))
       Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-      SettingsReturn = Overview; Linking = State.noLinking }
+      SettingsReturn = Overview; Linking = State.noLinking; BudgetFace = BudgetFace.init }

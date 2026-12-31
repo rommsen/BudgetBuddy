@@ -33,6 +33,7 @@
     <Compile Include="DesignSystem/Feedback.fs" />
     <Compile Include="DesignSystem/Modal.fs" />
     <Compile Include="DesignSystem/BottomSheet.fs" />
+    <Compile Include="DesignSystem/BuddyFace.fs" />
     <Compile Include="DesignSystem/BuddyFlight.fs" />
     <Compile Include="DesignSystem/Navigation.fs" />
     <Compile Include="DesignSystem/PageHeader.fs" />
@@ -103,6 +104,7 @@
     <Compile Include="Components/Budget/Overspent.fs" />
     <Compile Include="Components/Budget/Types.fs" />
     <Compile Include="Components/Budget/Month.fs" />
+    <Compile Include="Components/Budget/Status.fs" />
     <Compile Include="Components/Budget/Targets.fs" />
     <Compile Include="Components/Budget/Moves.fs" />
     <Compile Include="Components/Budget/Inspector.fs" />
@@ -152,6 +154,7 @@
     <Compile Include="Components/Styleguide/View.fs" />
 
     <!-- Main application -->
+    <Compile Include="BudgetFace.fs" />
     <Compile Include="State.fs" />
     <Compile Include="UrlRouter.fs" />
     <Compile Include="View.fs" />

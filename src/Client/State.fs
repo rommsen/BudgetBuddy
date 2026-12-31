@@ -81,6 +81,9 @@ type Model = {
 
     // Sprünge zwischen Budget, Steckbriefen und Kassenbuch samt Zeile im Kategorie-Detail (factsheets-zpdet).
     Linking: Linking
+
+    // Der Budgetstatus des laufenden Monats für Buddys Gesicht (design-system-de2yr).
+    BudgetFace: BudgetFace.Model
 }
 
 // ============================================
@@ -138,6 +141,7 @@ type Msg =
     | WealthMsg of Components.Reports.WealthTypes.Msg
     | TrendMsg of Components.Reports.TrendTypes.Msg
     | FactsheetsMsg of Components.Factsheets.Types.Msg
+    | BudgetFaceMsg of BudgetFace.Msg
 
     // Übergänge aus Übersicht und Seitenleiste (design-system-k6kfw)
     /// Konto aus Seitenleiste oder Übersicht: das Kassenbuch öffnet mit diesem Konto.
@@ -587,6 +591,10 @@ let private applyPwaDecision (model: Model) : Model * Cmd<Msg> =
         let shown, cmd = postFeedback (updateNotice (Guid.NewGuid())) model
         { shown with Pwa = { shown.Pwa with NoticeShown = true } }, cmd
 
+/// Das Budget kann sich geändert haben: Buddys Gesicht liest den laufenden Monat neu (design-system-de2yr).
+let private budgetFaceNeededCmd () : Cmd<Msg> =
+    Cmd.ofMsg (BudgetFaceMsg (BudgetFace.Needed (Client.BerlinDate.today ())))
+
 // ============================================
 // Init
 // ============================================
@@ -620,6 +628,7 @@ let init () : Model * Cmd<Msg> =
         Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
         SettingsReturn = Overview
         Linking = noLinking
+        BudgetFace = BudgetFace.init
     }
 
     // Trigger page-specific load commands for the initial (deep-linked) page.
@@ -646,6 +655,7 @@ let init () : Model * Cmd<Msg> =
         if initialLoadsOverviewCount initialPage then
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.PinsNeeded)
         checkDeployFlightCmd
+        budgetFaceNeededCmd ()
         // Hat der Browser das Abo ersetzt oder gehört das Gerät jetzt einem anderen Nutzer, zieht der Start es nach
         // (ledger-fkbqw).
         [ fun _ -> PushDevice.handOverAtStart () |> Async.StartImmediate ]
@@ -835,7 +845,9 @@ let categoryEntriesFilters (categoryId: Guid) : Components.Ledger.Types.Filters 
 type UpdatePorts =
     { GetCategories: unit -> Async<YnabResult<YnabCategory list>>
       /// Das Lesemodell der Steckbriefe für die Zeile im Kategorie-Detail des Budgets (factsheets-zpdet).
-      LoadFactsheetOverview: unit -> Async<Result<Shared.Factsheets.FactsheetOverview, string>> }
+      LoadFactsheetOverview: unit -> Async<Result<Shared.Factsheets.FactsheetOverview, string>>
+      /// Buddys Gesicht zum Budgetstatus (design-system-de2yr).
+      BudgetFace: BudgetFace.Ports }
 
 /// Wo die Seite das Formular „Neue Buchung“ zeigt (ledger-p2pgd): das Kassenbuch selbst, die Übersicht über
 /// `Ledger.View.captureSheet`, sonst nirgends.
@@ -844,7 +856,7 @@ let private capturePlace (page: Page) : Components.Ledger.Capture.CapturePlace =
     elif page = Overview then Components.Ledger.Capture.OnOverview
     else Components.Ledger.Capture.OffPage
 
-let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
+let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
     // ============================================
     // Navigation
@@ -875,8 +887,8 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     // Das Ersetzen ist angekündigt wie bei `NavigateTo`: der Router meldet „/“ noch einmal, und ohne Ankündigung läse
     // `trailAfter` das als Schritt im Verlauf.
     | UrlChanged segments when Routing.opensCapture segments ->
-        let onOverview, pageCmd = updateWith ports (UrlChanged []) model
-        let withCapture, captureCmd = updateWith ports CaptureFromOverview onOverview
+        let onOverview, pageCmd = pagesUpdateWith ports (UrlChanged []) model
+        let withCapture, captureCmd = pagesUpdateWith ports CaptureFromOverview onOverview
         let trail = { withCapture.Linking.Trail with Announced = Some { Page = Overview; Replaces = true } }
         { withCapture with Linking = { withCapture.Linking with Trail = trail } },
         Cmd.batch [ pageCmd; captureCmd; Cmd.navigate ("/", HistoryMode.ReplaceState) ]
@@ -1113,7 +1125,13 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         let fetchModel', fetchCmd, externalMsg = Components.Fetch.State.update fetchMsg model.Fetch
         let model' = { model with Fetch = fetchModel' }
         let externalCmd = fetchExternalCmd model' externalMsg
-        model', Cmd.batch [ Cmd.map FetchMsg fetchCmd; externalCmd ]
+        let faceCmd =
+            match externalMsg with
+            // Wartet die Comdirect auf die TAN, ist die ING schon importiert.
+            | Components.Fetch.Types.FetchFinished _
+            | Components.Fetch.Types.BankStatusMayHaveChanged -> budgetFaceNeededCmd ()
+            | _ -> Cmd.none
+        model', Cmd.batch [ Cmd.map FetchMsg fetchCmd; externalCmd; faceCmd ]
 
     // ============================================
     // Rules Component
@@ -1189,7 +1207,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | LedgerMsg Components.Ledger.Types.EnsureCategoriesFresh ->
         if Components.Ledger.Types.categoriesReloadDue model.Ledger DateTime.Now then
-            updateWith ports (LedgerMsg Components.Ledger.Types.LoadCategories) model
+            pagesUpdateWith ports (LedgerMsg Components.Ledger.Types.LoadCategories) model
         else
             model, Cmd.none
 
@@ -1364,7 +1382,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | ReportsMsg Components.Reports.Types.ShowDrillInLedger ->
         match model.Reports.Drill |> Option.bind Components.Reports.Types.ledgerFilters with
         | Some filters ->
-            let model', cmd = updateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters filters)) model
+            let model', cmd = pagesUpdateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters filters)) model
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
         | None -> model, Cmd.none
 
@@ -1375,7 +1393,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | FactsheetsMsg (Components.Factsheets.Types.ShowCategoryInBudget categoryId) ->
         let pushed = pushJump Budget model
         let model', cmd =
-            updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenFromFactsheet categoryId))) pushed
+            pagesUpdateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenFromFactsheet categoryId))) pushed
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
 
     // „Buchungen der Kategorie ›“: das Kassenbuch in „Alle im Budget“, nur diese Kategorie, über alle Monate. Weg wie
@@ -1383,8 +1401,12 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | FactsheetsMsg (Components.Factsheets.Types.ShowCategoryEntries categoryId) ->
         let pushed = pushJump Ledger model
         let model', cmd =
-            updateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters (categoryEntriesFilters categoryId))) pushed
+            pagesUpdateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters (categoryEntriesFilters categoryId))) pushed
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
+
+    | BudgetFaceMsg faceMsg ->
+        let budgetFace, cmd = BudgetFace.update ports.BudgetFace faceMsg model.BudgetFace
+        { model with BudgetFace = budgetFace }, Cmd.map BudgetFaceMsg cmd
 
     | FactsheetsMsg factsheetsMsg ->
         let factsheets', cmd = Components.Factsheets.State.update factsheetsMsg model.Factsheets
@@ -1407,7 +1429,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | TrendMsg (Components.Reports.TrendTypes.ShowInLedger side) ->
         match Components.Reports.TrendTypes.ledgerFilters model.Trend side with
         | Some filters ->
-            let model', cmd = updateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters filters)) model
+            let model', cmd = pagesUpdateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters filters)) model
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
         | None -> model, Cmd.none
 
@@ -1419,7 +1441,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | OpenPinnedCategory categoryId ->
         let model', cmd =
-            updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenPinnedFromOverview categoryId))) model
+            pagesUpdateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenPinnedFromOverview categoryId))) model
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
 
     | NavigateFromMenu page ->
@@ -1477,7 +1499,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         match model.Overview.Pins with
         | Success _ ->
             // Der Tipp ist die nächste Aktion im Sheet: eine stehende Zeile (etwa ein früheres „Nicht gespeichert“) endet.
-            updateWith ports (OverviewMsg (Components.Overview.Types.PinToggled categoryId)) { model with Budget = Components.Budget.Moves.endSheetLines model.Budget }
+            pagesUpdateWith ports (OverviewMsg (Components.Overview.Types.PinToggled categoryId)) { model with Budget = Components.Budget.Moves.endSheetLines model.Budget }
         | _ -> model, Cmd.none
 
     | OpenLedgerAccount filter ->
@@ -1487,20 +1509,20 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             elif model.CurrentPage = LedgerRules && RemoteData.isSuccess model.Ledger.Accounts then
                 Components.Ledger.Types.SelectFilter filter
             else Components.Ledger.Types.PresetFilter filter
-        let model', cmd = updateWith ports (LedgerMsg ledgerMsg) model
+        let model', cmd = pagesUpdateWith ports (LedgerMsg ledgerMsg) model
         model', Cmd.batch [ cmd; (if model.CurrentPage = Ledger then Cmd.none else Cmd.ofMsg (NavigateTo Ledger)) ]
 
     | OpenBudgetOverdrawn ->
         let model', cmd =
-            updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithFilter Components.Budget.Types.OverdrawnOnly)) model
+            pagesUpdateWith ports (BudgetMsg (Components.Budget.Types.EnterWithFilter Components.Budget.Types.OverdrawnOnly)) model
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
 
     | OpenOverviewTodo target ->
         let toLedger preset =
-            let model', cmd = updateWith ports (LedgerMsg (Components.Ledger.Types.PresetQuickFilter preset)) model
+            let model', cmd = pagesUpdateWith ports (LedgerMsg (Components.Ledger.Types.PresetQuickFilter preset)) model
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
         let toBudget action =
-            let model', cmd = updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction action)) model
+            let model', cmd = pagesUpdateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction action)) model
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
         match target with
         | Components.Overview.Types.TodoMyQuestions -> model, Cmd.ofMsg (NavigateTo Questions)
@@ -1514,7 +1536,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         | Components.Overview.Types.TodoDistribute -> model, Cmd.ofMsg (NavigateTo Budget)
         // Die Einstellungen an der Karte ING (Anker `ingCardAnchor`, banking-import-n4z2a): die Seite rollt sie ins Bild.
         | Components.Overview.Types.TodoIngBlocked _ ->
-            let model', cmd = updateWith ports (SettingsMsg Components.Settings.Types.RevealIngCardRequested) model
+            let model', cmd = pagesUpdateWith ports (SettingsMsg Components.Settings.Types.RevealIngCardRequested) model
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Settings) ]
 
     | CaptureFromOverview ->
@@ -1527,7 +1549,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
               match ledger.Balances with
               | Success _ | Loading -> ()
               | _ -> LedgerMsg Components.Ledger.Types.LoadBalances ]
-        let model', cmd = updateWith ports (LedgerMsg Components.Ledger.Types.OpenCaptureUnfiltered) model
+        let model', cmd = pagesUpdateWith ports (LedgerMsg Components.Ledger.Types.OpenCaptureUnfiltered) model
         model', Cmd.batch (cmd :: (loads |> List.map Cmd.ofMsg))
 
     | FetchFromBank ->
@@ -1561,12 +1583,41 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
         { model with Budget = budgetModel' }, Cmd.batch [ Cmd.map BudgetMsg budgetCmd; externalCmd ]
 
+/// Hat diese Nachricht das Budget geändert, oder kann sie es? Dann liest Buddys Gesicht auf jeder Seite neu. Den Abruf der
+/// Bank erkennt der Zweig `FetchMsg` an seinem Ergebnis.
+let budgetMayHaveChanged (msg: Msg) : bool =
+    match msg with
+    | LedgerMsg ledgerMsg -> Components.Ledger.State.changesBudgetStand ledgerMsg
+    | BudgetMsg budgetMsg -> Components.Budget.State.changesBudget budgetMsg
+    | _ -> false
+
+/// Der Monat, den eine Seite mit dieser Nachricht liest.
+let private monthRead (msg: Msg) : Shared.Budgeting.BudgetMonth option =
+    match msg with
+    | OverviewMsg (Components.Overview.Types.MonthLoaded (_, Ok month))
+    | BudgetMsg (Components.Budget.Types.Loaded (_, Ok month))
+    | BudgetMsg (Components.Budget.Types.Reloaded (_, Ok month)) -> Some month
+    | _ -> None
+
+/// `pagesUpdateWith`, danach zieht Buddys Gesicht nach (design-system-de2yr): eine Stelle für alle Seiten.
+let updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
+    let model', cmd = pagesUpdateWith ports msg model
+    let follow (faceMsg: BudgetFace.Msg) =
+        let budgetFace, faceCmd = BudgetFace.update ports.BudgetFace faceMsg model'.BudgetFace
+        { model' with BudgetFace = budgetFace }, Cmd.batch [ cmd; Cmd.map BudgetFaceMsg faceCmd ]
+    match msg, monthRead msg with
+    | VisibilityChanged (now, today), _ -> follow (BudgetFace.Refresh (now, today))
+    | _, Some month -> follow (BudgetFace.MonthSeen month)
+    | _ when budgetMayHaveChanged msg -> model', Cmd.batch [ cmd; budgetFaceNeededCmd () ]
+    | _ -> model', cmd
+
 /// Der Live-Port: der Abruf über den Remoting-Proxy mit Wiederholung bei Netzfehlern. Die
 /// Lambda greift erst beim Aufruf auf `Api.bookingSettings` zu, nicht beim Bau des Ports.
 let livePorts : UpdatePorts =
     { GetCategories =
         // Aus BBs Kategorienliste (budgeting-h5n8x), ohne Budget-Id (ynab-sync-km6rx).
         fun () -> Retry.reading Api.bookingSettings.getCategories ()
-      LoadFactsheetOverview = Components.Factsheets.State.livePorts.LoadOverview }
+      LoadFactsheetOverview = Components.Factsheets.State.livePorts.LoadOverview
+      BudgetFace = BudgetFace.livePorts }
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> = updateWith livePorts msg model

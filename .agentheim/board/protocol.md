@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 12:48 -- Task verified and completed: design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
+
+**Type:** Work / Task completion
+**Task:** design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
+**Summary:** Buddys Gesicht in der Seitenleiste und im Flug zeigt den Budgetstatus des laufenden Monats, mit Animation beim Wechsel
+**Duration:** rund 55m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 61
+**Tests added:** 37
+**ADRs written:** none (Nachtrag zu ADR 0087)
+
+---
+
+## 2026-12-31 12:48 -- Verification failed: design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
+
+**Type:** Work / Verification failure
+**Task:** design-system-de2yr
+**Iteration:** 1 of 3
+**Reasons:** Delta design-system: Satz zum Nachlesen gilt nur für den laufenden Monat, README ledger: „Die übrigen Seiten tun nichts.“ veraltet. Kein Fehler im Code.
+**Iteration hint:** likely-fixable
+**Next:** Texte vom Conductor behoben (CLAUDE.md, „Wann was läuft“), kein neuer Worker
+
+---
+
 ## 2026-12-31 11:53 -- Batch started: [design-system-de2yr]
 
 **Type:** Work / Batch start

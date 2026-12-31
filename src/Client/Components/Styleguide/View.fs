@@ -3093,10 +3093,33 @@ let private navigationSection =
                             Html.div [
                                 prop.key label
                                 prop.className "flex flex-col items-start gap-2"
-                                prop.children [ Navigation.brandMark size; caption label ]
+                                prop.children [ Navigation.brandMark size BuddyFace.Green; caption label ]
                             ]
                     ]
                 ]
+                // design-system-de2yr: Buddys Gesicht zeigt den Budgetstatus des laufenden Monats.
+                subTitle "Buddys Gesicht je Budgetstatus (BuddyFace.Face), in der Größe der Seitenleiste und in 64 px"
+                Html.div [
+                    prop.className "flex flex-wrap items-end gap-6"
+                    prop.children [
+                        for face, label in
+                            [ BuddyFace.Green, "Grün: alles gedeckt"
+                              BuddyFace.Yellow, "Gelb: Target offen oder überzogen, Geld reicht"
+                              BuddyFace.Red, "Rot: Geld reicht nicht oder Zu verteilen im Minus" ] do
+                            Html.div [
+                                prop.key label
+                                prop.className "flex flex-col items-start gap-2"
+                                prop.children [
+                                    Html.div [
+                                        prop.className "flex items-end gap-2"
+                                        prop.children [ Navigation.brandMark Navigation.MarkSide face; Navigation.brandMark Navigation.MarkLarge face ]
+                                    ]
+                                    caption label
+                                ]
+                            ]
+                    ]
+                ]
+                note "Ändert sich der Status, kommt der Kopf ab 1024 px kurz groß aus der Kachel der echten Seitenleiste und tauscht das Gesicht. Bei reduzierter Bewegung wechselt nur das Bild."
                 note "Ruht der Mauszeiger 1 Sekunde auf der Kachel der echten Seitenleiste (ab 1024 px), fliegt Buddy eine Runde (Navigation.buddyFlight), bei reduzierter Bewegung nicht. Regeln in styleguide.md §6."
                 subTitle "Seitenleiste (ab 1024 px)"
                 Navigation.sidebarPreview demoProps

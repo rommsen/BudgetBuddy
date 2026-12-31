@@ -1407,6 +1407,42 @@ let availableFlashCmd (count: int) : Cmd<Msg> =
 let checkFlashCmd (count: int) : Cmd<Msg> =
     Client.Debounce.delayed checkFlashMs (CheckFlashEnded count)
 
+/// Kann die Nachricht den Budgetstatus geändert haben (design-system-de2yr)? Jede Antwort auf einen Befehl, der Zuweisungen,
+/// Targets, Pausen oder Kategorien schreibt, gleich für welchen Monat: der Vortrag reicht bis in den laufenden. Nicht nach
+/// einer Ablehnung, ein Abbruch zählt wie ein Erfolg. Eine neue Antwort ordnet die Tabelle in `BuddyFaceTests` ein. Rein.
+let changesBudget (msg: Msg) : bool =
+    let written (answer: (int * Result<ApplyReport, string> option) option) =
+        match answer with
+        | Some (_, Some (Error _))
+        | None -> false
+        | Some _ -> true
+    let saved (result: Result<'ok, Components.Budget.Categories.SaveFailure>) =
+        match result with
+        | Error (Components.Budget.Categories.SaveRefused _) -> false
+        | Ok _
+        | Error (Components.Budget.Categories.SaveLost _) -> true
+    match msg with
+    | TargetsApplied result -> Result.isOk result
+    | AssignAnswered result
+    | MoveAnswered result -> Result.isOk result
+    | PreviewPauseAnswered (_, _, _, _, result)
+    | TargetPauseAnswered (_, _, result) -> Result.isOk result
+    | TargetChangeAnswered (_, _, result) -> Result.isOk result
+    | TargetsApplyLost _
+    | PreviewPauseCallLost _
+    | AssignCallLost _
+    | MoveCallLost _
+    | TargetPauseCallLost _
+    | TargetChangeCallLost _ -> true
+    | BalanceMsg balanceMsg -> written (Components.Budget.Balance.answeredCall balanceMsg)
+    | ExplanationMsg explanationMsg -> written (Components.Budget.Overspent.answeredCall explanationMsg)
+    | CategoryAdminMsg (Components.Budget.Categories.CategorySaved result) -> saved result
+    | CategoryAdminMsg (Components.Budget.Categories.ActiveSaved result)
+    | CategoryAdminMsg (Components.Budget.Categories.Reactivated (_, result))
+    | CategoryAdminMsg (Components.Budget.Categories.GroupActiveSaved result)
+    | CategoryAdminMsg (Components.Budget.Categories.GroupReactivated (_, result)) -> saved result
+    | _ -> false
+
 /// Der Einstieg. Jede Nachricht geht ihren Weg (`routeOf`), danach folgt der Tab dem Schlüssel und die
 /// Schlange läuft weiter. Eine Meldung mit Ort geht an ihren Platz (`routeSheetLine`).
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =

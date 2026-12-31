@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 65
+- **Doing:** 0
+- **Done:** 66
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **design-system-de2yr** — "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)" (feature) — `doing/design-system-de2yr-buddys-gesicht-zeigt-den-budgetstatus.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **design-system-de2yr** — "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)" (feature) — `done/design-system-de2yr-buddys-gesicht-zeigt-den-budgetstatus.md`
 - **design-system-wvcej** — "Hover und Tastaturmarkierung in den Auswahllisten am PC sichtbar machen (Kategorie, Payee, Mehrfachauswahl)" (bug) — `done/design-system-wvcej-hover-in-auswahllisten-sichtbar.md`
 - **design-system-cz7w7** — "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen" (refactor) — `done/design-system-cz7w7-bausteine-ohne-aufrufer.md`
 - **design-system-b4k7r** — "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen" (bug) — `done/design-system-b4k7r-zuruecktaste-schliesst-sheet.md`

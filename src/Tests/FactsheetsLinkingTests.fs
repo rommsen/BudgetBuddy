@@ -145,7 +145,8 @@ let private overviewAnswer: FactsheetOverview = { empty with CategoriesWithoutFa
 
 let private ports: State.UpdatePorts =
     { GetCategories = fun () -> async { return Ok [] }
-      LoadFactsheetOverview = fun () -> async { return Ok overviewAnswer } }
+      LoadFactsheetOverview = (fun () -> async { return Ok overviewAnswer })
+      BudgetFace = RootModelFixture.noFacePorts }
 
 /// Ports der Seite Steckbriefe, die nichts aufrufen.
 let private pagePorts: Components.Factsheets.State.FactsheetPorts =

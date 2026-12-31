@@ -65,9 +65,10 @@ export default defineConfig({
         // matched by the html glob below so it gets precached as the navigate floor.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // Buddys Flug (design-system-bf7ry) lädt der Client erst beim Halten oder nach einem Deploy, nicht mit der
-        // Installation. Seine Bilder sind webp und stehen damit nicht in globPatterns.
+        // Installation, den Wechsel des Gesichts (design-system-de2yr) vor dem ersten Wechsel. Ihre Bilder sind webp und
+        // stehen damit nicht in globPatterns.
         // Die Zusatzdatei des Workers lädt der Browser mit ihm selbst.
-        globIgnores: ['**/node_modules/**/*', 'assets/buddy-flug-*.js', 'push-sw.js'],
+        globIgnores: ['**/node_modules/**/*', 'assets/buddy-flug-*.js', 'assets/buddy-wechsel-*.js', 'push-sw.js'],
         // Nachricht zeigen und Tipp öffnen (ledger-fkbqw, ADR 0124): src/Client/public/push-sw.js, ohne fetch-Listener.
         importScripts: ['push-sw.js'],
         // Navigation floor: if a navigation can be served from neither network nor

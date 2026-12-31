@@ -94,6 +94,7 @@
     <Compile Include="BudgetCommandCmdTests.fs" />
     <Compile Include="AppReadinessTests.fs" />
     <Compile Include="LedgerCategoriesSyncTests.fs" />
+    <Compile Include="RootModelFixture.fs" />
     <Compile Include="LedgerCategoriesAwaitSettingsTests.fs" />
     <Compile Include="LedgerCategoriesFreshnessTests.fs" />
     <Compile Include="RulesReorderTests.fs" />
@@ -173,8 +174,8 @@
     <Compile Include="LedgerYnabMergeTests.fs" />
     <Compile Include="LedgerIngImportTests.fs" />
     <Compile Include="LedgerBankComparisonTests.fs" />
-    <Compile Include="RootModelFixture.fs" />
     <Compile Include="BuddyFlightTests.fs" />
+    <Compile Include="BuddyFaceTests.fs" />
     <Compile Include="LedgerPageTests.fs" />
     <Compile Include="LedgerViewTests.fs" />
     <Compile Include="LedgerBankComparisonClientTests.fs" />

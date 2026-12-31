@@ -6,7 +6,8 @@ Raster-Mastern, nur durch Zuschneiden und Skalieren. Einzige Ausnahme ist die 3D
 
 ## Vorlage und Master
 
-`master/` enthält JPEGs mit 2048 × 2048 px auf dem Grund `#08081a` (gemessenes Rauschen bis etwa `#0a0b1d`).
+`master/` enthält JPEGs auf dem Grund `#08081a` (gemessenes Rauschen bis etwa `#0a0b1d`), in Grün mit 2048 × 2048 px, in
+Gelb und Rot mit 1024 × 1024 px.
 
 | Datei | Inhalt | Quelle für |
 |---|---|---|
@@ -14,15 +15,21 @@ Raster-Mastern, nur durch Zuschneiden und Skalieren. Einzige Ausnahme ist die 3D
 | `buddy-figur-2048.jpeg` | ganze Figur mit €-Münze und Düse, glänzend | App-Symbol, maskable, Farben der 3D-Figur im Flug |
 | `buddy-kopf-2048.jpeg` | nur der Kopf, glänzend | Seitenleiste, Favicon 32 px, `favicon.svg` |
 | `buddy-kopf-micro-2048.jpeg` | derselbe Kopf flach, ohne Glanz | Favicon 16 px |
+| `buddy-kopf-gelb-1024.jpeg`, `buddy-kopf-rot-1024.jpeg` | der Kopf mit gelbem, neutralem und mit rotem, traurigem Gesicht, deckungsgleich zu `buddy-kopf-2048.jpeg` | Seitenleiste, Wechsel des Gesichts |
+| `buddy-figur-gelb-1024.jpeg`, `buddy-figur-rot-1024.jpeg` | die Figur mit denselben Gesichtern, deckungsgleich zu `buddy-figur-2048.jpeg` | Augen und Mund im Flug |
 
-`npm run brand:icons` (`scripts/brand-icons.mjs`) erzeugt daraus alle Dateien unter `src/Client/public/`. Welche
-das sind, steht in `src/Client/public/icons/README.md`. Ein neuer Master muss quadratisch sein und mindestens
-2048 px haben, sonst bricht das Skript mit einer Meldung ab.
+`npm run brand:icons` (`scripts/brand-icons.mjs`) erzeugt daraus alle Dateien unter `src/Client/public/` und die Schichten für
+den Wechsel des Gesichts (`src/Client/DesignSystem/buddy/wechsel-*.webp`). Was unter `public/` liegt, steht in
+`src/Client/public/icons/README.md`. Ein neuer Master muss quadratisch sein und mindestens 2048 px haben, die Köpfe in Gelb und
+Rot mindestens 1024 px, sonst bricht das Skript mit einer Meldung ab.
 
 ## Regeln
 
 - In der App erscheint nur der Kopf, als Kachel auf `#08081a` ohne Rand (`Navigation.brandMark`). Unter 64 px
   nie die ganze Figur.
+- Buddy hat drei Gesichter: Grün lächelt, Gelb schaut neutral, Rot ist traurig (Roman, 2026-12-31, design-system-de2yr). In der
+  Seitenleiste und im Flug zeigen sie den Budgetstatus des laufenden Monats (Styleguide §2). Favicon und App-Symbol bleiben
+  grün. Ein weiteres Gesicht braucht einen eigenen Master.
 - Die ganze Figur steht nur im App-Symbol (PWA-Icon, Apple-Touch-Icon, maskable) und im Flug.
 - Der Schriftzug folgt der App: „Budget“ in `text-primary`, „Buddy“ im Akzent. Grün und Gold aus dem Schriftzug der
   Vorlage kommen nicht in die App.
@@ -30,6 +37,13 @@ das sind, steht in `src/Client/public/icons/README.md`. Ein neuer Master muss qu
   Masters, auch die orangen Ohren, Gelenke und die Düse.
 - Ihre Farben sind keine UI-Farben (ADR 0087, eine Farbe, eine Bedeutung): Grün heißt in BB „gelungen“ und „Geld
   da“, Orange gibt es nur als Flag-Farbe. Kein Token aus der Figur, keine UI-Fläche in ihrem Grün oder Orange.
+
+## Ausnahme: der Wechsel des Gesichts
+
+Ändert sich der Budgetstatus, kommt der Kopf kurz groß aus der Kachel und tauscht das Gesicht (Roman, 2026-12-31,
+design-system-de2yr, Styleguide §6). Nur dort gilt: Der Kopf steht freigestellt über der Seite, 120 px groß, er bewegt sich und
+blinzelt. Augen und Mund sind dafür vom Visier gelöst (`scripts/gesicht-loesen.mjs`), Farben und Form bleiben die der Master.
+Vorlage ist die Skizze unter `design/skizzen/design-system-de2yr/`.
 
 ## Ausnahme: der Flug
 
@@ -45,6 +59,6 @@ diesen Regeln freigegeben. Sie gilt nur dort:
   Landung federt sie nach.
 
 `npm run brand:teile` (`scripts/teile.mjs`) zerlegt `buddy-figur-2048.jpeg` und schreibt `buddy-teile.webp` (Farben je
-Teil) und `buddy-teile.json` (Umriss, Tiefe und Lage je Teil) nach `src/Client/DesignSystem/buddy/`. Beide Dateien gehören
+Teil, dazu Augen und Mund in Gelb und Rot aus den Figuren in diesen Farben) und `buddy-teile.json` (Umriss, Tiefe und Lage je Teil) nach `src/Client/DesignSystem/buddy/`. Beide Dateien gehören
 zusammen, nichts davon wird von Hand bearbeitet. `buddy-flamme.webp` daneben ist einmalig freigestellt und hat kein
 Skript. Vorlage ist die Skizze unter `design/skizzen/design-system-bf7ry/`.

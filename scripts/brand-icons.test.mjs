@@ -11,6 +11,8 @@ import assert from "node:assert/strict";
 import zlib from "node:zlib";
 import {
   BACKGROUND,
+  MASTERS,
+  MIN_FACE_MASTER_SIZE,
   buildIco,
   checkMaster,
   contentBox,
@@ -45,6 +47,20 @@ test("ein Master unter 2048 px oder nicht quadratisch wird mit Name und Maßen a
     "kopf.jpeg: zu klein (2047 × 2047 px, nötig mindestens 2048 px)."
   );
   assert.equal(checkMaster("kaputt.jpeg", null), "kaputt.jpeg: kein lesbares JPEG oder PNG.");
+});
+
+// design-system-de2yr: Romans Bilder in Gelb und Rot haben 1024 px, die Master in Grün behalten ihre Grenze.
+test("für die Gesichter in Gelb und Rot reichen 1024 px, die Master in Grün brauchen weiter 2048 px", () => {
+  const small = { width: 1024, height: 1024 };
+  assert.equal(checkMaster("kopf-gelb.jpeg", small, MIN_FACE_MASTER_SIZE), null);
+  assert.equal(
+    checkMaster("kopf-rot.jpeg", { width: 1023, height: 1023 }, MIN_FACE_MASTER_SIZE),
+    "kopf-rot.jpeg: zu klein (1023 × 1023 px, nötig mindestens 1024 px)."
+  );
+  assert.equal(checkMaster("kopf.jpeg", small), "kopf.jpeg: zu klein (1024 × 1024 px, nötig mindestens 2048 px).");
+  assert.deepEqual(Object.fromEntries(Object.entries(MASTERS).map(([key, m]) => [key, m.min])), {
+    figur: 2048, kopf: 2048, micro: 2048, "kopf-gelb": 1024, "kopf-rot": 1024,
+  });
 });
 
 test("die Maße kommen aus dem Kopf von JPEG und PNG", () => {

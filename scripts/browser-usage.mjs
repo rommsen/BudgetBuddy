@@ -128,6 +128,7 @@ export const FLOWS = {
   "nach-ohne-ynab": "Übersicht, Abruf-Karte, Kassenbuch, Budget und Einstellungen öffnen, nirgends steht YNAB außer in der Herkunft alter Ereignisse, und das Konto für Neue Buchung ändern.",
   "buddy-runde": "Am PC den Zeiger eine Sekunde auf Buddys Kopf in der Seitenleiste ruhen lassen, Buddy fliegt eine Runde, die Seite bleibt bedienbar, danach steht der Kopf wieder in der Kachel.",
   "buddy-deploy": "Am PC die App nach einem Deploy laden, Buddy fliegt einmal vorbei, beim nächsten Laden nicht mehr.",
+  "buddy-wechsel": "Am PC ändert sich der Budgetstatus, Buddys Kopf kommt aus der Kachel, tauscht das Gesicht und steht damit wieder in der Kachel, auch nach einem Flug.",
   "wer-bist-du": "Am Handy ohne gemerkten Nutzer Lena wählen, nach dem Neuladen nicht mehr gefragt werden, in den Einstellungen auf Roman wechseln (gilt auch im zweiten Tab), einen Nutzer umbenennen.",
   "nachrichten": "Am Handy in den Einstellungen die Nachrichten für dieses Gerät einschalten, eine Testnachricht senden und wieder ausschalten.",
   "design-system-export": "Das Design-System als Bundle exportieren.",

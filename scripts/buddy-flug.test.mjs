@@ -5,6 +5,9 @@
 // der Maus, Laden erst bei Bedarf, Bühne ohne Klicks, Ende ohne requestAnimationFrame, Merken nach der Landung und das
 // Zusammenspiel mit einem wartenden Service Worker (ADR 0057). Wie der Flug aussieht, prüft kein Test.
 //
+// Dazu der Wechsel von Buddys Gesicht (design-system-de2yr) in der Kachel und im Flug. Welches Gesicht wann kommt, entscheiden
+// `BudgetFace` und `BuddyFace` (geprüft in `src/Tests/BuddyFaceTests.fs`).
+//
 // Ausführen: npm run test:scripts -- scripts/buddy-flug.test.mjs
 
 import { test, before, after } from "node:test";
@@ -84,17 +87,29 @@ after(async () => {
 
 const versionRead = (page) => page.waitForResponse(/ServerInfoApi\/getServerVersion/);
 
-/// Sammelt, welche Dateien des Flugs die Seite anfragt.
+const FACE_KEY = "bb-buddy-gesicht";
+const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
+/// Ein Monat, dessen Status `face` ergibt (Regel in `Components/Budget/Status.fs`).
+const monthFor = (face) => ({
+  Month: "2026-12-01", ToBeBudgeted: eur(face === "rot" ? -45 : 120), Groups: [], CopiedAt: null,
+  MonthOverspent: eur(face === "gelb" ? -38.5 : 0), PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+});
+
+/// Sammelt, welche Dateien des Flugs und des Wechsels die Seite anfragt.
 function flightFiles(page) {
   const loaded = [];
-  page.on("request", (r) => /buddy-(flug|teile|flamme)/.test(r.url()) && loaded.push(path.basename(new URL(r.url()).pathname).replace(/-[\w-]{8}(\.\w+)$/, "$1")));
+  page.on("request", (r) => /buddy-(flug|teile|flamme|wechsel)/.test(r.url()) && loaded.push(path.basename(new URL(r.url()).pathname).replace(/-[\w-]{8}(\.\w+)$/, "$1")));
   return loaded;
 }
 
-/// Zählt im Fenster, wie oft die Bühne sichtbar wurde (`__flights`) und wie oft ein Bild angefordert wird (`__frames`).
-function watch({ key, remembered, noWebgl }) {
+/// Zählt im Fenster, wie oft die Bühne (`__flights`) und der große Kopf (`__turns`) sichtbar wurden und wie oft ein Bild
+/// angefordert wird (`__frames`). `__both` sagt, ob beides je zugleich zu sehen war.
+function watch({ key, remembered, noWebgl, faceKey, face }) {
   if (remembered && !localStorage.getItem(key)) localStorage.setItem(key, remembered);
+  if (face && !localStorage.getItem(faceKey)) localStorage.setItem(faceKey, face);
   window.__flights = 0;
+  window.__turns = 0;
+  window.__both = false;
   window.__frames = 0;
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => {
@@ -103,15 +118,25 @@ function watch({ key, remembered, noWebgl }) {
   };
   if (noWebgl) HTMLCanvasElement.prototype.getContext = () => null;
   let seen = false;
+  let turning = false;
+  const shows = (id) => {
+    const element = document.querySelector(`[data-testid="${id}"]`);
+    return element !== null && getComputedStyle(element).visibility === "visible";
+  };
   new MutationObserver(() => {
-    const stage = document.querySelector('[data-testid="buddy-buehne"]');
-    const visible = stage !== null && getComputedStyle(stage).visibility === "visible";
+    const visible = shows("buddy-buehne");
+    const big = shows("buddy-wechsel");
     if (visible && !seen) window.__flights++;
+    if (big && !turning) window.__turns++;
+    if (visible && big) window.__both = true;
     seen = visible;
+    turning = big;
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
 }
 
-async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference" }) {
+/// `face` ist das gemerkte Gesicht, `budget.face` der Status, den der Server gerade liefert (`null`: nicht lesbar). Ohne
+/// `budget` kommt der Monat der Übersicht.
+async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, route = "/budget" }) {
   const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -122,12 +147,19 @@ async function openApp({ version, remembered, noWebgl = false, width = 1280, red
   // Die Uhr der Seite läuft nur, wenn der Test sie weiterstellt (`runFor`): „es passiert nichts“ ist damit eine Aussage
   // über die Zeit der Seite, und ein Flug hängt nicht an der Geschwindigkeit des Rechners.
   await page.clock.install({ time: START });
-  await page.addInitScript(watch, { key: KEY, remembered, noWebgl });
+  await page.addInitScript(watch, { key: KEY, remembered, noWebgl, faceKey: FACE_KEY, face });
   await stateNamed("uebersicht").mock(page);
+  const months = [];
+  if (budget) {
+    await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
+      months.push(...JSON.parse(r.request().postData()));
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify(budget.face ? { Ok: monthFor(budget.face) } : { Error: "nicht lesbar" }) });
+    });
+  }
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(version) }));
-  await Promise.all([versionRead(page), page.goto(`${origin}/#/budget`, { waitUntil: "networkidle" })]);
+  await Promise.all([versionRead(page), page.goto(`${origin}/#${route}`, { waitUntil: "networkidle" })]);
   await page.clock.pauseAt(new Date(START.getTime() + 3600_000));
-  return { context, page, errors, loaded, drawerAsked, remembered: () => page.evaluate((key) => localStorage.getItem(key), KEY) };
+  return { context, page, errors, loaded, months, drawerAsked, remembered: () => page.evaluate((key) => localStorage.getItem(key), KEY) };
 }
 
 const tileOf = (page) => page.locator('[data-testid="buddy-kachel"]');
@@ -152,6 +184,24 @@ async function expectQuiet(page) {
   const before = await page.evaluate(() => window.__frames);
   await page.clock.runFor(500);
   assert.equal(await page.evaluate(() => window.__frames), before, "nach der Landung läuft kein requestAnimationFrame");
+}
+
+/// Das Gesicht im Bild der Kachel.
+const tileFace = (page) =>
+  tileOf(page).locator("img").evaluate((img) => img.getAttribute("src").match(/buddy-kopf-(?:(gelb|rot)-)?64/)[1] ?? "gruen");
+const turns = (page) => page.evaluate(() => window.__turns);
+const rememberedFace = (page) => page.evaluate((key) => localStorage.getItem(key), FACE_KEY);
+
+/// Wartet, bis der Wechsel Nummer `count` beendet ist. Er läuft in echter Zeit, nicht nach der Uhr der Seite.
+const turned = (page, count) =>
+  page.waitForFunction((n) => window.__turns === n && getComputedStyle(document.querySelector('[data-testid="buddy-wechsel"]')).visibility === "hidden", count);
+
+/// BB kommt nach drei Minuten wieder in den Vordergrund und liest den Monat nach.
+async function comeBack(page) {
+  await page.clock.fastForward(180_000);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  // Elmish startet einen Aufruf über einen Zeitgeber, die Uhr der Seite muss dafür weiterlaufen.
+  await Promise.all([page.waitForResponse(/getBudgetMonth/), page.clock.runFor(50)]);
 }
 
 test("[flow:buddy-runde] Eine Sekunde auf der Kachel startet genau einen Flug, vorher weg oder ein Klick startet keinen", async () => {
@@ -272,6 +322,99 @@ test("[flow:buddy-deploy] Nach einem Deploy fliegt Buddy beim Laden einmal und m
   }
 });
 
+test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jeder Seite einmal das Gesicht, in der Kachel und im Flug", async () => {
+  // Gemerkt ist Grün, der Monat ist gelb: der Wechsel läuft beim Öffnen, auch ohne Übersicht.
+  const budget = { face: "gelb" };
+  const { context, page, errors, loaded, months } = await openApp({ version: null, face: "gruen", budget, route: "/settings" });
+  try {
+    await turned(page, 1);
+    assert.deepEqual(months, ["2026-12-01"], "gelesen ist der laufende Monat, einmal");
+    assert.equal(await tileFace(page), "gelb");
+    assert.equal(await rememberedFace(page), "gelb");
+    assert.equal(loaded.filter((file) => file === "buddy-wechsel.js").length, 1);
+
+    // Neue Zahlen mit gleichem Status: kein Wechsel. Nicht lesbar: das Gesicht bleibt.
+    await comeBack(page);
+    budget.face = null;
+    await comeBack(page);
+    assert.equal(await turns(page), 1);
+    assert.equal(await tileFace(page), "gelb");
+
+    // Während des Wechsels ist die Seite bedienbar, und Halten startet keinen Flug.
+    budget.face = "rot";
+    await comeBack(page);
+    await page.waitForFunction(() => window.__turns === 2);
+    const big = page.getByTestId("buddy-wechsel");
+    assert.equal(await tileOf(page).locator("img").evaluate((img) => getComputedStyle(img).opacity), "0", "der Kopf ist aus der Kachel");
+    assert.equal(await big.evaluate((el) => getComputedStyle(el).pointerEvents), "none");
+    assert.equal(await big.evaluate((el) => el.closest("[aria-hidden]") !== null), true);
+    await tileOf(page).hover();
+    await page.clock.runFor(1100);
+    await turned(page, 2);
+    assert.equal(await flights(page), 0, "kein Flug im Wechsel");
+    assert.equal(await tileFace(page), "rot");
+    await expectQuiet(page);
+
+    // Im Flug tauscht er unterwegs, danach steht dasselbe Gesicht in der Kachel, ohne zweiten Wechsel.
+    await page.mouse.move(700, 500);
+    await tileOf(page).hover();
+    await prepared(page);
+    await page.clock.runFor(1100);
+    await started(page);
+    budget.face = "gruen";
+    await comeBack(page);
+    await flyToEnd(page);
+    await expectQuiet(page);
+    await tileOf(page).evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
+    assert.equal(await tileFace(page), "gruen");
+    assert.equal(await rememberedFace(page), "gruen");
+    assert.equal(await turns(page), 2, "nach der Landung kein zweiter Wechsel");
+    assert.equal(await page.evaluate(() => window.__both), false, "der große Kopf ist im Flug unsichtbar");
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+
+  // Beim Laden nach einem Deploy: erst der Wechsel, dann der Flug.
+  const both = await openApp({ version: NEW, remembered: OLD, face: "gruen", budget: { face: "rot" } });
+  try {
+    await turned(both.page, 1);
+    await prepared(both.page);
+    await both.page.clock.runFor(1500);
+    await started(both.page);
+    assert.equal(await both.page.evaluate(() => window.__both), false, "nie beides zugleich");
+    assert.equal(await tileFace(both.page), "rot");
+  } finally {
+    await both.context.close();
+  }
+
+  // Ohne Wechsel: erster Besuch, weniger Bewegung. Das Bild steht sofort da.
+  for (const options of [{}, { face: "gruen", reducedMotion: "reduce" }]) {
+    const still = await openApp({ version: null, budget: { face: "rot" }, ...options });
+    try {
+      const what = JSON.stringify(options);
+      await still.page.waitForFunction((key) => localStorage.getItem(key) === "rot", FACE_KEY);
+      assert.equal(await tileFace(still.page), "rot", what);
+      assert.equal(await turns(still.page), 0, what);
+      assert.deepEqual(still.loaded, [], `${what}: der Wechsel lädt nicht`);
+    } finally {
+      await still.context.close();
+    }
+  }
+
+  // Unter 1024 px liest BB keinen Status. Wird das Fenster breiter, kommt der Kopf mit dem Wechsel.
+  const narrow = await openApp({ version: null, face: "gruen", budget: { face: "rot" }, width: 1000, route: "/settings" });
+  try {
+    assert.deepEqual(narrow.months, [], "kein Lesen ohne Kopf");
+    await narrow.page.clock.resume();
+    await narrow.page.setViewportSize({ width: 1280, height: 720 });
+    await turned(narrow.page, 1);
+    assert.equal(await tileFace(narrow.page), "rot");
+  } finally {
+    await narrow.context.close();
+  }
+});
+
 test("[worker] Wartet nach einem Deploy ein neuer Service Worker, fliegt Buddy erst nach dem Neuladen, und der Precache enthält ihn nicht", async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   try {
@@ -285,7 +428,7 @@ test("[worker] Wartet nach einem Deploy ein neuer Service Worker, fliegt Buddy e
       return (await Promise.all(names.map(async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)))).flat();
     });
     assert.ok(cached.length > 0, "der Precache fehlt");
-    assert.deepEqual(cached.filter((url) => /buddy-(flug|teile|flamme)/.test(url)), []);
+    assert.deepEqual(cached.filter((url) => /buddy-(flug|teile|flamme|wechsel)/.test(url)), []);
 
     newWorker = holdNewWorker();
     const loaded = flightFiles(page);

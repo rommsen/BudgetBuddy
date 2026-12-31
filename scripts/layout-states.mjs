@@ -64,6 +64,12 @@ async function mockApp(page) {
   // design-system-bf7ry: ohne Version vom Server fliegt Buddy nach dem Laden nicht.
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => json(r, null));
   await page.route("**/api/SyncApi/getCurrentSession", (r) => json(r, null));
+  // design-system-de2yr: Buddys Gesicht liest beim Start auf jeder Seite den laufenden Monat, hier ohne Kategorien und grün.
+  // Am Kontext statt an der Seite: so gewinnt der Monat eines Zustands auch, wenn dieser `mockApp` ein zweites Mal ruft.
+  await page.context().route("**/api/BudgetApi/getBudgetMonth", (r) => {
+    const [key] = JSON.parse(r.request().postData() ?? "[]");
+    return json(r, { Ok: { ...budgetMonth(key), ToBeBudgeted: eur(0), Groups: [] } });
+  });
   // categorization-enp54: das Regel-Formular aus einer Buchung (Kassenbuch, Durchgehen) zeigt, ob die Regel greift.
   await page.route("**/api/RulesApi/testRuleOnEntry", (r) => json(r, { Ok: true }));
   // budgeting-w9yt4: ohne Pins; der Pin-Knopf im Kategorie-Detail steht damit in jedem Zustand des Budgets.

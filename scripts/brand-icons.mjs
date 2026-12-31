@@ -7,7 +7,10 @@
 // die zusammenhängend mit dem Bildrand liegen, werden genau `#08081a`, damit auf dem Grund der App kein
 // Quadrat zu ahnen ist. Die Figur samt Schein der Flamme bleibt, wie sie ist.
 //
-// Werkzeug: Playwright-Chromium dekodiert nur die JPEG-Master (Canvas `getImageData`). Zuschnitt, Skalierung
+// Dazu die Schichten für den Wechsel des Gesichts (design-system-de2yr): der Kopf ohne Gesicht, freigestellt, und Augen und
+// Mund je Status, vom Visier gelöst (`gesicht-loesen.mjs`).
+//
+// Werkzeug: Playwright-Chromium dekodiert die JPEG-Master (Canvas `getImageData`) und rechnet die Schichten des Wechsels. Zuschnitt, Skalierung
 // (Flächenmittel), PNG- und ICO-Kodierung laufen hier in Node ohne weitere Abhängigkeit.
 //
 //   npm run brand:icons
@@ -16,12 +19,16 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { loadLift } from "./gesicht-loesen.mjs";
 
 /// Grund der App (`--bg-app`) und Grund der Master.
 export const BACKGROUND = [0x08, 0x08, 0x1a];
 
 /// Kleinste Kantenlänge eines Masters.
 export const MIN_MASTER_SIZE = 2048;
+
+/// Kleinste Kantenlänge der Köpfe in Gelb und Rot (Roman, 2026-12-31): sie erscheinen höchstens 120 px groß.
+export const MIN_FACE_MASTER_SIZE = 1024;
 
 /// Höchste Abweichung je Farbkanal vom Grund, bis zu der ein randverbundenes Pixel genau Grund wird. Gemessen
 /// 2026-12-17: Das Rauschen der Master liegt meist bei höchstens 8, in der unteren rechten Ecke vereinzelt bis 16.
@@ -56,12 +63,12 @@ export function readImageSize(buffer) {
   return null;
 }
 
-/// Fehlermeldung für einen Master, der nicht quadratisch ist oder zu klein, sonst `null`.
-export function checkMaster(name, size) {
+/// Fehlermeldung für einen Master, der nicht quadratisch ist oder kleiner als `min`, sonst `null`.
+export function checkMaster(name, size, min = MIN_MASTER_SIZE) {
   if (!size) return `${name}: kein lesbares JPEG oder PNG.`;
   const { width, height } = size;
   if (width !== height) return `${name}: nicht quadratisch (${width} × ${height} px).`;
-  if (width < MIN_MASTER_SIZE) return `${name}: zu klein (${width} × ${height} px, nötig mindestens ${MIN_MASTER_SIZE} px).`;
+  if (width < min) return `${name}: zu klein (${width} × ${height} px, nötig mindestens ${min} px).`;
   return null;
 }
 
@@ -264,10 +271,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MASTER_DIR = path.join(ROOT, "standards/frontend/brand/master");
 const PUBLIC_DIR = path.join(ROOT, "src/Client/public");
 
-const MASTERS = {
-  figur: "buddy-figur-2048.jpeg",
-  kopf: "buddy-kopf-2048.jpeg",
-  micro: "buddy-kopf-micro-2048.jpeg",
+const LAYER_DIR = path.join(ROOT, "src/Client/DesignSystem/buddy");
+
+/// Die Master. `cropLike` nimmt den Zuschnitt eines anderen, deckungsgleichen Masters, damit der Kopf beim Wechsel nicht
+/// springt.
+export const MASTERS = {
+  figur: { file: "buddy-figur-2048.jpeg", min: MIN_MASTER_SIZE },
+  kopf: { file: "buddy-kopf-2048.jpeg", min: MIN_MASTER_SIZE },
+  micro: { file: "buddy-kopf-micro-2048.jpeg", min: MIN_MASTER_SIZE },
+  "kopf-gelb": { file: "buddy-kopf-gelb-1024.jpeg", min: MIN_FACE_MASTER_SIZE, cropLike: "kopf" },
+  "kopf-rot": { file: "buddy-kopf-rot-1024.jpeg", min: MIN_FACE_MASTER_SIZE, cropLike: "kopf" },
 };
 
 /// Anteil des Motivs an der Kantenlänge: Figur im App-Symbol, Figur in der sicheren Zone, Kopf eng.
@@ -285,45 +298,112 @@ const OUTPUTS = [
   { master: "micro", fraction: HEAD_FRACTION, size: 16, file: "icons/favicon-16.png" },
   { master: "kopf", fraction: HEAD_FRACTION, size: 64, file: "brand/buddy-kopf-64.png" },
   { master: "kopf", fraction: HEAD_FRACTION, size: 128, file: "brand/buddy-kopf-128.png" },
+  { master: "kopf-gelb", fraction: HEAD_FRACTION, size: 64, file: "brand/buddy-kopf-gelb-64.png" },
+  { master: "kopf-gelb", fraction: HEAD_FRACTION, size: 128, file: "brand/buddy-kopf-gelb-128.png" },
+  { master: "kopf-rot", fraction: HEAD_FRACTION, size: 64, file: "brand/buddy-kopf-rot-64.png" },
+  { master: "kopf-rot", fraction: HEAD_FRACTION, size: 128, file: "brand/buddy-kopf-rot-128.png" },
 ];
 
-async function decodeMasters(buffers) {
+/// Die Schichten des Wechsels aus den drei Köpfen, 256 px und deckungsgleich, mit dem Zuschnitt `square` (in Pixeln des
+/// Kopfs in Grün mit `width`) wie die Kachel. Gibt Dateiname und WebP-Bytes zurück.
+async function faceLayers(page, heads, square, width) {
+  await loadLift(page);
+  const files = await page.evaluate(async ({ heads, square }) => {
+    const N = 1024; // Stellen von Augen und Mund gelten in diesem Maß
+    const PARTS = { augen: [[397, 525, 66, 82], [667, 525, 66, 82]], mund: [[532, 621, 96, 48]] };
+    const canvas = (size) => {
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.imageSmoothingQuality = "high";
+      return [c, x];
+    };
+    const files = {};
+    const save = (name, from) => {
+      const [c, x] = canvas(256);
+      x.drawImage(from, square.x, square.y, square.side, square.side, 0, 0, 256, 256);
+      files[name] = c.toDataURL("image/webp", 0.95).split(",")[1];
+    };
+    for (const [mood, src] of Object.entries(heads)) {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const [c, x] = canvas(N);
+      x.drawImage(image, 0, 0, N, N);
+      for (const [part, places] of Object.entries(PARTS)) {
+        const [layer, lx] = canvas(N);
+        for (const place of places) {
+          const face = lift(x, place);
+          lx.drawImage(face.layer, face.x, face.y);
+        }
+        save(`wechsel-${part}-${mood}.webp`, layer);
+      }
+      if (mood !== "gruen") continue;
+      // Der Kopf ohne Gesicht, der Grund vom Rand her durchsichtig.
+      const im = x.getImageData(0, 0, N, N), d = im.data, seen = new Uint8Array(N * N), todo = [0, N - 1, N * N - N, N * N - 1];
+      while (todo.length) {
+        const q = todo.pop();
+        if (seen[q]) continue;
+        seen[q] = 1;
+        const off = Math.max(Math.abs(d[q * 4] - 8), Math.abs(d[q * 4 + 1] - 8), Math.abs(d[q * 4 + 2] - 26));
+        if (off > 28) continue;
+        d[q * 4 + 3] = 255 * Math.min(1, Math.max(0, (off - 14) / 14));
+        const X = q % N;
+        if (X) todo.push(q - 1);
+        if (X < N - 1) todo.push(q + 1);
+        if (q >= N) todo.push(q - N);
+        if (q < N * N - N) todo.push(q + N);
+      }
+      x.putImageData(im, 0, 0);
+      save("wechsel-kopf.webp", c);
+    }
+    return files;
+  }, { heads, square: { x: (square.x * 1024) / width, y: (square.y * 1024) / width, side: (square.side * 1024) / width } });
+  return Object.entries(files).map(([name, base64]) => [name, Buffer.from(base64, "base64")]);
+}
+
+const dataUri = (buffer) => `data:image/jpeg;base64,${buffer.toString("base64")}`;
+
+async function withPage(work) {
   const { chromium } = await import("playwright");
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
-    const decoded = {};
-    for (const [key, buffer] of Object.entries(buffers)) {
-      const base64 = await page.evaluate(async (src) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext("2d", { colorSpace: "srgb" });
-        context.drawImage(image, 0, 0);
-        const bytes = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        let binary = "";
-        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return btoa(binary);
-      }, `data:image/jpeg;base64,${buffer.toString("base64")}`);
-      decoded[key] = new Uint8Array(Buffer.from(base64, "base64"));
-    }
-    return decoded;
+    return await work(await browser.newPage());
   } finally {
     await browser.close();
   }
+}
+
+async function decodeMasters(page, buffers) {
+  const decoded = {};
+  for (const [key, buffer] of Object.entries(buffers)) {
+    const base64 = await page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d", { colorSpace: "srgb" });
+      context.drawImage(image, 0, 0);
+      const bytes = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(binary);
+    }, dataUri(buffer));
+    decoded[key] = new Uint8Array(Buffer.from(base64, "base64"));
+  }
+  return decoded;
 }
 
 async function main() {
   const buffers = {};
   const sizes = {};
   const errors = [];
-  for (const [key, name] of Object.entries(MASTERS)) {
-    const buffer = await readFile(path.join(MASTER_DIR, name));
+  for (const [key, { file, min }] of Object.entries(MASTERS)) {
+    const buffer = await readFile(path.join(MASTER_DIR, file));
     const size = readImageSize(buffer);
-    const error = checkMaster(name, size);
+    const error = checkMaster(file, size, min);
     if (error) errors.push(error);
     buffers[key] = buffer;
     sizes[key] = size;
@@ -333,24 +413,33 @@ async function main() {
     process.exit(1);
   }
 
-  const pixels = await decodeMasters(buffers);
+  const pixels = await withPage((page) => decodeMasters(page, buffers));
   const boxes = {};
   for (const key of Object.keys(MASTERS)) {
     const { width, height } = sizes[key];
     const mask = flattenBackground(pixels[key], width, height);
     boxes[key] = contentBox(mask, width, height);
     if (!boxes[key]) {
-      console.error(`brand:icons abgebrochen: ${MASTERS[key]} zeigt kein Motiv auf dem Grund.`);
+      console.error(`brand:icons abgebrochen: ${MASTERS[key].file} zeigt kein Motiv auf dem Grund.`);
       process.exit(1);
     }
     const b = boxes[key];
-    console.log(`${MASTERS[key]}: Motiv ${b.right - b.left} × ${b.bottom - b.top} px ab (${b.left}, ${b.top})`);
+    console.log(`${MASTERS[key].file}: Motiv ${b.right - b.left} × ${b.bottom - b.top} px ab (${b.left}, ${b.top})`);
   }
+
+  /// Der Zuschnitt eines Masters in seinen Pixeln.
+  const squareOf = (key, fraction) => {
+    const { cropLike } = MASTERS[key];
+    if (!cropLike) return squareAround(boxes[key], fraction);
+    const scale = sizes[key].width / sizes[cropLike].width;
+    const { x, y, side } = squareAround(boxes[cropLike], fraction);
+    return { x: x * scale, y: y * scale, side: side * scale };
+  };
 
   const written = {};
   for (const output of OUTPUTS) {
     const { width, height } = sizes[output.master];
-    const square = squareAround(boxes[output.master], output.fraction);
+    const square = squareOf(output.master, output.fraction);
     const png = encodePng(resample(pixels[output.master], width, height, square, output.size), output.size, output.size);
     const target = path.join(PUBLIC_DIR, output.file);
     await mkdir(path.dirname(target), { recursive: true });
@@ -369,6 +458,12 @@ async function main() {
   console.log("  icons/favicon.ico (16 und 32 px)");
   await writeFile(path.join(PUBLIC_DIR, "favicon.svg"), embeddedPngSvg(written["brand/buddy-kopf-64.png"], 64));
   console.log("  favicon.svg (Kopf 64 px als eingebettetes PNG)");
+
+  const heads = { gruen: dataUri(buffers.kopf), gelb: dataUri(buffers["kopf-gelb"]), rot: dataUri(buffers["kopf-rot"]) };
+  for (const [name, bytes] of await withPage((page) => faceLayers(page, heads, squareOf("kopf", HEAD_FRACTION), sizes.kopf.width))) {
+    await writeFile(path.join(LAYER_DIR, name), bytes);
+    console.log(`  ${path.relative(ROOT, path.join(LAYER_DIR, name))} (256 px)`);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
