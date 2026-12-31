@@ -1,7 +1,7 @@
 ---
 id: design-system-jynde
 title: "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
-status: backlog
+status: todo
 type: feature
 context: design-system
 created: 2026-12-31
@@ -33,28 +33,30 @@ Akzent. Blendet BB die Leiste aus (etwa beim Durchgehen), fehlt auch Buddy.
 | „Runde“ | Mauszeiger ruht 1 Sekunde | Finger hält 1 Sekunde |
 | „Nah vorbei“ nach einem Deploy | einmal beim ersten Laden | ebenso, je Gerät |
 
-**768 bis 1023 px (Annahme, bei der Skizze bestätigen):** In der Rail ersetzt der Kopf ebenfalls das Haus, sonst verschwindet
-Buddy, wenn das Handy quer liegt.
+**768 bis 1023 px:** In der Rail ersetzt der Kopf ebenfalls das Haus, sonst verschwindet Buddy, wenn das Handy quer liegt.
 
-**Zuerst eine Skizze** unter `design/skizzen/design-system-jynde/` bei 412 px, von Roman freigegeben. Sie klärt:
-- Größe des Kopfs in der Leiste (das Symbol heute hat 22 px, die Kachel am PC 30 px) und ob er eine Kachel als Grund hat.
-- Aussehen, wenn die Übersicht aktiv ist und wenn nicht.
-- Wechsel und beide Routen im Hochformat, Start und Landung unten links.
+**Vorlage** ist die Skizze `design/skizzen/design-system-jynde/handy.html`, freigegeben von Roman am 2026-12-31. Das Feld
+`skizze-regler` gehört nur zur Skizze, ebenso die Varianten „30 px“ und „Als Kachel“: gebaut wird der Kopf mit 36 px ohne Grund.
 
 ## Acceptance criteria
-- [ ] Unter 768 px steht in der Leiste unten Buddys Kopf statt des Haus-Symbols, von 768 bis 1023 px in der Rail. Beschriftung,
-      `aria-current` und Zähler der Rail bleiben. Ein kurzer Tipp führt zur Übersicht.
+- [ ] Unter 768 px steht in der Leiste unten Buddys Kopf statt des Haus-Symbols, von 768 bis 1023 px in der Rail: 36 px,
+      freigestellt ohne Kachel. „Übersicht“ steht auf derselben Höhe wie die anderen Beschriftungen. `aria-current` und der Zähler
+      der Rail bleiben. Ein kurzer Tipp führt zur Übersicht.
+- [ ] `npm run brand:icons` erzeugt die drei freigestellten Köpfe aus den Mastern (Vorlage `kopf-frei.mjs`). Die Köpfe der
+      Seitenleiste, Favicon und App-Symbol bleiben bytegleich.
 - [ ] Der Kopf zeigt unter 1024 px das Gesicht des Budgetstatus nach denselben Regeln wie am PC (Lesen beim Start, nach Änderungen,
       im Vordergrund nach mehr als zwei Minuten, neuer Monat; gemerkt je Gerät). Die Statusregel ändert sich nicht.
 - [ ] Ändert sich der Status, läuft der Wechsel aus dem sichtbaren Kopf. Der große Kopf (120 px) bleibt bei 320 und 412 px ganz im
       Bild, samt der Reaktion (rot sinkt).
-- [ ] Hält der Finger 1 Sekunde auf dem Kopf, startet die „Runde“, davor zittert der Kopf. Loslassen, Wegziehen oder Scrollen vorher
-      bricht ab. Das Loslassen nach dem Start führt nicht zur Übersicht. Beim Halten öffnet der Browser kein Menü und markiert
-      keinen Text. Für einen zweiten Flug muss der Finger neu aufsetzen. Mit der Maus am PC bleibt alles, wie es ist.
+- [ ] Hält der Finger 1 Sekunde auf dem Ort „Übersicht“ (ganzes Feld), startet die „Runde“. Vorher zittert der Kopf und hebt sich
+      wie in der Skizze über den Finger. Loslassen, mehr als 10 px Wegziehen oder Scrollen vorher bricht ab. Das Loslassen nach dem
+      Start führt nicht zur Übersicht. Beim Halten öffnet der Browser kein Menü und markiert keinen Text. Für einen zweiten Flug muss
+      der Finger neu aufsetzen. Mit der Maus am PC bleibt alles, wie es ist.
 - [ ] Nach einem Deploy fliegt Buddy am Handy einmal „Nah vorbei“, mit denselben Regeln wie am PC (Version nach der Landung gemerkt,
       kein Flug vor dem Neuladen durch einen neuen Service Worker).
-- [ ] Im Hochformat (320, 412 px) liegen Abflug und Landung im Bild, und Buddy landet genau im Kopf der Leiste, auch über der
-      Safe-Area.
+- [ ] Startet Buddy aus der Leiste unten, fliegt er die Bahnen `runde-hoch` und `nah-hoch` der Skizze. Bei 320 und 412 px liegen Abflug
+      und Landung im Bild, und er landet genau im Kopf der Leiste, auch über der Safe-Area. Rail und Seitenleiste behalten die
+      heutigen Bahnen.
 - [ ] Ist kein Kopf sichtbar (Leiste ausgeblendet, Seite „Wer bist du?“), gibt es weder Flug noch Wechsel und keinen Fehler. Die Version
       bleibt ungemerkt. Erscheint die Leiste wieder, trägt der Kopf das aktuelle Gesicht.
 - [ ] Wechselt die Breite zwischen Leiste, Rail und Seitenleiste, zeigt der dann sichtbare Kopf das aktuelle Gesicht, und Flug und
@@ -68,19 +70,16 @@ Buddy, wenn das Handy quer liegt.
       Abbruch und Tipp.
 - [ ] Nachgezogen sind Styleguide §2, §6 und §7.4, `standards/frontend/brand/README.md`, ein Nachtrag zu ADR 0087, die READMEs von
       design-system und ledger (Vordergrund) und `/styleguide` (Leiste und Rail mit Kopf).
-- [ ] `npm run skizze:vergleich -- design-system-jynde` endet mit Exit 0, Abweichungen nur die genannten.
+- [ ] `npm run skizze:vergleich -- design-system-jynde`: für `buddy-*` keine Unterschiede. Abweichungen nur `skizze-*` und die Seite
+      Reports dahinter.
 - [ ] Die drei Gesichter sind in der Leiste am Handy auf einen Blick zu unterscheiden. [human-eye]
 - [ ] Wechsel und beide Flüge sehen auf Romans Handy weich aus. [human-eye]
 
 ## Notes
-**Offen bis zur Freigabe:** Die Skizze ist gebaut und wartet auf Roman, deshalb liegt die Task im Backlog.
-`design/skizzen/design-system-jynde/handy.html`, zum Ansehen: https://claude.ai/artifact/E6AFU13RLRHYHTjqpgyMcQ. Zu entscheiden:
-- Kopf 36 px ohne Grund (Vorschlag), 30 px ohne Grund oder 30 px als dunkle Kachel wie am PC. Ohne Grund braucht es neue
-  Kopfbilder (`kopf-frei-*`) aus `npm run brand:icons` und eine Ausnahme in den Markenregeln.
-- Rail (768 bis 1023 px) ebenfalls mit Kopf.
-- Unter dem Finger hebt sich der Kopf beim Halten um 34 px und wächst, damit der Daumen ihn nicht verdeckt. Halten geht auf dem
-  ganzen Ort „Übersicht“, nicht nur auf dem Kopf.
-- Flugbahnen `runde-hoch` und `nah-hoch` für den Start unten links. Die Rail behält die Bahnen vom PC.
+**Freigegeben (Roman, 2026-12-31):** die Skizze samt Wechsel und beiden Flügen, Kopf 36 px ohne Grund, Kopf auch in der Rail. Mit
+freigegeben: der Kopf hebt sich beim Halten über den Finger, gehalten wird auf dem ganzen Ort „Übersicht“. Zum Ansehen:
+https://claude.ai/artifact/E6AFU13RLRHYHTjqpgyMcQ. Der freigestellte Kopf in Ruhe ist eine neue Ausnahme in den Markenregeln
+(`standards/frontend/brand/README.md`), der Nachtrag zu ADR 0087 nennt sie.
 
 **Was heute an 1024 px hängt**
 - `BuddyFlight.allowedNow` und `animatedNow` und `BudgetFace.livePorts.HeadShown` fragen `Viewport.isInspectorPanelViewport`. Sie

@@ -5,6 +5,23 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 14:58 -- Modeling / Promoted: design-system-jynde - "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-31 14:58 -- Modeling / Refined: design-system-jynde - Buddy am Handy mit allen Funktionen
+
+**Type:** Modeling / Refine
+**BC:** design-system
+**Status after:** todo
+**Summary:** Skizze gebaut und von Roman freigegeben: Kopf 36 px ohne Grund in Leiste und Rail, Halten auf dem ganzen Ort, eigene Flugbahnen fürs Hochformat. Kriterien nachgezogen.
+
+---
+
 ## 2026-12-31 14:23 -- Modeling / Captured: design-system-jynde - "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
 
 **Type:** Modeling / Capture
