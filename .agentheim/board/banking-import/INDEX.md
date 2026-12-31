@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 2
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 49
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **banking-import-khyrs** — "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf" (feature) — `todo/banking-import-khyrs-consors-im-server.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-khyrs** — "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf" (feature) — `doing/banking-import-khyrs-consors-im-server.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

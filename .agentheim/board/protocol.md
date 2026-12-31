@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 18:35 -- Batch started: [banking-import-khyrs]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-khyrs - "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf"
+**Parallel:** scoped, Roman nannte banking-import-x8aj9, banking-import-khyrs und banking-import-nqgt0; nacheinander, banking-import-nqgt0 folgt nach dieser Welle
+
+---
+
 ## 2026-12-31 18:35 -- Modeling / Promoted: banking-import-khyrs - "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf"
 
 **Type:** Modeling / Promote

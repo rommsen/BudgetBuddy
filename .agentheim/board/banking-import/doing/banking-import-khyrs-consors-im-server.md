@@ -1,7 +1,7 @@
 ---
 id: banking-import-khyrs
 title: "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-12-31
