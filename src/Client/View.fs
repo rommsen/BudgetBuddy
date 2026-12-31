@@ -282,7 +282,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                     HideBottomBar = bottomNavHidden
                 }
 
-                // Die Bühne für Buddys Flug (design-system-bf7ry): außerhalb eines Flugs unsichtbar.
+                // Die Bühne für Buddys Flug (design-system-bf7ry): außerhalb von Flug und Wechsel unsichtbar.
                 Navigation.buddyFlight ()
 
                 // Main content with padding for fixed navbar

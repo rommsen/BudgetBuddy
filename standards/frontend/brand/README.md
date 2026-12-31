@@ -2,7 +2,8 @@
 
 Buddy ist BBs Marke in der Navigation und das Symbol der PWA (design-system-x1abn). Die Figur stammt aus einem
 Gemini-Entwurf, den Roman freigegeben hat. BB zeichnet sie nicht nach: Alle Größen entstehen per Skript aus
-Raster-Mastern, nur durch Zuschneiden und Skalieren. Einzige Ausnahme ist die 3D-Figur für den Flug, siehe unten.
+Raster-Mastern, nur durch Zuschneiden und Skalieren. Ausnahmen sind die 3D-Figur für den Flug und der Wechsel des
+Gesichts, siehe unten.
 
 ## Vorlage und Master
 
