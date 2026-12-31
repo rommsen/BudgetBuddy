@@ -10,7 +10,7 @@ Newest entries on top.
 **Type:** Work / Task completion
 **Task:** banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
 **Summary:** Karte „Consors-Verbindung“ mit TAN-Eingabe und Depotwahl, gelbe Zeile „TAN nötig“ und „Bestand aktuell“ im Sheet „Abrufen“, Consors in „Zu tun“
-**Duration:** 1h38m
+**Duration:** 1h20m
 **Verification:** PASS (iteration 2)
 **Result source:** sidecar · layout both+sentinel · sidecar present
 **README length:** ledger README now 698 lines (ADR-0041 trigger: ~600) — consider `modeling` CONSOLIDATE
