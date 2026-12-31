@@ -11,13 +11,14 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 124
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-xzcnk** — "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist" (feature) — `todo/budgeting-xzcnk-ueberzogene-decken-auch-ins-minus.md`
 <!-- todo-list:end -->
 
 ### Doing

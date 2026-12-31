@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 08:41 -- Modeling / Captured: budgeting-xzcnk - "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Der Sammeleintrag in „Zu tun“ und der Knopf zum Decken stehen immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon dort ist. Hebt F4 aus budgeting-hv4t8 auf.
+
+---
+
 ## 2026-12-30 13:04 -- Work session ended
 
 **Type:** Work / Session end
