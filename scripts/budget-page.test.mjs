@@ -121,9 +121,7 @@ async function openPage(width, height, { fail = false, requestedKeys = [], fixtu
   );
   await page.route("**/api/BudgetApi/getBudgetMonth", (route) => {
     const [key] = JSON.parse(route.request().postData() ?? "[]");
-    // Buddys Gesicht liest auf jeder Breite den echten laufenden Monat dazu (design-system-jynde), gezählt wird die Seite.
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
-    if (key !== `${today.slice(0, 7)}-01`) requestedKeys.push(key);
+    requestedKeys.push(key);
     if (failNext) {
       failNext = false;
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "YNAB rate limit exceeded. Retry after 60 seconds" }) });
@@ -155,7 +153,11 @@ after(async () => {
 test("[fable] Handy: der laufende Monat wird angefragt, Beträge deutsch formatiert, Gruppen mit Zeilen, kein horizontales Scrollen", async () => {
   const { context, page, requestedKeys } = await openPage(390, 844);
   try {
-    assert.deepEqual(requestedKeys, [CURRENT], "der laufende Monat ist die Vorgabe");
+    // Zwei Anfragen in beliebiger Reihenfolge: die Seite mit dem laufenden Monat des Servers, Buddys Gesicht mit dem nach der
+    // Uhr des Geräts (design-system-jynde).
+    await page.waitForLoadState("networkidle");
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
+    assert.deepEqual([...requestedKeys].sort(), [CURRENT, `${today.slice(0, 7)}-01`].sort(), "der laufende Monat ist die Vorgabe");
     const box = page.locator('[data-testid="budget-to-be-budgeted"]');
     const text = (await box.innerText()).replace(/\s+/g, " ");
     // Im Minus ist Zu verteilen ein roter Block als Knopf „Ausgleichen ›“ (budgeting-q8m4z), am Handy mit € wie die Skizze
