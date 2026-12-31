@@ -1,7 +1,7 @@
 ---
 id: ledger-s7chc
 title: "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-31

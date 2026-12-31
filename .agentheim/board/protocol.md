@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 09:24 -- Batch started: [ledger-s7chc]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-s7chc - "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)"
+**Parallel:** no (1 worker, only ready task, wartete laut Task auf budgeting-xzcnk samt Review)
+
+---
+
 ## 2026-12-31 09:24 -- Review-Lauf: 1746eca0..47068f4a
 
 **Type:** Review / Review-Lauf
