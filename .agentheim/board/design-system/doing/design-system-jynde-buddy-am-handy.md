@@ -1,7 +1,7 @@
 ---
 id: design-system-jynde
 title: "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
-status: todo
+status: doing
 type: feature
 context: design-system
 created: 2026-12-31
