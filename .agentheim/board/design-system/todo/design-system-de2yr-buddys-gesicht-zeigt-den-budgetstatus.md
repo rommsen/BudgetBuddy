@@ -1,7 +1,7 @@
 ---
 id: design-system-de2yr
 title: "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
-status: backlog
+status: todo
 type: feature
 context: design-system
 created: 2026-12-31
@@ -71,8 +71,8 @@ Skizze: `design/skizzen/design-system-de2yr/gesichter.html`. Das Feld unten rech
 - [ ] Wechsel in der Kachel und im Flug sehen aus wie in der Skizze und stören beim Verteilen nicht. [human-eye]
 
 ## Notes
-- **Offen:** Freigabe der Skizze durch Roman, vorher kein `todo`. Skizze zum Ansehen: https://claude.ai/artifact/Q9y61bDZJa7eUbMxCvbhc3
-- Ohne Rückfrage festgelegt, in der Freigabe zu bestätigen: Der Status wird je Gerät gemerkt (Wechsel auch beim Öffnen, wenn sich
+- **Freigegeben (Roman, 2026-12-31):** die Skizze samt Statusregel und Wechsel. Zum Ansehen: https://claude.ai/artifact/Q9y61bDZJa7eUbMxCvbhc3
+- Mit freigegeben: Der Status wird je Gerät gemerkt (Wechsel auch beim Öffnen, wenn sich
   seit dem letzten Mal etwas geändert hat). Favicon und App-Symbol bleiben grün. Am Handy ändert sich nichts.
 - Heute liest nur die Übersicht den laufenden Monat (`Overview.Month`), auf anderen Seiten lädt ihn beim Start niemand. Vorbild
   für einen kleinen Lesezugriff auf jeder Seite ist `CountsNeeded` (`src/Client/State.fs`).

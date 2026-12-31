@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 11:50 -- Modeling / Promoted: design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-31 11:43 -- Modeling / Captured: design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
 
 **Type:** Modeling / Capture
