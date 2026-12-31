@@ -1225,12 +1225,13 @@ export async function measureJump(page) {
 }
 
 /// Fängt jede Anfrage an `/api/` ab, für die kein später registrierter Mock greift: sie antwortet mit 500, ihr Pfad
-/// landet in der gelieferten Menge. Vor den Mocks aufrufen (Playwright fragt die zuletzt registrierte Route zuerst).
+/// landet in der gelieferten Menge. Vor den Mocks aufrufen (Playwright fragt die zuletzt registrierte Route zuerst). Er hängt am
+/// Kontext: Routen der Seite gehen immer vor, ein Mock am Kontext (`mockApp`, laufender Monat) käme sonst nie dran.
 /// Der Sweep meldet die Menge am Ende jedes Zustands; Gate-Tests prüfen damit, dass ihre Mocks reichen (ledger-zhcmq:
 /// ledger-fb961 nahm `getBudgetAccounts` aus den Mocks, nur der Sweep merkte es).
 export async function collectUnmocked(page) {
   const unmocked = new Set();
-  await page.route("**/api/**", (route) => {
+  await page.context().route("**/api/**", (route) => {
     unmocked.add(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' });
   });
