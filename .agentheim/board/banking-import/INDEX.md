@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 0
+- **Backlog:** 3
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 48
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **banking-import-x8aj9** — "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress" (feature) — `todo/banking-import-x8aj9-sidecar-consors-als-zweite-bank.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -65,7 +66,6 @@ research touching this BC, and concept synthesis pages.
 ### Backlog
 <!-- backlog-list:start -->
 - **banking-import-khyrs** — "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf" (feature) — `backlog/banking-import-khyrs-consors-im-server.md`
-- **banking-import-x8aj9** — "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress" (feature) — `backlog/banking-import-x8aj9-sidecar-consors-als-zweite-bank.md`
 - **banking-import-nqgt0** — "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt" (feature) — `backlog/banking-import-nqgt0-consors-depot-in-bb-abrufen.md`
 - **banking-import-w5k8r** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-w5k8r-kann-sammlung-banking-import.md`
 <!-- backlog-list:end -->

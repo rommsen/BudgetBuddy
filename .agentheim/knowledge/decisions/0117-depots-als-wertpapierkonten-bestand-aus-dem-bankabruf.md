@@ -179,3 +179,7 @@ nach dem Eintreffen des Papiers holte ihn keine Bewertung zurück. Eine Bewertun
 Ausgleich. Einen eigenen Hinweis am Konto gibt es nicht.
 
 Verworfen: die Bewertung auslassen, bis die Stücke da sind (kommt das Papier nie, bliebe das Konto ohne Bewertung).
+
+## Nachtrag 2026-12-31 (ADR 0126, zu Punkt 10)
+Die Sonde ist gelaufen (`banking-import-krjey`): Consors liefert HKWPD, eine TAN beim ersten Login. Consors kommt als zweite Depot-Bank, ganz außerhalb
+des Budgets.

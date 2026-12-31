@@ -2,7 +2,7 @@
 id: ADR-0126
 title: Consors als zweite FinTS-Bank, die TAN geht mit einem neuen Login mit
 scope: global
-status: proposed
+status: accepted
 date: 2026-12-31
 supersedes: []
 superseded_by: []
@@ -12,6 +12,8 @@ related_adrs: [0071, 0102, 0103, 0114, 0117]
 related_research: [consors-depot-und-kursquellen-2026-12-18]
 ---
 # ADR-0126: Consors als zweite FinTS-Bank, die TAN geht mit einem neuen Login mit
+
+Von Roman freigegeben am 2026-12-31.
 
 ## Context
 Roman will sein Consors-Depot in BB, nur das Depot, außerhalb des Budgets (2026-12-31). Die Sonde banking-import-krjey hat gezeigt: Der

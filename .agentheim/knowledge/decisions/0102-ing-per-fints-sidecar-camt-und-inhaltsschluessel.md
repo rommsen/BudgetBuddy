@@ -275,3 +275,7 @@ Der Sidecar hat einen zweiten Endpunkt `POST /v1/holdings` (`userId`, `pin`, `de
 TAN den Bestand eines Depots und gibt das rohe MT535 je HIWPD-Segment als Base64 zurück; BB liest es selbst (Muster
 wie CAMT, Punkt 3). Bankziel, Fehler, Status und Log-Regeln wie bei `/v1/statements`. Ein Aufrufer in BB kommt erst
 mit banking-import-rrvwj.
+
+## Nachtrag 2026-12-31 (ADR 0126, zu Punkt 2)
+Consors kommt als zweite Bank in den Sidecar, gewählt per Schlüssel `bank`, mit eigenem Host im Egress-Proxy. Zustandslos bleibt er. Umgesetzt mit
+`banking-import-x8aj9`.

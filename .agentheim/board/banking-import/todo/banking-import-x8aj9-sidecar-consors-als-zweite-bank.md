@@ -1,7 +1,7 @@
 ---
 id: banking-import-x8aj9
 title: "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-12-31
@@ -36,4 +36,4 @@ Der Server schickt in dieser Task überall `bank: "ing"`, sonst ändert sich an 
 
 ## Notes
 Kein Test ruft die Bank an. Die Antworten der Bank stehen im README-Abschnitt „Live-Befund Consorsbank per FinTS“.
-Vor dem Promoten: ADR 0126 angenommen. Ob eine vor dem Login erzeugte TAN gilt, ist offen (ADR 0126 Punkt 2) und blockiert nicht.
+ADR 0126 ist freigegeben (Roman, 2026-12-31). Ob eine vor dem Login erzeugte TAN gilt, ist offen (ADR 0126 Punkt 2) und blockiert nicht.

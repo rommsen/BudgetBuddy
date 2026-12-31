@@ -41,8 +41,8 @@ Skizze `design/skizzen/banking-import-nqgt0/`, sechs Ansichten:
 - [ ] Bei 412 px: Wechsel in die Consorsbank-App und zurück, auch mit Neuladen, zeigt die Karte wieder mit dem TAN-Feld. [human-eye]
 
 ## Notes
-Skizze ohne eigene Ansicht: „Gesperrt“ und „Zu tun“, beide sind in BB als Karte ING und „ING-Abruf gesperrt“ schon da.
+Skizze von Roman freigegeben am 2026-12-31, samt der gelben Zeile mit Knopf als neuer Variante von `Card.sheetResult`.
+Ohne eigene Ansicht: „Gesperrt“ und „Zu tun“, beide sind in BB als Karte ING und „ING-Abruf gesperrt“ schon da.
 
 Offen:
-- **Freigabe der Skizze** durch Roman.
 - **Wie lange geht es ohne TAN, und gilt eine TAN von vor dem Login?** `consors.sh --tan-vorab` etwa am 7. Januar und Ende Januar beantwortet beides.

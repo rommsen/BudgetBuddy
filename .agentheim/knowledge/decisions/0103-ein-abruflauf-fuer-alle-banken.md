@@ -48,3 +48,7 @@ schlug eine Quelle in `sync_sessions` vor. Heute ist eine `SyncSession` ein Comd
 Im Abruflauf laufen erst die ING-Konten, dann die gewählten ING-Depots (HKWPD, nur nach einer im selben Lauf belegt
 gelungenen Anmeldung), dann Comdirect. Scheitert das Depot, gelten die Konten; das Ergebnis des Depots steht im
 `BankFetch` der ING. Gebaut wird das mit banking-import-rrvwj.
+
+## Nachtrag 2026-12-31 (ADR 0126, zu Punkt 1)
+Die Reihenfolge im Lauf wird ING, Consors, Comdirect. Consors wartet nie auf eine TAN, bei „TAN nötig“ fragt der Lauf es nicht an. Umgesetzt mit
+`banking-import-khyrs`.

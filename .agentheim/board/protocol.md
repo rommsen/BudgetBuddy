@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 17:22 -- Modeling / Promoted: banking-import-x8aj9 - "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-31 17:17 -- Modeling / Refined: banking-import-nqgt0 - Consors-Depot in BB abrufen
 
 **Type:** Modeling / Refine
