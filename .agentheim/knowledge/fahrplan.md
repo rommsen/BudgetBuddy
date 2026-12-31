@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-31. Zuletzt deployt am 2026-12-31 17:24 auf Romans Auftrag (Stand f77e03be, Code wie 2aea817f, über
+Zuletzt aktualisiert: 2026-12-31 abends (Consors-Depot auf `main`, noch nicht deployt). Zuletzt deployt am 2026-12-31 17:24 auf Romans Auftrag (Stand f77e03be, Code wie 2aea817f, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): design-system-jynde samt Review-Fixes.
 Der erste Anlauf brach vor dem Push ab, weil ein Sweep rot war (Kann-Sammlung design-system, Punkt 18). Messzeilen gesichert (6 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1722.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB
@@ -84,6 +84,16 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-31 abends (Consors-Depot in BB, nicht deployt):** Auftrag Roman, drei Tasks nacheinander, 17:32 bis 22:10: banking-import-x8aj9 (Sidecar und
+  Egress kennen die Consorsbank, f7f89622), banking-import-khyrs (Zugang, „TAN nötig“, Bestand im Abruflauf, f6f3ee7a) und banking-import-nqgt0 (Karte
+  „Consors-Verbindung“ mit TAN-Eingabe, Zeile im Sheet „Abrufen“, „Zu tun“, dfbdc95f). khyrs PASS im ersten Anlauf, die anderen in Iteration 2 (bei nqgt0
+  nur README-Sätze). Die Review-Läufe fanden echte Fehler, alle mit Test behoben, darunter: Eine Antwort ohne Dokument galt als leeres Depot, BB hätte den
+  ganzen Depotwert abbuchen können. Endstand 152b5598: VERIFY: PASS (dotnet 8176, node 607), Sweeps 64/64, danach nur Protokoll und Fahrplan. Unterwegs ein
+  rotes Gate durch einen Browser-Test zu Buddys Gesicht, Ursache im Test behoben (64ab0061). Prüfliste: Gruppe 96 mit zehn Punkten, darunter drei Fragen.
+  **Offen:** Gegen die echte Consorsbank lief der Code noch nie. Ob eine TAN gilt, die vor dem Login erzeugt wurde, ist nicht belegt; scheitert es, gilt die
+  Alternative aus ADR 0126 (Dialog kurz offen halten). Wie lange es ohne TAN geht, zeigt `consors.sh --tan-vorab` um den 7. Januar und Ende Januar.
+  **Nächster Schritt:** Deploy auf Romans Auftrag. App, Sidecar und Egress gehen dabei zusammen hinaus, ein offener Client muss danach neu laden. Danach trägt
+  Roman Kontonummer und Passwort in der neuen Karte ein. Am 1. Januar der Monatswechsel wie unten.
 - **2026-12-31 nachmittags (Buddy am Handy, deployt um 17:24):** Auftrag Roman, eine Task: design-system-jynde (Buddys Kopf statt des Hauses in
   der Leiste unten und in der Rail, mit Budgetstatus, Wechsel, „Runde“ beim Halten und Flug nach einem Deploy, 86f53019). PASS im ersten
   Anlauf. Der Review-Lauf fand drei echte Fehler (Kopf hob sich in der Rail aus dem Bild, großer Kopf blitzte auf, Flug aus einem nicht
@@ -2452,9 +2462,8 @@ jede Arbeit bremst.
   `ledger-r1w23` (erledigt), `ledger-fb961` (aufteilen, Entscheidung Roman steht), `banking-import-g8j9q`,
   `budgeting-wbvzn`, `ledger-k4v9p`, `ledger-zjh7n`, dann `banking-import-h6qw5`, `banking-import-rrvwj`,
   `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (erledigt 2026-12-22). Consors ist
-  per FinTS lesbar (Sonde `banking-import-krjey`, 2026-12-31), eine TAN beim ersten Login. Roman will es in BB:
-  `banking-import-x8aj9` (Sidecar, in `todo`), dann `banking-import-khyrs` (Server) und `banking-import-nqgt0` (Karte und TAN), beide fertig
-  verfeinert und nach ihrem Vorgänger zu promoten. ADR 0126 und Skizze sind freigegeben. Wie lange es ohne TAN geht, zeigt `consors.sh --tan-vorab` (etwa am 7. Januar und Ende Januar).
+  per FinTS lesbar (Sonde `banking-import-krjey`, 2026-12-31), eine TAN beim ersten Login. ✓ In BB gebaut (ADR 0126, 2026-12-31, noch nicht deployt):
+  `banking-import-x8aj9` (Sidecar), `banking-import-khyrs` (Server) und `banking-import-nqgt0` (Karte und TAN). Wie lange es ohne TAN geht, zeigt `consors.sh --tan-vorab` (etwa am 7. Januar und Ende Januar).
 - Benachrichtigungen: ✓ `ledger-fkbqw` (neue Fragen über Web-Push, 2026-12-23, löst `ledger-g47hp` über ntfy ab), offen `banking-import-r9tfx` (Verlust der
   Bankverbindung melden, über Web-Push)
 - ~~`budgeting-bk6tq`~~ Auffüllen auf einen festen Betrag am Monatswechsel, verworfen (Roman, 2026-12-23): „Zurücklegen“ reicht
