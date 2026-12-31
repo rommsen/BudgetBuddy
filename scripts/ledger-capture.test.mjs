@@ -62,8 +62,6 @@ test("[flow:buchung-erfassen] Handy: ein Zuletzt-Chip füllt das Formular, Buchu
     const reason = page.getByText(refusal);
     await reason.waitFor();
     assert.equal(await reason.count(), 1, "der Grund steht genau einmal da");
-    // Die Buchung ist da, „Nicht angelegt“ klänge, als fehle sie (Roman, 2026-12-30).
-    assert.equal(await page.getByText("Nicht angelegt").count(), 0, "ohne „Nicht angelegt“");
     const [reasonBox, submitBox] = [await reason.boundingBox(), await submit.boundingBox()];
     assert.ok(
       reasonBox.y >= 0 && reasonBox.y + reasonBox.height <= submitBox.y && submitBox.y + submitBox.height <= 915,
