@@ -82,8 +82,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   ledger-s7chc („Regeln“ im Kopf des Kassenbuchs wie „Abrufen“ daneben, 62ba1950). Nach jeder Task ein Review-Lauf, nichts Kritisches.
   Endstand ae656651: VERIFY: PASS (dotnet 7962, node 600), Sweeps 64/64. Ein Gate-Lauf war rot, weil der Rechner mitten im Lauf in den
   Ruhezustand ging, seitdem lief das Gate mit `caffeinate -ims`. Prüfliste: Gruppe 93 mit drei Punkten.
-  **Nächster Schritt:** Roman sieht die Gruppen 92 und 93 durch. Im Backlog liegen nur die Kann-Sammlungen und banking-import-krjey
-  (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
+  Gruppe 93 hat Roman am 31.12. durchgesehen: alles ok, der negative Betrag im Satz der Erklärung bleibt grau (Variante A).
+  **Nächster Schritt:** Kein Punkt der Prüfliste wartet auf einen Bau. Vier brauchen echte Daten oder ein Ereignis: Übertrag ins Depot
+  zwischen zwei Abrufen, Kopf bei Geldmarkt-ETF, Nachricht bei verlorener Bankverbindung, Historie einer Bewertung (Gruppe 92). Seit dem
+  Bestandsreview budgeting vom 22.12. sind dort zehn Tasks erledigt, `/architecture-review budgeting` ist damit fällig (Vorschlag). Im
+  Backlog liegen nur die Kann-Sammlungen und banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Am 1. Januar von Hand: den ersten
+  Monatswechsel ohne YNAB prüfen (Vortrag und Zu verteilen im Dezember und Januar). Vor dem 2. Februar von Hand: Export und Notizen aus
+  YNAB sichern.
 - **2026-12-30 (Antworten aus der Prüfliste gebaut, deployt um 14:13):** Auftrag Roman, fünf Tasks in drei Wellen, alles auf `main`:
   budgeting-kr517 (heutige Kategorienamen in der Historie, „überzogen“, Bericht nach Targets anwenden, 480fd950), design-system-wvcej (Hover
   in den Auswahllisten sichtbar, aa5a572e), ledger-y73w7 (Kassenbuch: Ablehnung rot, Abbruch gelb und „unklar“ an einer Buchung, aed113db),
