@@ -52,7 +52,7 @@ type FetchPhase =
     /// Der Lauf endete ohne Erfolg: die Antwort von `startSync` oder `confirmTan` trägt nur den Satz (`message`), das Sheet
     /// liest die Sitzung, um die Banken zu zeigen, wenn Consors eine TAN braucht. `before` ist die Sitzung von vor dem
     /// Start, sie ist nicht das Ergebnis.
-    | FetchReadingFailure of message: string * before: SyncSessionId option
+    | FetchReadingBanks of message: string * before: SyncSessionId option
 
 type Model = {
     IsOpen: bool
@@ -68,7 +68,7 @@ type Model = {
 let fetchInFlight (phase: FetchPhase) : bool =
     match phase with
     | FetchIdle | FetchStillRunning | FetchGoneUnseen -> false
-    | FetchOrdered | FetchStarting _ | FetchConfirmingTan | FetchRecovering _ | FetchReadingFailure _ -> true
+    | FetchOrdered | FetchStarting _ | FetchConfirmingTan | FetchRecovering _ | FetchReadingBanks _ -> true
 
 /// Pause zwischen zwei Lesevorgängen, solange der Server nach verlorener Antwort noch abruft.
 let interruptedStartPollMs = 3000

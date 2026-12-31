@@ -853,35 +853,32 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
         ]
     ]
 
-/// Das Feld „Name im Kassenbuch“ eines Depots. Schreibgeschützt, solange ein Aufruf der Karte läuft (`locked`), wie „Ab
-/// (Stichtag)“: eine Eingabe während des Speicherns ging sonst mit dem Schließen der Liste still verloren.
-let private depotNameInput
-    (testId: string)
-    (fieldId: string)
-    (locked: bool)
-    (draft: DepotDraft)
-    (error: string option)
-    (onName: string -> unit)
-    : Input.TextInputProps =
-    { Input.textInputDefaults with
+/// Ein Textfeld über die volle Breite mit dem Fehler des Servers: roter Rand, `aria-invalid` und der Verweis auf den Fehlertext.
+let private withFieldError (fieldId: string) (error: string option) (props: Input.TextInputProps) : Input.TextInputProps =
+    { props with
         Id = Some fieldId
-        TestId = Some testId
         DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
-        Value = draft.Name
-        OnChange = onName
         State = (match error with Some message -> Input.Error message | None -> Input.Normal)
         AriaInvalid = error.IsSome
-        EnterKeyHint = Some "done"
-        ReadOnly = locked
         ClassName = Some "w-full" }
 
-let ingDepotNameInput (model: Model) (draft: DepotDraft) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
-    depotNameInput "settings-ing-depot-name" (ingDepotNameFieldId draft.Key) model.IngCall.IsSome draft error (fun name ->
-        dispatch (SetIngDepotName (draft.Key, name)))
+/// Das Feld „Name im Kassenbuch“ eines Depots. Schreibgeschützt, solange ein Aufruf der Karte läuft (`locked`), wie „Ab
+/// (Stichtag)“: eine Eingabe während des Speicherns ging sonst mit dem Schließen der Liste still verloren.
+let private depotNameInput (testId: string) (locked: bool) (draft: DepotDraft) (onName: string -> unit) : Input.TextInputProps =
+    { Input.textInputDefaults with
+        TestId = Some testId
+        Value = draft.Name
+        OnChange = onName
+        EnterKeyHint = Some "done"
+        ReadOnly = locked }
+
+let ingDepotNameInput (model: Model) (draft: DepotDraft) (dispatch: Msg -> unit) : Input.TextInputProps =
+    depotNameInput "settings-ing-depot-name" model.IngCall.IsSome draft (fun name -> dispatch (SetIngDepotName (draft.Key, name)))
 
 /// Ein Depot im Block „Depots“ der Karten ING (banking-import-h6qw5, Skizze Wählen) und Consors: Häkchen „Bestand abrufen“;
-/// mit Häkchen und ohne Konto im Kassenbuch das Feld „Name im Kassenbuch“, mit Konto steht sein Name in der Unterzeile.
-let private depotDraftBlock (testId: string) (faults: string list) (draft: DepotDraft) (onToggle: unit -> unit) (nameInput: string option -> Input.TextInputProps) =
+/// mit Häkchen und ohne Konto im Kassenbuch das Feld „Name im Kassenbuch“ (`fieldId`, `nameInput`), mit Konto steht sein Name
+/// in der Unterzeile. Solange der Name schreibgeschützt ist, ist auch das Häkchen gesperrt.
+let private depotDraftBlock (testId: string) (faults: string list) (draft: DepotDraft) (onToggle: unit -> unit) (fieldId: string) (nameInput: Input.TextInputProps) =
     let label = ingAccountLabel draft.Product draft.Key
     let error = match faults with [] -> None | messages -> Some (String.concat " " messages)
     let subline =
@@ -896,7 +893,7 @@ let private depotDraftBlock (testId: string) (faults: string list) (draft: Depot
             Html.label [
                 prop.className $"flex items-center gap-3 {Tokens.TouchTargets.minHeight} cursor-pointer"
                 prop.children [
-                    Input.checkboxNative draft.Chosen (fun _ -> onToggle ())
+                    Input.checkboxNativeWhen nameInput.ReadOnly draft.Chosen (fun _ -> onToggle ())
                     Html.span [
                         prop.className "flex flex-col"
                         prop.children [
@@ -908,13 +905,8 @@ let private depotDraftBlock (testId: string) (faults: string list) (draft: Depot
             ]
             if depotNameShown draft then
                 // Fehler des Servers rot am Feld (wie Benutzername), sonst der Satz darunter.
-                let input = nameInput error
-                Input.groupForProps (input.Id |> Option.defaultValue "") {
-                  Label = "Name im Kassenbuch"
-                  Required = false
-                  Error = error
-                  HelpText = Some "Neues Konto außerhalb des Budgets"
-                  Children = Input.text input }
+                Input.groupForWithHelp fieldId "Name im Kassenbuch" "Neues Konto außerhalb des Budgets" error (
+                    Input.text (withFieldError fieldId error nameInput))
             else
                 // Ein Fehler ohne Feld (etwa „steht nicht in der Kontenliste“) steht im Block.
                 for message in faults do
@@ -923,11 +915,11 @@ let private depotDraftBlock (testId: string) (faults: string list) (draft: Depot
     ]
 
 /// Der Satz unter den Depots zur Wahl.
-let private depotNote (testId: string) =
+let private depotNote (testId: string) (text: string) =
     Html.p [
         prop.custom ("data-testid", testId)
         prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
-        prop.text "BB holt beim Abrufen den Bestand des Depots. Ohne Häkchen endet nur der Abruf, das Konto bleibt im Kassenbuch."
+        prop.text text
     ]
 
 /// Konten wählen: nach einem gelungenen Verbindungstest die Konten der ING mit Umsätzen und ihre Depots.
@@ -981,8 +973,9 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
                         (ingFaultsAt (IngDepotChoice depot.Key) model)
                         depot
                         (fun () -> dispatch (ToggleIngDepot depot.Key))
-                        (fun error -> ingDepotNameInput model depot error dispatch)
-                depotNote "settings-ing-depot-note"
+                        (ingDepotNameFieldId depot.Key)
+                        (ingDepotNameInput model depot dispatch)
+                depotNote "settings-ing-depot-note" depotNoteText
             for message in ingFaultsAt IngAccountsForm model do
                 ErrorDisplay.inline' message
             problemBelow (FormField IngSection) model
@@ -1019,7 +1012,7 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
                 prop.className "flex flex-wrap gap-3"
                 prop.children [
                     lockableButton model.IngCall.IsSome "Bearbeiten" (fun () -> dispatch (StartEditing IngSection))
-                    if ingTestOffered view then
+                    if testOffered view.LoginBlock then
                         Button.view {
                             Button.defaultProps with
                                 Text = "Verbindung testen"
@@ -1132,22 +1125,8 @@ let private consorsEdit (dispatch: Msg -> unit) () = dispatch (StartEditing Cons
 let private consorsCredentialsForm (model: Model) (view: ConsorsSettingsView) (dispatch: Msg -> unit) =
     let field (fieldId: string) (testId: string) (label: string) (hint: string) (isSet: bool) (place: ConsorsFaultPlace) (props: Input.TextInputProps) =
         let error = consorsFieldError place model
-        Input.groupForProps fieldId {
-          Label = label
-          Required = false
-          Error = error
-          HelpText = Some (if isSet then keepSecretHint else hint)
-          Children =
-            Input.text {
-                props with
-                    Id = Some fieldId
-                    TestId = Some testId
-                    DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
-                    State = (match error with Some message -> Input.Error message | None -> Input.Normal)
-                    AriaInvalid = error.IsSome
-                    AutoComplete = Some "off"
-                    ClassName = Some "w-full"
-            } }
+        Input.groupForWithHelp fieldId label (if isSet then keepSecretHint else hint) error (
+            Input.text (withFieldError fieldId error { props with TestId = Some testId; AutoComplete = Some "off" }))
     Html.div [
         prop.className "flex flex-col gap-4 p-4"
         prop.custom ("data-testid", "settings-consors-form")
@@ -1188,20 +1167,15 @@ let private consorsCredentialsForm (model: Model) (view: ConsorsSettingsView) (d
     ]
 
 /// Das Feld „TAN aus der Consorsbank-App“. Schreibgeschützt, solange ein Aufruf der Karte läuft: seine Antwort leert es.
-let consorsTanInput (model: Model) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
+let consorsTanInput (model: Model) (dispatch: Msg -> unit) : Input.TextInputProps =
     { Input.textInputDefaults with
-        Id = Some "consors-tan"
         TestId = Some "settings-consors-tan-input"
-        DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId "consors-tan")
         Value = model.ConsorsTanInput
         OnChange = UpdateConsorsTanInput >> dispatch
         InputMode = Some "numeric"
         AutoComplete = Some "one-time-code"
         EnterKeyHint = Some "done"
-        State = (match error with Some message -> Input.Error message | None -> Input.Normal)
-        AriaInvalid = error.IsSome
-        ReadOnly = model.ConsorsCall.IsSome
-        ClassName = Some "w-full" }
+        ReadOnly = model.ConsorsCall.IsSome }
 
 /// Die TAN-Eingabe, der einzige Ort dafür (Skizze TAN).
 let private consorsTanForm (model: Model) (dispatch: Msg -> unit) =
@@ -1209,17 +1183,13 @@ let private consorsTanForm (model: Model) (dispatch: Msg -> unit) =
     let sending = model.ConsorsCall = Some ConsorsSendingTan
     Html.div [
         prop.className "flex flex-col gap-4 p-4"
-        prop.custom ("data-testid", "settings-consors-tan")
+        prop.custom ("data-testid", consorsTanTestId)
         prop.children [
             ErrorDisplay.noticeFor
                 "settings-consors-tan-notice"
                 $"{consorsTanNeededText} Öffne die Consorsbank-App, melde dich an und tippe auf Profil, dann TAN."
-            Input.groupForProps "consors-tan" {
-              Label = "TAN aus der Consorsbank-App"
-              Required = false
-              Error = error
-              HelpText = Some "Bis dahin ruft BB das Depot nicht ab."
-              Children = Input.text (consorsTanInput model error dispatch) }
+            Input.groupForWithHelp consorsTanFieldId "TAN aus der Consorsbank-App" "Bis dahin ruft BB das Depot nicht ab." error (
+                Input.text (withFieldError consorsTanFieldId error (consorsTanInput model dispatch)))
             problemBelow ConsorsTestBlock model
             buttonPair
                 { Label = "Bearbeiten"; Locked = model.ConsorsCall.IsSome; OnClick = consorsEdit dispatch }
@@ -1230,8 +1200,8 @@ let private consorsTanForm (model: Model) (dispatch: Msg -> unit) =
         ]
     ]
 
-let consorsDepotNameInput (model: Model) (draft: DepotDraft) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
-    depotNameInput "settings-consors-depot-name" (consorsDepotNameFieldId draft.Key) model.ConsorsCall.IsSome draft error (fun name ->
+let consorsDepotNameInput (model: Model) (draft: DepotDraft) (dispatch: Msg -> unit) : Input.TextInputProps =
+    depotNameInput "settings-consors-depot-name" model.ConsorsCall.IsSome draft (fun name ->
         dispatch (SetConsorsDepotName (draft.Key, name)))
 
 /// Depot wählen nach einer gelungenen Anmeldung (Skizze Wählen).
@@ -1248,8 +1218,9 @@ let private consorsPickForm (model: Model) (drafts: DepotDraft list) (dispatch: 
                     (consorsFaultsAt (ConsorsDepotChoice draft.Key) model)
                     draft
                     (fun () -> dispatch (ToggleConsorsDepot draft.Key))
-                    (fun error -> consorsDepotNameInput model draft error dispatch)
-            depotNote "settings-consors-depot-note"
+                    (consorsDepotNameFieldId draft.Key)
+                    (consorsDepotNameInput model draft dispatch)
+            depotNote "settings-consors-depot-note" (consorsDepotNoteText drafts.Length)
             for message in consorsFaultsAt ConsorsDepotForm model do
                 ErrorDisplay.inline' message
             problemBelow (FormField ConsorsSection) model
@@ -1291,7 +1262,7 @@ let private consorsReadView (model: Model) (view: ConsorsSettingsView) (dispatch
                 prop.className "flex flex-wrap gap-3"
                 prop.children [
                     lockableButton model.ConsorsCall.IsSome "Bearbeiten" (consorsEdit dispatch)
-                    if consorsTestOffered view then
+                    if testOffered view.LoginBlock then
                         let testing = model.ConsorsCall = Some ConsorsTesting
                         Button.view {
                             Button.defaultProps with

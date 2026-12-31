@@ -154,7 +154,7 @@ type Msg =
     | SyncHistoryLoaded of request: int * now: DateTime * Result<SyncSession list, string>
     /// Die Einstellungen, gelesen für die Sperre der ING (banking-import-kxjj1) und für Sperre und „TAN nötig“ bei Consors
     /// (banking-import-nqgt0) in „Zu tun“, mit der Nummer der Anfrage wie `SyncHistoryLoaded`.
-    | IngSettingsLoaded of request: int * Result<AppSettingsView, string>
+    | BankSettingsLoaded of request: int * Result<AppSettingsView, string>
     /// Die Konten, mit der Nummer der Anfrage (`AccountsRequest`, ledger-dgf6p).
     | AccountsLoaded of request: int * Result<LedgerAccountsView, string>
     /// Die Kontostände, mit der Nummer der Anfrage (`BalancesRequest`, ledger-dgf6p).

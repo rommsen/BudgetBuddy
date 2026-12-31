@@ -373,7 +373,7 @@ let inputActiveTests =
               Components.Fetch.Types.FetchStillRunning, false
               Components.Fetch.Types.FetchGoneUnseen, false
               // banking-import-nqgt0: der Lauf ist zu Ende, das Sheet liest noch die Banken seiner Sitzung.
-              Components.Fetch.Types.FetchReadingFailure ("weg", None), true ]
+              Components.Fetch.Types.FetchReadingBanks ("weg", None), true ]
         let caseName (phase: Components.Fetch.Types.FetchPhase) =
             (Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(phase, typeof<Components.Fetch.Types.FetchPhase>) |> fst).Name
         testCase "Abrufen: die Tabelle der Phasen kennt jede Phase" <| fun () ->

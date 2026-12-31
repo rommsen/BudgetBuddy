@@ -334,6 +334,7 @@ let autoFetchSaveWalkTests =
           TestConsorsConnection = fun () -> failtest "kein Consors-Test"
           ConnectConsorsWithTan = fun _ -> failtest "keine TAN für Consors"
           SaveConsorsDepot = fun _ -> failtest "kein Consors-Depot"
+          FocusConsorsTan = ignore
           Persons = Components.Settings.Persons.livePorts
           Users = Components.Settings.Users.livePorts
           Notifications = Components.Settings.Notifications.livePorts }

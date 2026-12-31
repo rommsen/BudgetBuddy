@@ -170,7 +170,7 @@ let private runFailed (ports: FetchPorts) (error: SyncError) (before: SyncSessio
     | SyncError.TransactionFetchFailed _
     | SyncError.ImportTargetUnavailable _
     | SyncError.LedgerBookingFailed _ ->
-        let reading, cmd = readSession ports { model with Phase = FetchReadingFailure (message, before) }
+        let reading, cmd = readSession ports { model with Phase = FetchReadingBanks (message, before) }
         reading, cmd, FetchFinished None
     | SyncError.SessionNotFound _
     | SyncError.RunAborted _
@@ -216,7 +216,7 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         match model.Phase, answer with
         | FetchRecovering recovery, Ok session -> recover recovery session model
         | FetchRecovering recovery, Error reason -> recoveryReadFailed recovery reason model
-        | FetchReadingFailure (message, before), answer -> failureRead message before answer model, Cmd.none, NoOp
+        | FetchReadingBanks (message, before), answer -> failureRead message before answer model, Cmd.none, NoOp
         // Das Lesen vor dem Start scheitert: es ging kein Start verloren.
         | _, Error reason -> failed (sessionReadFailedMessage reason) model, Cmd.none, NoOp
         | phase, Ok session ->

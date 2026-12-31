@@ -612,14 +612,20 @@ type ChosenDepot = {
 // Consors-Depot per FinTS (ADR 0126, banking-import-khyrs)
 // ============================================
 
-/// Die Meldung zu einer Ablehnung oder Sperre bei Consors. Anders als bei der ING hebt „Abrufen“ keine Sperre auf.
-let consorsLoginRejectedText (block: BankLoginBlock) : string =
+/// `place` nennt, wo „Verbindung testen“ steht.
+let private consorsRejectedText (place: string) (block: BankLoginBlock) : string =
     match block.Kind with
     | WrongPassword -> wrongPasswordText ImportBank.Consors
     | LoginRefused ->
         let codes = String.concat ", " block.Codes
         $"Die Consorsbank hat die Anmeldung abgelehnt (Code {codes}). Prüfe den Zugang im Online-Banking und tippe danach "
-        + "in den Einstellungen auf „Verbindung testen“. Bis dahin ruft BB das Depot nicht ab."
+        + $"{place}auf „Verbindung testen“. Bis dahin ruft BB das Depot nicht ab."
+
+/// Die Meldung zu einer Ablehnung oder Sperre bei Consors. Anders als bei der ING hebt „Abrufen“ keine Sperre auf.
+let consorsLoginRejectedText (block: BankLoginBlock) : string = consorsRejectedText "in den Einstellungen " block
+
+/// Dieselbe Meldung in der Karte Consors, dort steht der Knopf direkt darunter.
+let consorsLoginRejectedInCardText (block: BankLoginBlock) : string = consorsRejectedText "" block
 
 /// Meldungen der Validierung zur Kennung bei Consors. Die Karte stellt sie ans Feld „Kontonummer mit
 /// Berechtigtennummer“.

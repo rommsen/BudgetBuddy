@@ -931,6 +931,9 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                 Linking = { model.Linking with Jumps = jumps }
                 Factsheets = factsheets
                 Budget = budget
+                // Eine getippte, nicht gesendete TAN ist beim nächsten Besuch alt. Der Wechsel in die Consorsbank-App ist kein
+                // Seitenwechsel.
+                Settings = (if model.CurrentPage = Settings then { model.Settings with ConsorsTanInput = "" } else model.Settings)
                 CurrentPage = page
                 SettingsReturn = settingsReturn model.CurrentPage page model.SettingsReturn
                 // Ein Seitenwechsel schließt das Regel-Formular aus einer Buchung (ledger-hg5m5).
@@ -1126,7 +1129,16 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                 Settings = settingsModel'
                 Ledger = { ledgerAfterSettings with Users = users }
                 Overview = { model.Overview with Me = users.Me; UsersLoad = users.Load } }
-        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; syncCategoriesCmd ]
+
+        // Eine Antwort der Karten ING und Consors ändert auch, was außerhalb der Einstellungen steht (banking-import-nqgt0):
+        // „Zu tun“ auf der Übersicht, wenn Roman inzwischen dort ist, und die Konten der Seitenleiste.
+        let bankCallCmd =
+            if model.CurrentPage = Overview && Components.Settings.State.endsBankCall settingsMsg then
+                Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
+            elif Components.Settings.State.changesLedgerAccounts settingsMsg then
+                Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.SidebarNeedsAccounts)
+            else Cmd.none
+        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; syncCategoriesCmd; bankCallCmd ]
 
     // ============================================
     // Sheet „Abrufen“ (banking-import-d0fey)

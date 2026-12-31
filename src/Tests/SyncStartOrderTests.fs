@@ -236,7 +236,7 @@ let private checkEnd (initial: SyncSession option) (path: string list) (walk: Wa
         fail path "die wartende TAN ist verdeckt"
     // banking-import-nqgt0: nach einem Fehler liest das Sheet die Sitzung, danach steht der Fehler da.
     match walk.Model.Phase with
-    | FetchReadingFailure _ -> fail path "das Sheet bleibt nach einem Fehler beim Lesen stehen"
+    | FetchReadingBanks _ -> fail path "das Sheet bleibt nach einem Fehler beim Lesen stehen"
     | _ -> ()
 
 /// Geht alle Reihenfolgen durch. Liefert die Zahl der Enden und ob der Satz zur verschwundenen Sitzung einmal

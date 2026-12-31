@@ -235,6 +235,36 @@ let transitionTests =
                 for page in [ Overview; Ledger; Budget ] do
                     Expect.isFalse (List.contains reread (sent page)) $"{label}: auf %A{page} nicht"
 
+        // Bug aus dem Review zu banking-import-nqgt0: wer während „Mit TAN anmelden“ auf die Übersicht wechselte, sah dort weiter
+        // „Consors braucht eine TAN“, und neben den Einstellungen fehlte das neue Konto in der Seitenleiste.
+        testCase "Eine Antwort der Karten ING und Consors lädt eine offene Übersicht neu, sonst nur bei geänderten Konten die Seitenleiste" <| fun () ->
+            let connected holdings = Components.Settings.Types.ConsorsConnectionAnswered (Ok (ConsorsConnected ([], holdings)))
+            let selection : IngImportSelection = { ImportAccounts = []; ImportDepots = [] }
+            let reload = State.OverviewMsg ReloadRequested
+            let accounts = State.OverviewMsg SidebarNeedsAccounts
+            for label, msg, ends, changesAccounts in
+                [ "Bestand geholt", connected HoldingsRecorded, true, true
+                  "verbunden", connected HoldingsNotAsked, true, false
+                  "TAN nötig", Components.Settings.Types.ConsorsConnectionAnswered (Ok ConsorsTanNeeded), true, false
+                  "Depot gespeichert", Components.Settings.Types.ConsorsDepotSaved ([], None, Ok ()), true, true
+                  "Konten der ING gespeichert", Components.Settings.Types.IngAccountsSaved ([], [], selection, Ok ()), true, true
+                  "getippt", Components.Settings.Types.UpdateConsorsUserIdInput "1", false, false ] do
+                let sent page =
+                    dispatched (State.update (State.SettingsMsg msg) (rootModel page) |> snd) |> List.filter (fun m -> m = reload || m = accounts)
+                Expect.equal (sent Overview) (if ends then [ reload ] else []) $"{label}: auf der Übersicht"
+                Expect.equal (sent Settings) (if changesAccounts then [ accounts ] else []) $"{label}: auf den Einstellungen"
+
+        // Review zu banking-import-nqgt0: die alte TAN stand beim nächsten Besuch noch im Feld, und BB lud nach einem Deploy auf
+        // keiner Seite mehr von selbst neu.
+        testCase "Beim Verlassen der Einstellungen verschwindet eine getippte TAN, der Wechsel in eine andere App lässt sie stehen" <| fun () ->
+            let typed =
+                let model = rootModel Settings
+                { model with Settings = { model.Settings with ConsorsTanInput = "739164" } }
+            let left, _ = State.update (State.UrlChanged [ "budget" ]) typed
+            Expect.equal left.Settings.ConsorsTanInput "" "Seite gewechselt"
+            let back, _ = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) typed
+            Expect.equal back.Settings.ConsorsTanInput "739164" "aus der Consorsbank-App zurück"
+
         // Bis ledger-v6s7c führt „Jetzt durchgehen“ dorthin, wo heute Zu-tun-Eintrag 1 hinführt.
         testCase "Jetzt durchgehen öffnet das Kassenbuch über alle Konten mit genau dem Filter Zu prüfen" <| fun () ->
             let model, cmd = State.update (State.FetchMsg Components.Fetch.Types.ReviewRequested) { rootModel Overview with Fetch = { Components.Fetch.Types.init with IsOpen = true } }

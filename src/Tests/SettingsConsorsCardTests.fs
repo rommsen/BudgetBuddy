@@ -49,9 +49,11 @@ type private Calls =
       mutable Tests: int
       mutable Tans: string list
       mutable Depots: DepotChoice option list
-      mutable Reads: int }
+      mutable Reads: int
+      /// Wie oft das TAN-Feld den Fokus bekam.
+      mutable Focused: int }
 
-let private newCalls () = { Saved = []; Tests = 0; Tans = []; Depots = []; Reads = 0 }
+let private newCalls () = { Saved = []; Tests = 0; Tans = []; Depots = []; Reads = 0; Focused = 0 }
 
 /// Ports, die zählen und nie antworten: die Antworten schickt der Test selbst. Jeder andere Aufruf ist ein Fehler.
 let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
@@ -69,6 +71,7 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       TestConsorsConnection = fun () -> calls.Tests <- calls.Tests + 1; never
       ConnectConsorsWithTan = fun sent -> calls.Tans <- calls.Tans @ [ sent ]; never
       SaveConsorsDepot = fun sent -> calls.Depots <- calls.Depots @ [ sent ]; never
+      FocusConsorsTan = fun () -> calls.Focused <- calls.Focused + 1
       Persons = Components.Settings.Persons.livePorts
       Users = Components.Settings.Users.livePorts
       Notifications = Components.Settings.Notifications.livePorts }
@@ -126,7 +129,11 @@ let consorsStatusTests =
 
         test "Der Satz der Sperre ist der des Servers, ein unlesbarer Sperr-Wert nennt keinen Code" {
             Expect.equal (consorsBlockText wrongPassword) (consorsLoginRejectedText wrongPassword) "Passwort falsch"
-            Expect.equal (consorsBlockText refused) (consorsLoginRejectedText refused) "andere Ablehnung"
+            // Ohne „in den Einstellungen“: dort steht Roman schon. Im Sheet „Abrufen“ sagt der Satz es weiter.
+            Expect.equal
+                (consorsBlockText refused)
+                "Die Consorsbank hat die Anmeldung abgelehnt (Code 9800). Prüfe den Zugang im Online-Banking und tippe danach auf „Verbindung testen“. Bis dahin ruft BB das Depot nicht ab."
+                "andere Ablehnung"
             let unreadable = consorsBlockText Server.Ing.FintsSettings.unreadableLoginBlock
             Expect.isFalse (unreadable.Contains "9942") "kein erfundener Code"
             Expect.isFalse (unreadable.Contains "ING") "nennt Consors, nicht die ING"
@@ -134,8 +141,8 @@ let consorsStatusTests =
         }
 
         test "„Verbindung testen“ fehlt nach einer 9942 und ist ohne Kennung und PIN gesperrt" {
-            Expect.isFalse (consorsTestOffered { consorsView with LoginBlock = Some wrongPassword }) "9942: nur „Bearbeiten“"
-            Expect.isTrue (consorsTestOffered { consorsView with LoginBlock = Some refused }) "andere Ablehnung"
+            Expect.isFalse (testOffered (Some wrongPassword)) "9942: nur „Bearbeiten“"
+            Expect.isTrue (testOffered (Some refused)) "andere Ablehnung"
             for view in [ { consorsView with HasPin = false }; { consorsView with HasUser = false } ] do
                 let calls = newCalls ()
                 let model = loadedWith view
@@ -279,10 +286,32 @@ let consorsTanTests =
 
         test "Während des Aufrufs nimmt das Feld nichts an" {
             let sending = loadedWith tanNeeded |> steps [ UpdateConsorsTanInput tan; ConnectConsorsWithTan ]
-            let field (model: Model) = Components.Settings.View.consorsTanInput model None ignore
+            let field (model: Model) = Components.Settings.View.consorsTanInput model ignore
             Expect.isTrue (field sending).ReadOnly "schreibgeschützt"
             Expect.isFalse (field (loadedWith tanNeeded)).ReadOnly "sonst bedienbar"
             Expect.equal (sending |> steps [ UpdateConsorsTanInput "111111" ]).ConsorsTanInput tan "Tippen ändert nichts"
+        }
+
+        // Bug aus dem Review zu banking-import-nqgt0: die Antwort leert das Feld und sperrt damit den Knopf, der den Fokus hatte.
+        test "Steht nach dem Versuch ein Fehler am TAN-Feld, bekommt es den Fokus, sonst nie" {
+            let invalid = Error (SettingsError.ConsorsSettingsInvalid [ "Die TAN besteht aus 4 bis 9 Ziffern." ])
+            for label, answer, focused in
+                [ "abgelehnt", Ok ConsorsTanRejected, 1
+                  "weiter nötig", Ok ConsorsTanNeeded, 1
+                  "keine TAN", invalid, 1
+                  "angemeldet", Ok (ConsorsConnected ([], HoldingsRecorded)), 0
+                  "gesperrt", Error (SettingsError.ConsorsLoginRejected wrongPassword), 0 ] do
+                let calls = newCalls ()
+                let ports = portsWith calls
+                let sending = loadedWith tanNeeded |> stepsWith ports [ UpdateConsorsTanInput tan; ConnectConsorsWithTan ]
+                let _, cmd = SettingsState.updateWith ports (ConsorsConnectionAnswered answer) sending
+                cmd |> List.iter (fun run -> run ignore)
+                Expect.equal calls.Focused focused label
+            let calls = newCalls ()
+            let testing = loadedWith consorsView |> stepsWith (portsWith calls) [ TestConsorsConnection ]
+            let _, cmd = SettingsState.updateWith (portsWith calls) (ConsorsConnectionAnswered (Ok ConsorsTanNeeded)) testing
+            cmd |> List.iter (fun run -> run ignore)
+            Expect.equal calls.Focused 0 "nach „Verbindung testen“ öffnet nur das Feld"
         }
 
         // Kriterium: „Das Feld ist nach jedem Versuch leer“, und die TAN steht in keiner Meldung.
@@ -391,10 +420,15 @@ let consorsConnectionTests =
             Expect.equal failed.Feedback (Some (ConsorsTestBlock, SettingsNote.Failed "Der Grund steht im Server-Log.")) "ohne technischen Vorsatz"
         }
 
-        test "Liefert die Bank kein Depot, steht das da und nichts öffnet" {
+        // Review zu banking-import-nqgt0: ein grünes ✓ stand über „Nach „Verbindung testen“ wählst du hier …“ und schickte
+        // Roman zu dem Schritt, der gerade ohne Ergebnis lief.
+        test "Liefert die Bank kein Depot, steht das gelb da und nichts öffnet" {
             let model = picking None []
             Expect.isNone model.ConsorsPick "keine leere Wahl, die ein gewähltes Depot abwählte"
-            Expect.equal model.Feedback (Some (ConsorsLine, SettingsNote.Done "Verbunden. Die Consorsbank liefert kein Depot.")) "Satz"
+            Expect.equal
+                model.Feedback
+                (Some (ConsorsTestBlock, SettingsNote.Uncertain "Verbunden, aber die Consorsbank liefert kein Depot. Prüfe im Online-Banking, ob dieser Zugang ein Depot hat."))
+                "Satz"
         }
     ]
 
@@ -427,6 +461,19 @@ let consorsDepotTests =
             start |> stepsWith (portsWith calls) [ SaveConsorsDepot ] |> ignore
             start |> stepsWith (portsWith calls) [ ToggleConsorsDepot "8765"; SetConsorsDepotName ("8765", "Altersvorsorge"); SaveConsorsDepot; SaveConsorsDepot ] |> ignore
             Expect.equal calls.Depots [ None; Some { ChoiceKey = "8765"; ChoiceName = "Altersvorsorge" } ] "je ein Aufruf mit der Wahl"
+        }
+
+        // Bug aus dem Review zu banking-import-nqgt0: ein Tipp während des Speicherns ging mit dem Schließen der Wahl still verloren.
+        test "Während „Depot speichern“ läuft, ändert ein Tipp auf das Häkchen nichts" {
+            let saving = picking None [ offer "4321"; offer "8765" ] |> steps [ ToggleConsorsDepot "4321"; SaveConsorsDepot ]
+            Expect.equal (saving |> steps [ ToggleConsorsDepot "8765" ] |> draftsOf) (draftsOf saving) "die Wahl bleibt"
+        }
+
+        test "Ab zwei Depots sagt der Satz darunter, dass BB genau eines abruft" {
+            let extra = "BB ruft genau ein Depot ab."
+            Expect.isFalse ((consorsDepotNoteText 1).Contains extra) "eins"
+            Expect.stringStarts (consorsDepotNoteText 2) extra "zwei"
+            Expect.stringContains (consorsDepotNoteText 2) (consorsDepotNoteText 1) "der Rest bleibt"
         }
 
         test "Gespeichert: die Wahl schließt, das Depot steht im Lesen mit dem Namen des Kontos, auch nach Abbrechen während des Speicherns" {
@@ -465,7 +512,7 @@ let consorsDepotTests =
         }
 
         test "Während des Speicherns ist das Feld „Name im Kassenbuch“ schreibgeschützt" {
-            let field (model: Model) = Components.Settings.View.consorsDepotNameInput model (draftsOf model).Head None ignore
+            let field (model: Model) = Components.Settings.View.consorsDepotNameInput model (draftsOf model).Head ignore
             let start = picking None [ offer "4321" ]
             Expect.isFalse (field start).ReadOnly "vorher bedienbar"
             Expect.isTrue (field (start |> steps [ SaveConsorsDepot ])).ReadOnly "während des Aufrufs"
@@ -570,6 +617,53 @@ let bankViewsTests =
             Expect.equal (viewOf late) consorsView "nur das jüngste zählt"
         }
 
+        // Diese drei Antworten stoßen selbst kein Lesen an. Bei der Rückkehr in die App liest BB auch die Sicht der ING.
+        test "Ein Lesen von davor nimmt weder ein gespeichertes Depot noch ein Ergebnis der ING zurück, BB liest dann noch einmal" {
+            let before = { settingsWith consorsView with Ing = Some { ingView with LoginBlock = Some refused } }
+            let choice : DepotChoice = { ChoiceKey = "4321"; ChoiceName = "Consors-Depot" }
+            let drafts = consorsDepotDraftsOf None [ offer "4321" ]
+            let ingSelection : IngImportSelection = { ImportAccounts = []; ImportDepots = [ choice ] }
+            for label, answer in
+                [ "Depot der Consorsbank gespeichert", ConsorsDepotSaved (drafts, Some choice, Ok ())
+                  "ING verbunden", IngConnectionTested (DateTime(2026, 12, 31), Ok { BankAccounts = []; OfferedDepots = [] })
+                  "Konten der ING gespeichert", IngAccountsSaved ([], drafts, ingSelection, Ok ()) ] do
+                let calls = newCalls ()
+                let ports = portsWith calls
+                let model, _ = SettingsState.init ()
+                let reading = model |> stepsWith ports [ SettingsLoaded (Ok before); RereadBankViews ]
+                let answered = reading |> stepsWith ports [ answer ]
+                Expect.notEqual answered.Settings reading.Settings $"{label}: die Antwort ändert die Sicht"
+                let late = answered |> stepsWith ports [ BankViewsReloaded (reading.BankViewsRead, Ok before) ]
+                Expect.equal late.Settings answered.Settings $"{label}: bleibt"
+                Expect.equal calls.Reads 2 $"{label}: noch ein Lesen"
+        }
+
+        test "Das zweite Lesen nach einem überholten geht wirklich hinaus, nach dem stillen Lesen und nach dem Laden der Seite" {
+            let fresh = settingsWith tanNeeded
+            let ports = { portsWith (newCalls ()) with GetSettings = fun () -> async { return fresh } }
+            let old = Ok (settingsWith consorsView)
+            let outdated = { loadedWith consorsView with BankViewsOutdated = true }
+            for label, model, msg in
+                [ "still gelesen", outdated, BankViewsReloaded (outdated.BankViewsRead, old)
+                  "geladen", { outdated with Settings = Loading }, SettingsLoaded old ] do
+                let after, cmd = SettingsState.updateWith ports msg model
+                Expect.equal (firstDispatched cmd) (BankViewsReloaded (after.BankViewsRead, Ok fresh)) label
+        }
+
+        // Review zu banking-import-nqgt0: „Einstellungen speichern“, sofort „Bearbeiten“ bei Consors, und die Antwort schloss das
+        // fremde Formular. Das Getippte lag dann unsichtbar im Modell.
+        test "Die Antwort auf das Speichern einer Karte schließt nur deren Formular" {
+            let sync : SyncSettings = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
+            let comdirect : ComdirectSettings = { ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some "konto" }
+            for label, own, answer in
+                [ "Sync-Einstellungen", SyncSection, SyncSettingsSaved (sync, Ok ())
+                  "Comdirect", ComdirectSection, ComdirectCredentialsSaved (comdirect, Ok ()) ] do
+                let typing = loadedWith consorsView |> steps [ StartEditing own; StartEditing ConsorsSection; UpdateConsorsUserIdInput "123456789001" ]
+                let kept = typing |> steps [ answer ]
+                Expect.equal (kept.EditingSection, kept.ConsorsUserIdInput) (Some ConsorsSection, "123456789001") $"{label}: Consors bleibt offen"
+                Expect.isNone (loadedWith consorsView |> steps [ StartEditing own; answer ]).EditingSection $"{label}: das eigene schließt"
+        }
+
         // „TAN eingeben“ im Sheet und die Einträge in „Zu tun“.
         test "Der Sprung rollt die Karte einmal ins Bild und schließt nur ein Formular ohne Eingabe" {
             let open' = { offer "4321" with LedgerAccountName = None }
@@ -601,6 +695,7 @@ let bankViewsTests =
 
         test "„Bearbeiten“ der Karte Consors rollt sie ins Bild, ein abgewiesenes nicht" {
             Expect.isTrue (loadedWith consorsView |> steps [ StartEditing ConsorsSection ]).RevealConsorsCard "rollt"
+            Expect.isFalse (loadedWith consorsView |> steps [ StartEditing SyncSection ]).RevealConsorsCard "„Bearbeiten“ einer anderen Karte nicht"
             let busy = loadedWith consorsView |> steps [ TestConsorsConnection; StartEditing ConsorsSection ]
             Expect.equal (busy.RevealConsorsCard, busy.EditingSection) (false, None) "während eines Aufrufs"
         }
@@ -626,6 +721,8 @@ type private Shown =
 type private Oracle =
     { Pending: Pending option
       Editing: bool
+      /// Das Formular der Sync-Einstellungen ist offen.
+      OtherEditing: bool
       PickOpen: bool
       /// Der Stand des Servers, soweit die Karte ihn kennt.
       Status: Shown
@@ -649,8 +746,9 @@ let private lockEvents (model: Model) (oracle: Oracle) : (string * Msg list * bo
     let answered result = [ ConsorsConnectionAnswered result ]
     let failure = SettingsError.ConsorsConnectionFailed "weg"
     let quietly status = [ RereadBankViews; BankViewsReloaded (model.BankViewsRead + 1, Ok (settingsWith (viewShowing status))) ]
-    [ "Bearbeiten", [ StartEditing ConsorsSection ], false, (if idle then { oracle with Editing = true; PickOpen = false; Tan = "" } else oracle)
-      "Abbrechen", [ CancelEditing ], false, { oracle with Editing = false; PickOpen = false }
+    [ "Bearbeiten", [ StartEditing ConsorsSection ], false, (if idle then { oracle with Editing = true; OtherEditing = false; PickOpen = false; Tan = "" } else oracle)
+      "Andere Karte bearbeiten", [ StartEditing SyncSection ], false, { oracle with Editing = false; OtherEditing = true; PickOpen = false }
+      "Abbrechen", [ CancelEditing ], false, { oracle with Editing = false; OtherEditing = false; PickOpen = false }
       "PIN tippen", [ UpdateConsorsPinInput sentPin.Pin ], false, oracle
       "Speichern", [ SaveConsorsCredentials ], idle, starting idle PendingSave oracle
       "Testen", [ TestConsorsConnection ], idle && not oracle.Editing, starting (idle && not oracle.Editing) PendingTest { oracle with PickOpen = false }
@@ -718,10 +816,11 @@ let consorsLockTests =
                             | ConsorsTanBody -> "TAN"
                             | ConsorsReadBody -> "Lesen"
                         Expect.equal body expectedBody $"Inhalt: {trail}"
+                        Expect.equal (next.EditingSection = Some SyncSection) after.OtherEditing $"das fremde Formular: {trail}"
                         if after.Pending.IsSome then
                             Expect.isTrue (consorsTestLocked next && consorsTanLocked next) $"gesperrt während eines Aufrufs: {trail}"
                         visit (name :: path) after next
-            visit [] { Pending = None; Editing = false; PickOpen = false; Status = ShownReady; Tan = "" } (loadedWith consorsView)
+            visit [] { Pending = None; Editing = false; OtherEditing = false; PickOpen = false; Status = ShownReady; Tan = "" } (loadedWith consorsView)
             Expect.isGreaterThan seen.Count 500 "genug verschiedene Stände"
             Expect.isGreaterThan sentTans.Value 0 "die Aufzählung schickt TANs"
         }
@@ -760,6 +859,10 @@ let consorsRaceTests =
     testList "Einstellungen: Karte Consors, stilles Lesen neben Aufrufen in jeder Reihenfolge" [
         // Ein Lesen, das vor dem Ende von „Mit TAN anmelden“ begann, trägt noch „TAN nötig“. Käme es danach an, stünde das
         // TAN-Feld wieder da, obwohl die Anmeldung gelang (Rückkehr aus der Consorsbank-App, während der Aufruf läuft).
+        //
+        // Nicht dabei: Die Antwort geht verloren, während der Server noch mit der Bank spricht. BB liest dann zu früh und zeigt
+        // das TAN-Feld, bis Roman wieder in die App kommt oder abruft. Hingenommen: die Karte sagt gelb, dass der Ausgang offen
+        // ist, und eine neue TAN hinter dem laufenden Aufruf weist der Server ab, ohne die Bank zu fragen (`BankLoginGate`).
         test "Sind alle Antworten da, zeigt die Karte den Stand des Servers" {
             let calls = newCalls ()
             let ports = portsWith calls
@@ -770,8 +873,9 @@ let consorsRaceTests =
                 msgs
                 |> List.fold
                     (fun (race, model: Model) msg ->
+                        let readsBefore = calls.Reads
                         let next = model |> stepsWith ports [ msg ]
-                        let race = if next.BankViewsRead > model.BankViewsRead && msg <> LoadSettings then { race with Reads = (next.BankViewsRead, None) :: race.Reads } else race
+                        let race = if calls.Reads > readsBefore && msg <> LoadSettings then { race with Reads = (next.BankViewsRead, None) :: race.Reads } else race
                         race, next)
                     (race, model)
             let rec visit (path: string list) (race: Race) (model: Model) =

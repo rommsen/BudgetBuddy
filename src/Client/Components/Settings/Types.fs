@@ -756,17 +756,20 @@ let ingStatusText (status: IngStatus) : string =
 let isUnreadableBlock (block: BankLoginBlock) : bool =
     block.Kind = WrongPassword && block.Codes.IsEmpty && block.RejectedAt.Year <= 1
 
-/// Der Satz der Sperre in der Karte ING.
-let ingBlockText (block: BankLoginBlock) : string =
+/// Der Satz der Sperre in den Karten ING und Consors; `rejected` ist der Satz zu einer lesbaren Sperre.
+let private bankBlockText (bank: ImportBank) (rejected: BankLoginBlock -> string) (block: BankLoginBlock) : string =
     if isUnreadableBlock block then
-        "BB kann die letzte Antwort der ING nicht mehr lesen und fragt die ING deshalb nicht an, damit kein Fehlversuch "
+        let name = importBankInSentence bank
+        $"BB kann die letzte Antwort der {name} nicht mehr lesen und fragt die {name} deshalb nicht an, damit kein Fehlversuch "
         + "den Zugang sperrt. Trag das Passwort fürs Online-Banking neu ein und speichere es."
-    else ingLoginRejectedText block
+    else rejected block
 
-/// „Verbindung testen“ steht bei einer Sperre Passwort falsch nicht da: der Test schickte dasselbe abgelehnte Passwort
-/// noch einmal (ADR 0102, Nachtrag 2026-11-22). Nur „Zugangsdaten speichern“ hebt diese Sperre auf.
-let ingTestOffered (view: IngSettingsView) : bool =
-    match view.LoginBlock with
+let ingBlockText (block: BankLoginBlock) : string = bankBlockText ImportBank.Ing ingLoginRejectedText block
+
+/// „Verbindung testen“ steht in den Karten ING und Consors bei einer Sperre Passwort falsch nicht da: der Test schickte
+/// dasselbe abgelehnte Passwort noch einmal (ADR 0102, Nachtrag 2026-11-22). Nur „Zugangsdaten speichern“ hebt sie auf.
+let testOffered (block: BankLoginBlock option) : bool =
+    match block with
     | Some { Kind = WrongPassword } -> false
     | _ -> true
 
@@ -964,18 +967,7 @@ let consorsBody (view: ConsorsSettingsView) (model: Model) : ConsorsBody =
     | _, None, ConsorsTanOpen -> ConsorsTanBody
     | _ -> ConsorsReadBody
 
-/// Der Satz der Sperre in der Karte Consors.
-let consorsBlockText (block: BankLoginBlock) : string =
-    if isUnreadableBlock block then
-        "BB kann die letzte Antwort der Consorsbank nicht mehr lesen und fragt die Consorsbank deshalb nicht an, damit kein "
-        + "Fehlversuch den Zugang sperrt. Trag das Passwort fürs Online-Banking neu ein und speichere es."
-    else consorsLoginRejectedText block
-
-/// „Verbindung testen“ steht nach einer 9942 nicht da, wie bei der ING (`ingTestOffered`).
-let consorsTestOffered (view: ConsorsSettingsView) : bool =
-    match view.LoginBlock with
-    | Some { Kind = WrongPassword } -> false
-    | _ -> true
+let consorsBlockText (block: BankLoginBlock) : string = bankBlockText ImportBank.Consors consorsLoginRejectedInCardText block
 
 /// „Verbindung testen“ ist gesperrt ohne Kennung und PIN und solange ein Aufruf der Karte läuft.
 let consorsTestLocked (model: Model) : bool =
@@ -1019,17 +1011,29 @@ let consorsChoiceOf (drafts: DepotDraft list) : DepotChoice option =
     |> List.tryFind (fun draft -> draft.Chosen)
     |> Option.map (fun draft -> { ChoiceKey = draft.Key; ChoiceName = draft.Name })
 
+/// Der Satz unter den Depots zur Wahl der Karten ING und Consors.
+let depotNoteText =
+    "BB holt beim Abrufen den Bestand des Depots. Ohne Häkchen endet nur der Abruf, das Konto bleibt im Kassenbuch."
+
+/// Der Server nimmt nur ein Depot der Consorsbank, Kästchen lassen eine Mehrfachwahl erwarten.
+let consorsDepotNoteText (count: int) : string =
+    if count > 1 then "BB ruft genau ein Depot ab. " + depotNoteText else depotNoteText
+
+/// `data-testid` der TAN-Eingabe und die Id ihres Felds.
+let consorsTanTestId = "settings-consors-tan"
+let consorsTanFieldId = "consors-tan"
+
 /// Die Id des Felds „Name im Kassenbuch“ eines Depots.
 let consorsDepotNameFieldId (key: string) : string = $"consors-depot-name-{key}"
 
-/// Der Satz nach einer gelungenen Anmeldung mit den gelieferten Depots.
+/// Der Satz nach einer gelungenen Anmeldung mit den gelieferten Depots, mindestens einem.
 let consorsVerifiedText (count: int) : string =
-    let depots =
-        match count with
-        | 0 -> "kein Depot"
-        | 1 -> "1 Depot"
-        | n -> $"{n} Depots"
+    let depots = if count = 1 then "1 Depot" else $"{count} Depots"
     $"Verbunden. Die Consorsbank liefert {depots}."
+
+/// Der Satz nach einer gelungenen Anmeldung ohne Depot. Gelb: ohne Depot ruft BB nichts ab.
+let consorsNoDepotText =
+    "Verbunden, aber die Consorsbank liefert kein Depot. Prüfe im Online-Banking, ob dieser Zugang ein Depot hat."
 
 /// Der Satz nach „Mit TAN anmelden“, wenn der Aufruf den Bestand holte.
 let consorsHoldingsRecordedText = "Angemeldet. Der Depotbestand ist aktuell."

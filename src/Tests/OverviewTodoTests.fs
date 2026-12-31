@@ -265,13 +265,13 @@ let todoTests =
                 { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing; Consors = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let ready = { init with Month = Success quietMonth; Recent = Success []; Questions = Success [] }
-            let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (ready.TodoSourcesRequest, Ok settings)) ready
+            let blocked = Components.Overview.State.applyAnswer (BankSettingsLoaded (ready.TodoSourcesRequest, Ok settings)) ready
             Expect.equal (todoState blocked) (TodosShown [ { Target = TodoIngBlocked LoginRefused; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail LoginRefused } ]) "Eintrag"
-            let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (blocked.TodoSourcesRequest, Error "weg")) blocked
+            let failed = Components.Overview.State.applyAnswer (BankSettingsLoaded (blocked.TodoSourcesRequest, Error "weg")) blocked
             Expect.equal failed.IngLoginBlock (Some block) "Lesefehler: Stand bleibt"
             let lifted =
                 Components.Overview.State.applyAnswer
-                    (IngSettingsLoaded (blocked.TodoSourcesRequest, Ok { settings with Ing = Some { ing with LoginBlock = None } }))
+                    (BankSettingsLoaded (blocked.TodoSourcesRequest, Ok { settings with Ing = Some { ing with LoginBlock = None } }))
                     blocked
             Expect.equal (todoState lifted) (TodosShown []) "Sperre aufgehoben"
 
@@ -311,7 +311,7 @@ let todoTests =
                 { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = None; Consors = Some consors
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let ready = { init with Month = Success quietMonth; Recent = Success []; Questions = Success [] }
-            let read answer (model: Model) = Components.Overview.State.applyAnswer (IngSettingsLoaded (model.TodoSourcesRequest, answer)) model
+            let read answer (model: Model) = Components.Overview.State.applyAnswer (BankSettingsLoaded (model.TodoSourcesRequest, answer)) model
             let shown (model: Model) = match todoState model with TodosShown list -> targetsOf list | other -> failtestf "Liste erwartet: %A" other
             let waiting = ready |> read (Ok (settings { consorsReady with TanNeeded = true }))
             Expect.equal (shown waiting) [ TodoConsorsTan ] "TAN nötig"
@@ -463,11 +463,11 @@ let todoStateTests =
             let fresh =
                 newer
                 |> apply (SyncHistoryLoaded (newer.TodoSourcesRequest, now, Ok [ sessionAt 5.0 ]))
-                |> apply (IngSettingsLoaded (newer.TodoSourcesRequest, Ok (settings None)))
+                |> apply (BankSettingsLoaded (newer.TodoSourcesRequest, Ok (settings None)))
             let stale =
                 fresh
                 |> apply (SyncHistoryLoaded (older.TodoSourcesRequest, now, Ok [ sessionAt 300.0 ]))
-                |> apply (IngSettingsLoaded (older.TodoSourcesRequest, Ok (settings (Some { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = now }))))
+                |> apply (BankSettingsLoaded (older.TodoSourcesRequest, Ok (settings (Some { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = now }))))
             Expect.equal stale.ImportStands [ ImportBank.Comdirect, "vor 5 Min." ] "Stand je Bank bleibt der neuere"
             Expect.equal stale.ImportStand (Some "vor 5 Min.") "Stand in Eintrag 1 bleibt der neuere"
             Expect.equal stale.IngLoginBlock None "die alte Sperre kommt nicht zurück"

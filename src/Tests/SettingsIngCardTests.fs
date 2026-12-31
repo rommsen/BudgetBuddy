@@ -187,8 +187,8 @@ let ingCardTests =
                 Expect.equal (ingStatus (ingOf tested)) IngBlocked "Kopf „Gesperrt“"
                 Expect.isNone tested.Feedback "kein roter Text daneben"
                 Expect.isNone tested.IngPick "keine Kontenliste"
-                Expect.isFalse (ingTestOffered (ingOf tested)) "bei Passwort falsch nur „Bearbeiten“"
-                Expect.isTrue (ingTestOffered { ingView with LoginBlock = Some refused }) "bei der anderen Ablehnung auch „Verbindung testen“"
+                Expect.isFalse (testOffered (ingOf tested).LoginBlock) "bei Passwort falsch nur „Bearbeiten“"
+                Expect.isTrue (testOffered (Some refused)) "bei der anderen Ablehnung auch „Verbindung testen“"
             }
 
             test "Gescheitert: rot im Block der Karte" {
@@ -305,6 +305,9 @@ let ingCardTests =
             }
 
             test "Das Häkchen setzt und nimmt die Wahl; das Feld steht nur bei einem Depot ohne Konto im Kassenbuch" {
+                // Bug aus dem Review zu banking-import-nqgt0: ein Tipp während des Speicherns ging still verloren.
+                let saving = { opened () with IngCall = Some IngSavingAccounts }
+                Expect.equal (saving |> runAll [ ToggleIngDepot "1234" ]).IngDepotPick saving.IngDepotPick "gesperrt, solange ein Aufruf läuft"
                 let model = opened () |> runAll [ ToggleIngDepot "1234"; ToggleIngDepot "5678" ]
                 Expect.isTrue (depot "1234" model).Chosen "gewählt"
                 Expect.isTrue (depotNameShown (depot "1234" model)) "ohne Konto: Feld"
@@ -361,7 +364,7 @@ let ingCardTests =
             // bedienbar; was dort getippt wurde, ging mit dem Schließen der Liste still verloren.
             test "Während „Konten speichern“ ist das Feld „Name im Kassenbuch“ schreibgeschützt" {
                 let model = opened () |> runAll [ SetIngAccountYnab (ibanGiro, string ynabA); ToggleIngAccount ibanExtra; ToggleIngDepot "1234" ]
-                let field (m: Model) = Components.Settings.View.ingDepotNameInput m (depot "1234" m) None ignore
+                let field (m: Model) = Components.Settings.View.ingDepotNameInput m (depot "1234" m) ignore
                 Expect.isFalse (field model).ReadOnly "vor dem Speichern bedienbar"
                 let saving, _ = run SaveIngAccounts model
                 Expect.isSome saving.IngCall "der Aufruf läuft"

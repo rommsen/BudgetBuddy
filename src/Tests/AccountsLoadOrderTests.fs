@@ -131,7 +131,7 @@ let private balancesRequest (msg: Components.Overview.Types.Msg) =
 
 let private ingSettingsRequest (msg: Components.Overview.Types.Msg) =
     match msg with
-    | Components.Overview.Types.IngSettingsLoaded (request, _) -> Some request
+    | Components.Overview.Types.BankSettingsLoaded (request, _) -> Some request
     | _ -> None
 
 [<Tests>]

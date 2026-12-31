@@ -12,6 +12,7 @@ module Users = Components.Settings.Users
 module Notifications = Components.Settings.Notifications
 
 module DateField = Client.DesignSystem.DateField
+module Viewport = Client.DesignSystem.Viewport
 
 /// Der Vorgang eines Datenbankfehlers als Wort nach „beim“. Unbekannte Vorgänge heißen „Speichern“: die Seite
 /// liest und schreibt nur Einstellungen.
@@ -96,6 +97,17 @@ let disconnectBankCmd (call: unit -> Async<Result<unit, SyncError>>) : Cmd<Msg> 
         BankDisconnectFinished
         (fun _ -> BankDisconnectAnswerLost)
 
+/// Nur am PC und nur, wenn der Fokus noch in der TAN-Eingabe oder nirgends ist: am Handy ginge sonst die Tastatur auf,
+/// obwohl Roman erst in die App muss.
+let private focusConsorsTan () =
+    let active = Browser.Dom.document.activeElement
+    let free =
+        isNull active
+        || active.nodeName = "BODY"
+        || (active.closest $"[data-testid='{consorsTanTestId}']").IsSome
+    if free && Viewport.isFinePointer () then
+        Viewport.focusAndReveal $"#{consorsTanFieldId}" (Client.DesignSystem.Input.fieldErrorId consorsTanFieldId)
+
 /// Die Aufrufe der Karten Comdirect und Sync-Einstellungen als Funktionswerte (Doktrin Punkt 1): `update` schließt
 /// `livePorts` an, Tests zählen die Aufrufe. Ein Port wird schon beim Bauen des Cmd aufgerufen; das Async startet erst
 /// mit dem Cmd. Die Live-Ports berühren `Client.Api` erst beim Start des Async, unter .NET also nie.
@@ -119,6 +131,8 @@ type SettingsPorts = {
     TestConsorsConnection: unit -> Async<SettingsResult<ConsorsConnection>>
     ConnectConsorsWithTan: string -> Async<SettingsResult<ConsorsConnection>>
     SaveConsorsDepot: DepotChoice option -> Async<SettingsResult<unit>>
+    /// Fokus aufs TAN-Feld, sein Fehler ins Bild.
+    FocusConsorsTan: unit -> unit
     /// Karte „Personen“ (factsheets-pqk6h): Lesen, Anlegen, Umbenennen, Löschen und Fokus.
     Persons: Persons.PersonsPorts
     /// Nutzer (infrastructure-hndrc): Lesen, Anlegen, Umbenennen, Merken und Fokus.
@@ -142,6 +156,7 @@ let livePorts : SettingsPorts = {
     TestConsorsConnection = fun () -> async { return! Api.settings.testConsorsConnection () }
     ConnectConsorsWithTan = fun tan -> async { return! Api.settings.connectConsorsWithTan tan }
     SaveConsorsDepot = fun choice -> async { return! Api.settings.saveConsorsDepot choice }
+    FocusConsorsTan = focusConsorsTan
     Persons = Persons.livePorts
     Users = Users.livePorts
     Notifications = Notifications.livePorts
@@ -170,6 +185,10 @@ let flashDurationMs = 700
 /// Die Zeile leuchtet; nach `flashDurationMs` nimmt `FlashEnded` die Klasse ab (auch ohne Bewegung nötig).
 let private startFlash (target: FlashTarget) (model: Model) : Model * Cmd<Msg> =
     { model with Flash = Some target }, Debounce.delayed flashDurationMs (FlashEnded target)
+
+/// Das offene Formular nach dem Speichern von `section`: nur dieses schließt, ein inzwischen geöffnetes bleibt.
+let private editingAfterSave (section: SettingsSection) (model: Model) : SettingsSection option =
+    model.EditingSection |> Option.filter ((<>) section)
 
 /// Ein Formular ist gespeichert: der Kopf zeigt „✓ Gespeichert“, die geänderte Zeile leuchtet.
 let private savedForm (section: SettingsSection) (model: Model) : Model * Cmd<Msg> =
@@ -417,6 +436,8 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
             | DateField.InvalidDate _ -> { draft with StartDateInvalid = true }
         changeDraft iban change model, Cmd.none
 
+    // Wie bei Consors: ein Häkchen während des Speicherns ginge verloren.
+    | ToggleIngDepot _ when model.IngCall.IsSome -> model, Cmd.none
     | ToggleIngDepot key -> changeDepot key (fun d -> { d with Chosen = not d.Chosen }) model, Cmd.none
     | SetIngDepotName (key, name) -> changeDepot key (fun d -> { d with Name = name }) model, Cmd.none
 
@@ -511,10 +532,12 @@ let private consorsAnswered
     | Ok (ConsorsConnected (offers, HoldingsNotAsked)) ->
         let ready = withConsorsLogin None false model
         match consorsSettingsView ready with
-        | Some view when not offers.IsEmpty -> { ready with ConsorsPick = Some (consorsDepotDraftsOf view.Depot offers) }, Cmd.none
-        // Ohne Depot nichts zu wählen. Lädt die Seite gerade, kennt BB das gespeicherte Depot nicht, und eine Wahl ohne sein
-        // Häkchen wählte es beim Speichern ab.
-        | _ -> { ready with Feedback = Some (ConsorsLine, SettingsNote.Done (consorsVerifiedText offers.Length)) }, Cmd.none
+        // Ohne Depot nichts zu wählen.
+        | _ when offers.IsEmpty -> { ready with Feedback = Some (ConsorsTestBlock, SettingsNote.Uncertain consorsNoDepotText) }, Cmd.none
+        | Some view -> { ready with ConsorsPick = Some (consorsDepotDraftsOf view.Depot offers) }, Cmd.none
+        // Lädt die Seite gerade, kennt BB das gespeicherte Depot nicht, und eine Wahl ohne sein Häkchen wählte es beim
+        // Speichern ab.
+        | None -> { ready with Feedback = Some (ConsorsLine, SettingsNote.Done (consorsVerifiedText offers.Length)) }, Cmd.none
     | Ok (ConsorsConnected (_, HoldingsRecorded)) ->
         { withConsorsLogin None false model with Feedback = Some (ConsorsLine, SettingsNote.Done consorsHoldingsRecordedText) }
         |> rereadBankViews ports
@@ -588,7 +611,11 @@ let private consorsStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model
         Cmd.OfAsync.either (fun () -> pending) () ConsorsConnectionAnswered (fun ex -> ConsorsConnectionAnswerLost (Retry.failureText ex))
 
     | ConsorsConnectionAnswered answer ->
-        consorsAnswered ports (model.ConsorsCall = Some ConsorsSendingTan) answer { model with ConsorsCall = None; ConsorsTanInput = "" }
+        let answered, cmd =
+            consorsAnswered ports (model.ConsorsCall = Some ConsorsSendingTan) answer { model with ConsorsCall = None; ConsorsTanInput = "" }
+        // Das geleerte Feld sperrt den Knopf, der eben den Fokus hatte. Mit einem Fehler am Feld geht er dorthin.
+        if (consorsFaultsAt ConsorsTanField answered).IsEmpty then answered, cmd
+        else answered, Cmd.batch [ cmd; Cmd.ofEffect (fun _ -> ports.FocusConsorsTan ()) ]
 
     | ConsorsConnectionAnswerLost _ ->
         let text = if model.ConsorsCall = Some ConsorsSendingTan then consorsTanAnswerLostText else consorsTestAnswerLostText
@@ -598,6 +625,8 @@ let private consorsStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model
             Feedback = Some (ConsorsTestBlock, SettingsNote.Uncertain text) }
         |> rereadBankViews ports
 
+    // Gespeichert wird die Wahl vom Start, ein Häkchen währenddessen ginge mit dem Schließen der Wahl verloren.
+    | ToggleConsorsDepot _ when model.ConsorsCall.IsSome -> model, Cmd.none
     | ToggleConsorsDepot key -> { model with ConsorsPick = model.ConsorsPick |> Option.map (toggleConsorsDepot key) }, Cmd.none
     | SetConsorsDepotName (key, name) ->
         let rename (draft: DepotDraft) = if draft.Key = key then { draft with Name = name } else draft
@@ -628,8 +657,8 @@ let private consorsStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model
     | _ -> model, Cmd.none
 
 /// Endet mit dieser Nachricht ein Aufruf der Karte ING oder Consors? Ein Lesen, das vorher begann, kann den Stand von davor
-/// tragen (`BankViewsOutdated`).
-let private endsBankCall (msg: Msg) : bool =
+/// tragen (`BankViewsOutdated`), und „Zu tun“ kann eine Sperre oder „TAN nötig“ zeigen, die es nicht mehr gibt.
+let endsBankCall (msg: Msg) : bool =
     match msg with
     | IngCredentialsSaved _
     | IngConnectionTested _
@@ -639,6 +668,14 @@ let private endsBankCall (msg: Msg) : bool =
     | ConsorsConnectionAnswered _
     | ConsorsConnectionAnswerLost _
     | ConsorsDepotSaved _ -> true
+    | _ -> false
+
+/// Kann diese Antwort Konten im Kassenbuch angelegt oder ihren Stand geändert haben?
+let changesLedgerAccounts (msg: Msg) : bool =
+    match msg with
+    | IngAccountsSaved (_, _, _, Ok ())
+    | ConsorsDepotSaved (_, _, Ok ())
+    | ConsorsConnectionAnswered (Ok (ConsorsConnected (_, HoldingsRecorded))) -> true
     | _ -> false
 
 /// Eine gespeicherte Wahl von Import- oder Quick-Add-Konto im geladenen Stand nachziehen, damit die Karte „Konten“ den
@@ -770,7 +807,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                     ComdirectClientSecretInput = ""
                     ComdirectUsernameInput = ""
                     ComdirectPasswordInput = ""
-                    EditingSection = None }
+                    EditingSection = editingAfterSave ComdirectSection model }
         // Der Server trennt die Bankverbindung beim Speichern: die Plakette liest den neuen Stand gleich, nicht erst,
         // wenn die Seite wieder in den Vordergrund kommt (banking-import-fw53m).
         saved, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ]
@@ -800,7 +837,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Success settings ->
                 Success { settings with Sync = { settings.Sync with DaysToFetch = sent.DaysToFetch } }
             | other -> other
-        savedForm SyncSection { model with Settings = updatedSettings; SyncSave = None; EditingSection = None }
+        savedForm SyncSection { model with Settings = updatedSettings; SyncSave = None; EditingSection = editingAfterSave SyncSection model }
 
     | SyncSettingsSaved (_, Error failure) ->
         saveFault SyncSection failure { model with SyncSave = None }, Cmd.none

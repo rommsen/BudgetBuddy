@@ -68,8 +68,8 @@ let private todoSourcesCmd (todoSourcesRequest: int) : Cmd<Msg> =
         Cmd.OfAsync.either
             (fun () -> async { return! Retry.reading Api.settings.getSettings () })
             ()
-            (fun settings -> IngSettingsLoaded (todoSourcesRequest, Ok settings))
-            (fun ex -> IngSettingsLoaded (todoSourcesRequest, Error (Retry.failureText ex)))
+            (fun settings -> BankSettingsLoaded (todoSourcesRequest, Ok settings))
+            (fun ex -> BankSettingsLoaded (todoSourcesRequest, Error (Retry.failureText ex)))
     ]
 
 /// Die angepinnten Kategorien (budgeting-w9yt4), nur BBs Datenbank, als Lesen Nummer `read`.
@@ -141,7 +141,7 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | RecentLoaded (request, _) when request <> model.RecentRequest -> model
     | QuestionsLoaded (request, _) when request <> model.QuestionsRequest -> model
     | SyncHistoryLoaded (request, _, _) when request <> model.TodoSourcesRequest -> model
-    | IngSettingsLoaded (request, _) when request <> model.TodoSourcesRequest -> model
+    | BankSettingsLoaded (request, _) when request <> model.TodoSourcesRequest -> model
     | PinsLoaded (read, _) when read <> model.PinsRead || model.PinsSaving.IsSome -> model
     | MonthLoaded (request, _) when request <> model.MonthRequest -> model
     | AccountsLoaded (request, _) when request <> model.AccountsRequest -> model
@@ -165,12 +165,12 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
             ImportStands = lastImportByBank sessions |> List.map (fun (bank, at) -> bank, importStandText now at) }
     // Ohne Historie fehlt nur der Stand in Zeile 2 von Eintrag 1.
     | SyncHistoryLoaded (_, _, Error _) -> model
-    | IngSettingsLoaded (_, Ok settings) ->
+    | BankSettingsLoaded (_, Ok settings) ->
         { model with
             IngLoginBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock)
             Consors = settings.Consors }
     // Ohne Einstellungen bleibt der letzte Stand beider Banken: kein Eintrag verschwindet wegen eines Lesefehlers.
-    | IngSettingsLoaded (_, Error _) -> model
+    | BankSettingsLoaded (_, Error _) -> model
     // Das erste Laden setzt den Vergleich fürs Leuchten: was schon angepinnt war, ist nicht neu.
     | PinsLoaded (_, Ok pins) ->
         { model with Pins = Success pins; PinsConfirmed = pins; PinsSeen = model.PinsSeen |> Option.orElse (Some pins) }
