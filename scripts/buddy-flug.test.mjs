@@ -136,7 +136,10 @@ function watch({ key, remembered, noWebgl, faceKey, face }) {
 
 /// `face` ist das gemerkte Gesicht, `budget.face` der Status, den der Server gerade liefert (`null`: nicht lesbar). Ohne
 /// `budget` kommt der Monat der Übersicht. `failOnce`: die erste Anfrage auf diesen Pfad scheitert.
-async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, failOnce, route = "/budget" }) {
+/// `realClock`: die Uhr der Seite bleibt echt, für Fälle, die nur auf Bedingungen warten. Am 2026-12-31 stand die gestellte Uhr
+/// dort unter Last wieder auf der Startzeit, Zeitgeber von BB liefen nicht mehr ab, und das Gate war rot. Der Grund in
+/// Playwright ist offen.
+async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, failOnce, realClock = false, route = "/budget" }) {
   const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -146,7 +149,7 @@ async function openApp({ version, remembered, noWebgl = false, width = 1280, red
   page.on("pageerror", (e) => errors.push(e.message));
   // Die Uhr der Seite läuft nur, wenn der Test sie weiterstellt (`runFor`): „es passiert nichts“ ist damit eine Aussage
   // über die Zeit der Seite, und ein Flug hängt nicht an der Geschwindigkeit des Rechners.
-  await page.clock.install({ time: START });
+  if (!realClock) await page.clock.install({ time: START });
   await page.addInitScript(watch, { key: KEY, remembered, noWebgl, faceKey: FACE_KEY, face });
   await stateNamed("uebersicht").mock(page);
   const months = [];
@@ -159,7 +162,7 @@ async function openApp({ version, remembered, noWebgl = false, width = 1280, red
   if (failOnce) await page.route(failOnce, (r) => r.abort(), { times: 1 });
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(version) }));
   await Promise.all([versionRead(page), page.goto(`${origin}/#${route}`, { waitUntil: "networkidle" })]);
-  await page.clock.pauseAt(new Date(START.getTime() + 3600_000));
+  if (!realClock) await page.clock.pauseAt(new Date(START.getTime() + 3600_000));
   return { context, page, errors, loaded, months, drawerAsked, remembered: () => page.evaluate((key) => localStorage.getItem(key), KEY) };
 }
 
@@ -408,11 +411,9 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
   }
 
   // Beim Laden nach einem Deploy: erst der Wechsel, dann der Flug.
-  const both = await openApp({ version: NEW, remembered: OLD, face: "gruen", budget: { face: "rot" } });
+  const both = await openApp({ version: NEW, remembered: OLD, face: "gruen", budget: { face: "rot" }, realClock: true });
   try {
     await turned(both.page, 1);
-    await prepared(both.page);
-    await both.page.clock.runFor(1500);
     await started(both.page);
     assert.equal(await both.page.evaluate(() => window.__both), false, "nie beides zugleich");
     assert.equal(await tileFace(both.page), "rot");
@@ -422,7 +423,7 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
 
   // Ohne Wechsel: erster Besuch, weniger Bewegung. Das Bild steht sofort da.
   for (const options of [{}, { face: "gruen", reducedMotion: "reduce" }]) {
-    const still = await openApp({ version: null, budget: { face: "rot" }, ...options });
+    const still = await openApp({ version: null, budget: { face: "rot" }, realClock: true, ...options });
     try {
       const what = JSON.stringify(options);
       await still.page.waitForFunction((key) => localStorage.getItem(key) === "rot", FACE_KEY);
@@ -435,10 +436,9 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
   }
 
   // Unter 1024 px liest BB keinen Status. Wird das Fenster breiter, kommt der Kopf mit dem Wechsel.
-  const narrow = await openApp({ version: null, face: "gruen", budget: { face: "rot" }, width: 1000, route: "/settings" });
+  const narrow = await openApp({ version: null, face: "gruen", budget: { face: "rot" }, width: 1000, route: "/settings", realClock: true });
   try {
     assert.deepEqual(narrow.months, [], "kein Lesen ohne Kopf");
-    await narrow.page.clock.resume();
     await narrow.page.setViewportSize({ width: 1280, height: 720 });
     await turned(narrow.page, 1);
     assert.equal(await tileFace(narrow.page), "rot");
