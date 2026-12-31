@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 18:35 -- Modeling / Promoted: banking-import-khyrs - "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-31 18:35 -- Review-Lauf: banking-import-x8aj9
 
 **Type:** Review / Review-Lauf
