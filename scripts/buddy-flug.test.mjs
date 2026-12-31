@@ -106,7 +106,8 @@ function flightFiles(page) {
 }
 
 /// Zählt im Fenster, wie oft die Bühne (`__flights`) und der große Kopf (`__turns`) sichtbar wurden und wie oft ein Bild
-/// angefordert wird (`__frames`). `__both` sagt, ob beides je zugleich zu sehen war.
+/// angefordert wird (`__frames`). `__both` sagt, ob beides je zugleich zu sehen war. `__faces` zählt, wie oft BB nach einem
+/// Lesen des Monats ein Gesicht übernahm: es merkt sich dabei jedes Mal das gezeigte.
 function watch({ key, remembered, noWebgl, faceKey, face }) {
   if (remembered && !localStorage.getItem(key)) localStorage.setItem(key, remembered);
   if (face && !localStorage.getItem(faceKey)) localStorage.setItem(faceKey, face);
@@ -114,6 +115,12 @@ function watch({ key, remembered, noWebgl, faceKey, face }) {
   window.__turns = 0;
   window.__both = false;
   window.__frames = 0;
+  window.__faces = 0;
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (name, value) {
+    if (name === faceKey) window.__faces++;
+    return setItem.call(this, name, value);
+  };
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => {
     window.__frames++;
@@ -176,6 +183,9 @@ async function openApp({ version, remembered, noWebgl = false, width = 1280, red
   if (failOnce) await page.route(failOnce, (r) => r.abort(), { times: 1 });
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(version) }));
   await Promise.all([versionRead(page), page.goto(`${origin}/#${route}`, { waitUntil: "networkidle" })]);
+  // Das erste Lesen des Monats ist angekommen. Lief es noch, wenn der Test die App in den Vordergrund holte, las BB nicht neu und
+  // der Wechsel blieb aus: am 2026-12-31 war das Gate damit rot, nachgestellt mit einer um 300 ms späteren Antwort.
+  if (budget?.face) await page.waitForFunction(() => window.__faces > 0);
   if (!realClock) await holdClock(page);
   return { context, page, errors, loaded, months, drawerAsked, remembered: () => page.evaluate((key) => localStorage.getItem(key), KEY) };
 }
