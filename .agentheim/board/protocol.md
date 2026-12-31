@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 09:24 -- Review-Lauf: 1746eca0..47068f4a
+
+**Type:** Review / Review-Lauf
+**Bereich:** 1746eca0..47068f4a (budgeting-xzcnk, dazu ecaddf02 und b48061de aus ledger-v8ejy und ledger-nhaa2)
+**Agents:** review-backend, review-frontend, review-design, review-tests (review-complexity entfällt, unter 150 neue Zeilen)
+**Funde:** behoben 5 (davon 2 Anmerkungen des Verifiers), verworfen 2, Rückfrage 1 (Prüfliste: gleicher Betrag im Satz grau, unter dem Knopf rot), Ticket 0, Kann-Sammlung 2
+**Commits:** 1aec72bd, 453f5222, c78f2b22
+**Verworfen:** Erkennung der schon vorhandenen Buchung am Text (gemeinsame Konstante, beide Agents nennen es heute unproblematisch); Servertest zu planAssignMany teils doppelt (spricht die Regel aus, bleibt)
+**Verifikation:** VERIFY: PASS (dotnet 7962 grün, node 600 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 64/64, beide auf c78f2b22. Der erste Gate-Lauf war rot (2 Browser-Tests), weil der Rechner mitten im Lauf in den Ruhezustand ging.
+
+---
+
 ## 2026-12-31 09:02 -- Task verified and completed: budgeting-xzcnk - "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist"
 
 **Type:** Work / Task completion
