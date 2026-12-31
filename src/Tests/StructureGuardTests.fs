@@ -1495,6 +1495,52 @@ let consorsWiringGuardTests =
     ]
 
 // ============================================================================
+// Einstellungen im Client: jeder Port ruft seinen Endpoint (banking-import-nqgt0)
+// ============================================================================
+
+// Die Karten der Einstellungen laufen in den Tests über Ports als Funktionswerte. Ein leerer Ersatz in `livePorts` kompilierte,
+// und die Karte meldete „Zugangsdaten gespeichert“, ohne dass etwas beim Server ankam.
+
+/// Die Felder von `livePorts` in `Components/Settings/State.fs` ohne Aufruf des gleichnamigen Endpoints. Ausgenommen sind die
+/// Ports anderer Module und der Fokus.
+let findUnwiredSettingsPorts (settingsState: string) : string list =
+    let code = fst (lex settingsState)
+    let record = Regex.Match(code, @"(?s)\blet\s+livePorts\s*:\s*SettingsPorts\s*=\s*\{(?<body>.*?)\n\}").Groups["body"].Value
+    let fields = Regex.Matches(record, @"(?m)^\s*(?<name>[A-Z]\w+)\s*=\s*(?<call>[^\n]+)$") |> List.ofSeq
+    if fields.IsEmpty then [ "livePorts" ]
+    else
+        fields
+        |> List.filter (fun field -> not (List.contains field.Groups["name"].Value [ "Persons"; "Users"; "Notifications"; "FocusConsorsTan" ]))
+        |> List.filter (fun field ->
+            let name = field.Groups["name"].Value
+            let endpoint = string (System.Char.ToLowerInvariant name[0]) + name.Substring 1
+            not (Regex.IsMatch(field.Groups["call"].Value, $@"\bApi\.\w+\.{endpoint}\b")))
+        |> List.map (fun field -> field.Groups["name"].Value)
+
+[<Tests>]
+let settingsPortsGuardTests =
+    let source () =
+        System.IO.File.ReadAllText(System.IO.Path.Combine(repoRoot, "src", "Client", "Components", "Settings", "State.fs"))
+    testList "Struktur-Wächter: die Einstellungen im Client rufen die Endpoints des Servers" [
+        testCase "Jeder Port ruft den gleichnamigen Endpoint" <| fun () ->
+            Expect.isEmpty (findUnwiredSettingsPorts (source ())) "Anschlüsse"
+
+        testCase "Gegenbeweis: ein Ersatz, ein vertauschter Endpoint und ein fehlender Record werden gemeldet" <| fun () ->
+            let replaced (original: string) (replacement: string) =
+                Expect.stringContains (source ()) original "der Ersatz trifft den Quelltext"
+                (source ()).Replace(original, replacement)
+            Expect.equal
+                (findUnwiredSettingsPorts (replaced "async { return! Api.settings.saveConsorsCredentials credentials }" "async { return Ok () }"))
+                [ "SaveConsorsCredentials" ]
+                "leerer Ersatz"
+            Expect.equal
+                (findUnwiredSettingsPorts (replaced "Api.settings.testConsorsConnection ()" "Api.settings.testIngConnection ()"))
+                [ "TestConsorsConnection" ]
+                "falscher Endpoint"
+            Expect.equal (findUnwiredSettingsPorts "let livePorts = ()") [ "livePorts" ] "kein Record"
+    ]
+
+// ============================================================================
 // Kartennummern im öffentlichen Repo (banking-import-t76d4)
 // ============================================================================
 

@@ -172,7 +172,25 @@ let settingsNextActionTests =
               "Speichern der Tage", SaveSyncSettings
               "Bank trennen", RequestBankDisconnect
               // Die Rückfrage hat keinen Rückfall mehr (Review-Fund zu banking-import-kqj13): sie schließt nur der Nutzer.
-              "Abbrechen der Rückfrage", AbortBankDisconnect ] do
+              "Abbrechen der Rückfrage", AbortBankDisconnect
+              // Sonst stünde unter dem TAN-Feld noch der Fehler des Verbindungstests davor (banking-import-nqgt0).
+              "Consors: Tippen in der Kennung", UpdateConsorsUserIdInput "1"
+              "Consors: Tippen im Passwort", UpdateConsorsPinInput "1"
+              "Consors: Tippen der TAN", UpdateConsorsTanInput "1"
+              "Consors: Zugangsdaten speichern", SaveConsorsCredentials
+              "Consors: Verbindung testen", TestConsorsConnection
+              "Consors: Mit TAN anmelden", ConnectConsorsWithTan
+              "Consors: Häkchen", ToggleConsorsDepot "4321"
+              "Consors: Name im Kassenbuch", SetConsorsDepotName ("4321", "Depot")
+              "Consors: Depot speichern", SaveConsorsDepot
+              "ING: Tippen in der Kennung", UpdateIngUserIdInput "1"
+              "ING: Tippen im Passwort", UpdateIngPinInput "1"
+              "ING: Zugangsdaten speichern", SaveIngCredentials
+              "ING: Verbindung testen", TestIngConnection
+              "ING: Häkchen am Konto", ToggleIngAccount "DE00"
+              "ING: Häkchen am Depot", ToggleIngDepot "1234"
+              "ING: Name im Kassenbuch", SetIngDepotName ("1234", "Depot")
+              "ING: Konten speichern", SaveIngAccounts ] do
             test $"{label} ist eine Aktion" {
                 Expect.isTrue (isNextAction msg) "Aktion"
                 let next, _ = run msg standing

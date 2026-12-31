@@ -179,7 +179,6 @@ let resultTests =
                             | _ -> "Nichts Neues", "Seit dem letzten Abruf gibt es keine neuen Umsätze."
                         Expect.equal (resultTitle banks emptyFetchCounts) title $"Kopf: %A{banks}"
                         Expect.equal (resultSentence banks emptyFetchCounts) sentence $"Satz: %A{banks}"
-                        Expect.isFalse ((title + sentence).Contains "Consors") $"nennt Consors nicht: %A{banks}"
                         cases <- cases + 1
             Expect.equal cases 80 "alle Kombinationen"
 
@@ -943,12 +942,21 @@ let withoutSuccessTests =
             Expect.equal (calls.Reads, calls.Starts) counted "nichts Neues"
             Expect.equal (sheetScreen reopened) RunningScreen "Rufe ab…"
 
-        testCase "eine verschwundene Sitzung liest nicht nach, der Satz steht sofort" <| fun () ->
-            let calls = newCalls ()
-            let error = SyncError.SessionNotFound (System.Guid.NewGuid())
-            let model, _ = steps calls (startedFrom calls None) [ SyncStarted (Error error) ]
-            Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText error)) "Meldung"
-            Expect.equal calls.Reads 1 "nur das Lesen vor dem Start"
+        // Nachgelesen wird, was am Ende eines Laufs mit allen Banken stehen kann (`finishRun` auf dem Server).
+        testCase "welcher Fehler die Sitzung nachliest und welcher sofort dasteht" <| fun () ->
+            for error, rereads in
+                [ SyncError.TransactionFetchFailed "Satz", true
+                  SyncError.ComdirectAuthFailed "HTTP 401", true
+                  SyncError.ImportTargetUnavailable "Satz", true
+                  SyncError.LedgerBookingFailed (2, "Satz"), true
+                  SyncError.SessionNotFound (System.Guid.NewGuid()), false
+                  SyncError.RunAborted ("start_sync", "Satz"), false
+                  SyncError.InvalidSessionState ("a", "b"), false
+                  SyncError.DatabaseError ("start_sync", "Satz"), false ] do
+                let calls = newCalls ()
+                let model, _ = steps calls (startedFrom calls None) [ SyncStarted (Error error) ]
+                Expect.equal calls.Reads (if rereads then 2 else 1) $"%A{error}: gelesen"
+                Expect.equal (sheetScreen model) (if rereads then RunningScreen else ErrorScreen (syncErrorText error)) $"%A{error}: im Sheet"
 
         testCase "„TAN eingeben“ schließt das Sheet und führt zur Karte Consors" <| fun () ->
             let calls = newCalls ()

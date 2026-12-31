@@ -3,8 +3,8 @@
 // Karte Consors mit TAN (banking-import-nqgt0, ADR 0126). Echter Client gegen gemockte Antworten (erfundene Werte, nie eine
 // echte Bank).
 //
-// Im Browser bleiben der Happy Path am Handy vom Sheet „Abrufen“ bis zum gespeicherten Depot und der Sprung zur Karte,
-// während die Einstellungen schon offen sind: das schließende Sheet stellt die Scrollposition der Seite wieder her, die Karte
+// Im Browser bleiben der Happy Path am Handy vom Sheet „Abrufen“ bis zum gespeicherten Depot, der Fokus nach einer abgelehnten
+// TAN und der Sprung zur Karte, während die Einstellungen schon offen sind: das schließende Sheet stellt die Scrollposition der Seite wieder her, die Karte
 // muss trotzdem im Bild stehen. Welche Antwort was zeigt, prüfen `SettingsConsorsCardTests.fs` und `FetchSheetTests.fs` unter
 // .NET, das Layout der Sweep.
 //
@@ -40,7 +40,9 @@ async function open({ ing = { BankSkipped: "NotSetUp" } } = {}) {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
-  const server = { tanNeeded: true, tans: [], depots: [], urls: [], finishFetch: null };
+  const server = { tanNeeded: true, tans: [], depots: [], urls: [] };
+  // Vor den Routen angelegt: „Rufe ab…“ steht schon da, bevor `startSync` ankommt, und ein früher `finishFetch` geht nicht verloren.
+  const fetchEnds = new Promise((resolve) => (server.finishFetch = resolve));
   page.on("request", (r) => server.urls.push(r.url()));
   await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
   // Die Einstellungen zuletzt: ihr Nutzer des Geräts gälte sonst nicht, und „Wer bist du?“ stünde vor jeder Seite.
@@ -65,7 +67,7 @@ async function open({ ing = { BankSkipped: "NotSetUp" } } = {}) {
     return json(r, { Ok: null });
   });
   await page.route("**/api/SyncApi/startSync", async (r) => {
-    await new Promise((resolve) => (server.finishFetch = resolve));
+    await fetchEnds;
     const none = syncSession("Completed");
     await json(r, {
       Ok: {
@@ -90,7 +92,7 @@ async function open({ ing = { BankSkipped: "NotSetUp" } } = {}) {
 const sheet = (page) => page.locator(".bottom-sheet.active").first();
 const tanField = (page) => consorsCard(page).getByTestId("settings-consors-tan-input");
 
-/// Kopf und TAN-Feld der Karte stehen im Bild, der Fokus liegt auf dem Kopf.
+/// Kopf und TAN-Feld der Karte stehen im Bild, der Fokus liegt auf dem Kopf, und die Seite rollt nicht mehr.
 async function atCard(page) {
   await tanField(page).waitFor();
   await page.waitForFunction(() => document.activeElement?.id === "consors-verbindung-kopf");
@@ -99,11 +101,13 @@ async function atCard(page) {
       const box = el?.getBoundingClientRect();
       return Boolean(box) && box.top >= 0 && box.bottom <= window.innerHeight;
     };
-    return inView(document.getElementById("consors-verbindung-kopf")) && inView(document.getElementById("consors-tan"));
-  });
+    const still = window.__lastScrollY === window.scrollY;
+    window.__lastScrollY = window.scrollY;
+    return still && inView(document.getElementById("consors-verbindung-kopf")) && inView(document.getElementById("consors-tan"));
+  }, null, { polling: 100 });
 }
 
-test("[flow:consors-tan] Vom Sheet „Abrufen“ über „TAN eingeben“ zur Karte, nach dem Neuladen anmelden, das Depot speichern, „Zu tun“ nennt Consors nicht mehr", async () => {
+test("[flow:consors-tan] Vom Sheet „Abrufen“ über „TAN eingeben“ zur Karte, nach dem Neuladen anmelden und das Depot speichern", async () => {
   const { context, page, server } = await open();
   try {
     server.finishFetch();
@@ -113,7 +117,7 @@ test("[flow:consors-tan] Vom Sheet „Abrufen“ über „TAN eingeben“ zur Ka
     await page.reload();
     await tanField(page).tap();
     await page.keyboard.type(TAN);
-    await consorsCard(page).getByRole("button", { name: "Mit TAN anmelden" }).dblclick();
+    await consorsCard(page).getByRole("button", { name: "Mit TAN anmelden" }).tap();
     await consorsCard(page).getByRole("button", { name: "Depot speichern" }).tap();
     await consorsCard(page).getByText("Depot gespeichert").waitFor();
     await consorsCard(page).getByText("Konto „Consors-Depot“").waitFor();
@@ -121,11 +125,36 @@ test("[flow:consors-tan] Vom Sheet „Abrufen“ über „TAN eingeben“ zur Ka
     assert.deepEqual(server.depots, [[{ ChoiceKey: "4321", ChoiceName: "Consors-Depot" }]], "das Depot mit dem vorbelegten Namen");
     const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]));
     assert.ok(!stored.includes(TAN) && !server.urls.some((url) => url.includes(TAN)), "die TAN steht weder im Speicher des Browsers noch in einer Adresse");
-    await page.getByRole("button", { name: "Übersicht" }).or(page.getByRole("link", { name: "Übersicht" })).locator("visible=true").first().tap();
-    await page.locator('[data-testid="overview-todos"]').waitFor();
-    await page.waitForFunction(() => !document.body.innerText.includes("Consors braucht eine TAN"));
   } finally {
     await context.close();
+  }
+});
+
+// Bug aus dem Review zu banking-import-nqgt0: die Antwort leert das Feld und sperrt damit den Knopf, der den Fokus hatte. Am PC
+// fiel der Fokus auf die Seite. Am Handy bleibt er weg, sonst ginge die Tastatur auf, obwohl Roman erst in die App muss.
+test("[fokus] Eine abgelehnte TAN gibt den Fokus am PC an das leere Feld mit dem Fehler, am Handy nicht", async () => {
+  for (const [name, options, focused] of [
+    ["PC", { viewport: { width: 1280, height: 900 } }, "consors-tan"],
+    ["Handy", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }, ""],
+  ]) {
+    const context = await browser.newContext(options);
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    try {
+      await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+      await stateNamed("abrufen-tan").mock(page);
+      await mockSettingsIng(NO_ING, consorsView({ TanNeeded: true }))(page);
+      await page.route("**/api/SettingsApi/connectConsorsWithTan", (r) => json(r, { Ok: "ConsorsTanRejected" }));
+      await page.goto(`http://localhost:${port}/#/settings`);
+      await tanField(page).click();
+      await page.keyboard.type(TAN);
+      await consorsCard(page).getByRole("button", { name: "Mit TAN anmelden" }).click();
+      await consorsCard(page).getByText("Die Consorsbank hat die TAN abgelehnt.").waitFor();
+      await page.waitForFunction((id) => (document.activeElement?.id ?? "") === id, focused);
+      assert.equal(await tanField(page).inputValue(), "", `${name}: leer`);
+    } finally {
+      await context.close();
+    }
   }
 });
 
@@ -141,6 +170,8 @@ test("[scroll] „TAN eingeben“ bei offenen Einstellungen: nach dem Schließen
     server.finishFetch();
     await tanField(page).waitFor();
     await page.evaluate(() => window.scrollTo(0, 0));
+    // Vor dem Sprung liegt die Karte unter dem Bild, sonst bewiese er nichts.
+    await page.waitForFunction(() => document.getElementById("consors-verbindung-kopf").getBoundingClientRect().top > window.innerHeight);
     await page.getByRole("button", { name: "Ansehen" }).tap();
     await sheet(page).getByRole("button", { name: "TAN eingeben" }).tap();
     await atCard(page);

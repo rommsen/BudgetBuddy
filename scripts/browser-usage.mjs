@@ -123,7 +123,7 @@ export const FLOWS = {
   "rueckfrage": "Am PC zu einer Buchung Lena fragen und zurücknehmen, dann mit drei Nutzern Max über die Auswahl fragen.",
   "mehrfachauswahl": "Am Handy Buchungen auswählen, alle wählen und die Auswahl aufheben.",
   "abrufen": "Über Abrufen mit Push-TAN abrufen und das Ergebnis lesen.",
-  "consors-tan": "Am Handy im Sheet Abrufen an der Zeile Consors „TAN eingeben“ antippen, in der Karte Consors nach einem Neuladen die TAN eingeben, das Depot speichern; Zu tun nennt Consors nicht mehr.",
+  "consors-tan": "Am Handy im Sheet Abrufen an der Zeile Consors „TAN eingeben“ antippen, in der Karte Consors nach einem Neuladen die TAN eingeben, das Depot speichern.",
   "regel-aus-buchung": "Am Handy aus einer Buchung im Kassenbuch eine Regel anlegen, vorbelegt mit Payee und Kategorie, danach steht wieder die Buchung da.",
   "zugangsdaten-speichern": "In den Einstellungen Zugangsdaten speichern.",
   "nach-ohne-ynab": "Übersicht, Abruf-Karte, Kassenbuch, Budget und Einstellungen öffnen, nirgends steht YNAB außer in der Herkunft alter Ereignisse, und das Konto für Neue Buchung ändern.",
