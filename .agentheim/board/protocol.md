@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 11:43 -- Modeling / Captured: design-system-de2yr - "Buddys Gesicht zeigt den Budgetstatus (grün, gelb, rot), in der Kachel und im Flug, mit Animation beim Wechsel (nur am PC)"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Buddys Gesicht in der Seitenleiste und im Flug zeigt den Status des laufenden Monats: rot, wenn Geld zum Decken fehlt, gelb bei gedeckter Überziehung oder offenen Targets, sonst grün. Beim Wechsel kommt der Kopf kurz groß heraus. Regel und Animation von Roman gewählt, die Skizze wartet auf Freigabe.
+
+---
+
 ## 2026-12-31 10:07 -- Work session ended
 
 **Type:** Work / Session end
