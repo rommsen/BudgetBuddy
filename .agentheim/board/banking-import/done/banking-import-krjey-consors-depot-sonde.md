@@ -54,3 +54,5 @@ Erledigt 2026-12-31 mit Roman und der Consorsbank-App. Befund in der README von 
 | D: Consors bleibt draußen | nichts | nichts | Vermögen in BB ist unvollständig |
 
 Empfehlung: erst messen, dann bauen. `consors.sh --wieder` nach etwa einer Woche und Ende Januar. Hält die Ausnahme so lange, A, sonst C.
+
+**Entscheidung Roman (2026-12-31):** A oder B, C und D entfallen. Folge-Task ist `banking-import-nqgt0` (Consors-Depot in BB abrufen), ein Bau für beide.

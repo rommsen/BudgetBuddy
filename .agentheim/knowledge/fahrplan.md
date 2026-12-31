@@ -2441,8 +2441,8 @@ jede Arbeit bremst.
   `ledger-r1w23` (erledigt), `ledger-fb961` (aufteilen, Entscheidung Roman steht), `banking-import-g8j9q`,
   `budgeting-wbvzn`, `ledger-k4v9p`, `ledger-zjh7n`, dann `banking-import-h6qw5`, `banking-import-rrvwj`,
   `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (erledigt 2026-12-22). Consors ist
-  per FinTS lesbar (Sonde `banking-import-krjey`, 2026-12-31), eine TAN beim ersten Login. Roman entscheidet, wenn gemessen ist, wie lange es
-  danach ohne TAN geht (`consors.sh --wieder` etwa am 7. Januar und Ende Januar).
+  per FinTS lesbar (Sonde `banking-import-krjey`, 2026-12-31), eine TAN beim ersten Login. Roman will es in BB:
+  `banking-import-nqgt0` (Backlog, braucht ADR und Skizze). Ob im Hintergrund oder von Hand, zeigt `consors.sh --wieder` (etwa am 7. Januar und Ende Januar).
 - Benachrichtigungen: ✓ `ledger-fkbqw` (neue Fragen über Web-Push, 2026-12-23, löst `ledger-g47hp` über ntfy ab), offen `banking-import-r9tfx` (Verlust der
   Bankverbindung melden, über Web-Push)
 - ~~`budgeting-bk6tq`~~ Auffüllen auf einen festen Betrag am Monatswechsel, verworfen (Roman, 2026-12-23): „Zurücklegen“ reicht

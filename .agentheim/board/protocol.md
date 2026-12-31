@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 16:47 -- Modeling / Captured: banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Consors-Depot per FinTS abrufen, ein Bau für Abruf im Hintergrund (A) und von Hand mit TAN (B). Entscheidung Roman nach der Sonde banking-import-krjey, Wert von Hand und Weglassen entfallen. Braucht ADR und Skizze.
+
+---
+
 ## 2026-12-31 16:33 -- Spike completed: banking-import-krjey - "Consors-Depot-Sonde"
 
 **Type:** Work / Spike (vom Conductor mit Roman geführt, ohne Worker und Verifier)

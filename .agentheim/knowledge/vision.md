@@ -325,8 +325,9 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - ~~**Kursquelle für den Geldmarkt-ETF:** vertagt (ADR 0016, Research-Spike `ledger-c7j8e`),
   durch ADR 0063 weiter nach hinten gerückt. (open since 2026-09-06)~~ Gelöst 2026-12-18 (ADR 0117 Punkt 6): Kurse nur
   aus dem ING-Abruf (HKWPD), keine externe Kursquelle.
-- **Consors-Depot:** Den Bestand liefert die Consorsbank per FinTS (Sonde `banking-import-krjey`, 2026-12-31). Offen ist, wie lange ein
-  Login nach der ersten TAN ohne weitere TAN geht. Danach entscheidet Roman; bis dahin steht Consors nicht in BB. (open since 2026-12-18)
+- **Consors-Depot:** Den Bestand liefert die Consorsbank per FinTS (Sonde `banking-import-krjey`, 2026-12-31). Roman will es in BB,
+  mit `banking-import-nqgt0`. Offen ist, wie lange ein Login nach der ersten TAN ohne weitere geht, also ob der Abruf im Hintergrund läuft
+  oder von Hand. (open since 2026-12-18)
 - **Wann ist v2 "bewährt"?** Abbruchkriterium aus `docs/idea-ynab-replacement.md`
   (unerklärte Abweichung an 3 Tagen in Folge → Stop) als Vorschlag. (open since 2026-09-06)
 - **ING-Adapter:** eigener Adapter in `banking-import` oder Comdirect-Muster
