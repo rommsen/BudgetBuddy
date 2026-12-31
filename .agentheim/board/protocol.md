@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 10:07 -- Review-Lauf: 47068f4a..62ba1950
+
+**Type:** Review / Review-Lauf
+**Bereich:** 47068f4a..62ba1950 (ledger-s7chc)
+**Agents:** review-frontend, review-design, review-tests (review-backend entfällt, kein Server-Code; review-complexity entfällt, 51 neue Zeilen)
+**Funde:** behoben 1, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** 1aa91d13, ae656651
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 7962 grün, node 600 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 64/64 über scripts/deploy.sh, beide auf ae656651
+
+---
+
 ## 2026-12-31 09:43 -- Task verified and completed: ledger-s7chc - "Kassenbuch: „Regeln“ im Kopf sieht aus wie die Knöpfe daneben (am PC mit Rand wie „Abrufen“, am Handy derselbe Symbolknopf)"
 
 **Type:** Work / Task completion
