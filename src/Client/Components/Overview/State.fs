@@ -63,7 +63,8 @@ let private todoSourcesCmd (todoSourcesRequest: int) : Cmd<Msg> =
             10
             (fun sessions -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Ok sessions))
             (fun ex -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Error (Retry.failureText ex)))
-        // Die Sperre der ING (banking-import-kxjj1): nach jedem Abruf neu, weil eine Ablehnung sie dort setzt.
+        // Die Sperre der ING (banking-import-kxjj1), Sperre und „TAN nötig“ bei Consors (banking-import-nqgt0): nach jedem
+        // Abruf neu, weil er sie setzt.
         Cmd.OfAsync.either
             (fun () -> async { return! Retry.reading Api.settings.getSettings () })
             ()
@@ -165,8 +166,10 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     // Ohne Historie fehlt nur der Stand in Zeile 2 von Eintrag 1.
     | SyncHistoryLoaded (_, _, Error _) -> model
     | IngSettingsLoaded (_, Ok settings) ->
-        { model with IngLoginBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock) }
-    // Ohne Einstellungen bleibt der letzte Stand der Sperre: kein Eintrag verschwindet wegen eines Lesefehlers.
+        { model with
+            IngLoginBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock)
+            Consors = settings.Consors }
+    // Ohne Einstellungen bleibt der letzte Stand beider Banken: kein Eintrag verschwindet wegen eines Lesefehlers.
     | IngSettingsLoaded (_, Error _) -> model
     // Das erste Laden setzt den Vergleich fürs Leuchten: was schon angepinnt war, ist nicht neu.
     | PinsLoaded (_, Ok pins) ->

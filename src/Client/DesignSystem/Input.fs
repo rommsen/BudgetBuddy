@@ -84,6 +84,8 @@ type TextInputProps = {
     /// Die Beschriftung der Enter-Taste der Bildschirmtastatur (`enterKeyHint`), etwa "next" für „Weiter“ in einer
     /// Reihe von Betragsfeldern (budgeting-q8m4z).
     EnterKeyHint: string option
+    /// `autoComplete`: "one-time-code" für eine TAN, "off" gegen das Speichern im Browser. `None` lässt es offen.
+    AutoComplete: string option
     /// Die Id des Felds, für ein sichtbares `label` mit `htmlFor`.
     Id: string option
     /// `data-testid` am Feld selbst (Feld „Name im Kassenbuch“ der Karte ING, banking-import-h6qw5).
@@ -110,6 +112,7 @@ let textInputDefaults = {
     Combobox = None
     AutoFocus = false
     EnterKeyHint = None
+    AutoComplete = None
     Id = None
     TestId = None
 }
@@ -160,6 +163,9 @@ let text (props: TextInputProps) =
         | None -> ()
         match props.EnterKeyHint with
         | Some hint -> prop.custom ("enterKeyHint", hint)
+        | None -> ()
+        match props.AutoComplete with
+        | Some value -> prop.custom ("autoComplete", value)
         | None -> ()
         match props.Id with
         | Some id -> prop.id id

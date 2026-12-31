@@ -50,6 +50,17 @@ let private startedFrom (calls: Calls) (server: SyncSession option) : Model =
     let model, _ = steps calls opened [ SessionReadAnswered (opened.SessionReadVersion, Ok server) ]
     model
 
+/// Ein Lauf endet mit einem Fehler (`failure`), das Sheet liest danach die Sitzung und bekommt `session`. Die äußere
+/// Nachricht ist die der Fehlerantwort.
+let private endedWith (calls: Calls) (session: SyncSession option) (failure: Msg) (model: Model) : Model * ExternalMsg =
+    let reading, ext = steps calls model [ failure ]
+    let ended, _ = steps calls reading [ SessionReadAnswered (reading.SessionReadVersion, Ok session) ]
+    ended, ext
+
+/// Die gescheiterte Sitzung `id` mit den Ergebnissen ihrer Banken.
+let private failedSession (message: string) (banks: BankFetch list) : SyncSession =
+    { waitingTan with Status = Failed message; Banks = banks }
+
 [<Tests>]
 let resultTests =
     testList "Abrufen: der Ergebnissatz" [
@@ -134,6 +145,44 @@ let resultTests =
             Expect.equal (resultTitle banks counts) "Nichts Neues" "Kopf"
             Expect.equal (resultSentence banks counts) "2 mit Datum in der Zukunft folgen beim nächsten Abruf." "Zukunft vor"
 
+        // banking-import-nqgt0: Consors ist keine buchende Bank. Jede Kombination der drei Banken ohne neue Buchung gegen ein
+        // Orakel, das nur aus den Ergebnissen rechnet: Kopf und Satz nennen Consors nie und reden nur dann von Umsätzen,
+        // wenn eine buchende Bank lief.
+        testCase "Kopf und Satz ohne neue Buchung über alle Ergebnisse der drei Banken: Consors zählt nie als Bank mit Umsätzen" <| fun () ->
+            let ran = BankRan (emptyFetchCounts, None)
+            let failed = BankRan (emptyFetchCounts, Some "Problem")
+            let blocked = BankSkipped (LoginBlocked "gesperrt")
+            let mutable cases = 0
+            for ing in [ BankSkipped NotSetUp; ran; failed; blocked ] do
+                for consors in [ BankSkipped NotSetUp; ran; failed; blocked; BankSkipped TanNeeded ] do
+                    for comdirect in [ BankSkipped NotSetUp; BankSkipped NotConnected; ran; failed ] do
+                        let banks =
+                            [ { Bank = ImportBank.Ing; Outcome = ing }
+                              { Bank = ImportBank.Consors; Outcome = consors }
+                              { Bank = ImportBank.Comdirect; Outcome = comdirect } ]
+                        let bookingRan = [ if ing = ran then "ING"
+                                           if comdirect = ran then "Comdirect" ]
+                        let bookingFailed = ing = failed || ing = blocked || comdirect = failed
+                        let consorsStopped = consors = failed || consors = blocked || consors = BankSkipped TanNeeded
+                        let title, sentence =
+                            match bookingRan with
+                            | [] ->
+                                // „Nichts abgerufen“ über einem aktuellen Depotbestand widerspräche sich.
+                                (if bookingFailed && consors = ran then "Keine Umsätze abgerufen"
+                                 elif bookingFailed || consorsStopped then "Nichts abgerufen"
+                                 else "Nichts Neues"),
+                                (if consors = ran then "Der Depotbestand ist aktuell."
+                                 elif bookingFailed || consorsStopped then ""
+                                 else "Seit dem letzten Abruf gibt es keine neuen Umsätze.")
+                            | names when bookingFailed ->
+                                "Nichts Neues", "Von " + String.concat " und " names + " gibt es keine neuen Umsätze."
+                            | _ -> "Nichts Neues", "Seit dem letzten Abruf gibt es keine neuen Umsätze."
+                        Expect.equal (resultTitle banks emptyFetchCounts) title $"Kopf: %A{banks}"
+                        Expect.equal (resultSentence banks emptyFetchCounts) sentence $"Satz: %A{banks}"
+                        Expect.isFalse ((title + sentence).Contains "Consors") $"nennt Consors nicht: %A{banks}"
+                        cases <- cases + 1
+            Expect.equal cases 80 "alle Kombinationen"
+
         // Entscheidung Roman (2026-12-02, Review zu banking-import-t7adz): lehnt die ING ab und gelingt Comdirect, endet der Lauf
         // `Completed`, und die Ablehnung muss im Ergebnis stehen. Seit banking-import-kxjj1 als Zeile je Bank (Skizze ING).
         testCase "ein beendeter Lauf zeigt je Bank aus Banks eine Zeile, die Ablehnung der ING rot unter ihrem Namen" <| fun () ->
@@ -176,14 +225,30 @@ let resultTests =
                 [ { Name = "ING"; Status = "2 neu"; Tone = BankLinePartial; Note = Some "Konto 2: weg" } ]
                 "ein Konto gebucht, eines nicht"
 
-        // banking-import-khyrs, bis zur gelben Zeile aus banking-import-nqgt0.
-        testCase "Bankzeilen: „TAN nötig“ bei Consors ist kein Problem, die Meldung bei geschlossenem Sheet nennt es nicht" <| fun () ->
+        // banking-import-nqgt0: gelb statt grau, weil Roman etwas tun muss. Die Meldung bei geschlossenem Sheet bleibt grün.
+        testCase "Bankzeilen: „TAN nötig“ bei Consors steht gelb mit Satz, die Meldung bei geschlossenem Sheet nennt es nicht" <| fun () ->
             let banks = [ { Bank = ImportBank.Consors; Outcome = BankSkipped TanNeeded } ]
+            let lines = bankLines banks
             Expect.equal
-                (bankLines banks)
-                [ { Name = "Consors"; Status = "TAN nötig"; Tone = BankLineSkipped; Note = Some "Die Consorsbank verlangt eine TAN." } ]
-                "grau mit Satz"
+                lines
+                [ { Name = "Consors"; Status = "TAN nötig"; Tone = BankLineTanNeeded; Note = Some "Die Consorsbank verlangt eine TAN." } ]
+                "gelbe Zeile"
+            Expect.equal (lines |> List.map (fun line -> resultRowTone line.Tone)) [ Client.DesignSystem.Card.ResultRowTone.Attention ] "gelb"
             Expect.isNone (bankProblemSummary banks) "keine rote Meldung"
+            let message = resultMessage emptyFetchCounts (banks @ [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ])
+            Expect.equal (message.Tone, message.Action, showsResult message) (FeedbackOk, "Abgerufen", false) "grün ohne „Ansehen“"
+
+        // banking-import-nqgt0: Consors bucht nichts. „0 neu“ behauptete etwas über Umsätze, die BB dort nie holt.
+        testCase "Bankzeilen: Consors zeigt „Bestand aktuell“ statt einer Zahl, ein Problem wie jede Bank" <| fun () ->
+            let line outcome = bankLines [ { Bank = ImportBank.Consors; Outcome = outcome } ]
+            Expect.equal
+                (line (BankRan (emptyFetchCounts, None)))
+                [ { Name = "Consors"; Status = "Bestand aktuell"; Tone = BankLineRan; Note = None } ]
+                "gelaufen"
+            Expect.equal
+                (line (BankRan (emptyFetchCounts, Some "Die Consorsbank hat keinen Bestand geliefert.")))
+                [ { Name = "Consors"; Status = "nicht abgerufen"; Tone = BankLineFailed; Note = Some "Die Consorsbank hat keinen Bestand geliefert." } ]
+                "Problem"
 
         testCase "Bankzeilen: nur eine Bank in Banks, keine Zeile für die andere" <| fun () ->
             let lines = bankLines [ { Bank = ImportBank.Ing; Outcome = BankRan ({ emptyFetchCounts with NewEntries = 3 }, None) } ]
@@ -210,6 +275,33 @@ let resultTests =
                 None
                 "Comdirect ohne Konto-Id, keine ING"
             Expect.equal (fetchSubtitle None) None "Einstellungen nicht geladen"
+
+        // banking-import-nqgt0: Consors im Untertitel, eingerichtet wie beim Abruf auf dem Server (`consorsIsSetUpWith`). Die ING
+        // zählt dort auch mit nur einem Depot (`ingIsSetUpWith`), der Untertitel verlangte ein Importkonto.
+        testCase "der Untertitel nennt Consors zwischen ING und Comdirect und die ING auch mit nur einem Depot" <| fun () ->
+            let comdirect : ComdirectSettingsView =
+                { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto" }
+            let depot : ChosenDepot = { DepotLabel = "Depot"; DepotKey = "4321"; DepotAccountName = "Consors-Depot" }
+            let ing : IngSettingsView =
+                { HasUser = true; HasPin = true; LoginBlock = None; SidecarConfigured = true; Depots = [ depot ]; Accounts = [] }
+            let consors : ConsorsSettingsView =
+                { HasUser = true; HasPin = true; Depot = Some depot; LoginBlock = None; TanNeeded = false; SidecarConfigured = true }
+            let settings =
+                { Comdirect = Some comdirect; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing; Consors = Some consors
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+            let withConsors (changed: ConsorsSettingsView) = { settings with Consors = Some changed }
+            for name, changed, expected in
+                [ "alle drei", settings, "ING, Consors und Comdirect"
+                  "nur ING und Consors", { settings with Comdirect = None }, "ING und Consors"
+                  "nur Consors", { settings with Comdirect = None; Ing = None }, "Consors"
+                  "Consors und Comdirect", { settings with Ing = None }, "Consors und Comdirect"
+                  "TAN nötig: weiter eingerichtet", withConsors { consors with TanNeeded = true }, "ING, Consors und Comdirect"
+                  "Consors ohne Kennung", withConsors { consors with HasUser = false }, "ING und Comdirect"
+                  "Consors ohne PIN", withConsors { consors with HasPin = false }, "ING und Comdirect"
+                  "Consors ohne Depot", withConsors { consors with Depot = None }, "ING und Comdirect"
+                  "Consors ohne FinTS-Dienst", withConsors { consors with SidecarConfigured = false }, "ING und Comdirect"
+                  "Consors fehlt in der Antwort", { settings with Consors = None }, "ING und Comdirect" ] do
+                Expect.equal (fetchSubtitle (Some changed)) (Some expected) name
 
         // Review-Fund zu banking-import-kxjj1: der Untertitel prüfte nur zwei der neun Bedingungen. Je Zeile fehlt genau ein
         // Feld, die Bank gilt dann als nicht eingerichtet und fällt aus dem Untertitel.
@@ -324,7 +416,8 @@ let stateTests =
         testCase "ein Fehler zeigt die Meldung des Servers" <| fun () ->
             let calls = newCalls ()
             let model, ext =
-                steps calls (startedFrom calls None) [ SyncStarted (Error (SyncError.ImportTargetUnavailable "Kein YNAB-Konto für den Import eingetragen.")) ]
+                startedFrom calls None
+                |> endedWith calls None (SyncStarted (Error (SyncError.ImportTargetUnavailable "Kein YNAB-Konto für den Import eingetragen.")))
             Expect.equal (sheetScreen model) (ErrorScreen "Kein YNAB-Konto für den Import eingetragen.") "Meldung"
             Expect.equal ext (FetchFinished None) "die Sync-Historie hat einen Eintrag mehr"
 
@@ -333,10 +426,12 @@ let stateTests =
         testCase "Erneut abrufen im Fehlerzustand liest die Sitzung und startet einen neuen Lauf wie Abrufen" <| fun () ->
             let calls = newCalls ()
             let failedModel, _ =
-                steps calls (startedFrom calls None) [ SyncStarted (Error (SyncError.TransactionFetchFailed "Comdirect hat nicht geantwortet.")) ]
-            Expect.equal (calls.Reads, calls.Starts) (1, 1) "der erste Lauf"
+                startedFrom calls None
+                |> endedWith calls None (SyncStarted (Error (SyncError.TransactionFetchFailed "Comdirect hat nicht geantwortet.")))
+            // Das zweite Lesen holt nach dem Fehler die Ergebnisse je Bank (banking-import-nqgt0).
+            Expect.equal (calls.Reads, calls.Starts) (2, 1) "der erste Lauf"
             let retrying, ext = steps calls failedModel [ RetryRequested ]
-            Expect.equal (calls.Reads, calls.Starts) (2, 1) "erst lesen"
+            Expect.equal (calls.Reads, calls.Starts) (3, 1) "erst lesen"
             Expect.equal (sheetScreen retrying) RunningScreen "Rufe ab…"
             Expect.equal ext NoOp "noch kein Ergebnis"
             let _ = steps calls retrying [ SessionReadAnswered (retrying.SessionReadVersion, Ok None) ]
@@ -345,7 +440,7 @@ let stateTests =
         testCase "Erneut abrufen startet nicht neben einer laufenden Sitzung" <| fun () ->
             let calls = newCalls ()
             let failedModel, _ =
-                steps calls (startedFrom calls None) [ SyncStarted (Error (SyncError.TransactionFetchFailed "weg")) ]
+                startedFrom calls None |> endedWith calls None (SyncStarted (Error (SyncError.TransactionFetchFailed "weg")))
             let retrying, _ = steps calls failedModel [ RetryRequested ]
             let _ = steps calls retrying [ SessionReadAnswered (retrying.SessionReadVersion, Ok (Some waitingTan)) ]
             Expect.equal calls.Starts 1 "kein zweiter Start, die TAN wartet"
@@ -507,7 +602,7 @@ let stateTests =
         testCase "scheitert die TAN-Bestätigung, zeigt das Sheet die Meldung und der Root lädt nach" <| fun () ->
             let calls = newCalls ()
             let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan ]
-            let model, ext = steps calls tan [ TanConfirmed (Error tanExpired) ]
+            let model, ext = tan |> endedWith calls None (TanConfirmed (Error tanExpired))
             Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText tanExpired)) "Meldung"
             Expect.equal ext (FetchFinished None) "die Sync-Historie hat einen Eintrag mehr"
     ]
@@ -531,14 +626,14 @@ let closedSheetTests =
 
         testCase "ein Fehler beim Start öffnet das Sheet wieder" <| fun () ->
             let calls = newCalls ()
-            let model, _ = steps calls (closedWhileStarting calls None) [ SyncStarted (Error tanExpired) ]
+            let model, _ = closedWhileStarting calls None |> endedWith calls None (SyncStarted (Error tanExpired))
             Expect.isTrue model.IsOpen "wieder offen"
             Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText tanExpired)) "Meldung"
 
         testCase "ein Fehler der TAN-Bestätigung öffnet das Sheet wieder" <| fun () ->
             let calls = newCalls ()
             let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan; Closed ]
-            let model, _ = steps calls tan [ TanConfirmed (Error tanExpired) ]
+            let model, _ = tan |> endedWith calls None (TanConfirmed (Error tanExpired))
             Expect.isTrue model.IsOpen "wieder offen"
 
         testCase "eine fehlgeschlagene Sitzung öffnet das Sheet wieder" <| fun () ->
@@ -776,4 +871,89 @@ let runningSessionTests =
                 | other -> failtestf "Nachlesen erwartet: %A" other
             Expect.equal (sheetScreen model) (ErrorScreen (runningSessionReadFailedMessage "Http error (0)")) "eigener Satz"
             Expect.equal calls.Starts 0 "nie gestartet"
+    ]
+
+// banking-import-nqgt0: ein Lauf ohne Erfolg antwortet mit einem Satz, ohne die Banken (`finishRun`). Bei „TAN nötig“ stand
+// deshalb die Fehlerkarte mit „Erneut abrufen“ da, das nichts bewirkt, bis Roman eine TAN eingibt. Das Sheet liest nach dem
+// Fehler die Sitzung: braucht Consors eine TAN, stehen die Zeilen je Bank da, sonst weiter die Fehlerkarte.
+[<Tests>]
+let withoutSuccessTests =
+    let consorsTan = { Bank = ImportBank.Consors; Outcome = BankSkipped TanNeeded }
+    let ing outcome = { Bank = ImportBank.Ing; Outcome = outcome }
+    let comdirect outcome = { Bank = ImportBank.Comdirect; Outcome = outcome }
+    let onlyConsors = [ ing (BankSkipped NotSetUp); consorsTan; comdirect (BankSkipped NotSetUp) ]
+    let failure message = SyncStarted (Error (SyncError.TransactionFetchFailed message))
+    testList "Abrufen: ein Lauf ohne Erfolg mit „TAN nötig“" [
+
+        testCase "statt der Fehlerkarte stehen die Zeilen je Bank mit „Nichts abgerufen“ und nur „Schließen“ im Fuß" <| fun () ->
+            for label, banks, message in
+                [ "nur Consors", onlyConsors, "Die Consorsbank verlangt eine TAN."
+                  "Comdirect scheitert daneben",
+                  [ ing (BankSkipped NotSetUp); consorsTan; comdirect (BankRan (emptyFetchCounts, Some "Comdirect hat nicht geantwortet.")) ],
+                  "Comdirect hat nicht geantwortet." ] do
+                let calls = newCalls ()
+                let session = failedSession message banks
+                let reading, ext = steps calls (startedFrom calls (Some before)) [ failure message ]
+                Expect.equal calls.Reads 2 $"{label}: die Sitzung wird gelesen"
+                Expect.equal (sheetScreen reading) RunningScreen $"{label}: bis dahin keine Fehlerkarte"
+                Expect.equal ext (FetchFinished None) $"{label}: der Lauf ist zu Ende, die Seiten laden nach"
+                let model, after = steps calls reading [ SessionReadAnswered (reading.SessionReadVersion, Ok (Some session)) ]
+                Expect.equal (sheetScreen model) (DoneScreen (emptyFetchCounts, banks)) $"{label}: Zeilen je Bank"
+                Expect.equal (resultTitle banks emptyFetchCounts, resultSentence banks emptyFetchCounts) ("Nichts abgerufen", "") $"{label}: Kopf"
+                Expect.equal (sheetFooter (sheetScreen model)) (Some { Secondary = "Schließen", Closed; Primary = None }) $"{label}: kein „Erneut abrufen“"
+                Expect.equal after NoOp $"{label}: nicht zweimal nachladen"
+                Expect.equal calls.Starts 1 $"{label}: kein zweiter Start"
+
+        testCase "nach der Push-TAN der Comdirect ebenso, und ein geschlossenes Sheet kommt nach vorn" <| fun () ->
+            let calls = newCalls ()
+            let banks = [ ing (BankSkipped NotSetUp); consorsTan; comdirect (BankRan (emptyFetchCounts, Some "abgelehnt")) ]
+            let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan; Closed ]
+            let model, _ = tan |> endedWith calls (Some (failedSession "abgelehnt" banks)) (TanConfirmed (Error tanExpired))
+            Expect.isTrue model.IsOpen "wieder offen"
+            Expect.equal (sheetScreen model) (DoneScreen (emptyFetchCounts, banks)) "Zeilen je Bank"
+
+        testCase "nach verlorener Antwort zeigt die nachgelesene Sitzung dieselben Zeilen" <| fun () ->
+            let calls = newCalls ()
+            let lost, _ = steps calls (startedFrom calls (Some before)) [ SyncStartInterrupted "Http error (0)" ]
+            let session = failedSession "Die Consorsbank verlangt eine TAN." onlyConsors
+            let model, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some session)) ]
+            Expect.equal (sheetScreen model) (DoneScreen (emptyFetchCounts, onlyConsors)) "Zeilen je Bank"
+
+        testCase "die Fehlerkarte bleibt ohne „TAN nötig“, bei einer alten Sitzung, einem Abbruch mitten im Lauf und nach einem Lesefehler" <| fun () ->
+            let withTan = failedSession "Satz" onlyConsors
+            for label, before, answer in
+                [ "ohne TAN nötig", None, Ok (Some (failedSession "Satz" [ ing (BankSkipped NotSetUp); comdirect (BankRan (emptyFetchCounts, Some "Satz")) ]))
+                  // Der Fehler kam vor der neuen Sitzung: auf dem Server liegt noch die von davor.
+                  "alte Sitzung", Some withTan, Ok (Some withTan)
+                  // Ein interner Fehler beendete den Lauf vor Comdirect: die Zeilen verschwiegen ihn.
+                  "ohne Ergebnis der Comdirect", None, Ok (Some (failedSession "Satz" [ ing (BankSkipped NotSetUp); consorsTan ]))
+                  "keine Sitzung", None, Ok None
+                  "Lesefehler", None, Error "keine Verbindung zum Server" ] do
+                let calls = newCalls ()
+                let reading, _ = steps calls (startedFrom calls before) [ failure "Satz" ]
+                let model, _ = steps calls reading [ SessionReadAnswered (reading.SessionReadVersion, answer) ]
+                Expect.equal (sheetScreen model) (ErrorScreen "Satz") label
+                Expect.isTrue model.IsOpen $"{label}: offen"
+
+        testCase "„Abrufen“ während des Lesens startet und liest nichts" <| fun () ->
+            let calls = newCalls ()
+            let reading, _ = steps calls (startedFrom calls None) [ failure "Satz"; Closed ]
+            let counted = calls.Reads, calls.Starts
+            let reopened, _ = steps calls reading [ Opened ]
+            Expect.equal (calls.Reads, calls.Starts) counted "nichts Neues"
+            Expect.equal (sheetScreen reopened) RunningScreen "Rufe ab…"
+
+        testCase "eine verschwundene Sitzung liest nicht nach, der Satz steht sofort" <| fun () ->
+            let calls = newCalls ()
+            let error = SyncError.SessionNotFound (System.Guid.NewGuid())
+            let model, _ = steps calls (startedFrom calls None) [ SyncStarted (Error error) ]
+            Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText error)) "Meldung"
+            Expect.equal calls.Reads 1 "nur das Lesen vor dem Start"
+
+        testCase "„TAN eingeben“ schließt das Sheet und führt zur Karte Consors" <| fun () ->
+            let calls = newCalls ()
+            let model, _ = startedFrom calls None |> endedWith calls (Some (failedSession "Satz" onlyConsors)) (failure "Satz")
+            let after, ext = steps calls model [ TanEntryRequested ]
+            Expect.isFalse after.IsOpen "zu"
+            Expect.equal ext OpenConsorsCard "zur Karte"
     ]

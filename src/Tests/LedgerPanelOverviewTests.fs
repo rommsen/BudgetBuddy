@@ -195,6 +195,12 @@ let fetchTests =
                 Expect.equal (lastSuccessfulFetches sessions) [ ImportBank.Comdirect, localAt 13 9 5 ] "jüngster"
         }
 
+        // banking-import-nqgt0: Consors bucht nichts, „Abruf“ nennt es nicht.
+        test "Ein Lauf von Consors steht nicht unter Abruf" {
+            let sessions = [ session (localAt 14 21 28) (Some (localAt 14 21 30)) [ ImportBank.Ing, ran; ImportBank.Consors, ran ] ]
+            Expect.equal (lastSuccessfulFetches sessions) [ ImportBank.Ing, localAt 14 21 30 ] "nur die ING"
+        }
+
         test "Ein späterer Fehlschlag ändert die Zeit nicht, ein übersprungener Lauf auch nicht" {
             let success = session (localAt 13 9 0) (Some (localAt 13 9 5)) [ ImportBank.Ing, ran ]
             let failed = session (localAt 14 10 0) (Some (localAt 14 10 1)) [ ImportBank.Ing, ranWithProblem ]

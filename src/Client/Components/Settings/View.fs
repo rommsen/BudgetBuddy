@@ -105,7 +105,7 @@ let private problemBelow (place: FeedbackPlace) (model: Model) =
 let private secretStatus (isSet: bool) =
     if isSet then "gesetzt" else "\u2014"
 
-/// Der Hilfetext unter einem gesetzten Geheimnis-Feld, in den Karten Comdirect und ING gleich (Styleguide §8).
+/// Der Hilfetext unter einem gesetzten Geheimnis-Feld, in den Karten Comdirect, ING und Consors gleich (Styleguide §8).
 let private keepSecretHint = "Gesetzt. Leer lassen, um den Wert zu behalten"
 
 /// Feld für einen Wert, den der Client nicht kennt: ist er gesetzt, darf es leer bleiben. Das Label zeigt per `for` auf
@@ -228,7 +228,7 @@ let private selfSavingField
 let accountOptionLabel (account: YnabAccount) : string =
     $"{account.Name} ({Money.formatAmountText false true account.Balance.Amount account.Balance.Currency})"
 
-/// Sekundärer Knopf, der während eines laufenden Aufrufs der Karte gesperrt ist (Bank trennen, Karte ING).
+/// Sekundärer Knopf, der während eines laufenden Aufrufs der Karte gesperrt ist (Bank trennen, Karten ING und Consors).
 let private lockableButton (isLocked: bool) (text: string) (onClick: unit -> unit) =
     Button.view {
         Button.defaultProps with
@@ -383,7 +383,7 @@ let private bankConnectionBlock (model: Model) (dispatch: Msg -> unit) =
     ]
 
 /// Automatisch abrufen (banking-import-t4raw, ADR 0093 Punkt 9): Schalter und Intervall speichern sofort. Gilt für
-/// beide Banken und steht deshalb am Anfang der Karte Sync-Einstellungen (Skizze ING, Board 3). Fünf und
+/// alle Banken und steht deshalb am Anfang der Karte Sync-Einstellungen (Skizze ING, Board 3). Fünf und
 /// mehr Stufen sind ein Auswahlfeld (§7.5); bei abgeschaltetem Schalter ist es gesperrt, sein Wert bleibt. Eine
 /// Ablehnung des Servers steht am Element, das gespeichert hat (§5).
 let private autoFetchBlock (model: Model) (dispatch: Msg -> unit) =
@@ -393,7 +393,7 @@ let private autoFetchBlock (model: Model) (dispatch: Msg -> unit) =
             Input.switchRow
                 "auto-fetch-switch"
                 "Automatisch abrufen"
-                "BB ruft ING und Comdirect im Hintergrund ab und bucht neue Umsätze als zu prüfen. Eine Push-TAN fragt es nie an."
+                "BB ruft ING und Comdirect im Hintergrund ab und bucht neue Umsätze als zu prüfen. Von Consors holt es den Depotbestand. Eine Push-TAN fragt es nie an."
                 model.AutoFetchEnabledInput
                 (autoFetchSwitchLocked model)
                 (SetAutoFetchEnabled >> dispatch)
@@ -433,35 +433,42 @@ let private comdirectTestButton (model: Model) (dispatch: Msg -> unit) =
             IsDisabled = comdirectTestLocked model && not testing
     }
 
-/// Zwei Knöpfe nebeneinander am Ende eines Formulars in einer Karte (Comdirect, ING, Sync-Einstellungen): links
-/// „Abbrechen“ ohne Füllung (`Outline`, §5), rechts die Hauptaktion. Am PC gleich breit wie in der Skizze ING; am Handy
-/// wächst jeder von seinem Text aus (`flex-auto`), damit „Zugangsdaten speichern“ bei 412 px auf einer Zeile steht (in
-/// der halben Breite passt es nicht).
-let private formButtonPair (saveText: string) (busy: bool) (disabled: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
+/// Der linke Knopf in `buttonPair`.
+type private PairSecondary = { Label: string; Locked: bool; OnClick: unit -> unit }
+
+/// Zwei Knöpfe nebeneinander am Ende eines Formulars in einer Karte: links der zweite Knopf ohne Füllung (`Outline`, §5),
+/// rechts die Hauptaktion. Am PC gleich breit wie in der Skizze ING; am Handy wächst jeder von seinem Text aus
+/// (`flex-auto`), damit „Zugangsdaten speichern“ bei 412 px auf einer Zeile steht (in der halben Breite passt es nicht).
+let private buttonPair (secondary: PairSecondary) (primaryText: string) (busy: bool) (disabled: bool) (onPrimary: unit -> unit) =
     Html.div [
         prop.className "flex gap-3"
         prop.custom ("data-form-pair", "true")
         prop.children [
             Button.view {
                 Button.defaultProps with
-                    Text = "Abbrechen"
+                    Text = secondary.Label
                     Variant = Button.Outline
                     Size = Button.Pair
                     ClassName = Some "flex-auto md:flex-1"
-                    OnClick = fun () -> dispatch CancelEditing
+                    IsDisabled = secondary.Locked
+                    OnClick = secondary.OnClick
             }
             Button.view {
                 Button.defaultProps with
-                    Text = saveText
+                    Text = primaryText
                     Variant = Button.Primary
                     Size = Button.Pair
                     ClassName = Some "flex-auto md:flex-1"
                     IsBusy = busy
                     IsDisabled = disabled
-                    OnClick = onSave
+                    OnClick = onPrimary
             }
         ]
     ]
+
+/// `buttonPair` mit „Abbrechen“ links (Comdirect, ING, Consors, Sync-Einstellungen).
+let private formButtonPair (saveText: string) (busy: bool) (disabled: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
+    buttonPair { Label = "Abbrechen"; Locked = false; OnClick = fun () -> dispatch CancelEditing } saveText busy disabled onSave
 
 let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let isConfigured =
@@ -653,7 +660,7 @@ let private ingCardHeadId = "ing-verbindung-kopf"
 /// Comdirect; Abweichung von der Skizze ING, die Rot zeigt, Roman 2026-12-03) oder „Gesperrt“ (gelb).
 /// Ohne FinTS-Dienst steht nur der Titel.
 let private ingCardHeader (status: IngStatus option) =
-    // Fokusziel mit `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`IngCardSection`).
+    // Fokusziel mit `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`BankCardSection`).
     cardHeadWith CardTitleSmall (Some ingCardHeadId) "ING-Verbindung" (
         status |> Option.map (fun s -> statusPill [ prop.custom ("data-testid", "settings-ing-status") ] (s = IngReady) (ingStatusText s)))
 
@@ -696,10 +703,10 @@ let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
 
 /// Ein gewähltes Depot im Lesen (banking-import-h6qw5, Skizze Lesen): „Direkt-Depot …1234“, darunter „Konto „<Name>“ ·
 /// außerhalb des Budgets“, am PC drei Spalten wie eine gespeicherte Kontozeile.
-let private ingSavedDepotRow (depot: ChosenDepot) =
+let private savedDepotRow (testId: string) (depot: ChosenDepot) =
     Html.div [
         prop.key depot.DepotKey
-        prop.custom ("data-testid", "settings-ing-depot")
+        prop.custom ("data-testid", testId)
         prop.className "flex flex-col md:grid md:grid-cols-3 md:gap-x-4"
         prop.children [
             Html.span [ prop.className "setting-label text-text-primary"; prop.text (ingAccountLabel depot.DepotLabel depot.DepotKey) ]
@@ -714,19 +721,21 @@ let private ingSavedDepotRow (depot: ChosenDepot) =
         ]
     ]
 
-/// Der Block „Depots“ im Lesen. Ohne gewähltes Depot fehlt er ganz (ein Depot ist freiwillig, anders als „Konten“).
+/// Der Block „Depots“ im Lesen der Karten ING und Consors.
+let private depotsBlock (testId: string) (rows: ReactElement list) =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className "flex flex-col gap-2.5 py-3 border-b border-border-subtle"
+        prop.children [
+            Html.span [ prop.className "setting-label text-text-primary"; prop.text "Depots" ]
+            yield! rows
+        ]
+    ]
+
+/// Die Depots der Karte ING. Ohne gewähltes Depot fehlt der Block ganz (ein Depot ist freiwillig, anders als „Konten“).
 let private ingDepotsBlock (view: IngSettingsView) =
     if view.Depots.IsEmpty then Html.none
-    else
-        Html.div [
-            prop.custom ("data-testid", "settings-ing-depots")
-            prop.className "flex flex-col gap-2.5 py-3 border-b border-border-subtle"
-            prop.children [
-                Html.span [ prop.className "setting-label text-text-primary"; prop.text "Depots" ]
-                for depot in view.Depots do
-                    ingSavedDepotRow depot
-            ]
-        ]
+    else depotsBlock "settings-ing-depots" (view.Depots |> List.map (savedDepotRow "settings-ing-depot"))
 
 /// Die Knöpfe der Karte ING beim Bearbeiten und beim Wählen der Konten: gesperrt, solange ein anderer Aufruf der Karte
 /// läuft, und wenn `extraLock` gilt (beim Wählen der Konten `ingAccountsSaveLocked`, wie `update`).
@@ -844,28 +853,37 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
         ]
     ]
 
-/// Das Feld „Name im Kassenbuch“ eines Depots. Schreibgeschützt, solange ein Aufruf der Karte läuft, wie „Ab
-/// (Stichtag)“: eine Eingabe während „Konten speichern“ ging sonst mit dem Schließen der Liste still verloren.
-let ingDepotNameInput (model: Model) (draft: IngDepotDraft) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
-    let fieldId = ingDepotNameFieldId draft.Key
+/// Das Feld „Name im Kassenbuch“ eines Depots. Schreibgeschützt, solange ein Aufruf der Karte läuft (`locked`), wie „Ab
+/// (Stichtag)“: eine Eingabe während des Speicherns ging sonst mit dem Schließen der Liste still verloren.
+let private depotNameInput
+    (testId: string)
+    (fieldId: string)
+    (locked: bool)
+    (draft: DepotDraft)
+    (error: string option)
+    (onName: string -> unit)
+    : Input.TextInputProps =
     { Input.textInputDefaults with
         Id = Some fieldId
-        TestId = Some "settings-ing-depot-name"
+        TestId = Some testId
         DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
         Value = draft.Name
-        OnChange = fun value -> dispatch (SetIngDepotName (draft.Key, value))
+        OnChange = onName
         State = (match error with Some message -> Input.Error message | None -> Input.Normal)
         AriaInvalid = error.IsSome
         EnterKeyHint = Some "done"
-        ReadOnly = model.IngCall.IsSome
+        ReadOnly = locked
         ClassName = Some "w-full" }
 
-/// Ein Depot der ING im Block „Depots“ (banking-import-h6qw5, Skizze Wählen): Häkchen „Bestand abrufen“; mit Häkchen und
-/// ohne Konto im Kassenbuch das Feld „Name im Kassenbuch“, mit Konto steht sein Name in der Unterzeile.
-let private ingDepotDraftBlock (model: Model) (draft: IngDepotDraft) (dispatch: Msg -> unit) =
+let ingDepotNameInput (model: Model) (draft: DepotDraft) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
+    depotNameInput "settings-ing-depot-name" (ingDepotNameFieldId draft.Key) model.IngCall.IsSome draft error (fun name ->
+        dispatch (SetIngDepotName (draft.Key, name)))
+
+/// Ein Depot im Block „Depots“ der Karten ING (banking-import-h6qw5, Skizze Wählen) und Consors: Häkchen „Bestand abrufen“;
+/// mit Häkchen und ohne Konto im Kassenbuch das Feld „Name im Kassenbuch“, mit Konto steht sein Name in der Unterzeile.
+let private depotDraftBlock (testId: string) (faults: string list) (draft: DepotDraft) (onToggle: unit -> unit) (nameInput: string option -> Input.TextInputProps) =
     let label = ingAccountLabel draft.Product draft.Key
-    let fieldId = ingDepotNameFieldId draft.Key
-    let error = match ingFaultsAt (IngDepotChoice draft.Key) model with [] -> None | messages -> Some (String.concat " " messages)
+    let error = match faults with [] -> None | messages -> Some (String.concat " " messages)
     let subline =
         match draft.Chosen, draft.LedgerAccountName with
         | true, Some name -> $"Bestand abrufen · Konto „{name}“"
@@ -873,12 +891,12 @@ let private ingDepotDraftBlock (model: Model) (draft: IngDepotDraft) (dispatch: 
     Html.div [
         prop.key draft.Key
         prop.className "flex flex-col gap-3 rounded-2xl border border-border-default px-3.5 py-3"
-        prop.custom ("data-testid", "settings-ing-depot-draft")
+        prop.custom ("data-testid", testId)
         prop.children [
             Html.label [
                 prop.className $"flex items-center gap-3 {Tokens.TouchTargets.minHeight} cursor-pointer"
                 prop.children [
-                    Input.checkboxNative draft.Chosen (fun _ -> dispatch (ToggleIngDepot draft.Key))
+                    Input.checkboxNative draft.Chosen (fun _ -> onToggle ())
                     Html.span [
                         prop.className "flex flex-col"
                         prop.children [
@@ -888,19 +906,28 @@ let private ingDepotDraftBlock (model: Model) (draft: IngDepotDraft) (dispatch: 
                     ]
                 ]
             ]
-            if ingDepotNameShown draft then
+            if depotNameShown draft then
                 // Fehler des Servers rot am Feld (wie Benutzername), sonst der Satz darunter.
-                Input.groupForProps fieldId {
+                let input = nameInput error
+                Input.groupForProps (input.Id |> Option.defaultValue "") {
                   Label = "Name im Kassenbuch"
                   Required = false
                   Error = error
                   HelpText = Some "Neues Konto außerhalb des Budgets"
-                  Children = Input.text (ingDepotNameInput model draft error dispatch) }
+                  Children = Input.text input }
             else
                 // Ein Fehler ohne Feld (etwa „steht nicht in der Kontenliste“) steht im Block.
-                for message in ingFaultsAt (IngDepotChoice draft.Key) model do
+                for message in faults do
                     ErrorDisplay.inline' message
         ]
+    ]
+
+/// Der Satz unter den Depots zur Wahl.
+let private depotNote (testId: string) =
+    Html.p [
+        prop.custom ("data-testid", testId)
+        prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
+        prop.text "BB holt beim Abrufen den Bestand des Depots. Ohne Häkchen endet nur der Abruf, das Konto bleibt im Kassenbuch."
     ]
 
 /// Konten wählen: nach einem gelungenen Verbindungstest die Konten der ING mit Umsätzen und ihre Depots.
@@ -949,12 +976,13 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
             if not model.IngDepotPick.IsEmpty then
                 Html.h3 [ prop.className $"{Tokens.Presets.blockTitle} pt-2"; prop.text "Depots" ]
                 for depot in model.IngDepotPick do
-                    ingDepotDraftBlock model depot dispatch
-                Html.p [
-                    prop.custom ("data-testid", "settings-ing-depot-note")
-                    prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
-                    prop.text "BB holt beim Abrufen den Bestand des Depots. Ohne Häkchen endet nur der Abruf, das Konto bleibt im Kassenbuch."
-                ]
+                    depotDraftBlock
+                        "settings-ing-depot-draft"
+                        (ingFaultsAt (IngDepotChoice depot.Key) model)
+                        depot
+                        (fun () -> dispatch (ToggleIngDepot depot.Key))
+                        (fun error -> ingDepotNameInput model depot error dispatch)
+                depotNote "settings-ing-depot-note"
             for message in ingFaultsAt IngAccountsForm model do
                 ErrorDisplay.inline' message
             problemBelow (FormField IngSection) model
@@ -1005,12 +1033,22 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
         ]
     ]
 
-/// Die Hülle der Karte ING. Ziel von „ING-Abruf gesperrt“ in „Zu tun“ und von „Bearbeiten“: ist `reveal` gesetzt, rollt die Karte nach dem
-/// Rendern einmal ins Bild (`scroll-mt-20` hält sie unter dem Kopf), der Fokus geht auf ihren Kopf „ING-Verbindung“
-/// (Tastatur und Screenreader landen dort, `preventScroll`, damit das Rollen bleibt), danach `onRevealed`. Im Effekt,
-/// nicht im Rendern: ein `dispatch` im `ref`-Callback lief mitten im Rendern.
+/// Welche Karte `BankCardSection` hält.
+type private BankCardFrame = {
+    /// Anker der Karte (`id` der `section`).
+    Anchor: string
+    /// Id des Kopfs, der beim Sprung den Fokus bekommt (`cardHeadWith`).
+    HeadId: string
+    TestId: string
+    Title: string
+}
+
+/// Die Hülle der Karten ING und Consors. Ziel der Einträge in „Zu tun“, von „TAN eingeben“ im Sheet „Abrufen“ und von
+/// „Bearbeiten“: ist `reveal` gesetzt, rollt die Karte nach dem Rendern einmal ins Bild (`scroll-mt-20` hält sie unter dem
+/// Kopf), der Fokus geht auf ihren Kopf (Tastatur und Screenreader landen dort, `preventScroll`, damit das Rollen bleibt),
+/// danach `onRevealed`. Im Effekt, nicht im Rendern: ein `dispatch` im `ref`-Callback lief mitten im Rendern.
 [<ReactComponent>]
-let private IngCardSection (reveal: bool) (onRevealed: unit -> unit) (card: ReactElement) =
+let private BankCardSection (frame: BankCardFrame) (reveal: bool) (onRevealed: unit -> unit) (card: ReactElement) =
     let section = React.useElementRef ()
     React.useEffect (
         (fun () ->
@@ -1018,38 +1056,273 @@ let private IngCardSection (reveal: bool) (onRevealed: unit -> unit) (card: Reac
                 section.current
                 |> Option.iter (fun element ->
                     element?scrollIntoView (createObj [ "block" ==> "start" ]) |> ignore
-                    let head = Browser.Dom.document.getElementById ingCardHeadId
+                    let head = Browser.Dom.document.getElementById frame.HeadId
                     if not (isNull head) then head?focus (createObj [ "preventScroll" ==> true ]) |> ignore)
                 onRevealed ()),
         [| box reveal |])
     Html.section [
         prop.ref section
-        prop.id ingCardAnchor
-        prop.custom ("data-testid", "settings-ing-card")
-        prop.ariaLabel "ING-Verbindung"
+        prop.id frame.Anchor
+        prop.custom ("data-testid", frame.TestId)
+        prop.ariaLabel frame.Title
         prop.className "scroll-mt-20"
         prop.children [ card ]
     ]
 
+/// Eine Karte zeigt das Rollen erst, wenn die Einstellungen geladen sind.
+let private settingsLoaded (model: Model) : bool =
+    match model.Settings with
+    | Success _ -> true
+    | _ -> false
+
+/// Der Satz einer Bankkarte ohne FinTS-Dienst auf dem Server.
+let private notOnServer (text: string) =
+    Html.p [
+        prop.className $"{Tokens.Padding.md} {Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
+        prop.text text
+    ]
+
 let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let view = ingSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
-    IngCardSection
-        (model.RevealIngCard && (match model.Settings with Success _ -> true | _ -> false))
+    BankCardSection
+        { Anchor = ingCardAnchor; HeadId = ingCardHeadId; TestId = "settings-ing-card"; Title = "ING-Verbindung" }
+        (model.RevealIngCard && settingsLoaded model)
         (fun () -> dispatch IngCardRevealed)
         (
             Card.standard [
                 ingCardHeader (view |> Option.map ingStatus)
                 match view with
-                | None ->
-                    Html.p [
-                        prop.className $"{Tokens.Padding.md} {Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
-                        prop.text "ING-Abruf auf diesem Server nicht eingerichtet."
-                    ]
+                | None -> notOnServer "ING-Abruf auf diesem Server nicht eingerichtet."
                 | Some ing when model.EditingSection = Some IngSection -> ingCredentialsForm model ing dispatch
                 | Some ing ->
                     match model.IngPick with
                     | Some drafts -> ingPickForm model drafts dispatch
                     | None -> ingReadView model ing dispatch
+            ]
+        )
+
+// ============================================
+// Karte Consors (banking-import-nqgt0, Skizze design/skizzen/banking-import-nqgt0)
+// ============================================
+
+/// Anker der Karte Consors: „TAN eingeben“ im Sheet „Abrufen“ und die Einträge in „Zu tun“ springen hierher.
+let consorsCardAnchor = "consors-verbindung"
+
+/// Id des Kopfs der Karte Consors, den der Sprung fokussiert.
+let private consorsCardHeadId = "consors-verbindung-kopf"
+
+/// Die Fehler an diesem Platz in einem Satz, für ein Feld.
+let private consorsFieldError (place: ConsorsFaultPlace) (model: Model) : string option =
+    match consorsFaultsAt place model with
+    | [] -> None
+    | messages -> Some (String.concat " " messages)
+
+/// Kopf der Karte Consors mit dem Status („Eingerichtet“ grün, sonst gelb). Ohne FinTS-Dienst steht nur der Titel.
+let private consorsCardHeader (status: ConsorsStatus option) =
+    cardHeadWith CardTitleSmall (Some consorsCardHeadId) "Consors-Verbindung" (
+        status
+        |> Option.map (fun s ->
+            statusPill [ prop.custom ("data-testid", "settings-consors-status") ] (s = ConsorsReady) (consorsStatusText s)))
+
+/// „Bearbeiten“ im Lesen und neben „Mit TAN anmelden“ ist gesperrt, solange ein Aufruf der Karte läuft.
+let private consorsEdit (dispatch: Msg -> unit) () = dispatch (StartEditing ConsorsSection)
+
+/// Bearbeiten: Kennung und Passwort. Leer lassen behält den gespeicherten Wert; Fehler des Servers rot am Feld. Ein Feld ohne
+/// gespeicherten Wert erklärt, was hineingehört (Skizze Zugang), ein gesetztes sagt wie bei der ING, dass es leer bleiben darf.
+let private consorsCredentialsForm (model: Model) (view: ConsorsSettingsView) (dispatch: Msg -> unit) =
+    let field (fieldId: string) (testId: string) (label: string) (hint: string) (isSet: bool) (place: ConsorsFaultPlace) (props: Input.TextInputProps) =
+        let error = consorsFieldError place model
+        Input.groupForProps fieldId {
+          Label = label
+          Required = false
+          Error = error
+          HelpText = Some (if isSet then keepSecretHint else hint)
+          Children =
+            Input.text {
+                props with
+                    Id = Some fieldId
+                    TestId = Some testId
+                    DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
+                    State = (match error with Some message -> Input.Error message | None -> Input.Normal)
+                    AriaInvalid = error.IsSome
+                    AutoComplete = Some "off"
+                    ClassName = Some "w-full"
+            } }
+    Html.div [
+        prop.className "flex flex-col gap-4 p-4"
+        prop.custom ("data-testid", "settings-consors-form")
+        prop.children [
+            field
+                "consors-user"
+                "settings-consors-user"
+                "Kontonummer mit Berechtigtennummer"
+                "Ohne Leerzeichen, zum Beispiel 123456789001. 001 steht für den Kontoinhaber."
+                view.HasUser
+                ConsorsUserIdField
+                { Input.textInputDefaults with
+                    Value = model.ConsorsUserIdInput
+                    OnChange = UpdateConsorsUserIdInput >> dispatch
+                    InputMode = Some "numeric"
+                    EnterKeyHint = Some "next" }
+            field
+                "consors-pin"
+                "settings-consors-pin"
+                "Passwort"
+                "Die PIN vom Online-Banking"
+                view.HasPin
+                ConsorsPinField
+                { Input.textInputDefaults with
+                    Type = "password"
+                    Value = model.ConsorsPinInput
+                    OnChange = UpdateConsorsPinInput >> dispatch }
+            Html.p [
+                prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
+                prop.text "Gespeichert wird verschlüsselt."
+            ]
+            for message in consorsFaultsAt ConsorsCredentialsForm model do
+                ErrorDisplay.inline' message
+            problemBelow (FormField ConsorsSection) model
+            let saving = model.ConsorsCall = Some ConsorsSavingCredentials
+            formButtonPair "Zugangsdaten speichern" saving (model.ConsorsCall.IsSome && not saving) (fun () -> dispatch SaveConsorsCredentials) dispatch
+        ]
+    ]
+
+/// Das Feld „TAN aus der Consorsbank-App“. Schreibgeschützt, solange ein Aufruf der Karte läuft: seine Antwort leert es.
+let consorsTanInput (model: Model) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
+    { Input.textInputDefaults with
+        Id = Some "consors-tan"
+        TestId = Some "settings-consors-tan-input"
+        DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId "consors-tan")
+        Value = model.ConsorsTanInput
+        OnChange = UpdateConsorsTanInput >> dispatch
+        InputMode = Some "numeric"
+        AutoComplete = Some "one-time-code"
+        EnterKeyHint = Some "done"
+        State = (match error with Some message -> Input.Error message | None -> Input.Normal)
+        AriaInvalid = error.IsSome
+        ReadOnly = model.ConsorsCall.IsSome
+        ClassName = Some "w-full" }
+
+/// Die TAN-Eingabe, der einzige Ort dafür (Skizze TAN).
+let private consorsTanForm (model: Model) (dispatch: Msg -> unit) =
+    let error = consorsFieldError ConsorsTanField model
+    let sending = model.ConsorsCall = Some ConsorsSendingTan
+    Html.div [
+        prop.className "flex flex-col gap-4 p-4"
+        prop.custom ("data-testid", "settings-consors-tan")
+        prop.children [
+            ErrorDisplay.noticeFor
+                "settings-consors-tan-notice"
+                $"{consorsTanNeededText} Öffne die Consorsbank-App, melde dich an und tippe auf Profil, dann TAN."
+            Input.groupForProps "consors-tan" {
+              Label = "TAN aus der Consorsbank-App"
+              Required = false
+              Error = error
+              HelpText = Some "Bis dahin ruft BB das Depot nicht ab."
+              Children = Input.text (consorsTanInput model error dispatch) }
+            problemBelow ConsorsTestBlock model
+            buttonPair
+                { Label = "Bearbeiten"; Locked = model.ConsorsCall.IsSome; OnClick = consorsEdit dispatch }
+                "Mit TAN anmelden"
+                sending
+                (consorsTanLocked model && not sending)
+                (fun () -> dispatch ConnectConsorsWithTan)
+        ]
+    ]
+
+let consorsDepotNameInput (model: Model) (draft: DepotDraft) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
+    depotNameInput "settings-consors-depot-name" (consorsDepotNameFieldId draft.Key) model.ConsorsCall.IsSome draft error (fun name ->
+        dispatch (SetConsorsDepotName (draft.Key, name)))
+
+/// Depot wählen nach einer gelungenen Anmeldung (Skizze Wählen).
+let private consorsPickForm (model: Model) (drafts: DepotDraft list) (dispatch: Msg -> unit) =
+    Html.div [
+        prop.className "flex flex-col gap-3 p-4"
+        prop.custom ("data-testid", "settings-consors-pick")
+        prop.children [
+            Feedback.savedLine (Some (consorsVerifiedText drafts.Length))
+            Html.h3 [ prop.className Tokens.Presets.blockTitle; prop.text "Depots" ]
+            for draft in drafts do
+                depotDraftBlock
+                    "settings-consors-depot-draft"
+                    (consorsFaultsAt (ConsorsDepotChoice draft.Key) model)
+                    draft
+                    (fun () -> dispatch (ToggleConsorsDepot draft.Key))
+                    (fun error -> consorsDepotNameInput model draft error dispatch)
+            depotNote "settings-consors-depot-note"
+            for message in consorsFaultsAt ConsorsDepotForm model do
+                ErrorDisplay.inline' message
+            problemBelow (FormField ConsorsSection) model
+            let saving = model.ConsorsCall = Some ConsorsSavingDepot
+            formButtonPair "Depot speichern" saving (model.ConsorsCall.IsSome && not saving) (fun () -> dispatch SaveConsorsDepot) dispatch
+        ]
+    ]
+
+/// Lesen: Kennung und Passwort als „gesetzt“, das gewählte Depot, Rückmeldung, Knöpfe. Bei einer Sperre statt der Zeilen der
+/// gelbe Hinweis, wie bei der ING.
+let private consorsReadView (model: Model) (view: ConsorsSettingsView) (dispatch: Msg -> unit) =
+    Html.div [
+        prop.className "px-4 pb-4"
+        prop.children [
+            match view.LoginBlock with
+            | Some block ->
+                Html.div [ prop.className "pt-4"; prop.children [ ErrorDisplay.notice (consorsBlockText block) ] ]
+            | None ->
+                settingRow "Kennung" "Kontonummer mit Berechtigtennummer" (secretStatus view.HasUser)
+                settingRow "Passwort" "PIN vom Online-Banking" (secretStatus view.HasPin)
+                depotsBlock "settings-consors-depots" [
+                    match view.Depot with
+                    | Some depot -> savedDepotRow "settings-consors-depot" depot
+                    | None ->
+                        Html.span [
+                            prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
+                            prop.text "Noch keins. Nach „Verbindung testen“ wählst du hier, welches Depot BB abruft."
+                        ]
+                ]
+            match feedbackAt ConsorsTestBlock model with
+            | Some (SettingsNote.Failed _ | SettingsNote.Uncertain _) ->
+                Html.div [ prop.className "pt-2"; prop.children [ problemBelow ConsorsTestBlock model ] ]
+            | _ -> ()
+            // Wie bei der ING: neben dem Hinweis reicht ohne Rückmeldung ein schmaler Abstand zu den Knöpfen.
+            match view.LoginBlock, doneAt ConsorsLine model with
+            | Some _, None -> Html.div [ prop.className "h-4" ]
+            | _, line -> Feedback.savedLine line
+            Html.div [
+                prop.className "flex flex-wrap gap-3"
+                prop.children [
+                    lockableButton model.ConsorsCall.IsSome "Bearbeiten" (consorsEdit dispatch)
+                    if consorsTestOffered view then
+                        let testing = model.ConsorsCall = Some ConsorsTesting
+                        Button.view {
+                            Button.defaultProps with
+                                Text = "Verbindung testen"
+                                Variant = Button.Secondary
+                                IsBusy = testing
+                                IsDisabled = consorsTestLocked model && not testing
+                                OnClick = fun () -> dispatch TestConsorsConnection
+                        }
+                ]
+            ]
+        ]
+    ]
+
+let private consorsSettingsCard (model: Model) (dispatch: Msg -> unit) =
+    let view = consorsSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
+    BankCardSection
+        { Anchor = consorsCardAnchor; HeadId = consorsCardHeadId; TestId = "settings-consors-card"; Title = "Consors-Verbindung" }
+        (model.RevealConsorsCard && settingsLoaded model)
+        (fun () -> dispatch ConsorsCardRevealed)
+        (
+            Card.standard [
+                consorsCardHeader (view |> Option.map consorsStatus)
+                match view with
+                | None -> notOnServer "Consors-Abruf auf diesem Server nicht eingerichtet."
+                | Some consors ->
+                    match consorsBody consors model with
+                    | ConsorsCredentialsBody -> consorsCredentialsForm model consors dispatch
+                    | ConsorsPickBody drafts -> consorsPickForm model drafts dispatch
+                    | ConsorsTanBody -> consorsTanForm model dispatch
+                    | ConsorsReadBody -> consorsReadView model consors dispatch
             ]
         )
 
@@ -1226,6 +1499,11 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                             prop.className "animate-slide-up"
                             prop.style [ style.custom ("animationDelay", "155ms") ]
                             prop.children [ ingSettingsCard model dispatch ]
+                        ]
+                        Html.div [
+                            prop.className "animate-slide-up"
+                            prop.style [ style.custom ("animationDelay", "170ms") ]
+                            prop.children [ consorsSettingsCard model dispatch ]
                         ]
                         Html.div [
                             prop.className "animate-slide-up"

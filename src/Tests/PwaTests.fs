@@ -318,6 +318,12 @@ let inputActiveTests =
         active "Kassenbuch: Sammellauf Rückfrage" (withLedger (fun l -> { l with BatchRunning = Some QuestionBatchRun }))
         active "Einstellungen: EditingSection" (fun m ->
             { m with Settings = { m.Settings with EditingSection = Some Components.Settings.Types.ComdirectSection } })
+        // banking-import-nqgt0: ein Neuladen verwürfe die getippte TAN oder die Antwort auf sie; die Bank nimmt sie kein zweites
+        // Mal.
+        active "Einstellungen: getippte TAN für Consors" (fun m -> { m with Settings = { m.Settings with ConsorsTanInput = "1" } })
+        active "Einstellungen: ein Aufruf der Karte Consors läuft" (fun m ->
+            { m with Settings = { m.Settings with ConsorsCall = Some Components.Settings.Types.ConsorsSendingTan } })
+        active "Einstellungen: offene Depotwahl der Karte Consors" (fun m -> { m with Settings = { m.Settings with ConsorsPick = Some [] } })
         // Neue Buchung (ledger-ea70s): eine angefangene Eingabe schützt vor dem Neuladen wie vorher Quick Add.
         active "Neue Buchung: Betrag ausgefüllt" (withCapture (fun c -> { c with Form = { c.Form with AmountText = "4,50" } }))
         active "Neue Buchung: Payee ausgefüllt" (withCapture (fun c -> { c with Form = { c.Form with Payee = "Bäcker" } }))
@@ -365,7 +371,9 @@ let inputActiveTests =
               Components.Fetch.Types.FetchConfirmingTan, true
               Components.Fetch.Types.FetchRecovering recovering, true
               Components.Fetch.Types.FetchStillRunning, false
-              Components.Fetch.Types.FetchGoneUnseen, false ]
+              Components.Fetch.Types.FetchGoneUnseen, false
+              // banking-import-nqgt0: der Lauf ist zu Ende, das Sheet liest noch die Banken seiner Sitzung.
+              Components.Fetch.Types.FetchReadingFailure ("weg", None), true ]
         let caseName (phase: Components.Fetch.Types.FetchPhase) =
             (Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(phase, typeof<Components.Fetch.Types.FetchPhase>) |> fst).Name
         testCase "Abrufen: die Tabelle der Phasen kennt jede Phase" <| fun () ->

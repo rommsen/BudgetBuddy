@@ -663,30 +663,39 @@ let private cardSection =
                     Card.sheetMessage "styleguide-sheet-message-success" true "3 neue Buchungen" "2 per Regel kategorisiert, 1 ohne Kategorie."
                 ]
                 // sheetResult: Ergebnis mit Rahmen und einer Zeile je Bank (Sheet „Abrufen“, banking-import-kxjj1): normal,
-                // mit Problem rot samt Satz, Teilerfolg mit der Zahl normal und dem Satz rot, übersprungen gedämpft samt Grund.
+                // mit Problem rot samt Satz, Teilerfolg mit der Zahl normal und dem Satz rot, übersprungen gedämpft samt Grund,
+                // „braucht dich“ gelb mit Satz und Knopf („TAN nötig“, banking-import-nqgt0).
                 Primitives.Grid.two [
                     Card.sheetResult
                         "styleguide-sheet-result"
                         true
                         "5 neue Buchungen"
                         "3 per Regel kategorisiert, 2 ohne Kategorie."
-                        [ { Label = "ING"; Value = "3 neu"; Tone = Card.ResultRowTone.Plain; Note = None }
-                          { Label = "Comdirect"; Value = "2 neu"; Tone = Card.ResultRowTone.Plain; Note = None } ]
+                        [ { Label = "ING"; Value = "3 neu"; Tone = Card.ResultRowTone.Plain; Note = None; Action = None }
+                          { Label = "Comdirect"; Value = "2 neu"; Tone = Card.ResultRowTone.Plain; Note = None; Action = None } ]
                     Card.sheetResult
                         "styleguide-sheet-result-problem"
                         false
                         "Nichts Neues"
                         "Seit dem letzten Abruf gibt es keine neuen Umsätze."
                         [ { Label = "ING"; Value = "nicht abgerufen"; Tone = Card.ResultRowTone.Alert
-                            Note = Some "Die ING hat die Anmeldung abgelehnt (Code 9800)." }
-                          { Label = "Comdirect"; Value = "übersprungen"; Tone = Card.ResultRowTone.Muted; Note = Some "nicht eingerichtet" } ]
+                            Note = Some "Die ING hat die Anmeldung abgelehnt (Code 9800)."; Action = None }
+                          { Label = "Comdirect"; Value = "übersprungen"; Tone = Card.ResultRowTone.Muted; Note = Some "nicht eingerichtet"; Action = None } ]
                     Card.sheetResult
                         "styleguide-sheet-result-partial"
                         true
                         "3 neue Buchungen"
                         "3 per Regel kategorisiert."
                         [ { Label = "ING"; Value = "3 neu"; Tone = Card.ResultRowTone.Partial
-                            Note = Some "Das Tagesgeldkonto ließ sich nicht abrufen." } ]
+                            Note = Some "Das Tagesgeldkonto ließ sich nicht abrufen."; Action = None } ]
+                    Card.sheetResult
+                        "styleguide-sheet-result-attention"
+                        true
+                        "3 neue Buchungen"
+                        "2 per Regel kategorisiert, 1 ohne Kategorie."
+                        [ { Label = "ING"; Value = "3 neu"; Tone = Card.ResultRowTone.Plain; Note = None; Action = None }
+                          { Label = "Consors"; Value = "TAN nötig"; Tone = Card.ResultRowTone.Attention
+                            Note = Some "Die Consorsbank verlangt eine TAN."; Action = Some ("TAN eingeben", ignore) } ]
                 ]
                 // Bankvergleich im Kassenbuch (ledger-j7ke3): unter der Kopfzeile eines Kontos mit Bankstand. Passt er,
                 // bankMatch; weicht er ab, bankDeviation mit der Abweichung in Gelb und den Zeilen Bank, Bestätigt, Noch

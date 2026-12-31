@@ -241,20 +241,24 @@ let sheetMessageBusy (testId: string) (title: string) (description: string) =
     sheetMessageWith testId true false title description
 
 /// Ton einer Zeile in `sheetResult`: normal, Problem (Wert und Satz darunter rot), Teilerfolg (Wert normal, nur der Satz
-/// darunter rot: die Zahl ist kein Fehler und kein Minus, §2) oder gedämpft (übersprungen).
+/// darunter rot: die Zahl ist kein Fehler und kein Minus, §2), gedämpft (übersprungen) oder „braucht dich“ (Wert gelb, Satz
+/// darunter gedämpft: „TAN nötig“, banking-import-nqgt0).
 [<RequireQualifiedAccess>]
 type ResultRowTone =
     | Plain
     | Alert
     | Partial
     | Muted
+    | Attention
 
-/// Eine Zeile unter Kopf und Satz von `sheetResult`: links `Label`, rechts `Value` in Mono, darunter optional `Note`.
+/// Eine Zeile unter Kopf und Satz von `sheetResult`: links `Label`, rechts `Value` in Mono, darunter optional `Note` und
+/// `Action`, ein Knopf mit Text und Klick, der dorthin führt, wo es weitergeht.
 type ResultRow = {
     Label: string
     Value: string
     Tone: ResultRowTone
     Note: string option
+    Action: (string * (unit -> unit)) option
 }
 
 /// Farbe des Werts rechts.
@@ -263,13 +267,14 @@ let private resultValueColor (tone: ResultRowTone) =
     | ResultRowTone.Plain | ResultRowTone.Partial -> Colors.textPrimary
     | ResultRowTone.Alert -> Colors.error
     | ResultRowTone.Muted -> Colors.textSecondary
+    | ResultRowTone.Attention -> Colors.attention
 
 /// Farbe des Satzes darunter.
 let private resultNoteColor (tone: ResultRowTone) =
     match tone with
     | ResultRowTone.Plain -> Colors.textPrimary
     | ResultRowTone.Alert | ResultRowTone.Partial -> Colors.error
-    | ResultRowTone.Muted -> Colors.textSecondary
+    | ResultRowTone.Muted | ResultRowTone.Attention -> Colors.textSecondary
 
 let private resultRow (row: ResultRow) =
     Html.div [
@@ -296,13 +301,17 @@ let private resultRow (row: ResultRow) =
                     prop.text note
                 ]
             | None -> Html.none
+            match row.Action with
+            | Some (text, onClick) -> Html.div [ prop.className "pt-1.5"; prop.children [ Button.secondary text onClick ] ]
+            | None -> Html.none
         ]
     ]
 
 /// Ergebnis in einem Sheet oder Dialog mit Zeilen darunter (Skizze ING, Board `SheetBeide`, banking-import-kxjj1): eine
 /// Karte mit Rahmen, links bündig, Kopf 18 px halbfett (gelungen in Grün, §2), darunter der Satz 14 px gedämpft, dann je
 /// Zeile links ein Name und rechts ein Wert in Mono, durch eine Linie getrennt. Eine Zeile mit Problem ist rot, bei einem
-/// Teilerfolg nur ihr Satz darunter, eine übersprungene gedämpft. Ein leerer Satz entfällt. Das Ganze ist `role status`
+/// Teilerfolg nur ihr Satz darunter, eine übersprungene gedämpft; braucht eine Zeile Roman, ist ihr Wert gelb und darunter
+/// steht ein Knopf. Ein leerer Satz entfällt. Das Ganze ist `role status`
 /// mit `aria-live polite`, wie `sheetMessage`, damit der Wechsel von „Rufe ab…“ zum Ergebnis vorgelesen wird. Die Zeilen tragen keine eigene
 /// Live-Region (`role="alert"`): verschachtelt in der äußeren würde ihr Satz doppelt vorgelesen.
 let sheetResult (testId: string) (success: bool) (title: string) (description: string) (rows: ResultRow list) =

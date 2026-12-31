@@ -187,6 +187,7 @@
     <Compile Include="SettingsFeedbackTests.fs" />
     <Compile Include="SettingsComdirectLockTests.fs" />
     <Compile Include="SettingsIngCardTests.fs" />
+    <Compile Include="SettingsConsorsCardTests.fs" />
     <Compile Include="SettingsPersonsTests.fs" />
     <Compile Include="SettingsUsersTests.fs" />
     <Compile Include="PushDeviceTests.fs" />

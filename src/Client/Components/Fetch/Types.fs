@@ -49,6 +49,10 @@ type FetchPhase =
     /// war. Das Sheet springt dafür nicht auf (Roman, 2026-12-03, banking-import-gjm4f); „Abrufen“ zeigt den Satz
     /// `Session = Failure …` beim nächsten Öffnen, ohne zu lesen.
     | FetchGoneUnseen
+    /// Der Lauf endete ohne Erfolg: die Antwort von `startSync` oder `confirmTan` trägt nur den Satz (`message`), das Sheet
+    /// liest die Sitzung, um die Banken zu zeigen, wenn Consors eine TAN braucht. `before` ist die Sitzung von vor dem
+    /// Start, sie ist nicht das Ergebnis.
+    | FetchReadingFailure of message: string * before: SyncSessionId option
 
 type Model = {
     IsOpen: bool
@@ -64,7 +68,7 @@ type Model = {
 let fetchInFlight (phase: FetchPhase) : bool =
     match phase with
     | FetchIdle | FetchStillRunning | FetchGoneUnseen -> false
-    | FetchOrdered | FetchStarting _ | FetchConfirmingTan | FetchRecovering _ -> true
+    | FetchOrdered | FetchStarting _ | FetchConfirmingTan | FetchRecovering _ | FetchReadingFailure _ -> true
 
 /// Pause zwischen zwei Lesevorgängen, solange der Server nach verlorener Antwort noch abruft.
 let interruptedStartPollMs = 3000
@@ -105,6 +109,8 @@ type Msg =
     /// „Erneut abrufen“ im Fehlerzustand des Sheets: ein neuer Lauf wie bei „Abrufen“ (Sitzung lesen, starten nur ohne
     /// laufende, banking-import-zm271).
     | RetryRequested
+    /// „TAN eingeben“ an der Zeile „Consors“ (banking-import-nqgt0): das Sheet schließt, die Karte Consors öffnet.
+    | TanEntryRequested
 
 /// Die Meldung nach einem Abruf, während das Sheet zu war (`resultMessage`). Rot (`FeedbackError`) heißt: eine Bank hatte
 /// ein Problem, und die Meldung trägt „Ansehen“, das das Sheet mit dem Ergebnis öffnet (`showsResult`).
@@ -131,13 +137,15 @@ type ExternalMsg =
     | BankStatusMayHaveChanged
     /// „Jetzt durchgehen“: das Durchgehen Karte für Karte (ledger-v6s7c).
     | OpenReview
+    /// „TAN eingeben“: die Einstellungen an der Karte Consors, wie der Eintrag in „Zu tun“ (banking-import-nqgt0).
+    | OpenConsorsCard
 
 // ============================================
 // Was das Sheet zeigt (rein, Doktrin Punkt 1)
 // ============================================
 
-/// Wie die Zeile einer Bank im Ergebnis steht: gelaufen, nicht abgerufen (rot), teilweise abgerufen (Zahl, Satz rot)
-/// oder übersprungen (grau).
+/// Wie die Zeile einer Bank im Ergebnis steht: gelaufen, nicht abgerufen (rot), teilweise abgerufen (Zahl, Satz rot),
+/// übersprungen (grau) oder „TAN nötig“ (gelb).
 type BankLineTone =
     | BankLineRan
     /// Abgelehnt, gesperrt oder gescheitert, ohne eine neue Buchung: „nicht abgerufen“.
@@ -145,6 +153,8 @@ type BankLineTone =
     /// Trotz Problem gebucht (ein Konto der ING scheiterte, das andere nicht): rechts die Zahl, darunter der Satz.
     | BankLinePartial
     | BankLineSkipped
+    /// Consors braucht eine TAN: gelb, mit dem Knopf „TAN eingeben“ (Skizze banking-import-nqgt0). Kein Problem des Laufs.
+    | BankLineTanNeeded
 
 /// Die Zeile einer Bank unter Kopf und Satz des Ergebnisses (Skizze `SheetBeide`, `SheetProblem`): links der Name,
 /// rechts der Stand („3 neu“, „nicht abgerufen“, „übersprungen“), darunter bei Problem der feste Satz der Bank (rot) und
@@ -156,72 +166,94 @@ type BankLine = {
     Note: string option
 }
 
-/// Der Stand einer gelaufenen Bank: „<n> neu“.
-let private newText (counts: FetchCounts) = $"{counts.NewEntries} neu"
+/// Bucht BB die Umsätze dieser Bank? Von Consors holt es nur den Depotbestand (ADR 0126): kein Satz über Umsätze nennt
+/// es, und ein Lauf nur mit Consors ist kein Lauf einer buchenden Bank.
+let private booksEntries (bank: ImportBank) : bool =
+    match bank with
+    | ImportBank.Ing
+    | ImportBank.Comdirect -> true
+    | ImportBank.Consors -> false
+
+/// Der Stand einer gelaufenen Bank: „<n> neu“, bei Consors „Bestand aktuell“.
+let private ranText (bank: ImportBank) (counts: FetchCounts) =
+    if booksEntries bank then $"{counts.NewEntries} neu" else "Bestand aktuell"
 
 /// Eine Zeile je Bank aus `SyncSession.Banks`, in der Reihenfolge des Laufs (ING zuerst). Eine Bank, die nicht in `Banks`
 /// steht, bekommt keine Zeile. Eine Sperre der ING (`LoginBlocked`) steht wie eine Ablehnung im Lauf: „nicht abgerufen“
 /// rot mit dem Satz zur Sperre, weil Roman handeln muss. Hat eine gelaufene Bank trotz Problem gebucht (ein Konto der ING
-/// scheiterte, das andere nicht), steht rechts die Zahl und darunter das Problem. Rein.
+/// scheiterte, das andere nicht), steht rechts die Zahl und darunter das Problem. „TAN nötig“ bei Consors steht gelb. Rein.
 let bankLines (banks: BankFetch list) : BankLine list =
     banks
     |> List.map (fun bank ->
         let name = importBankName bank.Bank
         match bank.Outcome with
-        | BankRan (counts, None) -> { Name = name; Status = newText counts; Tone = BankLineRan; Note = None }
+        | BankRan (counts, None) -> { Name = name; Status = ranText bank.Bank counts; Tone = BankLineRan; Note = None }
         | BankRan (counts, Some problem) when counts.NewEntries = 0 ->
             { Name = name; Status = "nicht abgerufen"; Tone = BankLineFailed; Note = Some problem }
         | BankRan (counts, Some problem) ->
-            { Name = name; Status = newText counts; Tone = BankLinePartial; Note = Some problem }
+            { Name = name; Status = ranText bank.Bank counts; Tone = BankLinePartial; Note = Some problem }
         | BankSkipped (LoginBlocked message) ->
             { Name = name; Status = "nicht abgerufen"; Tone = BankLineFailed; Note = Some message }
         | BankSkipped NotSetUp ->
             { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht eingerichtet" }
         | BankSkipped NotConnected ->
             { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht verbunden" }
-        // Die gelbe Zeile mit Knopf zur Karte kommt mit banking-import-nqgt0, bis dahin grau wie übersprungen.
         | BankSkipped TanNeeded ->
-            { Name = name; Status = "TAN nötig"; Tone = BankLineSkipped; Note = Some consorsTanNeededText })
+            { Name = name; Status = "TAN nötig"; Tone = BankLineTanNeeded; Note = Some consorsTanNeededText })
+
+/// Der Knopf an der gelben Zeile von Consors.
+let tanEntryText = "TAN eingeben"
 
 /// Die kurze Form der Banken mit Problem für die Meldung bei geschlossenem Sheet: „ING nicht abgerufen“, bei einer Bank,
-/// die trotz Problem gebucht hat, „ING teilweise abgerufen“. `None` ohne Problem. Nie der lange Satz. Rein.
+/// die trotz Problem gebucht hat, „ING teilweise abgerufen“. `None` ohne Problem, auch bei „TAN nötig“: das steht in „Zu
+/// tun“. Nie der lange Satz. Rein.
 let bankProblemSummary (banks: BankFetch list) : string option =
     bankLines banks
     |> List.choose (fun line ->
         match line.Tone with
         | BankLineFailed -> Some $"{line.Name} nicht abgerufen"
         | BankLinePartial -> Some $"{line.Name} teilweise abgerufen"
-        | BankLineRan | BankLineSkipped -> None)
+        | BankLineRan | BankLineSkipped | BankLineTanNeeded -> None)
     |> function
         | [] -> None
         | parts -> Some (String.concat ", " parts)
 
 /// Der Ton der Zeile im DS-Ergebnis (`Card.sheetResult`): nicht abgerufen rot (`Alert`), teilweise abgerufen mit der
-/// Zahl normal und dem Satz rot (`Partial`), übersprungen gedämpft (`Muted`). Rein.
+/// Zahl normal und dem Satz rot (`Partial`), übersprungen gedämpft (`Muted`), „TAN nötig“ gelb (`Attention`). Rein.
 let resultRowTone (tone: BankLineTone) : Client.DesignSystem.Card.ResultRowTone =
     match tone with
     | BankLineRan -> Client.DesignSystem.Card.ResultRowTone.Plain
     | BankLineFailed -> Client.DesignSystem.Card.ResultRowTone.Alert
     | BankLinePartial -> Client.DesignSystem.Card.ResultRowTone.Partial
     | BankLineSkipped -> Client.DesignSystem.Card.ResultRowTone.Muted
+    | BankLineTanNeeded -> Client.DesignSystem.Card.ResultRowTone.Attention
 
-/// Der Untertitel des Sheets: die eingerichteten Banken in der Reihenfolge des Laufs, „ING und Comdirect“, „ING“ oder
+/// „ING“, „ING und Consors“, „ING, Consors und Comdirect“.
+let private joinNames (names: string list) : string =
+    match List.rev names with
+    | [] -> ""
+    | [ only ] -> only
+    | last :: before -> String.concat ", " (List.rev before) + $" und {last}"
+
+/// Der Untertitel des Sheets: die eingerichteten Banken in der Reihenfolge des Laufs, etwa „ING, Consors und Comdirect“ oder
 /// „Comdirect“. Eingerichtet heißt wie beim Abruf auf dem Server: Comdirect mit Client-ID, Secret, Benutzer, PIN und
-/// Konto-Id; die ING mit Kennung, PIN, FinTS-Dienst und mindestens einem Importkonto. Ohne geladene Einstellungen oder
-/// ohne eingerichtete Bank kein Untertitel: BB behauptet keine Bank, die es nicht kennt. Rein.
+/// Konto-Id; die ING mit Kennung, PIN, FinTS-Dienst und mindestens einem Importkonto oder Depot; Consors mit Kennung, PIN,
+/// FinTS-Dienst und Depot. Ohne geladene Einstellungen oder ohne eingerichtete Bank kein Untertitel: BB behauptet keine
+/// Bank, die es nicht kennt. Rein.
 let fetchSubtitle (settings: AppSettingsView option) : string option =
     match settings with
     | None -> None
     | Some settings ->
-        let ing =
-            settings.Ing
-            |> Option.exists (fun ing -> ing.HasUser && ing.HasPin && ing.SidecarConfigured && not ing.Accounts.IsEmpty)
-        let comdirect = settings.Comdirect |> Option.exists Components.BankConnectionBadge.comdirectSetUp
-        match ing, comdirect with
-        | true, true -> Some "ING und Comdirect"
-        | true, false -> Some "ING"
-        | false, true -> Some "Comdirect"
-        | false, false -> None
+        let ingSetUp (ing: IngSettingsView) =
+            ing.HasUser && ing.HasPin && ing.SidecarConfigured && not (ing.Accounts.IsEmpty && ing.Depots.IsEmpty)
+        let consorsSetUp (consors: ConsorsSettingsView) =
+            consors.HasUser && consors.HasPin && consors.SidecarConfigured && consors.Depot.IsSome
+        let names =
+            [ if settings.Ing |> Option.exists ingSetUp then importBankName ImportBank.Ing
+              if settings.Consors |> Option.exists consorsSetUp then importBankName ImportBank.Consors
+              if settings.Comdirect |> Option.exists Components.BankConnectionBadge.comdirectSetUp then
+                  importBankName ImportBank.Comdirect ]
+        if names.IsEmpty then None else Some (joinNames names)
 
 /// Der blaue Satz, wenn eine laufende Sitzung nach der Frist des Nachlesens noch läuft: ein Hinweis, kein Fehler und
 /// nichts zu tun (§2 Blau, banking-import-gjm4f).
@@ -239,6 +271,13 @@ type SheetScreen =
     | DoneScreen of FetchCounts * banks: BankFetch list
     | ErrorScreen of string
 
+/// Zeigt eine gescheiterte Sitzung ihre Zeilen je Bank statt der Fehlerkarte? Nur bei „TAN nötig“: dort hilft „TAN
+/// eingeben“, „Erneut abrufen“ fragte Consors gar nicht. Fehlt das Ergebnis der Comdirect, endete der Lauf vorher an einem
+/// internen Fehler, den die Zeilen verschwiegen. Rein.
+let showsBanksAfterFailure (session: SyncSession) : bool =
+    let has bank outcome = session.Banks |> List.exists (fun b -> b.Bank = bank && outcome b.Outcome)
+    has ImportBank.Consors ((=) (BankSkipped TanNeeded)) && has ImportBank.Comdirect (fun _ -> true)
+
 let sheetScreen (model: Model) : SheetScreen =
     match model.Session with
     | Failure message -> ErrorScreen message
@@ -251,6 +290,7 @@ let sheetScreen (model: Model) : SheetScreen =
         | AwaitingTan -> TanScreen
         | AwaitingBankAuth | FetchingTransactions -> RunningScreen
         | Completed -> DoneScreen (session.Counts, session.Banks)
+        | Failed _ when showsBanksAfterFailure session -> DoneScreen (session.Counts, session.Banks)
         | Failed message -> ErrorScreen message
 
 /// Der Fuß des Sheets: der zweite Knopf (ohne Füllung neben einer Hauptaktion, sonst allein) und die Hauptaktion, je
@@ -282,31 +322,47 @@ let countsTitle (counts: FetchCounts) : string =
     | 1 -> "1 neue Buchung"
     | n -> $"{n} neue Buchungen"
 
-/// Ohne neue Buchung und mit einer Bank, die nicht abgerufen wurde (`BankLineFailed`): die Namen der gelaufenen Banken
-/// in der Reihenfolge des Laufs. `None` ohne Bank mit Problem; dann gilt der Satz wie bisher (banking-import-zm271). Rein.
-let private ranBanksWhenOneFailed (banks: BankFetch list) : string list option =
-    let lines = bankLines banks
-    if lines |> List.exists (fun line -> line.Tone = BankLineFailed) then
-        lines
-        |> List.filter (fun line -> line.Tone = BankLineRan || line.Tone = BankLinePartial)
-        |> List.map (fun line -> line.Name)
-        |> Some
-    else
-        None
+/// Die buchenden Banken, die liefen, in der Reihenfolge des Laufs. Consors zählt nie mit (`booksEntries`).
+let private bookingBanksRan (banks: BankFetch list) : string list =
+    banks
+    |> List.filter (fun bank -> booksEntries bank.Bank)
+    |> bankLines
+    |> List.filter (fun line -> line.Tone = BankLineRan || line.Tone = BankLinePartial)
+    |> List.map (fun line -> line.Name)
 
-/// Der Kopf des Ergebnisses: „<n> neue Buchung(en)“ oder „Nichts Neues“. Lief keine Bank, weil jede scheiterte oder
-/// übersprungen wurde und mindestens eine nicht abgerufen war, heißt er „Nichts abgerufen“ (Entscheidung Roman,
-/// 2026-12-12): „Nichts Neues“ behauptete sonst etwas über Banken, die BB nicht gefragt hat. Rein.
+/// Ohne neue Buchung: die gelaufenen buchenden Banken, wenn eine buchende Bank nicht abgerufen wurde
+/// (`BankLineFailed`), und die leere Liste, wenn keine lief und irgendeine Bank an einem Problem oder an der TAN hängt.
+/// Sonst `None`; dann gilt der Satz wie bisher (banking-import-zm271). Rein.
+let private ranBanksWhenOneFailed (banks: BankFetch list) : string list option =
+    let failed (line: BankLine) = line.Tone = BankLineFailed
+    let bookingFailed = banks |> List.filter (fun bank -> booksEntries bank.Bank) |> bankLines |> List.exists failed
+    let stopped = bankLines banks |> List.exists (fun line -> failed line || line.Tone = BankLineTanNeeded)
+    match bookingBanksRan banks with
+    | [] when stopped -> Some []
+    | ran when bookingFailed -> Some ran
+    | _ -> None
+
+/// Lief von allen Banken nur Consors, und ohne Problem?
+let private onlyHoldingsFetched (banks: BankFetch list) : bool =
+    (bookingBanksRan banks).IsEmpty
+    && banks |> List.exists (fun bank -> bank.Bank = ImportBank.Consors && (match bank.Outcome with BankRan (_, None) -> true | _ -> false))
+
+/// Der Kopf des Ergebnisses: „<n> neue Buchung(en)“ oder „Nichts Neues“. Lief keine buchende Bank, weil jede scheiterte oder
+/// übersprungen wurde, und war mindestens eine Bank nicht abgerufen oder braucht Consors eine TAN, heißt er „Nichts
+/// abgerufen“ (Entscheidung Roman, 2026-12-12): „Nichts Neues“ behauptete sonst etwas über Banken, die BB nicht gefragt hat.
+/// Lieferte Consors dabei den Depotbestand, heißt er „Keine Umsätze abgerufen“ (banking-import-nqgt0). Rein.
 let resultTitle (banks: BankFetch list) (counts: FetchCounts) : string =
     match counts.NewEntries, ranBanksWhenOneFailed banks with
+    | 0, Some [] when onlyHoldingsFetched banks -> "Keine Umsätze abgerufen"
     | 0, Some [] -> "Nichts abgerufen"
     | _ -> countsTitle counts
 
 /// Der Satz unter dem Kopf des Ergebnisses: Teile mit 0 entfallen, Einzahl und Mehrzahl je Teil.
 /// Ohne neue Buchung steht der feste Satz des Prototyps da. Umsätze mit Datum in der Zukunft bucht der
 /// Abruf noch nicht, ein eigener Satz nennt sie (dann auch ohne neue Buchung statt des festen Satzes).
-/// Wurde eine Bank nicht abgerufen, nennt der Satz ohne neue Buchung nur die gelaufenen Banken („Von Comdirect gibt
-/// es keine neuen Umsätze.“); lief keine, steht kein Satz da (Entscheidung Roman, 2026-12-12). Rein.
+/// Wurde eine buchende Bank nicht abgerufen, nennt der Satz ohne neue Buchung nur die gelaufenen („Von Comdirect gibt
+/// es keine neuen Umsätze.“); lief keine, steht kein Satz da (Entscheidung Roman, 2026-12-12). Lief nur Consors ohne
+/// Problem, sagt er das über den Depotbestand (banking-import-nqgt0). Rein.
 let resultSentence (banks: BankFetch list) (counts: FetchCounts) : string =
     let later =
         match counts.FutureDated with
@@ -316,11 +372,11 @@ let resultSentence (banks: BankFetch list) (counts: FetchCounts) : string =
     if counts.NewEntries = 0 then
         match later, ranBanksWhenOneFailed banks with
         | Some sentence, _ -> sentence
+        | None, _ when onlyHoldingsFetched banks -> "Der Depotbestand ist aktuell."
         | None, None -> "Seit dem letzten Abruf gibt es keine neuen Umsätze."
         | None, Some [] -> ""
         | None, Some names ->
-            let banks = String.concat " und " names
-            $"Von {banks} gibt es keine neuen Umsätze."
+            $"Von {joinNames names} gibt es keine neuen Umsätze."
     else
         let part (n: int) (text: string) = if n > 0 then Some $"{n} {text}" else None
         let sentence (parts: string option list) =

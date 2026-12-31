@@ -5,7 +5,7 @@ open Shared.Domain
 open Types
 
 /// Which settings section is being edited
-type SettingsSection = | ComdirectSection | SyncSection | IngSection
+type SettingsSection = | ComdirectSection | SyncSection | IngSection | ConsorsSection
 
 /// Welches Element von „Automatisch abrufen“ ein Speichern ausgelöst hat. Dort steht eine Ablehnung (§5).
 type AutoFetchControl =
@@ -47,6 +47,10 @@ type FeedbackPlace =
     | IngLine
     /// Karte ING: ein gescheiterter Verbindungstest, rot im Block der Karte.
     | IngTestBlock
+    /// Karte Consors, Lesen: die Zeile „✓ …“ über den Knöpfen.
+    | ConsorsLine
+    /// Karte Consors, Lesen und TAN: eine gescheiterte Anmeldung oder ein unsicherer Ausgang über den Knöpfen.
+    | ConsorsTestBlock
 
 /// Gelungen (Erfolgsrolle), gescheitert (rot) oder mit unsicherem Ausgang (gelb, die Antwort des Servers fehlt,
 /// banking-import-gjm4f); der Text steht fertig darin.
@@ -98,6 +102,30 @@ type IngFaultPlace =
     /// Im Block des Depots mit diesem Schlüssel (letzte vier Ziffern), unter dem Feld „Name im Kassenbuch“.
     | IngDepotChoice of key: string
 
+/// Ein Aufruf der Karte Consors (banking-import-nqgt0). Solange einer läuft, startet keiner der vier (ein Anmeldeversuch zur
+/// Zeit), und „Bearbeiten“ ist gesperrt.
+type ConsorsCall =
+    | ConsorsSavingCredentials
+    | ConsorsTesting
+    /// „Mit TAN anmelden“. Die TAN steht nicht hier, sie lebt nur im Feld.
+    | ConsorsSendingTan
+    | ConsorsSavingDepot
+
+/// Wo ein Fehler der Karte Consors steht (§5: am Feld).
+type ConsorsFaultPlace =
+    /// Unter dem Feld „Kontonummer mit Berechtigtennummer“.
+    | ConsorsUserIdField
+    /// Unter dem Feld „Passwort“.
+    | ConsorsPinField
+    /// Über „Zugangsdaten speichern“: ein Fehler ohne Feld (Schlüssel fehlt, Datenbank).
+    | ConsorsCredentialsForm
+    /// Unter dem Feld „TAN aus der Consorsbank-App“.
+    | ConsorsTanField
+    /// Im Block des Depots mit diesem Schlüssel (letzte vier Ziffern), unter dem Feld „Name im Kassenbuch“.
+    | ConsorsDepotChoice of key: string
+    /// Über „Depot speichern“: ein Fehler ohne Depot (Datenbank).
+    | ConsorsDepotForm
+
 /// Ein Konto der ING in „Konten für den Import“ (nach einem gelungenen Verbindungstest).
 type IngAccountDraft = {
     Iban: string
@@ -112,16 +140,16 @@ type IngAccountDraft = {
     StartDateInvalid: bool
 }
 
-/// Ein Depot der ING im Block „Depots“ (nach einem gelungenen Verbindungstest, banking-import-h6qw5). Ohne
-/// Depotnummer: `Key` sind ihre letzten vier Ziffern.
-type IngDepotDraft = {
+/// Ein Depot im Block „Depots“ der Karten ING (banking-import-h6qw5) und Consors (banking-import-nqgt0), nach einer
+/// gelungenen Anmeldung. Ohne Depotnummer: `Key` sind ihre letzten vier Ziffern.
+type DepotDraft = {
     Key: string
     Product: string
     /// Der Name des Kontos im Kassenbuch, falls das Depot dort schon eingerichtet ist; dann gibt es kein Namensfeld.
     LedgerAccountName: string option
     /// Häkchen „Bestand abrufen“.
     Chosen: bool
-    /// Das Feld „Name im Kassenbuch“, vorbelegt mit dem Produktnamen.
+    /// Das Feld „Name im Kassenbuch“, vorbelegt mit dem Produktnamen, bei Consors mit „Consors-Depot“.
     Name: string
 }
 
@@ -132,6 +160,8 @@ type Model = {
     /// (banking-import-kxjj1), und „Bearbeiten“ der Karte ING, damit das Formular samt Knopfpaar im Bild steht
     /// (banking-import-gc66m). Die Karte setzt es nach dem Rollen zurück (`IngCardRevealed`).
     RevealIngCard: bool
+    /// Dasselbe für die Karte Consors: Ziel von „TAN eingeben“ im Sheet „Abrufen“ und der Einträge zu Consors in „Zu tun“.
+    RevealConsorsCard: bool
 
     // Form inputs
     ComdirectClientIdInput: string
@@ -181,11 +211,29 @@ type Model = {
     /// „Konten für den Import“ ist offen, mit den Konten der ING aus dem Verbindungstest.
     IngPick: IngAccountDraft list option
     /// Die Depots im Block „Depots“, solange `IngPick` offen ist (leer ohne Depot in der Kontenliste).
-    IngDepotPick: IngDepotDraft list
+    IngDepotPick: DepotDraft list
     /// Die Fehler des letzten Speicherns der Karte ING, je an ihrem Platz. Wie `Feedback` bis zur nächsten Aktion.
     IngFaults: (IngFaultPlace * string) list
     /// Die Konten mit Saldo aus dem Kassenbuch: Ziel eines Importkontos, Name in der Zeile „nach …“ und die Karte „Konten“.
     IngYnabAccounts: RemoteData<YnabAccount list>
+
+    // Karte Consors (banking-import-nqgt0). Kennung, PIN und TAN stehen nur als Eingabe hier, nie ein gespeicherter Wert.
+    ConsorsUserIdInput: string
+    ConsorsPinInput: string
+    /// Die TAN, solange sie im Feld steht. Nach jeder Antwort leer.
+    ConsorsTanInput: string
+    /// Der laufende Aufruf der Karte Consors.
+    ConsorsCall: ConsorsCall option
+    /// Der Block „Depots“ ist offen, mit den Depots der Consorsbank. Höchstens eines trägt das Häkchen.
+    ConsorsPick: DepotDraft list option
+    /// Die Fehler des letzten Aufrufs der Karte Consors, je an ihrem Platz. Wie `Feedback` bis zur nächsten Aktion.
+    ConsorsFaults: (ConsorsFaultPlace * string) list
+
+    /// Die Nummer des jüngsten stillen Lesens der Sicht von ING und Consors: nur dessen Antwort zählt.
+    BankViewsRead: int
+    /// Seit dem Beginn des jüngsten Lesens endete ein Aufruf einer der beiden Karten, oder eine Antwort kam, während die
+    /// Einstellungen luden. Das Gelesene kann den Stand von davor tragen, BB liest dann noch einmal.
+    BankViewsOutdated: bool
 
     // Edit mode: None = read-only, Some X = editing that section
     EditingSection: SettingsSection option
@@ -211,6 +259,14 @@ type Msg =
     | RevealIngCardRequested
     /// Die Karte ING ist ins Bild gerollt.
     | IngCardRevealed
+    /// „TAN eingeben“ im Sheet „Abrufen“ oder ein Eintrag zu Consors in „Zu tun“: die Seite rollt die Karte Consors ins Bild.
+    | RevealConsorsCardRequested
+    /// Die Karte Consors ist ins Bild gerollt.
+    | ConsorsCardRevealed
+    /// Die Sicht von ING und Consors still nachlesen (nach einem Abruf, bei der Rückkehr in die App). Keine Aktion des
+    /// Nutzers: Eingaben, Formulare und die Rückmeldung bleiben stehen.
+    | RereadBankViews
+    | BankViewsReloaded of read: int * Result<AppSettingsView, string>
     | SettingsLoaded of Result<AppSettingsView, string>
     | UpdateComdirectClientIdInput of string
     | UpdateComdirectClientSecretInput of string
@@ -260,7 +316,6 @@ type Msg =
     /// Die Antwort mit den gesendeten Zugangsdaten: „PIN eingegeben“ kommt aus ihnen, ein Feld wird nur geleert, wenn
     /// es noch den gesendeten Wert hat.
     | IngCredentialsSaved of IngCredentials * Result<unit, SaveFailure>
-    | IngSettingsReloaded of Result<AppSettingsView, string>
     | TestIngConnection
     /// Antwort des Verbindungstests; `today` belegt den Stichtag eines neuen Kontos vor.
     | IngConnectionTested of today: DateTime * Result<IngConnectionTest, SettingsError>
@@ -280,7 +335,27 @@ type Msg =
     | SaveIngAccounts
     /// Die Antwort auf „Konten speichern“ mit den Entwürfen und der Wahl vom Start: die Liste kann beim Eintreffen schon
     /// zu sein (Abbrechen, „Bearbeiten“ einer anderen Karte), die gespeicherten Konten kommen darum nicht aus dem Modell.
-    | IngAccountsSaved of IngAccountDraft list * IngDepotDraft list * IngImportSelection * Result<unit, SaveFailure>
+    | IngAccountsSaved of IngAccountDraft list * DepotDraft list * IngImportSelection * Result<unit, SaveFailure>
+    // Karte Consors (banking-import-nqgt0)
+    | UpdateConsorsUserIdInput of string
+    | UpdateConsorsPinInput of string
+    | UpdateConsorsTanInput of string
+    | SaveConsorsCredentials
+    /// Wie `IngCredentialsSaved`: mit den gesendeten Zugangsdaten.
+    | ConsorsCredentialsSaved of ConsorsCredentials * Result<unit, SaveFailure>
+    | TestConsorsConnection
+    /// „Mit TAN anmelden“. Die Nachricht trägt die TAN nicht.
+    | ConnectConsorsWithTan
+    /// Die Antwort auf „Verbindung testen“ oder „Mit TAN anmelden“, je nach laufendem Aufruf.
+    | ConsorsConnectionAnswered of Result<ConsorsConnection, SettingsError>
+    /// Die Antwort ging verloren. Die Bank kann den Anmeldeversuch samt TAN erhalten haben.
+    | ConsorsConnectionAnswerLost of reason: string
+    /// Häkchen „Bestand abrufen“ eines Depots: genau eines ist wählbar.
+    | ToggleConsorsDepot of key: string
+    | SetConsorsDepotName of key: string * name: string
+    | SaveConsorsDepot
+    /// Wie `IngAccountsSaved`: mit den Entwürfen und der Wahl vom Start, die Liste kann inzwischen zu sein.
+    | ConsorsDepotSaved of DepotDraft list * DepotChoice option * Result<unit, SaveFailure>
     // Karte „Personen“ (factsheets-pqk6h)
     | PersonsMsg of Components.Settings.Persons.Msg
     // Karte „Nutzer“ und „Wer bist du?“ (infrastructure-hndrc)
@@ -324,7 +399,16 @@ let isNextAction (msg: Msg) : bool =
     | SetIngAccountStartDate _
     | ToggleIngDepot _
     | SetIngDepotName _
-    | SaveIngAccounts -> true
+    | SaveIngAccounts
+    | UpdateConsorsUserIdInput _
+    | UpdateConsorsPinInput _
+    | UpdateConsorsTanInput _
+    | SaveConsorsCredentials
+    | TestConsorsConnection
+    | ConnectConsorsWithTan
+    | ToggleConsorsDepot _
+    | SetConsorsDepotName _
+    | SaveConsorsDepot -> true
     | PersonsMsg personsMsg -> Components.Settings.Persons.isUserAction personsMsg
     | UsersMsg usersMsg -> Components.Settings.Users.isUserAction usersMsg
     | NotificationsMsg notificationsMsg -> Components.Settings.Notifications.isUserAction notificationsMsg
@@ -332,6 +416,10 @@ let isNextAction (msg: Msg) : bool =
     | RevealIngCardRequested
     | RereadSettings
     | IngCardRevealed
+    | RevealConsorsCardRequested
+    | ConsorsCardRevealed
+    | RereadBankViews
+    | BankViewsReloaded _
     | SettingsLoaded _
     | ComdirectCredentialsSaved _
     | SyncSettingsSaved _
@@ -348,11 +436,14 @@ let isNextAction (msg: Msg) : bool =
     | BankDisconnectAnswerLost
     | FlashEnded _
     | IngCredentialsSaved _
-    | IngSettingsReloaded _
     | IngConnectionTested _
     | IngTestAnswerLost _
     | IngYnabAccountsLoaded _
-    | IngAccountsSaved _ -> false
+    | IngAccountsSaved _
+    | ConsorsCredentialsSaved _
+    | ConsorsConnectionAnswered _
+    | ConsorsConnectionAnswerLost _
+    | ConsorsDepotSaved _ -> false
 
 /// Die Rückmeldung an diesem Platz.
 let feedbackAt (place: FeedbackPlace) (model: Model) : SettingsNote option =
@@ -429,6 +520,14 @@ let tanAnswerLostText =
 /// eine Push-TAN angefordert haben, BB liest den Bankstatus neu (Roman, 2026-12-12).
 let comdirectTestAnswerLostText =
     "Antwort auf „Verbindung testen“ fehlt. Eine Push-TAN kann trotzdem unterwegs sein, BB liest den Stand neu."
+
+/// Die Sätze der Karte Consors, wenn die Antwort auf „Verbindung testen“ oder „Mit TAN anmelden“ fehlt: BB liest die Sicht
+/// neu und schickt weder Test noch TAN noch einmal.
+let consorsTestAnswerLostText =
+    "Antwort auf „Verbindung testen“ fehlt. Die Consorsbank kann den Anmeldeversuch trotzdem erhalten haben, BB liest den Stand neu."
+
+let consorsTanAnswerLostText =
+    "Antwort auf „Mit TAN anmelden“ fehlt. Die Anmeldung kann trotzdem gelungen sein, BB liest den Stand neu."
 
 /// Der Satz am Platz des Testergebnisses der Karte ING, wenn die Antwort auf „Verbindung testen“ fehlt: BB liest die
 /// ING-Sicht neu, damit eine Sperre aus diesem Versuch sichtbar wird, und wiederholt den Test nicht (Roman, 2026-12-12).
@@ -651,14 +750,15 @@ let ingStatusText (status: IngStatus) : string =
     | IngNotSetUp -> notSetUpText
     | IngBlocked -> "Gesperrt"
 
-/// Der unlesbare Sperr-Wert des Servers (`unreadableLoginBlock`: Passwort falsch ohne Codes, kleinster Zeitpunkt). Er
-/// bekommt einen eigenen Satz, weil `ingLoginRejectedText` sonst „Code 9942“ nennte, obwohl der Code unbekannt ist.
-let isUnreadableIngBlock (block: BankLoginBlock) : bool =
+/// Der unlesbare Sperr-Wert des Servers (`unreadableLoginBlock`: Passwort falsch ohne Codes, kleinster Zeitpunkt), bei ING
+/// und Consors derselbe. Er bekommt einen eigenen Satz, weil `ingLoginRejectedText` und `consorsLoginRejectedText` sonst
+/// „Code 9942“ nennten, obwohl der Code unbekannt ist.
+let isUnreadableBlock (block: BankLoginBlock) : bool =
     block.Kind = WrongPassword && block.Codes.IsEmpty && block.RejectedAt.Year <= 1
 
 /// Der Satz der Sperre in der Karte ING.
 let ingBlockText (block: BankLoginBlock) : string =
-    if isUnreadableIngBlock block then
+    if isUnreadableBlock block then
         "BB kann die letzte Antwort der ING nicht mehr lesen und fragt die ING deshalb nicht an, damit kein Fehlversuch "
         + "den Zugang sperrt. Trag das Passwort fürs Online-Banking neu ein und speichere es."
     else ingLoginRejectedText block
@@ -747,7 +847,7 @@ let ingVerifiedText (count: int) (depotCount: int) : string =
 /// Die Depots für den Block „Depots“ nach einem gelungenen Verbindungstest: vorbelegt ohne Häkchen, ein schon gewähltes
 /// Depot (`saved`, gleicher Schlüssel) mit Häkchen, damit „Konten speichern“ es nicht abwählt. Das Feld „Name im
 /// Kassenbuch“ ist mit dem Produktnamen vorbelegt.
-let ingDepotDraftsOf (saved: ChosenDepot list) (offers: DepotOffer list) : IngDepotDraft list =
+let ingDepotDraftsOf (saved: ChosenDepot list) (offers: DepotOffer list) : DepotDraft list =
     offers
     |> List.map (fun offer ->
         { Key = offer.Key
@@ -757,22 +857,22 @@ let ingDepotDraftsOf (saved: ChosenDepot list) (offers: DepotOffer list) : IngDe
           Name = offer.Product })
 
 /// Das Feld „Name im Kassenbuch“ steht nur bei einem Depot mit Häkchen, das noch kein Konto im Kassenbuch hat.
-let ingDepotNameShown (draft: IngDepotDraft) : bool = draft.Chosen && draft.LedgerAccountName.IsNone
+let depotNameShown (draft: DepotDraft) : bool = draft.Chosen && draft.LedgerAccountName.IsNone
 
 /// Die Id des Felds „Name im Kassenbuch“ eines Depots.
 let ingDepotNameFieldId (key: string) : string = $"ing-depot-name-{key}"
 
 /// Was „Konten speichern“ schickt: die Konten mit Häkchen und die Depots mit Häkchen, je in ihrer Reihenfolge, ein Aufruf.
-let ingSelectionOf (drafts: IngAccountDraft list) (depots: IngDepotDraft list) : IngImportSelection =
+let ingSelectionOf (drafts: IngAccountDraft list) (depots: DepotDraft list) : IngImportSelection =
     { ImportAccounts = ingChoicesOf drafts
       ImportDepots =
         depots
         |> List.filter (fun depot -> depot.Chosen)
         |> List.map (fun depot -> { ChoiceKey = depot.Key; ChoiceName = depot.Name }) }
 
-/// Die gewählten Depots nach „Konten speichern“, wie der Server sie danach zeigt: Produktname, Schlüssel und der Name des
-/// Kontos (vorhanden oder aus dem Feld).
-let ingChosenDepotsOf (depots: IngDepotDraft list) (sent: DepotChoice list) : ChosenDepot list =
+/// Die gewählten Depots nach dem Speichern (ING und Consors), wie der Server sie danach zeigt: Produktname, Schlüssel und der
+/// Name des Kontos (vorhanden oder aus dem Feld).
+let chosenDepotsOf (depots: DepotDraft list) (sent: DepotChoice list) : ChosenDepot list =
     sent
     |> List.choose (fun choice ->
         depots
@@ -794,8 +894,8 @@ let ingAccountsSavedText (count: int) (depotCount: int) : string =
     | 1, _ -> $"1 Konto und {depots} gespeichert"
     | n, _ -> $"{n} Konten und {depots} gespeichert"
 
-/// Die Zeile „✓ …“ nach „Zugangsdaten speichern“.
-let ingCredentialsSavedText = "Zugangsdaten gespeichert"
+/// Die Zeile „✓ …“ nach „Zugangsdaten speichern“ der Karten ING und Consors.
+let bankCredentialsSavedText = "Zugangsdaten gespeichert"
 
 /// Die gespeicherten Importkonten nach „Konten speichern“, so wie der Server sie ablegt (Bezeichnung aus der Kontenliste,
 /// Art aus der Bezeichnung, Stichtag als Tag).
@@ -812,6 +912,151 @@ let ingImportAccountsOf (drafts: IngAccountDraft list) (sent: IngImportAccountCh
                   YnabAccountId = YnabAccountId ynab
                   StartDate = day.Date }
         | _ -> None)
+
+// ============================================
+// Karte Consors (banking-import-nqgt0, ADR 0126)
+// ============================================
+
+/// Die Consors-Einstellungen, wie der Server sie liefert. `None` vor dem Laden und bei Fixtures von vor Consors.
+let consorsSettingsView (model: Model) : ConsorsSettingsView option =
+    loadedSettings model |> Option.bind (fun s -> s.Consors)
+
+/// Der Status im Kopf der Karte Consors und der Grund eines Eintrags in „Zu tun“.
+type ConsorsStatus =
+    /// Kennung und PIN gesetzt, nichts hält den Abruf auf: „Eingerichtet“ (grün).
+    | ConsorsReady
+    | ConsorsNotSetUp
+    /// Eine Anmeldeablehnung sperrt den Abruf: „Gesperrt“ (gelb).
+    | ConsorsBlocked of BankLoginBlock
+    /// Die Bank verlangt eine TAN: „TAN nötig“ (gelb).
+    | ConsorsTanOpen
+
+/// Sperre und „TAN nötig“ stehen nur nach einem Schreibfehler zugleich, dann geht die Sperre vor.
+let consorsStatus (view: ConsorsSettingsView) : ConsorsStatus =
+    match view.LoginBlock with
+    | Some block -> ConsorsBlocked block
+    | None when view.TanNeeded -> ConsorsTanOpen
+    | None when view.HasUser && view.HasPin -> ConsorsReady
+    | None -> ConsorsNotSetUp
+
+let consorsStatusText (status: ConsorsStatus) : string =
+    match status with
+    | ConsorsReady -> "Eingerichtet"
+    | ConsorsNotSetUp -> notSetUpText
+    | ConsorsBlocked _ -> "Gesperrt"
+    | ConsorsTanOpen -> "TAN nötig"
+
+/// Was die Karte Consors zeigt, immer genau eines.
+type ConsorsBody =
+    /// Bearbeiten der Zugangsdaten.
+    | ConsorsCredentialsBody
+    /// Depot wählen.
+    | ConsorsPickBody of DepotDraft list
+    /// Die TAN-Eingabe. Sie hängt an `TanNeeded` des Servers und steht deshalb auch nach einem Neuladen da.
+    | ConsorsTanBody
+    /// Lesen, bei einer Sperre mit dem gelben Hinweis.
+    | ConsorsReadBody
+
+let consorsBody (view: ConsorsSettingsView) (model: Model) : ConsorsBody =
+    match model.EditingSection, model.ConsorsPick, consorsStatus view with
+    | Some ConsorsSection, _, _ -> ConsorsCredentialsBody
+    | _, Some drafts, _ -> ConsorsPickBody drafts
+    | _, None, ConsorsTanOpen -> ConsorsTanBody
+    | _ -> ConsorsReadBody
+
+/// Der Satz der Sperre in der Karte Consors.
+let consorsBlockText (block: BankLoginBlock) : string =
+    if isUnreadableBlock block then
+        "BB kann die letzte Antwort der Consorsbank nicht mehr lesen und fragt die Consorsbank deshalb nicht an, damit kein "
+        + "Fehlversuch den Zugang sperrt. Trag das Passwort fürs Online-Banking neu ein und speichere es."
+    else consorsLoginRejectedText block
+
+/// „Verbindung testen“ steht nach einer 9942 nicht da, wie bei der ING (`ingTestOffered`).
+let consorsTestOffered (view: ConsorsSettingsView) : bool =
+    match view.LoginBlock with
+    | Some { Kind = WrongPassword } -> false
+    | _ -> true
+
+/// „Verbindung testen“ ist gesperrt ohne Kennung und PIN und solange ein Aufruf der Karte läuft.
+let consorsTestLocked (model: Model) : bool =
+    model.ConsorsCall.IsSome
+    || not (consorsSettingsView model |> Option.exists (fun v -> v.HasUser && v.HasPin))
+
+/// „Mit TAN anmelden“ ist gesperrt ohne Eingabe und solange ein Aufruf der Karte läuft. View und `update` rufen nur diese
+/// Funktion, damit ein Doppeltipp genau einen Aufruf schickt.
+let consorsTanLocked (model: Model) : bool =
+    model.ConsorsCall.IsSome || String.IsNullOrWhiteSpace model.ConsorsTanInput
+
+/// Die Fehler an diesem Platz der Karte Consors, in der Reihenfolge des Servers.
+let consorsFaultsAt (place: ConsorsFaultPlace) (model: Model) : string list =
+    model.ConsorsFaults |> List.filter (fun (at, _) -> at = place) |> List.map snd
+
+/// Der Name, mit dem das Feld „Name im Kassenbuch“ vorbelegt ist: die Bank nennt das Depot nur „Depot“.
+let consorsDepotDefaultName = "Consors-Depot"
+
+/// Die Depots zur Wahl: das gespeicherte mit Häkchen. Ist noch keins gespeichert und liefert die Bank genau eines, hat es das
+/// Häkchen (Skizze Wählen); bei mehreren wählt Roman.
+let consorsDepotDraftsOf (saved: ChosenDepot option) (offers: DepotOffer list) : DepotDraft list =
+    let isChosen (offer: DepotOffer) =
+        match saved with
+        | Some depot -> depot.DepotKey = offer.Key
+        | None -> offers.Length = 1
+    offers
+    |> List.map (fun offer ->
+        { Key = offer.Key
+          Product = offer.Product
+          LedgerAccountName = offer.LedgerAccountName
+          Chosen = isChosen offer
+          Name = consorsDepotDefaultName })
+
+/// Häkchen setzen oder nehmen: der Server nimmt genau ein Depot, ein neues Häkchen nimmt das alte weg.
+let toggleConsorsDepot (key: string) (drafts: DepotDraft list) : DepotDraft list =
+    drafts |> List.map (fun draft -> { draft with Chosen = draft.Key = key && not draft.Chosen })
+
+/// Was „Depot speichern“ schickt: das Depot mit Häkchen, ohne Häkchen `None`.
+let consorsChoiceOf (drafts: DepotDraft list) : DepotChoice option =
+    drafts
+    |> List.tryFind (fun draft -> draft.Chosen)
+    |> Option.map (fun draft -> { ChoiceKey = draft.Key; ChoiceName = draft.Name })
+
+/// Die Id des Felds „Name im Kassenbuch“ eines Depots.
+let consorsDepotNameFieldId (key: string) : string = $"consors-depot-name-{key}"
+
+/// Der Satz nach einer gelungenen Anmeldung mit den gelieferten Depots.
+let consorsVerifiedText (count: int) : string =
+    let depots =
+        match count with
+        | 0 -> "kein Depot"
+        | 1 -> "1 Depot"
+        | n -> $"{n} Depots"
+    $"Verbunden. Die Consorsbank liefert {depots}."
+
+/// Der Satz nach „Mit TAN anmelden“, wenn der Aufruf den Bestand holte.
+let consorsHoldingsRecordedText = "Angemeldet. Der Depotbestand ist aktuell."
+
+/// Am Feld, wenn die Bank die TAN ablehnt. BB schickt sie nie noch einmal.
+let consorsTanRejectedText = "Die Consorsbank hat die TAN abgelehnt. Erzeuge in der App eine neue."
+
+/// Am Feld, wenn die Bank auf die TAN hin wieder eine verlangt.
+let consorsTanStillNeededText = "Die Consorsbank verlangt weiter eine TAN. Erzeuge in der App eine neue."
+
+/// Die Zeile „✓ …“ nach „Depot speichern“.
+let consorsDepotSavedText (choice: DepotChoice option) : string =
+    if choice.IsSome then "Depot gespeichert" else "Gespeichert: kein Depot"
+
+/// Steht in der Karte Consors etwas, das ein Schließen verwürfe: getippte Zugangsdaten oder eine geänderte Depotwahl?
+let consorsInputOpen (model: Model) : bool =
+    let typedCredentials =
+        model.EditingSection = Some ConsorsSection && (model.ConsorsUserIdInput <> "" || model.ConsorsPinInput <> "")
+    let changedPick =
+        match model.ConsorsPick with
+        | Some drafts ->
+            let saved = consorsSettingsView model |> Option.bind (fun view -> view.Depot)
+            let offers =
+                drafts |> List.map (fun d -> { Key = d.Key; Product = d.Product; LedgerAccountName = d.LedgerAccountName } : DepotOffer)
+            drafts <> consorsDepotDraftsOf saved offers
+        | None -> false
+    typedCredentials || changedPick
 
 /// Die Wörter der Karte ING und der Karte „Konten“ für ein Zielkonto. Die Konten kommen aus dem Kassenbuch
 /// (`getBudgetAccounts`), die Wahl bleibt über die YNAB-Konto-Id (ADR 0118 Punkt 3).

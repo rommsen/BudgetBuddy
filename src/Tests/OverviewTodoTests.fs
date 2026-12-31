@@ -29,7 +29,11 @@ let private monthOf (toBeBudgeted: decimal) (categories: BudgetCategory list) : 
 let private quietMonth = monthOf 0m [ category clothesId "Kleidung" 143m None ]
 
 let private inputs : TodoInputs =
-    { Month = Some quietMonth; NeedsReview = 0; Questions = []; Me = withLena.Me; Today = DateTime(2026, 12, 20); ImportStand = Some "vor 2 Std."; IngLoginBlock = None }
+    { Month = Some quietMonth; NeedsReview = 0; Questions = []; Me = withLena.Me; Today = DateTime(2026, 12, 20); ImportStand = Some "vor 2 Std."; IngLoginBlock = None; Consors = None }
+
+/// Consors eingerichtet, ohne Sperre und ohne „TAN nötig“ (banking-import-nqgt0).
+let private consorsReady : ConsorsSettingsView =
+    { HasUser = true; HasPin = true; Depot = None; LoginBlock = None; TanNeeded = false; SidecarConfigured = true }
 
 /// `count` offene Fragen von `by` an `asked`.
 let private asking (by: User) (asked: User) (count: int) : OpenQuestionView list =
@@ -228,7 +232,7 @@ let todoTests =
             let target = TodoBalance (eur -5m)
             Expect.equal (todoMark target) MarkError "rot"
             Expect.equal (todoActionLabel target) "Ausgleichen" "Knopf"
-            let keys = [ target; TodoReview; TodoIngBlocked WrongPassword; TodoCoverAll; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id; TodoDistribute ] |> List.map todoKey
+            let keys = [ target; TodoReview; TodoIngBlocked WrongPassword; TodoConsorsBlocked WrongPassword; TodoConsorsTan; TodoCoverAll; TodoCover foodId; TodoApplyTargets; TodoQuestions lenaUser.Id; TodoDistribute ] |> List.map todoKey
             Expect.equal (List.distinct keys) keys "eindeutig"
 
         // banking-import-kxjj1, Skizze ING `Uebersicht`: eine Sperre der ING ist ein Eintrag mit gelbem Punkt nach
@@ -271,6 +275,49 @@ let todoTests =
                     blocked
             Expect.equal (todoState lifted) (TodosShown []) "Sperre aufgehoben"
 
+        // banking-import-nqgt0: gebaut wie „ING-Abruf gesperrt“. Die Sperre von Consors fiele sonst nur im Sheet auf.
+        testCase "„TAN nötig“ und eine Sperre bei Consors sind je ein Eintrag nach der ING, bei beidem nur die Sperre" <| fun () ->
+            let block kind = Some { Kind = kind; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 2) }
+            let month = monthOf 0m [ category foodId "Lebensmittel" 10m (Some 60m) ]
+            let listed consors = todos { inputs with Month = Some month; NeedsReview = 2; IngLoginBlock = block LoginRefused; Consors = Some consors }
+            for name, consors, expected in
+                [ "TAN nötig", { consorsReady with TanNeeded = true },
+                  Some { Target = TodoConsorsTan; Title = "Consors braucht eine TAN"; Detail = "In der Consorsbank-App erzeugen · in den Einstellungen eingeben" }
+                  "Passwort falsch", { consorsReady with LoginBlock = block WrongPassword },
+                  Some { Target = TodoConsorsBlocked WrongPassword; Title = "Consors-Abruf gesperrt"; Detail = "Passwort abgelehnt · in den Einstellungen neu eingeben" }
+                  "andere Ablehnung", { consorsReady with LoginBlock = block LoginRefused },
+                  Some { Target = TodoConsorsBlocked LoginRefused; Title = "Consors-Abruf gesperrt"; Detail = "Zugang im Online-Banking prüfen · danach Verbindung testen" }
+                  "beides nach einem Schreibfehler", { consorsReady with TanNeeded = true; LoginBlock = block LoginRefused },
+                  Some { Target = TodoConsorsBlocked LoginRefused; Title = "Consors-Abruf gesperrt"; Detail = "Zugang im Online-Banking prüfen · danach Verbindung testen" }
+                  "nichts offen", consorsReady, None
+                  "nicht eingerichtet", { consorsReady with HasUser = false; HasPin = false }, None
+                  // Die Karte sagt dann nur, dass Consors auf dem Server fehlt: der Eintrag führte ins Leere.
+                  "ohne FinTS-Dienst", { consorsReady with TanNeeded = true; SidecarConfigured = false }, None ] do
+                let list = listed consors
+                Expect.equal (list |> List.map (fun t -> t.Target)) ([ TodoReview; TodoIngBlocked LoginRefused ] @ (expected |> Option.map (fun t -> t.Target) |> Option.toList) @ [ TodoApplyTargets ]) $"{name}: Folge"
+                match expected with
+                | Some todo -> Expect.contains list todo $"{name}: Text"
+                | None -> ()
+
+        testCase "Zeile 2 bricht nur bei den Einträgen zu einer Bank um, sie sagt dort, was zu tun ist" <| fun () ->
+            for target, wraps in
+                [ TodoMyQuestions, false; TodoBalance (eur -5m), false; TodoReview, false; TodoIngBlocked WrongPassword, true
+                  TodoConsorsBlocked WrongPassword, true; TodoConsorsTan, true; TodoCoverAll, false; TodoCover foodId, false
+                  TodoApplyTargets, false; TodoDistribute, false; TodoQuestions lenaUser.Id, false ] do
+                Expect.equal (todoDetailWraps target) wraps $"{target}"
+
+        testCase "Consors kommt aus den gelesenen Einstellungen in Zu tun, verschwindet nach der Anmeldung, ein Lesefehler lässt ihn stehen" <| fun () ->
+            let settings consors : AppSettingsView =
+                { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = None; Consors = Some consors
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+            let ready = { init with Month = Success quietMonth; Recent = Success []; Questions = Success [] }
+            let read answer (model: Model) = Components.Overview.State.applyAnswer (IngSettingsLoaded (model.TodoSourcesRequest, answer)) model
+            let shown (model: Model) = match todoState model with TodosShown list -> targetsOf list | other -> failtestf "Liste erwartet: %A" other
+            let waiting = ready |> read (Ok (settings { consorsReady with TanNeeded = true }))
+            Expect.equal (shown waiting) [ TodoConsorsTan ] "TAN nötig"
+            Expect.equal (shown (waiting |> read (Error "weg"))) [ TodoConsorsTan ] "Lesefehler: Stand bleibt"
+            Expect.equal (shown (waiting |> read (Ok (settings consorsReady)))) [] "angemeldet"
+
         testCase "Ohne Monat entfallen 2, 3 und 6, der Rest steht" <| fun () ->
             Expect.equal (targetsOf (todos { inputs with Month = None; NeedsReview = 1; Questions = asking romanUser lenaUser 1 })) [ TodoReview; TodoQuestions lenaUser.Id ] "1 und 4"
 
@@ -281,6 +328,9 @@ let todoTests =
                   TodoApplyTargets, MarkAttention, "Anwenden"
                   // banking-import-kqj13: der Knopf nennt das Ziel statt nur „Öffnen“.
                   TodoIngBlocked WrongPassword, MarkAttention, "Karte ING öffnen"
+                  TodoConsorsBlocked WrongPassword, MarkAttention, "Karte Consors öffnen"
+                  // Derselbe Knopf wie im Sheet „Abrufen“ (banking-import-nqgt0).
+                  TodoConsorsTan, MarkAttention, "TAN eingeben"
                   TodoMyQuestions, MarkQuestion, "Ansehen"
                   TodoQuestions lenaUser.Id, MarkQuestion, "Öffnen"
                   TodoDistribute, MarkAttention, "Öffnen" ] do
@@ -465,6 +515,12 @@ let todoStateTests =
                 (lastImportByBank [ session 30.0 SyncSessionStatus.Completed [ ran ImportBank.Comdirect ] ] |> List.map fst)
                 [ ImportBank.Comdirect ]
                 "nur eine Bank bekannt: nur sie"
+            // banking-import-nqgt0: Consors bucht nichts, die Zeile „Import: …“ und Eintrag 1 nennen es nicht.
+            Expect.equal
+                (lastImportByBank [ session 5.0 SyncSessionStatus.Completed [ ran ImportBank.Consors ]; session 60.0 SyncSessionStatus.Completed [ ran ImportBank.Ing ] ] |> List.map fst)
+                [ ImportBank.Ing ]
+                "ohne Consors"
+            Expect.equal (lastImportAt [ session 5.0 SyncSessionStatus.Completed [ ran ImportBank.Consors ] ]) None "ein Lauf nur mit Consors ist kein Import"
             Expect.equal (lastImportAt []) None "ohne Sitzung"
             Expect.equal (importStandText now (now.AddSeconds -20.0)) "gerade eben" "Sekunden"
             Expect.equal (importStandText now (now.AddMinutes -5.0)) "vor 5 Min." "Minuten"
@@ -578,6 +634,23 @@ let todoTargetTests =
             Expect.contains (dispatched cmd) (State.NavigateTo Settings) "in die Einstellungen"
             let settings, _ = Components.Settings.State.update Components.Settings.Types.IngCardRevealed model.Settings
             Expect.isFalse settings.RevealIngCard "einmal gerollt"
+
+        // banking-import-nqgt0: „TAN eingeben“ und beide Einträge zu Consors gehen denselben Weg. Stehen die Einstellungen
+        // schon offen, liest die Seite die Sicht nach, damit das TAN-Feld dasteht.
+        testCase "Die Einträge zu Consors öffnen die Einstellungen an der Karte Consors, auf den Einstellungen liest die Karte nach" <| fun () ->
+            for target in [ TodoConsorsTan; TodoConsorsBlocked WrongPassword ] do
+                let model, cmd = State.update (State.OpenOverviewTodo target) (rootModel Overview)
+                Expect.isTrue model.Settings.RevealConsorsCard $"{target}: Karte Consors ins Bild"
+                Expect.isFalse model.Settings.RevealIngCard $"{target}: nicht die Karte ING"
+                Expect.equal (dispatched cmd) [ State.NavigateTo Settings ] $"{target}: in die Einstellungen"
+                let there, reread = State.update (State.OpenOverviewTodo target) (rootModel Settings)
+                Expect.isTrue there.Settings.RevealConsorsCard $"{target}: schon dort, ins Bild"
+                Expect.equal (dispatched reread) [ State.SettingsMsg Components.Settings.Types.RereadBankViews ] $"{target}: still nachlesen"
+
+        testCase "TAN eingeben im Sheet Abrufen schließt es und führt zur Karte Consors" <| fun () ->
+            let model, cmd = State.update (State.FetchMsg Components.Fetch.Types.TanEntryRequested) { rootModel Overview with Fetch = { Components.Fetch.Types.init with IsOpen = true } }
+            Expect.isFalse model.Fetch.IsOpen "zu"
+            Expect.equal (dispatched cmd) [ State.OpenOverviewTodo TodoConsorsTan ] "wie der Eintrag in Zu tun"
 
         testCase "Jetzt durchgehen im Sheet Abrufen führt ins Durchgehen" <| fun () ->
             let model, cmd = State.update (State.FetchMsg Components.Fetch.Types.ReviewRequested) (rootModel Overview)

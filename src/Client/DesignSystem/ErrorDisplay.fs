@@ -376,8 +376,11 @@ module ErrorDisplay =
     let attentionIconColor = Warning
 
     /// Hinweis in Gelb: braucht dich, kein Fehler (ADR 0087 Punkt 3), ohne Aktion.
-    let notice (message: string) =
+    let private noticeWith (testId: string option) (message: string) =
         Html.div [
+            match testId with
+            | Some id -> prop.custom ("data-testid", id)
+            | None -> ()
             prop.className attentionBoxClass
             prop.role "alert"
             prop.children [
@@ -388,6 +391,11 @@ module ErrorDisplay =
                 ]
             ]
         ]
+
+    let notice (message: string) = noticeWith None message
+
+    /// Wie `notice`, mit einer Testkennung (Hinweis über dem TAN-Feld der Karte Consors).
+    let noticeFor (testId: string) (message: string) = noticeWith (Some testId) message
 
     /// Fläche, Rand und Schrift von `attentionNote`.
     let private attentionNoteClass =

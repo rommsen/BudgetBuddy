@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 21:35 -- Task verified and completed: banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
+
+**Type:** Work / Task completion
+**Task:** banking-import-nqgt0 - "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt"
+**Summary:** Karte „Consors-Verbindung“ mit TAN-Eingabe und Depotwahl, gelbe Zeile „TAN nötig“ und „Bestand aktuell“ im Sheet „Abrufen“, Consors in „Zu tun“
+**Duration:** 1h38m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**README length:** ledger README now 698 lines (ADR-0041 trigger: ~600) — consider `modeling` CONSOLIDATE
+**Files changed:** 32
+**Tests added:** 63
+**ADRs written:** none
+
+---
+
+## 2026-12-31 21:32 -- Verification failed: banking-import-nqgt0 - Consors-Depot in BB abrufen
+
+**Type:** Work / Verification failure
+**Task:** banking-import-nqgt0 - Consors-Depot in BB abrufen
+**Iteration:** 1 of 3
+**Reasons:** README ledger (Z. 28, 289, 290) nennt nur die Karte ING als Weg zu „Depot einrichten“, Satz zu „Nichts abgerufen“ im Delta banking-import ungenau; Code ohne Befund
+**Iteration hint:** likely-fixable
+**Next:** der Conductor behebt die README-Texte selbst (CLAUDE.md, Nachbesserung nach Verifier-FAIL)
+
+---
+
 ## 2026-12-31 20:15 -- Batch started: [banking-import-nqgt0]
 
 **Type:** Work / Batch start

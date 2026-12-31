@@ -937,9 +937,16 @@ const ingView = (over = {}) => ({ HasUser: true, HasPin: true, Accounts: [], Log
 /// unterscheidbar, keins mit Konto im Kassenbuch (Skizze Wählen). Erfundene Ziffern.
 export const ING_DEPOT_OFFERS = ["1234", "5678", "9012"].map((Key) => ({ Key, Product: "Direkt-Depot", LedgerAccountName: null }));
 
+/// `ConsorsSettingsView`, wie der Server sie liefert (banking-import-nqgt0). Kennung und PIN nur als „gesetzt“.
+export const consorsView = (over = {}) => ({ HasUser: true, HasPin: true, Depot: null, LoginBlock: null, TanNeeded: false, SidecarConfigured: true, ...over });
+/// Das Depot der Consorsbank: die Bank nennt es nur „Depot“. Erfundene Ziffern.
+export const CONSORS_DEPOT_OFFER = { Key: "4321", Product: "Depot", LedgerAccountName: null };
+const NO_CONSORS = consorsView({ HasUser: false, HasPin: false, SidecarConfigured: false });
+
 /// Comdirect eingerichtet wie `mockSettings`, dazu die ING mit `ing`, Konten mit langen Namen und großen Salden,
 /// der Verbindungstest mit Girokonto, Extra-Konto und drei Depots (getrennt von den Konten, banking-import-h6qw5).
-export const mockSettingsIng = (ing) => async (page) => {
+/// `consors`: die Karte Consors, ihre Anmeldung gelingt mit und ohne TAN und liefert ein Depot.
+export const mockSettingsIng = (ing, consors = NO_CONSORS) => async (page) => {
   await mockSettings(page);
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
@@ -947,9 +954,13 @@ export const mockSettingsIng = (ing) => async (page) => {
       DefaultAccountId: null, QuickAddAccountId: null,
       Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
       Ing: ing,
-      Consors: { HasUser: false, HasPin: false, Depot: null, LoginBlock: null, TanNeeded: false, SidecarConfigured: false },
+      Consors: consors,
     })
   );
+  for (const call of ["testConsorsConnection", "connectConsorsWithTan"]) {
+    await page.route(`**/api/SettingsApi/${call}`, (r) => json(r, { Ok: { ConsorsConnected: [[CONSORS_DEPOT_OFFER], "HoldingsNotAsked"] } }));
+  }
+  await page.route("**/api/SettingsApi/saveConsorsDepot", (r) => json(r, { Ok: null }));
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
     json(r, {
       Ok: [
@@ -975,6 +986,7 @@ export const mockSettingsIng = (ing) => async (page) => {
   );
 };
 export const ingCard = (page) => page.locator('[data-testid="settings-ing-card"]');
+export const consorsCard = (page) => page.locator('[data-testid="settings-consors-card"]');
 export const openIngCard = async (page) => {
   await openSettings(page);
   await ingCard(page).getByRole("heading", { name: "ING-Verbindung" }).waitFor();
@@ -2696,14 +2708,19 @@ export const STATES = [
     name: "einstellungen-ing-bearbeiten",
     route: "/settings",
     widths: [HANDY_WIDTH, 1280],
-    mock: mockSettingsIng(ingView()),
+    // banking-import-nqgt0, erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES`): darunter die Karte Consors mit
+    // offener Depotwahl (Häkchen, Feld „Name im Kassenbuch“, „Depot speichern“).
+    mock: mockSettingsIng(ingView(), consorsView()),
     open: async (page) => {
       await openIngCard(page);
       await ingCard(page).getByRole("button", { name: "Bearbeiten" }).click();
       await ingCard(page).locator('[data-testid="settings-ing-form"]').waitFor();
+      await consorsCard(page).getByRole("button", { name: "Verbindung testen" }).click();
+      await consorsCard(page).locator("#consors-depot-name-4321").waitFor();
+      await ingCard(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
     },
     primary: (page) => ingCard(page).getByRole("button", { name: "Zugangsdaten speichern" }),
-    oneRow: (page) => page.locator("[data-form-pair] > *"),
+    oneRow: (page) => ingCard(page).locator("[data-form-pair] > *"),
     keyboard: {
       focus: (page) => ingCard(page).locator("#ing-pin"),
       reach: (page) => ingCard(page).locator("#ing-pin"),
@@ -2736,18 +2753,22 @@ export const STATES = [
   // Bug, gefunden mit diesem Zustand (Fix in banking-import-h6qw5): der Platzhalter von `SearchableSelect` stand in
   // `text-muted/70` und hatte auf der Karte nur 3,16:1 (Invariante 10); seitdem `text-muted` wie
   // `.input-field::placeholder`.
+  // banking-import-nqgt0: darunter die Karte Consors mit „TAN nötig“, Hinweis und getippter TAN; „Bearbeiten“ und „Mit TAN
+  // anmelden“ stehen in einer Zeile.
   {
     name: "einstellungen-ing-fehler",
     route: "/settings",
     widths: [HANDY_WIDTH, 1280],
     mock: async (page) => {
-      await mockSettingsIng(ingView())(page);
+      await mockSettingsIng(ingView(), consorsView({ TanNeeded: true }))(page);
       await page.route("**/api/SettingsApi/saveIngImportAccounts", (r) =>
         json(r, { Error: { IngSettingsInvalid: ["Depot …1234: Kein Name für das Depot angegeben."] } })
       );
     },
+    oneRow: (page) => consorsCard(page).locator("[data-form-pair] > *"),
     open: async (page) => {
       await openIngCard(page);
+      await consorsCard(page).getByTestId("settings-consors-tan-input").fill("123456789");
       await ingCard(page).getByRole("button", { name: "Verbindung testen" }).click();
       const firstDepot = ingCard(page).locator('[data-testid="settings-ing-depot-draft"]').first();
       await firstDepot.locator('input[type="checkbox"]').check();
@@ -2880,6 +2901,7 @@ export const STATES = [
     ],
   },
   // budgeting-q8m4z: Zu verteilen im Minus steht als erster Eintrag in „Zu tun“ mit dem Knopf „Ausgleichen“.
+  // banking-import-nqgt0: dazu „Consors braucht eine TAN“ als Zeile, deren Text umbricht statt zu kürzen.
   {
     name: "uebersicht-zu-tun-minus",
     route: "/",
@@ -2890,9 +2912,17 @@ export const STATES = [
         const [key] = JSON.parse(r.request().postData() ?? "[]");
         return json(r, { Ok: budgetMonth(key) });
       });
+      await page.route("**/api/SettingsApi/getSettings", (r) =>
+        json(r, {
+          Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null,
+          Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
+          Ing: null, Consors: consorsView({ TanNeeded: true }),
+        })
+      );
     },
     open: async (page) => {
       await page.locator('[data-testid="overview-todo-first"]').filter({ hasText: "Zu verteilen ist im Minus" }).waitFor();
+      await page.getByTestId("overview-todo").filter({ hasText: "Consors braucht eine TAN" }).waitFor();
     },
   },
   // ledger-v6s7c: das Durchgehen. Karte mit langem Payee und großem Betrag, Karte mit Bestell-Link, Vorschlägen und
@@ -3193,13 +3223,25 @@ export const STATES = [
   },
   // banking-import-d0fey: das Sheet „Abrufen“ (Prototyp Version 17, Sheet `import`) am Handy als Sheet, am PC als
   // Dialog über der Übersicht. „Ich habe bestätigt“ und „Jetzt durchgehen“ sind ohne Scrollen erreichbar.
+  // banking-import-nqgt0, erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES`): bei 390 px geht er nach „Ich habe
+  // bestätigt“ weiter zum Ergebnis mit drei Banken, langem Satz und der gelben Zeile „TAN nötig“ samt Knopf „TAN eingeben“.
   {
     name: "abrufen-tan",
     route: "/",
-    widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: mockFetch({ TanRequired: syncSession("AwaitingTan") }),
-    open: openFetch("fetch-tan"),
-    primary: (page) => fetchLayer(page).getByRole("button", { name: "Ich habe bestätigt" }),
+    widths: [390, HANDY_WIDTH, PC_WIDTH],
+    mock: async (page) => {
+      await mockFetch({ TanRequired: syncSession("AwaitingTan") })(page);
+      const done = syncSession("Completed", FETCH_RESULT);
+      const Banks = done.Banks.map((bank) => (bank.Bank === "Consors" ? { ...bank, Outcome: { BankSkipped: "TanNeeded" } } : bank));
+      await page.route("**/api/SyncApi/confirmTan", (r) => json(r, { Ok: { ...done, Banks } }));
+    },
+    open: async (page, { width }) => {
+      await openFetch("fetch-tan")(page);
+      if (width !== 390) return;
+      await fetchLayer(page).getByRole("button", { name: "Ich habe bestätigt" }).click();
+      await fetchLayer(page).getByRole("button", { name: "TAN eingeben" }).waitFor();
+    },
+    primary: (page) => fetchLayer(page).getByRole("button", { name: /^(Ich habe bestätigt|Jetzt durchgehen)$/ }),
   },
   // design-system-ytgnc (ADR 0098): der Abschnitt „Rückmeldung“ auf /styleguide mit den echten Bausteinen aus
   // `Feedback`. Die Aktion einer Meldung bricht um (lange Aktion), der Name steht auf einer Zeile mit „…“ und

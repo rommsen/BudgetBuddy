@@ -42,6 +42,7 @@ let init () : Model * Cmd<Msg> =
     let model = {
         Settings = NotAsked
         RevealIngCard = false
+        RevealConsorsCard = false
         ComdirectClientIdInput = ""
         ComdirectClientSecretInput = ""
         ComdirectUsernameInput = ""
@@ -69,6 +70,14 @@ let init () : Model * Cmd<Msg> =
         IngDepotPick = []
         IngFaults = []
         IngYnabAccounts = NotAsked
+        ConsorsUserIdInput = ""
+        ConsorsPinInput = ""
+        ConsorsTanInput = ""
+        ConsorsCall = None
+        ConsorsPick = None
+        ConsorsFaults = []
+        BankViewsRead = 0
+        BankViewsOutdated = false
         EditingSection = None
         Persons = Persons.init
         Users = Users.initFor (DeviceUser.read ())
@@ -96,7 +105,7 @@ type SettingsPorts = {
     SaveComdirectCredentials: ComdirectSettings -> Async<SettingsResult<unit>>
     SaveSyncSettings: SyncSettings -> Async<SettingsResult<unit>>
     DisconnectBank: unit -> Async<Result<unit, SyncError>>
-    /// Die Einstellungen still neu lesen (Karte ING).
+    /// Die Einstellungen lesen: beim Laden der Seite und still für die Karten ING und Consors.
     GetSettings: unit -> Async<AppSettingsView>
     /// Die Konten des Budgets (Karte ING und Karte „Konten“).
     GetBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
@@ -104,6 +113,12 @@ type SettingsPorts = {
     SaveIngCredentials: IngCredentials -> Async<SettingsResult<unit>>
     TestIngConnection: unit -> Async<SettingsResult<IngConnectionTest>>
     SaveIngImportAccounts: IngImportSelection -> Async<SettingsResult<unit>>
+    /// Karte Consors: „Zugangsdaten speichern“, „Verbindung testen“, „Mit TAN anmelden“ und „Depot speichern“
+    /// (banking-import-nqgt0).
+    SaveConsorsCredentials: ConsorsCredentials -> Async<SettingsResult<unit>>
+    TestConsorsConnection: unit -> Async<SettingsResult<ConsorsConnection>>
+    ConnectConsorsWithTan: string -> Async<SettingsResult<ConsorsConnection>>
+    SaveConsorsDepot: DepotChoice option -> Async<SettingsResult<unit>>
     /// Karte „Personen“ (factsheets-pqk6h): Lesen, Anlegen, Umbenennen, Löschen und Fokus.
     Persons: Persons.PersonsPorts
     /// Nutzer (infrastructure-hndrc): Lesen, Anlegen, Umbenennen, Merken und Fokus.
@@ -118,11 +133,15 @@ let livePorts : SettingsPorts = {
     SaveComdirectCredentials = fun credentials -> async { return! Api.settings.saveComdirectCredentials credentials }
     SaveSyncSettings = fun settings -> async { return! Api.settings.saveSyncSettings settings }
     DisconnectBank = fun () -> async { return! Api.sync.disconnectBank () }
-    GetSettings = fun () -> async { return! Retry.reading (fun () -> Api.settings.getSettings ()) () }
+    GetSettings = fun () -> async { return! Retry.reading Api.settings.getSettings () }
     GetBudgetAccounts = fun () -> async { return! Retry.reading (fun () -> Api.ledger.getBudgetAccounts ()) () }
     SaveIngCredentials = fun credentials -> async { return! Api.settings.saveIngCredentials credentials }
     TestIngConnection = fun () -> async { return! Api.settings.testIngConnection () }
     SaveIngImportAccounts = fun choices -> async { return! Api.settings.saveIngImportAccounts choices }
+    SaveConsorsCredentials = fun credentials -> async { return! Api.settings.saveConsorsCredentials credentials }
+    TestConsorsConnection = fun () -> async { return! Api.settings.testConsorsConnection () }
+    ConnectConsorsWithTan = fun tan -> async { return! Api.settings.connectConsorsWithTan tan }
+    SaveConsorsDepot = fun choice -> async { return! Api.settings.saveConsorsDepot choice }
     Persons = Persons.livePorts
     Users = Users.livePorts
     Notifications = Notifications.livePorts
@@ -196,9 +215,9 @@ let private startAutoFetchSave (ports: SettingsPorts) (model: Model) : Model * C
 // Karte ING (banking-import-n4z2a)
 // ============================================
 
-/// Ein Fehler der Karte ING als Satz ohne Vorsatz: die Sätze des Servers sind schon vollständig (Notes der Task: ohne
-/// „Nicht gespeichert:“ und ohne „Verschlüsselung gescheitert:“ vor dem fehlenden Schlüssel).
-let private ingErrorText (error: SettingsError) : string =
+/// Ein Fehler der Karten ING und Consors als Satz ohne Vorsatz: die Sätze des Servers sind schon vollständig (Notes der
+/// Task: ohne „Nicht gespeichert:“ und ohne „Verschlüsselung gescheitert:“ vor dem fehlenden Schlüssel).
+let private bankErrorText (error: SettingsError) : string =
     match error with
     | SettingsError.EncryptionFailed msg -> msg
     | SettingsError.DatabaseError (_, msg) -> msg
@@ -215,12 +234,17 @@ let ingCredentialFaultPlace (message: string) : IngFaultPlace =
 let ingCredentialFaults (error: SettingsError) : (IngFaultPlace * string) list =
     match error with
     | SettingsError.IngSettingsInvalid messages -> messages |> List.map (fun m -> ingCredentialFaultPlace m, m)
-    | other -> [ IngCredentialsForm, ingErrorText other ]
+    | other -> [ IngCredentialsForm, bankErrorText other ]
 
 /// Großer Anfang für einen Satz, der nach „Konto 1: “ klein beginnt.
 let private sentence (text: string) : string =
     if String.IsNullOrEmpty text then text
     else string (Char.ToUpperInvariant text[0]) + text.Substring 1
+
+/// Nennt die Meldung das Depot mit diesem Schlüssel („Depot …1234: …“), ihr Rest als eigener Satz.
+let private depotFaultText (key: string) (message: string) : string option =
+    let prefix = depotErrorPrefix key
+    if message.StartsWith prefix then Some (sentence (message.Substring prefix.Length)) else None
 
 /// Die Fehler eines abgelehnten „Konten speichern“: „Konto <n>: …“ steht im Block des n-ten gesendeten Kontos, „Depot
 /// …1234: …“ im Block dieses Depots am Feld „Name im Kassenbuch“, je als eigener Satz; alles andere über „Konten
@@ -237,15 +261,13 @@ let ingAccountFaults (sent: IngImportSelection) (error: SettingsError) : (IngFau
         let atDepot () =
             sent.ImportDepots
             |> List.tryPick (fun choice ->
-                let prefix = depotErrorPrefix choice.ChoiceKey
-                if message.StartsWith prefix then Some (IngDepotChoice choice.ChoiceKey, sentence (message.Substring prefix.Length))
-                else None)
+                depotFaultText choice.ChoiceKey message |> Option.map (fun text -> IngDepotChoice choice.ChoiceKey, text))
         atAccount
         |> Option.orElseWith atDepot
         |> Option.defaultValue (IngAccountsForm, message)
     match error with
     | SettingsError.IngSettingsInvalid messages -> messages |> List.map place
-    | other -> [ IngAccountsForm, ingErrorText other ]
+    | other -> [ IngAccountsForm, bankErrorText other ]
 
 /// Die ING-Sicht im geladenen Stand ändern; ohne geladenen Stand bleibt alles.
 let private withIngView (change: IngSettingsView -> IngSettingsView) (model: Model) : Model =
@@ -256,15 +278,17 @@ let private withIngView (change: IngSettingsView -> IngSettingsView) (model: Mod
         | None -> model
     | _ -> model
 
-/// Die ING-Einstellungen neu lesen, ohne dass es als Aktion zählt (die Rückmeldung bleibt). `GetSettings` liest mit
-/// `Retry.reading`.
-let private reloadIngCmd (ports: SettingsPorts) : Cmd<Msg> =
+/// Beginnt ein stilles Lesen der Sicht von ING und Consors, ohne dass es als Aktion zählt (die Rückmeldung bleibt). Ein
+/// früheres ist damit überholt. `GetSettings` liest mit `Retry.reading`.
+let private rereadBankViews (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> =
+    let read = model.BankViewsRead + 1
     let pending = ports.GetSettings ()
+    { model with BankViewsRead = read; BankViewsOutdated = false },
     Cmd.OfAsync.either
         (fun () -> pending)
         ()
-        (Ok >> IngSettingsReloaded)
-        (fun ex -> Error (Retry.failureText ex) |> IngSettingsReloaded)
+        (fun settings -> BankViewsReloaded (read, Ok settings))
+        (fun ex -> BankViewsReloaded (read, Error (Retry.failureText ex)))
 
 /// Ist das Feld noch so, wie es gesendet wurde, wird es geleert; Getipptes nach dem Senden bleibt.
 let private clearIfSent (sent: string) (current: string) : string =
@@ -297,7 +321,7 @@ let private changeDraft (iban: string) (change: IngAccountDraft -> IngAccountDra
     | None -> model
 
 /// Ein Depot im Block „Depots“ ändern.
-let private changeDepot (key: string) (change: IngDepotDraft -> IngDepotDraft) (model: Model) : Model =
+let private changeDepot (key: string) (change: DepotDraft -> DepotDraft) (model: Model) : Model =
     { model with IngDepotPick = model.IngDepotPick |> List.map (fun d -> if d.Key = key then change d else d) }
 
 /// Die Nachrichten der Karte ING. Ein Aufruf zur Zeit (`IngCall`): Speichern, Verbindungstest und „Konten speichern“
@@ -331,22 +355,15 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
                 IngFaults = []
                 EditingSection =
                     (if model.EditingSection = Some IngSection && not typedLeft then None else model.EditingSection)
-                Feedback = Some (IngLine, SettingsNote.Done ingCredentialsSavedText) }
+                Feedback = Some (IngLine, SettingsNote.Done bankCredentialsSavedText) }
             |> withIngView (fun ing ->
                 { ing with HasUser = true; HasPin = true; LoginBlock = (if pinEntered then None else ing.LoginBlock) })
-        saved, reloadIngCmd ports
+        rereadBankViews ports saved
 
     | IngCredentialsSaved (_, Error (SaveFailure.Refused error)) ->
         { model with IngCall = None; IngFaults = ingCredentialFaults error }, Cmd.none
 
     | IngCredentialsSaved (_, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing model, Cmd.none
-
-    | IngSettingsReloaded (Ok settings) ->
-        (match model.Settings with
-         | Success current -> { model with Settings = Success { current with Ing = settings.Ing } }
-         | _ -> model),
-        Cmd.none
-    | IngSettingsReloaded (Error _) -> model, Cmd.none
 
     | TestIngConnection when ingTestLocked model || model.EditingSection = Some IngSection -> model, Cmd.none
     | TestIngConnection ->
@@ -381,8 +398,8 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
     // damit eine Sperre aus diesem Versuch sichtbar wird, und testet nicht von selbst noch einmal (README,
     // **Verbindungstest ING**).
     | IngTestAnswerLost _ ->
-        { model with IngCall = None; Feedback = Some (IngTestBlock, SettingsNote.Uncertain ingTestAnswerLostText) },
-        reloadIngCmd ports
+        { model with IngCall = None; Feedback = Some (IngTestBlock, SettingsNote.Uncertain ingTestAnswerLostText) }
+        |> rereadBankViews ports
 
     | IngYnabAccountsLoaded (Ok accounts) -> { model with IngYnabAccounts = Success accounts }, Cmd.none
     | IngYnabAccountsLoaded (Error reason) -> { model with IngYnabAccounts = Failure reason }, Cmd.none
@@ -414,7 +431,7 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
     // Konten und Depots aus der Nachricht, nicht aus `IngPick`: die Liste kann inzwischen zu sein.
     | IngAccountsSaved (drafts, depots, sent, Ok ()) ->
         let accounts = ingImportAccountsOf drafts sent.ImportAccounts
-        let chosenDepots = ingChosenDepotsOf depots sent.ImportDepots
+        let chosenDepots = chosenDepotsOf depots sent.ImportDepots
         { model with
             IngCall = None
             IngPick = None
@@ -431,6 +448,199 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
 
     | _ -> model, Cmd.none
 
+// ============================================
+// Karte Consors (banking-import-nqgt0)
+// ============================================
+
+/// Die Fehler eines abgelehnten „Zugangsdaten speichern“ der Karte Consors: Kennung und PIN am Feld, alles andere über dem
+/// Knopf.
+let private consorsCredentialFaults (error: SettingsError) : (ConsorsFaultPlace * string) list =
+    let place (message: string) =
+        if message = consorsUserIdMissingText || message = consorsUserIdInvalidText then ConsorsUserIdField
+        elif message.StartsWith fintsPinErrorPrefix then ConsorsPinField
+        else ConsorsCredentialsForm
+    match error with
+    | SettingsError.ConsorsSettingsInvalid messages -> messages |> List.map (fun m -> place m, m)
+    | other -> [ ConsorsCredentialsForm, bankErrorText other ]
+
+/// Die Fehler eines abgelehnten „Depot speichern“: am Depot, das der Satz nennt, sonst über dem Knopf.
+let private consorsDepotFaults (sent: DepotChoice option) (error: SettingsError) : (ConsorsFaultPlace * string) list =
+    let place (message: string) =
+        sent
+        |> Option.bind (fun choice ->
+            depotFaultText choice.ChoiceKey message |> Option.map (fun text -> ConsorsDepotChoice choice.ChoiceKey, text))
+        |> Option.defaultValue (ConsorsDepotForm, message)
+    match error with
+    | SettingsError.ConsorsSettingsInvalid messages -> messages |> List.map place
+    | other -> [ ConsorsDepotForm, bankErrorText other ]
+
+/// Eine TAN bleibt nur stehen, solange ihr Feld dasteht: verlangt die Bank keine mehr, fällt die getippte weg.
+let private dropClosedTan (model: Model) : Model =
+    match consorsSettingsView model |> Option.map consorsStatus with
+    | Some ConsorsTanOpen -> model
+    | _ -> { model with ConsorsTanInput = "" }
+
+/// Die Consors-Sicht im geladenen Stand ändern; ohne geladenen Stand bleibt alles.
+let private withConsorsView (change: ConsorsSettingsView -> ConsorsSettingsView) (model: Model) : Model =
+    match model.Settings with
+    | Success ({ Consors = Some consors } as settings) ->
+        { model with Settings = Success { settings with Consors = Some (change consors) } } |> dropClosedTan
+    | _ -> model
+
+/// Was der Server nach einer Antwort der Bank führt: höchstens eines von Sperre und „TAN nötig“.
+let private withConsorsLogin (block: BankLoginBlock option) (tanNeeded: bool) (model: Model) : Model =
+    model |> withConsorsView (fun consors -> { consors with LoginBlock = block; TanNeeded = tanNeeded })
+
+/// Eine fehlende Antwort auf ein Speichern der Karte Consors: gelb am offenen Formular, Formular und Eingaben bleiben.
+/// Gespeichert sein kann es trotzdem, BB liest die Sicht nach.
+let private consorsSaveAnswerMissing (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> =
+    { model with ConsorsCall = None; Feedback = Some (FormField ConsorsSection, SettingsNote.Uncertain saveAnswerMissingText) }
+    |> rereadBankViews ports
+
+/// Die Antwort auf „Verbindung testen“ oder „Mit TAN anmelden“; `withTan` sagt, welches von beiden lief. `model` hat schon
+/// keinen Aufruf und keine TAN mehr. Was eine Antwort über Sperre und „TAN nötig“ nicht sicher sagt, liest BB nach.
+let private consorsAnswered
+    (ports: SettingsPorts)
+    (withTan: bool)
+    (answer: Result<ConsorsConnection, SettingsError>)
+    (model: Model)
+    : Model * Cmd<Msg> =
+    let failed (text: string) (model: Model) =
+        { model with Feedback = Some (ConsorsTestBlock, SettingsNote.Failed text) } |> rereadBankViews ports
+    match answer with
+    | Ok (ConsorsConnected (offers, HoldingsNotAsked)) ->
+        let ready = withConsorsLogin None false model
+        match consorsSettingsView ready with
+        | Some view when not offers.IsEmpty -> { ready with ConsorsPick = Some (consorsDepotDraftsOf view.Depot offers) }, Cmd.none
+        // Ohne Depot nichts zu wählen. Lädt die Seite gerade, kennt BB das gespeicherte Depot nicht, und eine Wahl ohne sein
+        // Häkchen wählte es beim Speichern ab.
+        | _ -> { ready with Feedback = Some (ConsorsLine, SettingsNote.Done (consorsVerifiedText offers.Length)) }, Cmd.none
+    | Ok (ConsorsConnected (_, HoldingsRecorded)) ->
+        { withConsorsLogin None false model with Feedback = Some (ConsorsLine, SettingsNote.Done consorsHoldingsRecordedText) }
+        |> rereadBankViews ports
+    | Ok (ConsorsConnected (_, HoldingsFailed problem)) -> withConsorsLogin None false model |> failed problem
+    | Ok ConsorsTanNeeded ->
+        { withConsorsLogin None true model with
+            ConsorsFaults = (if withTan then [ ConsorsTanField, consorsTanStillNeededText ] else []) },
+        Cmd.none
+    | Ok ConsorsTanRejected ->
+        { withConsorsLogin None true model with ConsorsFaults = [ ConsorsTanField, consorsTanRejectedText ] }, Cmd.none
+    // Die Sperre ist ein Zustand der Karte (gelber Hinweis), keine Meldung (§7.13).
+    | Error (SettingsError.ConsorsLoginRejected block) -> withConsorsLogin (Some block) false model, Cmd.none
+    | Error (SettingsError.ConsorsSettingsInvalid messages) when withTan ->
+        { model with ConsorsFaults = messages |> List.map (fun m -> ConsorsTanField, m) }, Cmd.none
+    | Error error -> model |> failed (bankErrorText error)
+
+/// Die Nachrichten der Karte Consors, nach dem Vorbild der Karte ING. Ein Aufruf zur Zeit (`ConsorsCall`). Die TAN steht nur
+/// im Feld: sie geht mit genau einem Aufruf hinaus und ist nach jeder Antwort weg.
+let private consorsStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
+    match msg with
+    | UpdateConsorsUserIdInput value -> { model with ConsorsUserIdInput = value }, Cmd.none
+    | UpdateConsorsPinInput value -> { model with ConsorsPinInput = value }, Cmd.none
+    // Das Feld ist währenddessen schreibgeschützt: die Antwort leert es.
+    | UpdateConsorsTanInput _ when model.ConsorsCall.IsSome -> model, Cmd.none
+    | UpdateConsorsTanInput value -> { model with ConsorsTanInput = value }, Cmd.none
+
+    | SaveConsorsCredentials when model.ConsorsCall.IsSome -> model, Cmd.none
+    | SaveConsorsCredentials ->
+        let credentials : ConsorsCredentials = { UserId = model.ConsorsUserIdInput; Pin = model.ConsorsPinInput }
+        { model with ConsorsCall = Some ConsorsSavingCredentials },
+        saveCmd (ports.SaveConsorsCredentials credentials) (fun result -> ConsorsCredentialsSaved (credentials, result))
+
+    // Wie `IngCredentialsSaved`: eine neue PIN hebt Sperre und „TAN nötig“ auf, ob eine neue Kennung es tut, weiß nur der
+    // Server. Mit Getipptem bleibt das Formular offen.
+    | ConsorsCredentialsSaved (sent, Ok ()) ->
+        let pinEntered = not (String.IsNullOrWhiteSpace sent.Pin)
+        let userIdLeft = clearIfSent sent.UserId model.ConsorsUserIdInput
+        let pinLeft = clearIfSent sent.Pin model.ConsorsPinInput
+        let typedLeft = userIdLeft <> "" || pinLeft <> ""
+        { model with
+            ConsorsCall = None
+            ConsorsUserIdInput = userIdLeft
+            ConsorsPinInput = pinLeft
+            ConsorsFaults = []
+            EditingSection =
+                (if model.EditingSection = Some ConsorsSection && not typedLeft then None else model.EditingSection)
+            Feedback = Some (ConsorsLine, SettingsNote.Done bankCredentialsSavedText) }
+        |> withConsorsView (fun consors ->
+            { consors with
+                HasUser = true
+                HasPin = true
+                LoginBlock = (if pinEntered then None else consors.LoginBlock)
+                TanNeeded = consors.TanNeeded && not pinEntered })
+        |> rereadBankViews ports
+
+    | ConsorsCredentialsSaved (_, Error (SaveFailure.Refused error)) ->
+        { model with ConsorsCall = None; ConsorsFaults = consorsCredentialFaults error }, Cmd.none
+    | ConsorsCredentialsSaved (_, Error (SaveFailure.AnswerMissing _)) -> consorsSaveAnswerMissing ports model
+
+    | TestConsorsConnection when consorsTestLocked model || model.EditingSection = Some ConsorsSection -> model, Cmd.none
+    | TestConsorsConnection ->
+        let pending = ports.TestConsorsConnection ()
+        { model with ConsorsCall = Some ConsorsTesting; ConsorsPick = None },
+        Cmd.OfAsync.either (fun () -> pending) () ConsorsConnectionAnswered (fun ex -> ConsorsConnectionAnswerLost (Retry.failureText ex))
+
+    // Ohne Feld gibt es keine Eingabe: verschwindet es, fällt die TAN weg (`dropClosedTan`, `StartEditing`).
+    | ConnectConsorsWithTan when consorsTanLocked model -> model, Cmd.none
+    | ConnectConsorsWithTan ->
+        let pending = ports.ConnectConsorsWithTan model.ConsorsTanInput
+        { model with ConsorsCall = Some ConsorsSendingTan },
+        Cmd.OfAsync.either (fun () -> pending) () ConsorsConnectionAnswered (fun ex -> ConsorsConnectionAnswerLost (Retry.failureText ex))
+
+    | ConsorsConnectionAnswered answer ->
+        consorsAnswered ports (model.ConsorsCall = Some ConsorsSendingTan) answer { model with ConsorsCall = None; ConsorsTanInput = "" }
+
+    | ConsorsConnectionAnswerLost _ ->
+        let text = if model.ConsorsCall = Some ConsorsSendingTan then consorsTanAnswerLostText else consorsTestAnswerLostText
+        { model with
+            ConsorsCall = None
+            ConsorsTanInput = ""
+            Feedback = Some (ConsorsTestBlock, SettingsNote.Uncertain text) }
+        |> rereadBankViews ports
+
+    | ToggleConsorsDepot key -> { model with ConsorsPick = model.ConsorsPick |> Option.map (toggleConsorsDepot key) }, Cmd.none
+    | SetConsorsDepotName (key, name) ->
+        let rename (draft: DepotDraft) = if draft.Key = key then { draft with Name = name } else draft
+        { model with ConsorsPick = model.ConsorsPick |> Option.map (List.map rename) }, Cmd.none
+
+    | SaveConsorsDepot when model.ConsorsCall.IsSome -> model, Cmd.none
+    | SaveConsorsDepot ->
+        match model.ConsorsPick with
+        | None -> model, Cmd.none
+        | Some drafts ->
+            let choice = consorsChoiceOf drafts
+            { model with ConsorsCall = Some ConsorsSavingDepot },
+            saveCmd (ports.SaveConsorsDepot choice) (fun result -> ConsorsDepotSaved (drafts, choice, result))
+
+    // Das Depot aus der Nachricht, nicht aus `ConsorsPick`: die Wahl kann inzwischen zu sein.
+    | ConsorsDepotSaved (drafts, choice, Ok ()) ->
+        { model with
+            ConsorsCall = None
+            ConsorsPick = None
+            ConsorsFaults = []
+            Feedback = Some (ConsorsLine, SettingsNote.Done (consorsDepotSavedText choice)) }
+        |> withConsorsView (fun consors -> { consors with Depot = chosenDepotsOf drafts (Option.toList choice) |> List.tryHead }),
+        Cmd.none
+    | ConsorsDepotSaved (_, choice, Error (SaveFailure.Refused error)) ->
+        { model with ConsorsCall = None; ConsorsFaults = consorsDepotFaults choice error }, Cmd.none
+    | ConsorsDepotSaved (_, _, Error (SaveFailure.AnswerMissing _)) -> consorsSaveAnswerMissing ports model
+
+    | _ -> model, Cmd.none
+
+/// Endet mit dieser Nachricht ein Aufruf der Karte ING oder Consors? Ein Lesen, das vorher begann, kann den Stand von davor
+/// tragen (`BankViewsOutdated`).
+let private endsBankCall (msg: Msg) : bool =
+    match msg with
+    | IngCredentialsSaved _
+    | IngConnectionTested _
+    | IngTestAnswerLost _
+    | IngAccountsSaved _
+    | ConsorsCredentialsSaved _
+    | ConsorsConnectionAnswered _
+    | ConsorsConnectionAnswerLost _
+    | ConsorsDepotSaved _ -> true
+    | _ -> false
+
 /// Eine gespeicherte Wahl von Import- oder Quick-Add-Konto im geladenen Stand nachziehen, damit die Karte „Konten“ den
 /// neuen Stand zeigt.
 let private withAccountChoice
@@ -445,17 +655,45 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     match msg with
     | LoadSettings
     | RereadSettings ->
+        let pending = ports.GetSettings ()
         let cmd =
             Cmd.OfAsync.either
-                (Retry.reading Api.settings.getSettings)
+                (fun () -> pending)
                 ()
                 (Ok >> SettingsLoaded)
                 (fun ex -> Error (Retry.failureText ex) |> SettingsLoaded)
-        { model with Settings = Loading }, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ]
+        // Ein stilles Lesen von vorher ist damit überholt.
+        { model with Settings = Loading; BankViewsRead = model.BankViewsRead + 1; BankViewsOutdated = false },
+        Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ]
 
     | RevealIngCardRequested -> { model with RevealIngCard = true }, Cmd.none
 
     | IngCardRevealed -> { model with RevealIngCard = false }, Cmd.none
+
+    // Ein Formular oder eine Depotwahl ohne Eingabe weicht dem TAN-Feld, eine offene Eingabe bleibt stehen.
+    | RevealConsorsCardRequested when model.ConsorsCall.IsSome || consorsInputOpen model ->
+        { model with RevealConsorsCard = true }, Cmd.none
+    | RevealConsorsCardRequested ->
+        { model with
+            RevealConsorsCard = true
+            ConsorsPick = None
+            EditingSection = (if model.EditingSection = Some ConsorsSection then None else model.EditingSection) },
+        Cmd.none
+
+    | ConsorsCardRevealed -> { model with RevealConsorsCard = false }, Cmd.none
+
+    | RereadBankViews -> rereadBankViews ports model
+
+    | BankViewsReloaded (read, _) when read <> model.BankViewsRead -> model, Cmd.none
+    | BankViewsReloaded (_, Error _) -> model, Cmd.none
+    // Seit dem Beginn des Lesens endete ein Aufruf: das Gelesene kann älter sein als seine Antwort.
+    | BankViewsReloaded (_, Ok _) when model.BankViewsOutdated -> rereadBankViews ports model
+    | BankViewsReloaded (_, Ok settings) ->
+        match model.Settings with
+        | Success current ->
+            { model with Settings = Success { current with Ing = settings.Ing; Consors = settings.Consors } } |> dropClosedTan, Cmd.none
+        // Die Einstellungen laden gerade: ihre Antwort kann älter sein als diese.
+        | _ -> { model with BankViewsOutdated = true }, Cmd.none
 
     | SettingsLoaded (Ok settings) ->
         // Ein offenes Formular behält seine Eingabe: neu gelesen wird auch nach einer fehlenden Antwort auf
@@ -471,7 +709,13 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 AutoFetchIntervalInput = settings.Sync.AutoFetchIntervalMinutes
         }
         // Die Karte „Konten“ braucht die Konten für ihre Auswahl, die Zeile „nach <Konto>“ der Karte ING ihre Namen.
-        loadIngYnabAccounts ports updatedModel
+        let withAccounts, accountsCmd = loadIngYnabAccounts ports (dropClosedTan updatedModel)
+        // Endete währenddessen ein Aufruf der Karte ING oder Consors, kann das Geladene älter sein als seine Antwort.
+        if withAccounts.BankViewsOutdated then
+            let rereading, rereadCmd = rereadBankViews ports withAccounts
+            rereading, Cmd.batch [ accountsCmd; rereadCmd ]
+        else
+            withAccounts, accountsCmd
 
     | SettingsLoaded (Error err) ->
         // Kein Toast: die Seite zeigt „Einstellungen konnten nicht geladen werden“ mit „Erneut versuchen“.
@@ -777,8 +1021,11 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         Cmd.ofMsg LoadBankStatus
 
     // Edit mode toggling
-    // Läuft ein Aufruf der Karte ING, öffnet ihr Formular nicht: seine Antwort öffnete sonst die Kontenliste daneben.
+    // Läuft ein Aufruf der Karte ING, öffnet ihr Formular nicht: seine Antwort öffnete sonst die Kontenliste daneben. Bei
+    // Consors ebenso.
     | StartEditing IngSection when model.IngCall.IsSome ->
+        model, Cmd.none
+    | StartEditing ConsorsSection when model.ConsorsCall.IsSome ->
         model, Cmd.none
 
     | StartEditing section ->
@@ -789,7 +1036,11 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             ConfirmingBankDisconnect = false
             IngPick = None
             IngDepotPick = []
-            RevealIngCard = model.RevealIngCard || section = IngSection },
+            ConsorsPick = None
+            // Das Formular ersetzt das TAN-Feld; eine getippte TAN bliebe sonst unsichtbar im Modell.
+            ConsorsTanInput = (if section = ConsorsSection then "" else model.ConsorsTanInput)
+            RevealIngCard = model.RevealIngCard || section = IngSection
+            RevealConsorsCard = model.RevealConsorsCard || section = ConsorsSection },
         Cmd.none
 
     | CancelEditing ->
@@ -803,7 +1054,10 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             IngUserIdInput = ""
             IngPinInput = ""
             IngPick = None
-            IngDepotPick = [] },
+            IngDepotPick = []
+            ConsorsUserIdInput = ""
+            ConsorsPinInput = ""
+            ConsorsPick = None },
         Cmd.none
 
     | FlashEnded target when model.Flash = Some target ->
@@ -816,7 +1070,6 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | UpdateIngPinInput _
     | SaveIngCredentials
     | IngCredentialsSaved _
-    | IngSettingsReloaded _
     | TestIngConnection
     | IngConnectionTested _
     | IngTestAnswerLost _
@@ -831,6 +1084,21 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | IngAccountsSaved _ ->
         ingStep ports msg model
 
+    | UpdateConsorsUserIdInput _
+    | UpdateConsorsPinInput _
+    | UpdateConsorsTanInput _
+    | SaveConsorsCredentials
+    | ConsorsCredentialsSaved _
+    | TestConsorsConnection
+    | ConnectConsorsWithTan
+    | ConsorsConnectionAnswered _
+    | ConsorsConnectionAnswerLost _
+    | ToggleConsorsDepot _
+    | SetConsorsDepotName _
+    | SaveConsorsDepot
+    | ConsorsDepotSaved _ ->
+        consorsStep ports msg model
+
     | PersonsMsg personsMsg ->
         let persons, cmd = Persons.updateWith ports.Persons personsMsg model.Persons
         { model with Persons = persons }, Cmd.map PersonsMsg cmd
@@ -843,9 +1111,11 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         let notifications, cmd = Notifications.updateWith ports.Notifications notificationsMsg model.Notifications
         { model with Notifications = notifications }, Cmd.map NotificationsMsg cmd
 
-/// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
+/// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht. Das Ende eines Bankaufrufs macht ein
+/// laufendes Lesen alt, bevor die Nachricht selbst ein neues beginnt.
 let updateWith (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
-    let model = if isNextAction msg then { model with Feedback = None; IngFaults = [] } else model
+    let model = if isNextAction msg then { model with Feedback = None; IngFaults = []; ConsorsFaults = [] } else model
+    let model = if endsBankCall msg then { model with BankViewsOutdated = true } else model
     step ports msg model
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =

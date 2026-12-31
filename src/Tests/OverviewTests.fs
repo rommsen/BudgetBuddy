@@ -221,6 +221,20 @@ let transitionTests =
                     Expect.isFalse (List.contains loadBankStatus elsewhere) $"{label}: auf %A{page} nicht"
             Expect.isEmpty (dispatched (State.fetchExternalCmd (rootModel Overview) Components.Fetch.Types.BankStatusMayHaveChanged)) "offene TAN oder Abbruch anderswo: nichts"
 
+        // banking-import-nqgt0: ein Abruf kann „TAN nötig“ oder eine Sperre setzen. Die Karten ING und Consors zeigten auf den
+        // offenen Einstellungen den Stand von davor, „TAN eingeben“ führte zu einer Karte ohne TAN-Feld. Ebenso nach der
+        // Rückkehr in die App.
+        testCase "Auf den Einstellungen liest die Seite nach einem Abruf, bei offener TAN und bei der Rückkehr die Sicht von ING und Consors still nach" <| fun () ->
+            let reread = State.SettingsMsg Components.Settings.Types.RereadBankViews
+            let ways : (string * (Page -> State.Msg list)) list =
+                [ "Ergebnis", fun page -> dispatched (State.fetchExternalCmd (rootModel page) (Components.Fetch.Types.FetchFinished None))
+                  "offene TAN der Comdirect", fun page -> dispatched (State.fetchExternalCmd (rootModel page) Components.Fetch.Types.BankStatusMayHaveChanged)
+                  "Rückkehr in die App", fun page -> dispatched (State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) (rootModel page) |> snd) ]
+            for label, sent in ways do
+                Expect.equal (sent Settings |> List.filter ((=) reread)) [ reread ] $"{label}: genau einmal"
+                for page in [ Overview; Ledger; Budget ] do
+                    Expect.isFalse (List.contains reread (sent page)) $"{label}: auf %A{page} nicht"
+
         // Bis ledger-v6s7c führt „Jetzt durchgehen“ dorthin, wo heute Zu-tun-Eintrag 1 hinführt.
         testCase "Jetzt durchgehen öffnet das Kassenbuch über alle Konten mit genau dem Filter Zu prüfen" <| fun () ->
             let model, cmd = State.update (State.FetchMsg Components.Fetch.Types.ReviewRequested) { rootModel Overview with Fetch = { Components.Fetch.Types.init with IsOpen = true } }

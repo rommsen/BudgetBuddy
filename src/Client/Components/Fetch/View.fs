@@ -9,12 +9,14 @@ open Components.Fetch.Types
 
 let private title = "Abrufen"
 
-/// Eine Bankzeile als Zeile des DS-Ergebnisses.
-let private resultRow (line: BankLine) : Card.ResultRow =
+/// Eine Bankzeile als Zeile des DS-Ergebnisses. „TAN nötig“ trägt den Knopf zur Karte Consors, dem einzigen Ort für die
+/// Eingabe.
+let private resultRow (dispatch: Msg -> unit) (line: BankLine) : Card.ResultRow =
     { Label = line.Name
       Value = line.Status
       Tone = resultRowTone line.Tone
-      Note = line.Note }
+      Note = line.Note
+      Action = if line.Tone = BankLineTanNeeded then Some (tanEntryText, fun () -> dispatch TanEntryRequested) else None }
 
 /// Der Fuß des Sheets aus `sheetFooter`. Neben der Hauptaktion steht der zweite Knopf ohne Füllung (`Button.Outline`,
 /// §5), beide gleich breit; allein („Schließen“) nimmt er die volle Breite ein und bleibt `Secondary`.
@@ -73,7 +75,7 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
                   (counts.NewEntries > 0)
                   (resultTitle banks counts)
                   (resultSentence banks counts)
-                  (bankLines banks |> List.map resultRow) ]
+                  (bankLines banks |> List.map (resultRow dispatch)) ]
         | ErrorScreen message ->
             [ Html.div [
                   prop.custom ("data-testid", "fetch-error")

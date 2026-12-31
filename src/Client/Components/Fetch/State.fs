@@ -160,6 +160,31 @@ let private recoverFrom (ports: FetchPorts) (reason: string) (before: SyncSessio
     let reading, cmd = readSession ports { model with Phase = FetchRecovering recovery }
     reading, cmd, NoOp
 
+/// Ein Lauf endet mit einem Fehler. Kann er aus einem Lauf stammen, der alle Banken gefragt hat (`finishRun` auf dem Server),
+/// liest das Sheet die Sitzung, bevor es etwas zeigt: ob Consors eine TAN braucht, steht nur an ihren Banken. Ein interner
+/// Fehler oder eine verschwundene Sitzung steht sofort da. Der Lauf ist in beiden Fällen zu Ende, der Root lädt nach.
+let private runFailed (ports: FetchPorts) (error: SyncError) (before: SyncSessionId option) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    let message = syncErrorText error
+    match error with
+    | SyncError.ComdirectAuthFailed _
+    | SyncError.TransactionFetchFailed _
+    | SyncError.ImportTargetUnavailable _
+    | SyncError.LedgerBookingFailed _ ->
+        let reading, cmd = readSession ports { model with Phase = FetchReadingFailure (message, before) }
+        reading, cmd, FetchFinished None
+    | SyncError.SessionNotFound _
+    | SyncError.RunAborted _
+    | SyncError.InvalidSessionState _
+    | SyncError.DatabaseError _ -> failed message model, Cmd.none, FetchFinished None
+
+/// Die Sitzung nach einem Lauf ohne Erfolg: ist sie seine und braucht Consors eine TAN, zeigt das Sheet ihre Zeilen je Bank,
+/// sonst den Satz aus der Antwort.
+let private failureRead (message: string) (before: SyncSessionId option) (answer: Result<SyncSession option, string>) (model: Model) : Model =
+    match answer with
+    | Ok (Some ({ Status = Failed _ } as session)) when Some session.Id <> before && showsBanksAfterFailure session ->
+        surfaced { model with Session = Success (Some session); Phase = FetchIdle }
+    | _ -> failed message model
+
 /// Jedes Öffnen (`Opened`, `ResultShown`): wartet der Satz zur verschwundenen Sitzung, ist er jetzt gezeigt und das
 /// nächste „Abrufen“ liest wieder. Sonst blieb `FetchGoneUnseen` nach „Ansehen“ stehen, und „Abrufen“ zeigte den Satz
 /// ein zweites Mal, ohne zu lesen (Review zu banking-import-gjm4f).
@@ -191,6 +216,7 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         match model.Phase, answer with
         | FetchRecovering recovery, Ok session -> recover recovery session model
         | FetchRecovering recovery, Error reason -> recoveryReadFailed recovery reason model
+        | FetchReadingFailure (message, before), answer -> failureRead message before answer model, Cmd.none, NoOp
         // Das Lesen vor dem Start scheitert: es ging kein Start verloren.
         | _, Error reason -> failed (sessionReadFailedMessage reason) model, Cmd.none, NoOp
         | phase, Ok session ->
@@ -211,6 +237,7 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
             | _ -> { model with Phase = FetchIdle; Session = Success session }, Cmd.none, NoOp
 
     | SyncStarted answer ->
+        let before = match model.Phase with FetchStarting before -> before | _ -> None
         let model = { model with Phase = FetchIdle; SessionReadVersion = model.SessionReadVersion + 1 }
         match answer with
         | Ok (TanRequired session) ->
@@ -219,7 +246,7 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         | Ok (Fetched session) ->
             let model', external = settled session model
             model', Cmd.none, external
-        | Error err -> failed (syncErrorText err) model, Cmd.none, FetchFinished None
+        | Error err -> runFailed ports err before model
 
     | SyncStartInterrupted reason ->
         let before = match model.Phase with FetchStarting before -> before | _ -> None
@@ -249,7 +276,8 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         let model', external = settled session model
         model', Cmd.none, external
 
-    | TanConfirmed (Error err) -> failed (syncErrorText err) model, Cmd.none, FetchFinished None
+    // Die Bestätigung beendet dieselbe Sitzung: die gelesene ist das Ergebnis.
+    | TanConfirmed (Error err) -> runFailed ports err None model
 
     | TanConfirmInterrupted reason ->
         // Die Bestätigung beendet dieselbe Sitzung: jede gelesene Sitzung ist das Ergebnis. Wartet sie
@@ -271,6 +299,8 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
     | SyncCancelled (Error err) -> model, Cmd.none, ShowFeedback (FeedbackError, "Nicht abgebrochen", Some (syncErrorText err))
 
     | ReviewRequested -> { model with IsOpen = false }, Cmd.none, OpenReview
+
+    | TanEntryRequested -> { model with IsOpen = false }, Cmd.none, OpenConsorsCard
 
     // Das Ergebnis steht noch im Modell: das Sheet zeigt es, ohne zu lesen oder zu starten.
     | ResultShown -> opened model, Cmd.none, NoOp

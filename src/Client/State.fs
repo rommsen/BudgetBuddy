@@ -559,7 +559,10 @@ let isInputActive (model: Model) : bool =
         || not (Components.Ledger.Types.amountDraftMatches filters.AmountMax ledger.AmountMaxDraft)
         || ledger.BatchRunning.IsSome
     let rulesActive = model.Rules.Panel.IsSome
-    let settingsActive = model.Settings.EditingSection.IsSome
+    // Ein Formular, eine getippte TAN, die Depotwahl oder ein laufender Aufruf der Karte Consors (banking-import-nqgt0).
+    let settings = model.Settings
+    let settingsActive =
+        settings.EditingSection.IsSome || settings.ConsorsTanInput <> "" || settings.ConsorsPick.IsSome || settings.ConsorsCall.IsSome
     // Eine angefangene "Neue Buchung" (ledger-ea70s, vorher der Schutz von Quick Add).
     let captureActive = ledger.Capture |> Option.exists Components.Ledger.Capture.inputStarted
     // Ein offenes Sheet „Abrufen“ oder ein laufender Abruf: ein Neuladen verlöre Push-TAN oder Ergebnis.
@@ -716,9 +719,15 @@ let syncNavAccounts
     | _ -> overview
 
 /// Steht die Seite auf Einstellungen, liest die Karte Comdirect den Bankstatus neu: ein Abruf aus dem Sheet kann eine TAN
-/// gestartet, bestätigt oder per „Abbrechen“ verworfen haben (banking-import-fw53m). Auf anderen Seiten nichts.
-let private settingsBankStatusCmd (model: Model) : Cmd<Msg> =
-    if model.CurrentPage = Settings then Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
+/// gestartet, bestätigt oder per „Abbrechen“ verworfen haben (banking-import-fw53m). Die Karten ING und Consors lesen ihre
+/// Sicht still nach: der Abruf kann eine Sperre oder „TAN nötig“ gesetzt haben (banking-import-nqgt0). Auf anderen Seiten
+/// nichts.
+let private settingsBankCardsCmd (model: Model) : Cmd<Msg> =
+    if model.CurrentPage = Settings then
+        Cmd.batch [
+            Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
+            Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.RereadBankViews)
+        ]
     else Cmd.none
 
 /// Was der Root nach einer Nachricht des Sheets „Abrufen“ tut. Nach einem Abruf laden Zu tun, Zähler und
@@ -735,11 +744,12 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
         if entryInputShown model then Cmd.ofMsg (ShowFeedback (FeedbackSlot.queueKept (Guid.NewGuid ())))
         else pageLoadCmd Review
     | Components.Fetch.Types.OpenReview -> Cmd.ofMsg (OpenOverviewTodo Components.Overview.Types.TodoReview)
-    | Components.Fetch.Types.BankStatusMayHaveChanged -> settingsBankStatusCmd model
+    | Components.Fetch.Types.OpenConsorsCard -> Cmd.ofMsg (OpenOverviewTodo Components.Overview.Types.TodoConsorsTan)
+    | Components.Fetch.Types.BankStatusMayHaveChanged -> settingsBankCardsCmd model
     | Components.Fetch.Types.FetchFinished resultMessage ->
         Cmd.batch [
-            // Steht die Seite auf Einstellungen, zeigt die Karte Comdirect den Bankstatus nach dem Abruf.
-            settingsBankStatusCmd model
+            // Steht die Seite auf Einstellungen, zeigen die Karten der Banken ihren Stand nach dem Abruf.
+            settingsBankCardsCmd model
             // Das Sheet war zu: das Ergebnis geht an den Meldungsplatz, am Handy die Leiste, am PC der Toast
             // (Review-Fund zu banking-import-d0fey, R3 seit banking-import-ns4re).
             // Hatte eine Bank ein Problem (rot), trägt die Meldung „Ansehen“, das das Sheet mit dem Ergebnis öffnet. Am PC
@@ -929,8 +939,8 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
 
     // Die PWA kam in den Vordergrund: Kassenbuch, Übersicht und Budget laden still nach, wenn ihr Stand älter als zwei
     // Minuten ist (`foregroundReloadDue`, ledger-etfe2), die Übersicht auch nach einem Tageswechsel. Die Einstellungen
-    // lesen den Stand der Bankverbindung nach, sie kann im Hintergrund verfallen sein. Auf jeder anderen Seite passiert
-    // nichts.
+    // lesen den Stand der Bankverbindung nach, sie kann im Hintergrund verfallen sein, und die Sicht von ING und Consors.
+    // Auf jeder anderen Seite passiert nichts.
     | VisibilityChanged (now, today) ->
         let ledger = model.Ledger
         let overview = model.Overview
@@ -956,7 +966,7 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
             ]
         | Budget when foregroundReloadDue model.Budget.Month model.Budget.MonthLoadedAt now ->
             model, Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.QuietReloadRequested)
-        | Settings -> model, Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
+        | Settings -> model, settingsBankCardsCmd model
         | _ -> model, Cmd.none
 
     // Ohne offene Eingabe die normale Navigation, „Neue Buchung“ bleibt dabei wie bei jedem Seitenwechsel. Eine offene Eingabe
@@ -1538,6 +1548,15 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
         | Components.Overview.Types.TodoIngBlocked _ ->
             let model', cmd = pagesUpdateWith ports (SettingsMsg Components.Settings.Types.RevealIngCardRequested) model
             model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Settings) ]
+        // Ebenso die Karte Consors. Steht die Seite schon auf Einstellungen, lädt sie nicht neu: die Karte liest nach, damit
+        // „TAN eingeben“ immer zu einem TAN-Feld führt (banking-import-nqgt0).
+        | Components.Overview.Types.TodoConsorsBlocked _
+        | Components.Overview.Types.TodoConsorsTan ->
+            let model', cmd = pagesUpdateWith ports (SettingsMsg Components.Settings.Types.RevealConsorsCardRequested) model
+            let follow =
+                if model.CurrentPage = Settings then Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.RereadBankViews)
+                else Cmd.ofMsg (NavigateTo Settings)
+            model', Cmd.batch [ cmd; follow ]
 
     | CaptureFromOverview ->
         // Das Formular braucht Konten und Stände des Kassenbuchs; war es noch nicht offen, laden sie jetzt.

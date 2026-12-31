@@ -98,7 +98,7 @@ let ingCardTests =
                 Expect.isNone (ingOf withPin).LoginBlock "neue PIN: keine Sperre"
                 let withoutPin = blocked |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; SaveIngCredentials; IngCredentialsSaved ({ UserId = "1234567890"; Pin = "" }, Ok ()) ]
                 Expect.equal (ingOf withoutPin).LoginBlock (Some wrongPassword) "ohne PIN entscheidet der Server"
-                let reloaded = withoutPin |> runAll [ IngSettingsReloaded (Ok (settingsWith ingView)) ]
+                let reloaded = withoutPin |> runAll [ BankViewsReloaded (withoutPin.BankViewsRead, Ok (settingsWith ingView)) ]
                 Expect.isNone (ingOf reloaded).LoginBlock "das neue Lesen bringt den Stand des Servers"
                 Expect.equal reloaded.Feedback withoutPin.Feedback "das Lesen ist keine Aktion, die Zeile bleibt"
             }
@@ -206,7 +206,7 @@ let ingCardTests =
 
             test "Ein unlesbarer Sperr-Wert bekommt einen Satz ohne Code und Datum" {
                 let unreadable = Server.Ing.FintsSettings.unreadableLoginBlock
-                Expect.isTrue (isUnreadableIngBlock unreadable) "erkannt"
+                Expect.isTrue (isUnreadableBlock unreadable) "erkannt"
                 Expect.isFalse ((ingBlockText unreadable).Contains "9942") "kein erfundener Code"
                 Expect.equal (ingBlockText wrongPassword) (ingLoginRejectedText wrongPassword) "sonst der Satz des Servers"
             }
@@ -290,7 +290,7 @@ let ingCardTests =
             test "Nach dem Verbindungstest stehen die Depots ohne Häkchen da, der Name ist mit dem Produktnamen vorbelegt" {
                 let model = opened ()
                 Expect.equal (model.IngDepotPick |> List.map (fun d -> d.Key, d.Chosen, d.Name)) [ "1234", false, "Direkt-Depot"; "5678", false, "Direkt-Depot" ] "vorbelegt"
-                Expect.isFalse (model.IngDepotPick |> List.exists ingDepotNameShown) "ohne Häkchen kein Feld"
+                Expect.isFalse (model.IngDepotPick |> List.exists depotNameShown) "ohne Häkchen kein Feld"
                 Expect.equal (ingVerifiedText 2 model.IngDepotPick.Length) "Verbunden. Die ING liefert 2 Konten mit Umsätzen und 2 Depots." "Satz mit Depots"
                 Expect.equal (ingVerifiedText 2 1) "Verbunden. Die ING liefert 2 Konten mit Umsätzen und 1 Depot." "Einzahl"
                 Expect.equal (ingVerifiedText 1 0) "Verbunden. Die ING liefert 1 Konto mit Umsätzen." "ohne Depot der heutige Satz"
@@ -307,12 +307,12 @@ let ingCardTests =
             test "Das Häkchen setzt und nimmt die Wahl; das Feld steht nur bei einem Depot ohne Konto im Kassenbuch" {
                 let model = opened () |> runAll [ ToggleIngDepot "1234"; ToggleIngDepot "5678" ]
                 Expect.isTrue (depot "1234" model).Chosen "gewählt"
-                Expect.isTrue (ingDepotNameShown (depot "1234" model)) "ohne Konto: Feld"
+                Expect.isTrue (depotNameShown (depot "1234" model)) "ohne Konto: Feld"
                 Expect.isTrue (depot "5678" model).Chosen "gewählt"
-                Expect.isFalse (ingDepotNameShown (depot "5678" model)) "mit Konto: kein Feld"
+                Expect.isFalse (depotNameShown (depot "5678" model)) "mit Konto: kein Feld"
                 let again = model |> runAll [ ToggleIngDepot "1234" ]
                 Expect.isFalse (depot "1234" again).Chosen "abgewählt"
-                Expect.isFalse (ingDepotNameShown (depot "1234" again)) "abgewählt: kein Feld"
+                Expect.isFalse (depotNameShown (depot "1234" again)) "abgewählt: kein Feld"
             }
 
             test "Speichern schickt Konten und gewählte Depots mit dem Namen aus dem Feld in einem Aufruf" {
@@ -442,7 +442,7 @@ let private connectedWithDepot : IngConnectionTest =
     { connected with OfferedDepots = [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None } ] }
 
 /// Was „Konten speichern“ in der Aufzählung an Depots geschickt hat, fest: Entwurf und Wahl dieses Depots.
-let private sentDepotDrafts : IngDepotDraft list =
+let private sentDepotDrafts : DepotDraft list =
     [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None; Chosen = true; Name = " Mein Depot " } ]
 
 let private sentSelection : IngImportSelection =
@@ -684,7 +684,7 @@ let ingLostAnswerTests =
             Expect.equal calls.Tests 1 "BB testet nicht von selbst noch einmal"
             Expect.isNone model.IngCall "kein Aufruf läuft mehr"
             // Eine Sperre aus diesem Versuch steht nach dem Neulesen, der gelbe Satz bleibt.
-            let reloaded, _ = SettingsState.updateWith ports (IngSettingsReloaded (Ok (settingsWith { ingView with LoginBlock = Some wrongPassword }))) model
+            let reloaded, _ = SettingsState.updateWith ports (BankViewsReloaded (model.BankViewsRead, Ok (settingsWith { ingView with LoginBlock = Some wrongPassword }))) model
             Expect.equal (ingOf reloaded).LoginBlock (Some wrongPassword) "die Sperre ist sichtbar"
             Expect.equal reloaded.Feedback model.Feedback "das Lesen ist keine Aktion"
         }

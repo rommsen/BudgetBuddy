@@ -54,6 +54,8 @@ type Model = {
     /// Die Sperre der ING nach einer Anmeldeablehnung (ADR 0102 Punkt 6), aus den Einstellungen. `None` ohne Sperre oder
     /// solange die Einstellungen nicht gelesen sind.
     IngLoginBlock: BankLoginBlock option
+    /// Die Sicht von Consors aus denselben Einstellungen (banking-import-nqgt0): Sperre und „TAN nötig“ stehen in „Zu tun“.
+    Consors: ConsorsSettingsView option
     /// Die Konten der Seitenleiste und des Abschnitts „Konten“. Sie laden beim Start der App, weil die
     /// Seitenleiste am PC auf jeder Seite steht.
     Accounts: RemoteData<LedgerAccountsView>
@@ -111,6 +113,7 @@ let init : Model =
       ImportStand = None
       ImportStands = []
       IngLoginBlock = None
+      Consors = None
       Accounts = NotAsked
       Balances = NotAsked
       AccountsRequest = 0
@@ -149,8 +152,8 @@ type Msg =
     /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (`TodoSourcesRequest`, gleicher Ladezug) und
     /// dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
     | SyncHistoryLoaded of request: int * now: DateTime * Result<SyncSession list, string>
-    /// Die Einstellungen, gelesen für die Sperre der ING in „Zu tun“ (banking-import-kxjj1), mit der Nummer der Anfrage
-    /// wie `SyncHistoryLoaded`.
+    /// Die Einstellungen, gelesen für die Sperre der ING (banking-import-kxjj1) und für Sperre und „TAN nötig“ bei Consors
+    /// (banking-import-nqgt0) in „Zu tun“, mit der Nummer der Anfrage wie `SyncHistoryLoaded`.
     | IngSettingsLoaded of request: int * Result<AppSettingsView, string>
     /// Die Konten, mit der Nummer der Anfrage (`AccountsRequest`, ledger-dgf6p).
     | AccountsLoaded of request: int * Result<LedgerAccountsView, string>
@@ -197,7 +200,8 @@ let accountsListState (accounts: RemoteData<LedgerAccountsView>) : AccountsListS
 
 /// Kopf und Satz des leeren Zustands der Konten.
 let noAccountsTitle = "Keine Konten"
-let noAccountsText = "Ein Konto entsteht, wenn du in den Einstellungen unter „ING-Verbindung“ ein Depot wählst."
+let noAccountsText =
+    "Ein Konto entsteht, wenn du in den Einstellungen unter „ING-Verbindung“ oder „Consors-Verbindung“ ein Depot wählst."
 
 /// Der Monat ("YYYY-MM-01"), zu dem `today` gehört.
 /// Den Monatsersten als "JJJJ-MM-01". Ohne Formatangabe wie `:D2`: die übersetzt Fable nicht, im Client käme
@@ -295,6 +299,10 @@ type TodoTarget =
     /// Die ING ist nach einer Anmeldeablehnung gesperrt (ADR 0102 Punkt 6, banking-import-kxjj1): die Einstellungen an
     /// der Karte ING. Trägt die Art der Ablehnung für Zeile 2.
     | TodoIngBlocked of LoginRejectionKind
+    /// Consors ist nach einer Anmeldeablehnung gesperrt (ADR 0126 Punkt 5): die Einstellungen an der Karte Consors.
+    | TodoConsorsBlocked of LoginRejectionKind
+    /// Die Consorsbank verlangt eine TAN (ADR 0126 Punkt 4): die Einstellungen an der Karte Consors mit dem TAN-Feld.
+    | TodoConsorsTan
     /// Direkt vor 2, ab zwei überzogenen Kategorien (budgeting-c6t9m), bei jedem Stand von Zu verteilen
     /// (budgeting-xzcnk): die Erklärung zur Überziehung im laufenden Monat, dort steht der Knopf zum Decken.
     | TodoCoverAll
@@ -334,6 +342,8 @@ type TodoInputs = {
     ImportStand: string option
     /// Die Sperre der ING aus `AppSettingsView.Ing.LoginBlock`.
     IngLoginBlock: BankLoginBlock option
+    /// Die Sicht von Consors aus `AppSettingsView.Consors`.
+    Consors: ConsorsSettingsView option
 }
 
 let private moneyText (m: Money) = Components.Budget.Month.moneyText m
@@ -350,11 +360,33 @@ let private targetGaps (month: BudgetMonth) : Money list =
 [<Literal>]
 let BalanceDetailText = "Geld aus Kategorien zurücknehmen"
 
+/// Zeile 2 einer Sperre nach einem abgelehnten Passwort, bei ING und Consors gleich.
+let private wrongPasswordDetail = "Passwort abgelehnt · in den Einstellungen neu eingeben"
+
 /// Zeile 2 des Eintrags „ING-Abruf gesperrt“ (Skizze `Uebersicht`): was Roman tun muss, je nach Art der Ablehnung.
 let ingBlockDetail (kind: LoginRejectionKind) : string =
     match kind with
-    | WrongPassword -> "Passwort abgelehnt · in den Einstellungen neu eingeben"
+    | WrongPassword -> wrongPasswordDetail
     | LoginRefused -> "Log-in in der ING-App fehlt · danach Verbindung testen"
+
+/// Zeile 2 des Eintrags „Consors-Abruf gesperrt“.
+let private consorsBlockDetail (kind: LoginRejectionKind) : string =
+    match kind with
+    | WrongPassword -> wrongPasswordDetail
+    | LoginRefused -> "Zugang im Online-Banking prüfen · danach Verbindung testen"
+
+/// Was Consors von Roman braucht: eine Sperre oder die TAN, nie beides (`consorsStatus` der Karte). Ohne FinTS-Dienst auf dem
+/// Server nichts, die Karte hätte dann kein Feld.
+let private consorsTodo (consors: ConsorsSettingsView option) : Todo list =
+    match consors |> Option.filter (fun view -> view.SidecarConfigured) |> Option.map Components.Settings.Types.consorsStatus with
+    | Some (Components.Settings.Types.ConsorsBlocked block) ->
+        [ { Target = TodoConsorsBlocked block.Kind; Title = "Consors-Abruf gesperrt"; Detail = consorsBlockDetail block.Kind } ]
+    | Some Components.Settings.Types.ConsorsTanOpen ->
+        [ { Target = TodoConsorsTan
+            Title = "Consors braucht eine TAN"
+            Detail = "In der Consorsbank-App erzeugen · in den Einstellungen eingeben" } ]
+    | Some (Components.Settings.Types.ConsorsReady | Components.Settings.Types.ConsorsNotSetUp)
+    | None -> []
 
 let private questionCountText (count: int) : string = if count = 1 then "1 Frage" else $"{count} Fragen"
 
@@ -440,7 +472,7 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    mine @ balance @ review @ ingBlocked @ coverAll @ overdrawn @ targets @ distribute @ waiting
+    mine @ balance @ review @ ingBlocked @ consorsTodo inputs.Consors @ coverAll @ overdrawn @ targets @ distribute @ waiting
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
@@ -449,6 +481,8 @@ let todoKey (target: TodoTarget) : string =
     | TodoMyQuestions -> "questions-mine"
     | TodoReview -> "review"
     | TodoIngBlocked _ -> "ing-blocked"
+    | TodoConsorsBlocked _ -> "consors-blocked"
+    | TodoConsorsTan -> "consors-tan"
     | TodoCoverAll -> "cover-all"
     | TodoCover id -> "cover-" + string id
     | TodoApplyTargets -> "targets"
@@ -465,15 +499,26 @@ let todoMark (target: TodoTarget) : TodoMark =
     | TodoQuestions _ -> MarkQuestion
     | TodoReview
     | TodoIngBlocked _
+    | TodoConsorsBlocked _
+    | TodoConsorsTan
     | TodoApplyTargets
     | TodoDistribute -> MarkAttention
 
-/// Bricht Zeile 2 eines Eintrags als Zeile um, statt mit „…“ gekürzt zu werden? Nur bei der Sperre der ING: dort steht,
-/// was Roman tun muss (Skizze ING `Uebersicht`).
+/// Bricht Zeile 2 eines Eintrags als Zeile um, statt mit „…“ gekürzt zu werden? Nur bei den Einträgen zu einer Bank: dort
+/// steht, was Roman tun muss (Skizze ING `Uebersicht`).
 let todoDetailWraps (target: TodoTarget) : bool =
     match target with
-    | TodoIngBlocked _ -> true
-    | _ -> false
+    | TodoIngBlocked _
+    | TodoConsorsBlocked _
+    | TodoConsorsTan -> true
+    | TodoMyQuestions
+    | TodoBalance _
+    | TodoReview
+    | TodoCoverAll
+    | TodoCover _
+    | TodoApplyTargets
+    | TodoDistribute
+    | TodoQuestions _ -> false
 
 /// Die Beschriftung des Hauptknopfs, wenn der Eintrag oben steht.
 let todoActionLabel (target: TodoTarget) : string =
@@ -486,6 +531,8 @@ let todoActionLabel (target: TodoTarget) : string =
     | TodoApplyTargets -> "Anwenden"
     // Das Ziel steht im Namen: der Knopf führt auf eine andere Seite (banking-import-kqj13, Styleguide §8).
     | TodoIngBlocked _ -> "Karte ING öffnen"
+    | TodoConsorsBlocked _ -> "Karte Consors öffnen"
+    | TodoConsorsTan -> Components.Fetch.Types.tanEntryText
     | TodoQuestions _
     | TodoDistribute -> "Öffnen"
 
@@ -530,7 +577,8 @@ let todoState (model: Model) : TodoState =
                       Me = knownMe model questions
                       Today = model.Today
                       ImportStand = model.ImportStand
-                      IngLoginBlock = model.IngLoginBlock }
+                      IngLoginBlock = model.IngLoginBlock
+                      Consors = model.Consors }
             match list, model.Month with
             | [], Failure message -> TodosFailed message
             | _ -> TodosShown list

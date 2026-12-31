@@ -965,6 +965,23 @@ let private callsExpected (comdirect: ComdirectLage) (ing: IngLage) (consors: Co
       if consors <> KNotSetUp then "Consors"
       if comdirect = CConnected || comdirect = CError then "Comdirect" ]
 
+/// Was das Sheet „Abrufen“ aus der Antwort von `startSync` macht, wenn es nach einem Fehler `session` liest
+/// (banking-import-nqgt0).
+let private sheetAfter (answer: SyncResult<SyncStart>) (session: SyncSession option) : Components.Fetch.Types.SheetScreen =
+    let never () = Async.FromContinuations(fun _ -> ())
+    let ports : Components.Fetch.State.FetchPorts =
+        { GetCurrentSession = never; StartSync = never; ConfirmTan = (fun _ -> never ()); CancelSync = (fun _ -> never ()) }
+    let step msg model = let next, _, _ = Components.Fetch.State.updateWith ports msg model in next
+    let starting =
+        { Components.Fetch.Types.init with
+            IsOpen = true
+            Session = Types.Success None
+            Phase = Components.Fetch.Types.FetchStarting None }
+    let answered = starting |> step (Components.Fetch.Types.SyncStarted answer)
+    answered
+    |> step (Components.Fetch.Types.SessionReadAnswered (answered.SessionReadVersion, Ok session))
+    |> Components.Fetch.Types.sheetScreen
+
 let private ingLagen = [ INotSetUp; ISucceeds; IRejected; IBlocked; IUnreachable ]
 let private consorsLagen = [ KNotSetUp; KSucceeds; KTanNeeded; KBlocked; KFails ]
 
@@ -999,6 +1016,14 @@ let enumerationTests =
                         Expect.equal session.Counts (totalCounts session.Banks) $"{label}: Summe"
                         Expect.equal (Seq.last lauf.Sessions.Changed).Banks session.Banks $"{label}: gespeichert"
                     | None -> Expect.isEmpty banks $"{label}: keine Sitzung"
+                    // Der Fehler trägt keine Banken: das Sheet zeigt „TAN nötig“ nur, wenn der Server die Sitzung samt Banken
+                    // behält.
+                    match sheetAfter result lauf.Sessions.Current, endstand with
+                    | Components.Fetch.Types.DoneScreen (_, shown), (Beendet | Gescheitert) when endstand = Beendet || consors = KTanNeeded ->
+                        Expect.equal (shown |> List.map (fun b -> b.Bank, artOf b.Outcome)) banks $"{label}: Zeilen im Sheet"
+                    | Components.Fetch.Types.TanScreen, WartetAufTan -> ()
+                    | Components.Fetch.Types.ErrorScreen _, (Gescheitert | KeineSitzung) when consors <> KTanNeeded -> ()
+                    | screen, _ -> failtestf "%s: Sheet zeigt %A" label screen
                     Expect.equal lauf.Comdirect.Challenges (if comdirect = CTanNeeded then 1 else 0) $"{label}: Challenge nur bei TAN"
                     Expect.equal lauf.Calls (callsExpected comdirect ing consors) $"{label}: Reihenfolge der Aufrufe"
 

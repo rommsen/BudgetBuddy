@@ -787,8 +787,8 @@ let private todoRow (actions: Actions) (todo: Todo) =
                 prop.className "flex-1 min-w-0"
                 prop.children [
                     Truncate.text $"block {ListRoles.primary}" todo.Title
-                    // Die Sperre der ING sagt in Zeile 2, was zu tun ist: sie bricht um wie in der Skizze ING `Uebersicht`,
-                    // die übrigen Einträge kürzen mit „…“.
+                    // Die Einträge zu einer Bank sagen in Zeile 2, was zu tun ist: sie brechen um wie in der Skizze ING
+                    // `Uebersicht`, die übrigen Einträge kürzen mit „…“.
                     if todoDetailWraps todo.Target then
                         Html.div [ prop.className $"{todoDetailClass} break-words"; prop.text todo.Detail ]
                     else
