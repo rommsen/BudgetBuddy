@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 20:15 -- Review-Lauf: banking-import-khyrs
+
+**Type:** Review / Review-Lauf
+**Bereich:** 22428661..f6f3ee7a (banking-import-khyrs)
+**Agents:** review-backend, review-tests, review-complexity, review-frontend (review-design entfiel: im Client nur umbenannte Typen und eine graue Zeile)
+**Funde:** behoben 19 (Backend 4, Tests 14, Komplexität 1), in banking-import-nqgt0 übernommen 9 (Frontend), Kann-Sammlung 2, Rückfrage 2, verworfen 1, Ticket 0
+**Commits:** 67a04c5c, 39ec2312, a7a7d11d, f8f10451, 13d7cf6d, 64ab0061
+**Rückfragen:** Soll „Abrufen“ von Hand bei Consors eine Sperre ohne 9942 aufheben wie bei der ING? Soll eine Antwort auf den Depotabruf ohne Dokument auch bei der ING ein Fehler sein?
+**Verworfen:** zwei Fälle statt Ja/Nein für die abgelehnte TAN (privater Typ in `ConsorsDepot.fs`, zwei Stellen, der Name sagt es)
+**Gegenprobe:** 13 Mutanten, alle rot
+**Verifikation:** VERIFY: PASS auf 64ab0061 (.worktrees/.results/khyrs-endstand-2.gate.log, dotnet 8088, node 604), Sweeps 64 grün auf f6f3ee7a vor den Review-Fixes. Davor ein rotes Gate auf 13d7cf6d ([flow:buddy-wechsel]): Der Test wartete nicht auf das erste Lesen des Monats, nachgestellt 15 von 16 Läufen rot, nach dem Fix (64ab0061) 0 von 32
+
+---
+
 ## 2026-12-31 19:36 -- Task verified and completed: banking-import-khyrs - "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf"
 
 **Type:** Work / Task completion
