@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 08:43 -- Batch started: [budgeting-xzcnk]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-xzcnk - "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist"
+**Parallel:** no (1 worker, only ready task)
+
+---
+
 ## 2026-12-31 08:41 -- Modeling / Captured: budgeting-xzcnk - "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist"
 
 **Type:** Modeling / Capture

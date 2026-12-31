@@ -1,7 +1,7 @@
 ---
 id: budgeting-xzcnk
 title: "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-31
