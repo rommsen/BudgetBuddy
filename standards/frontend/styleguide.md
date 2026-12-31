@@ -654,9 +654,9 @@ gemessen (`ResizeObserver`, `--budget-month-bar-height`), weil er umbricht. Ein 
 Seitenleiste links am PC zeigen nur diese Orte, keine Aktionen; ein Ort darf einen Zähler tragen
 (offene Buchungen an der Übersicht). Die Einstellungen liegen hinter einem Symbol (Zahnrad). Die
 Regeln sind eine Unterseite des Kassenbuchs (`#/ledger/rules`): der Knopf „Regeln“ steht im Kopf als erste Aktion in der
-Form von „Abrufen“ daneben (ab 1024 px `secondary` mit Rand und Fläche, bis 1279 px nur mit Symbol, darunter der
-Symbolknopf `PageHeader.iconButton`, ledger-s7chc), bei einem Wertpapierkonto fehlt er; „Zurück“ führt zu den Buchungen mit Konto, Filter, Auswahl und
-Scrollstand wie vorher. Tabs („Buchungen“, „Positionen“) hat das Kassenbuch nur bei einem Wertpapierkonto. Quick Add ist
+Form von „Abrufen“ daneben (ab 1280 px `secondary` mit Symbol und Text, von 1024 bis 1279 px derselbe Knopf nur mit
+Symbol, unter 1024 px der Symbolknopf `PageHeader.iconButton`, ledger-s7chc), bei einem Wertpapierkonto fehlt er;
+„Zurück“ führt zu den Buchungen mit Konto, Filter, Auswahl und Scrollstand wie vorher. Tabs („Buchungen“, „Positionen“) hat das Kassenbuch nur bei einem Wertpapierkonto. Quick Add ist
 kein Ort; sein Versprechen (wenige
 Klicks, kluge Vorbelegung) gilt für den Knopf „+ Buchung“ im Kassenbuch und in der Übersicht.
 Weitere Seiten hängen unter einem Ort und haben im Kopf „Zurück“ (etwa Targets prüfen unter Budget, Regeln unter Kassenbuch).
