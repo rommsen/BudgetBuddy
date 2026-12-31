@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 17:32 -- Batch started: [banking-import-x8aj9]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-x8aj9 - "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
+**Parallel:** scoped, no (1 worker). Roman nannte banking-import-x8aj9, danach banking-import-khyrs und banking-import-nqgt0, jeweils nach ihrem Vorgänger
+
+---
+
 ## 2026-12-31 17:22 -- Modeling / Promoted: banking-import-x8aj9 - "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
 
 **Type:** Modeling / Promote

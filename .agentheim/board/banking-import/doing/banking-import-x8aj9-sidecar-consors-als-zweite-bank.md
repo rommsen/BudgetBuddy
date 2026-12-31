@@ -1,7 +1,7 @@
 ---
 id: banking-import-x8aj9
 title: "FinTS-Sidecar: Consors als zweite Bank mit TAN, dazu der Egress"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-12-31
