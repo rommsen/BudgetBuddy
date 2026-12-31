@@ -1,12 +1,12 @@
 # App-Symbol und Favicons
 
-Alle Dateien hier, dazu `../favicon.svg` und `../brand/buddy-kopf-*.png`, erzeugt `npm run brand:icons`
+Alle Dateien hier, dazu `../favicon.svg`, `../brand/buddy-kopf-*.png` und `../brand/buddy-kopf-frei-*.webp`, erzeugt `npm run brand:icons`
 (`scripts/brand-icons.mjs`, design-system-x1abn) aus den Gemini-Mastern in `standards/frontend/brand/master/`.
 Nichts davon wird von Hand bearbeitet: Wer etwas ändern will, ändert den Master und erzeugt neu.
 
 Das Skript prüft, dass jeder Master quadratisch ist und mindestens 2048 px hat, die Köpfe in Gelb und Rot mindestens 1024 px. Dann setzt es den Grund (nah an
 `#08081a` und mit dem Bildrand verbunden) auf genau `#08081a`, schneidet eng auf das Motiv zu und skaliert per
-Flächenmittel. Es schärft nicht nach und färbt nicht um. Alle Dateien sind deckend auf `#08081a`.
+Flächenmittel. Es schärft nicht nach und färbt nicht um. Alle Dateien außer `buddy-kopf-frei-*.webp` sind deckend auf `#08081a`.
 
 | Datei | Größe | Master | Motiv | Manifest `purpose` |
 |---|---|---|---|---|

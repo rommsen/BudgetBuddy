@@ -3075,7 +3075,7 @@ let private navigationSection =
           OverviewCount = 4
           HideBottomBar = false }
     section "21. Navigation" [
-        note "Drei Orte (Styleguide §7.4): Leiste unten am Handy, Rail links von 768 bis 1023 px, Seitenleiste mit Konten ab 1024 px. Einstellungen hinter dem Zahnrad. In der App fix positioniert; hier als Vorschau eingebettet."
+        note "Fünf Orte (Styleguide §7.4): Leiste unten am Handy, Rail links von 768 bis 1023 px, Seitenleiste mit Konten ab 1024 px. Einstellungen hinter dem Zahnrad. In der App fix positioniert; hier als Vorschau eingebettet."
         // data-ds-card (s. cardSection) ist der Export-Marker für components-navigation.html.
         Html.div [
             prop.custom ("data-ds-card", "components-navigation")
