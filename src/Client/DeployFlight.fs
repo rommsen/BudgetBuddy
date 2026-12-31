@@ -65,7 +65,7 @@ let readOrUnknown (reading: unit -> Async<Check>) : Async<Check> =
         with _ -> return unknown
     }
 
-/// Fliegt „Nah vorbei“ und merkt die Version nach der Landung. Ohne Flug (schmales Fenster, reduzierte Bewegung, kein
+/// Fliegt „Nah vorbei“ und merkt die Version nach der Landung. Ohne Flug (kein Kopf zu sehen, reduzierte Bewegung, kein
 /// WebGL 2) bleibt sie ungemerkt.
 let flyThenRemember (version: string) : Async<unit> =
     async {

@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-07
 supersedes: []
 superseded_by: []
-related_tasks: [design-system-dak16, design-system-bcdqy, infrastructure-nx14s, infrastructure-jc1y1, design-system-y63wj, design-system-f7pe3, categorization-eap1c, design-system-de2yr]
+related_tasks: [design-system-dak16, design-system-bcdqy, infrastructure-nx14s, infrastructure-jc1y1, design-system-y63wj, design-system-f7pe3, categorization-eap1c, design-system-de2yr, design-system-jynde]
 related_adrs: [0049, 0075, 0077, 0082, 0086]
 related_research: [farbschema-neon-dark-2026-11-07, seitenlayout-liste-detail-2026-11-07]
 ---
@@ -122,3 +122,8 @@ Kopf des Kassenbuchs wie „Kategorien“ im Budget. Tabs im Kassenbuch zeigen n
 
 ## Nachtrag 2026-12-31: Buddys Gesicht zeigt den Budgetstatus (Roman, design-system-de2yr)
 Punkt 3 ergänzt: Buddys Gesicht in der Seitenleiste (ab 1024 px) und im Flug darf Gelb und Rot ohne Wort daneben zeigen. Es steht für den Budgetstatus des laufenden Monats, mit den Bedeutungen der Palette: Grün heißt nichts überzogen und kein Target offen, Gelb heißt überzogen und Zu verteilen reicht, oder einem Target fehlt Geld, Rot heißt Zu verteilen ist im Minus oder deckt das Überzogene nicht. Der Mund trägt die Bedeutung mit (lächelt, neutral, traurig), Zahl und Wort stehen auf Übersicht und Budget. Die Farben kommen aus den Bildern der Marke, es gibt dafür kein Token. Favicon und App-Symbol bleiben grün. Für jede andere Stelle gilt weiter: Gelb nur mit Wort, außer an der Statuskante ruhiger Listen.
+
+## Nachtrag 2026-12-31: Buddy am Handy und in der Rail (Roman, design-system-jynde)
+Punkt 9 ergänzt: In der Leiste unten (unter 768 px) und in der Rail (768 bis 1023 px) steht an der Übersicht Buddys Kopf statt des Haus-Symbols, 36 px groß, freigestellt ohne Kachel. Ob die Übersicht der aktive Ort ist, zeigt in der Leiste nur die Beschriftung im Akzent, in der Rail dazu die Fläche. Der freigestellte Kopf in Ruhe ist eine weitere Ausnahme in den Markenregeln (`standards/frontend/brand/README.md`); überall sonst bleibt die Kachel auf dem Grund der App.
+
+Der Nachtrag zum Budgetstatus vom selben Tag gilt damit auf jeder Breite: Das Gesicht darf Gelb und Rot auch in Leiste und Rail ohne Wort daneben zeigen. Wechsel und Flug starten vom sichtbaren Kopf, aus der Leiste unten nach oben und auf eigenen Bahnen fürs Hochformat. Auslöser der „Runde“ ist dort auch der Finger, der 1 Sekunde auf dem Ort „Übersicht“ hält; ein kurzer Tipp führt wie bisher zur Übersicht. Ist kein Kopf zu sehen (Durchgehen und Fragen am Handy, Mehrfachauswahl im Kassenbuch, „Wer bist du?“), gibt es weder Flug noch Wechsel. Dafür liest BB den laufenden Monat jetzt auch am Handy beim Start und nach Änderungen. Vorlage: `design/skizzen/design-system-jynde/`.

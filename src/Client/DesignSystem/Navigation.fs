@@ -11,6 +11,7 @@ open Client.DesignSystem.Icons
 // Fünf Orte: Übersicht, Kassenbuch, Budget, Reports (budgeting-jjy6p) und Steckbrief (factsheets-rxszj, ADR 0116). Erfasst wird über „+ Buchung“ in Übersicht und Kassenbuch
 // (ledger-ea70s). Die Einstellungen liegen hinter dem Zahnrad.
 //   - unter 768 px: Leiste unten (Prototyp `nav`, `.nav`)
+//   Leiste und Rail tragen an der Übersicht Buddys Kopf statt des Hauses (design-system-jynde).
 //   - 768 bis 1023 px: schmale Rail links ohne Konten (Abweichung vom Prototyp, Roman 2026-11-11)
 //   - ab 1024 px: Seitenleiste links mit Marke, Orten, Konten und Einstellungen (Prototyp `sidebar`, `.side`)
 
@@ -98,39 +99,36 @@ let private ariaCurrent (active: bool) =
     prop.custom ("aria-current", (if active then "page" else "false"))
 
 // ============================================
-// Leiste unten (Handy)
+// Eintrag der Leiste unten (Handy)
 // ============================================
 
-let private bottomItem (props: Props) (item: NavItem) =
-    let active = isCurrent props item.Page
+/// Ein Ort der Leiste: Symbol über Beschriftung. `extraClass` und `extra` für den Ort mit Buddys Kopf.
+let private bottomButton (active: bool) (label: string) (symbol: ReactElement) (extraClass: string) (extra: IReactProperty list) (onClick: Browser.Types.MouseEvent -> unit) =
     Html.button [
         prop.type' "button"
         ariaCurrent active
         prop.className (
-            "h-[60px] flex flex-col items-center justify-center gap-[3px] text-xs min-w-0 "
+            $"h-[60px] flex flex-col items-center justify-center gap-[3px] text-xs min-w-0 {extraClass} "
             + if active then Colors.accent else Colors.textMuted
         )
-        prop.onClick (fun _ -> props.OnNavigate item.Page)
+        prop.onClick onClick
+        yield! extra
         prop.children [
-            item.Icon Tab (if active then Accent else Muted)
+            symbol
             // Fünf Spalten (factsheets-rxszj): bei 412 px passt jede Beschriftung, bei 320 px kürzt „Kassenbuch“ mit
             // Ellipse und `title` (Invariante 4). `block`, damit `truncate` am Span greift.
-            Html.span [ prop.className "block truncate max-w-full px-0.5"; prop.title item.Label; prop.text item.Label ]
+            Html.span [ prop.className "block truncate max-w-full px-0.5"; prop.title label; prop.text label ]
         ]
     ]
 
+let private bottomItem (props: Props) (item: NavItem) =
+    let active = isCurrent props item.Page
+    bottomButton active item.Label (item.Icon Tab (if active then Accent else Muted)) "" [] (fun _ -> props.OnNavigate item.Page)
+
 let private bottomBarClass = $"grid grid-cols-5 border-t border-border-default {Backgrounds.dark}"
 
-/// Leiste unten am Handy: gleich breite Spalten, Symbol 22 px über Beschriftung 12 px, 60 px plus Safe-Area.
-let bottomBar (props: Props) =
-    Html.nav [
-        prop.ariaLabel "Orte"
-        prop.className $"md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-pb {bottomBarClass}"
-        prop.children [ for item in navItems do React.KeyedFragment (item.Label, [ bottomItem props item ]) ]
-    ]
-
 // ============================================
-// Rail (768 bis 1023 px)
+// Eintrag der Rail (768 bis 1023 px)
 // ============================================
 
 /// Das Wort zum Zähler an der Übersicht: Gelb braucht ein Wort (Styleguide §2).
@@ -159,7 +157,8 @@ let private countOf (props: Props) (page: NavPage) : int option = navCount props
 
 /// Ein Eintrag der Rail. Beschriftung 10 px, damit „Kassenbuch“ in die 72 px passt; `showLabel = false` zeigt nur
 /// das Symbol (das Zahnrad), der Name steht dann als `aria-label` und `title`.
-let private railButton (active: bool) (label: string) (showLabel: bool) (icon: IconSize -> IconColor -> ReactElement) (count: int option) (onClick: unit -> unit) =
+/// `extraClass` und `extra` für den Ort mit Buddys Kopf.
+let private railButtonWith (active: bool) (label: string) (showLabel: bool) (symbol: ReactElement) (count: int option) (extraClass: string) (extra: IReactProperty list) (onClick: Browser.Types.MouseEvent -> unit) =
     Html.button [
         prop.type' "button"
         ariaCurrent active
@@ -167,40 +166,31 @@ let private railButton (active: bool) (label: string) (showLabel: bool) (icon: I
             prop.ariaLabel label
             prop.title label
         prop.className (
-            $"relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] {FontSizes.micro} transition-colors "
+            $"relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] {FontSizes.micro} transition-colors {extraClass} "
             + if active then $"{Backgrounds.surface} {Colors.accent}"
               else $"{Colors.textSecondary} hover:bg-surface-hover hover:text-text-primary"
         )
-        prop.onClick (fun _ -> onClick ())
+        prop.onClick onClick
+        yield! extra
         prop.children [
-            icon Tab (if active then Accent else Default)
+            symbol
             // `title` trägt den ganzen Namen, falls er doch gekürzt wird.
             if showLabel then Truncate.text "max-w-full" label
-            // Rechts oben neben dem Symbol: unter dem Symbol steht der Name.
+            // Rechts oben neben Buddys Kopf, an der Ecke, damit zwei Ziffern den Kopf nicht berühren. Unter dem Symbol steht der Name.
             match count with
-            | Some n -> countBadge "absolute top-1.5 right-1.5" n
+            | Some n -> countBadge "absolute top-1 right-1" n
             | None -> Html.none
         ]
     ]
 
-/// Schmale Rail links (rund 72 px): Orte als Symbol mit kurzer Beschriftung, unten das Zahnrad. Keine Konten.
-let rail (props: Props) =
-    Html.nav [
-        prop.ariaLabel "Orte"
-        prop.className (
-            $"hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-50 {NavWidths.rail} flex-col gap-1 px-1 py-3 "
-            + $"border-r border-border-default {Backgrounds.dark}"
-        )
-        prop.children [
-            for item in navItems do
-                React.KeyedFragment (item.Label, [ railButton (isCurrent props item.Page) item.Label true item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
-            Html.div [ prop.className "flex-1" ]
-            railButton props.SettingsActive "Einstellungen" false gear None props.OnSettings
-        ]
-    ]
+let private railButton (active: bool) (label: string) (showLabel: bool) (icon: IconSize -> IconColor -> ReactElement) (count: int option) (onClick: unit -> unit) =
+    railButtonWith active label showLabel (icon Tab (if active then Accent else Default)) count "" [] (fun _ -> onClick ())
+
+let private railItem (props: Props) (item: NavItem) =
+    railButton (isCurrent props item.Page) item.Label true item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page)
 
 // ============================================
-// Seitenleiste (ab 1024 px)
+// Buddys Kopf
 // ============================================
 
 /// Größe des Zeichens: 24, 30 (Seitenleiste) oder 64 px. Unter 64 px steht nur der Kopf, nie die ganze Figur.
@@ -238,20 +228,39 @@ let private brandMarkWith (size: BrandMarkSize) (face: BuddyFace.Face) (trigger:
 /// `public/brand/`, der Browser wählt nach Pixeldichte. Es gibt drei Gesichter (design-system-de2yr): grün lächelt, gelb
 /// schaut neutral, rot ist traurig, die beiden letzten aus `buddy-kopf-gelb-1024.jpeg` und `buddy-kopf-rot-1024.jpeg`.
 ///
-/// Zwei Ausnahmen, beide in der Bühne (`buddyFlight`): Im Flug (Roman, 2026-12-22, design-system-bf7ry) erscheint die ganze
+/// Drei Ausnahmen. In Leiste und Rail steht der Kopf freigestellt (`freeHead`). Die beiden anderen in der Bühne
+/// (`buddyFlight`): Im Flug (Roman, 2026-12-22, design-system-bf7ry) erscheint die ganze
 /// Figur, freigestellt, als 3D-Form mit Schattierung und mit neu gestalteten Rückseiten von Kopf und Rumpf. Im Wechsel des
 /// Gesichts (Roman, 2026-12-31, design-system-de2yr) wächst der freigestellte Kopf auf 120 px, Augen und Mund liegen als
 /// eigene Schichten darauf. Regeln in `standards/frontend/brand/README.md`.
 let brandMark (size: BrandMarkSize) (face: BuddyFace.Face) = brandMarkWith size face []
 
+/// Buddys Kopf ohne Kachel an der Stelle des Hauses in Leiste und Rail (Roman, 2026-12-31, design-system-jynde): 36 px,
+/// freigestellt.
+let private freeHead (face: BuddyFace.Face) (trigger: IReactProperty list) =
+    Html.span [
+        prop.ariaHidden true
+        prop.className $"{BrandMark.free} shrink-0 overflow-hidden {BrandMark.radius} flex"
+        yield! trigger
+        prop.children [
+            Html.img [
+                prop.src (BuddyFace.freeImage face)
+                prop.custom ("sizes", $"{BrandMark.freePx}px")
+                prop.alt ""
+                prop.draggable false
+                prop.className "block w-full h-full"
+            ]
+        ]
+    ]
+
 /// Die Marke: Zeichen 30 × 30 px (`brandMark MarkSide`), „BudgetBuddy“ in der Display-Schrift 17 px, „Buddy“ im Akzent.
 /// Ohne `title`: der Tooltip läge beim Halten über Buddys Kopf.
-let private brandWith (mark: ReactElement) (onClick: unit -> unit) =
+let private brandWith (mark: ReactElement) (onClick: Browser.Types.MouseEvent -> unit) =
     Html.button [
         prop.type' "button"
         prop.ariaLabel "Zur Übersicht"
         prop.className $"flex items-center gap-2.5 px-2 pt-1 pb-[18px] text-left {Fonts.display} {FontWeights.semibold} {FontSizes.brand}"
-        prop.onClick (fun _ -> onClick ())
+        prop.onClick onClick
         prop.children [
             mark
             Html.span [
@@ -261,28 +270,88 @@ let private brandWith (mark: ReactElement) (onClick: unit -> unit) =
         ]
     ]
 
-/// Die Marke der Seitenleiste mit Auslöser: Ruht der Mauszeiger eine Sekunde auf der Kachel, fliegt Buddy eine Runde
-/// (`BuddyFlight.hold`). Geht der Zeiger vorher weg oder kommt ein Klick, passiert nichts, der Klick führt zur Übersicht.
-/// Ihr Gesicht zeigt den Budgetstatus; React rendert nur das erste Bild, danach setzt es `BuddyFlight.showFace`, damit es
-/// beim Ende eines Wechsels und bei der Landung im selben Bild da ist.
-[<ReactComponent>]
-let private FlyingBrand (onClick: unit -> unit) =
+/// Was ein Kopf der Navigation für Gesicht und Flug braucht.
+type private HeadParts =
+    { /// Das Gesicht beim ersten Erscheinen. React rendert nur dieses Bild, danach setzt es `BuddyFlight.showFace`, damit es beim
+      /// Ende eines Wechsels und bei der Landung im selben Bild da ist.
+      Face: BuddyFace.Face
+      /// Am Kopf: Ruht der Mauszeiger eine Sekunde darauf, fliegt Buddy eine Runde. Geht er vorher weg, passiert nichts.
+      Tile: IReactProperty list
+      /// Am ganzen Ort: Hält der Finger eine Sekunde, fliegt Buddy eine Runde. Loslassen, Wegziehen und Scrollen brechen ab.
+      Place: IReactProperty list
+      /// Ein Klick bricht das Halten ab und führt zum Ziel, das Loslassen nach dem Start eines Flugs nicht.
+      Click: (unit -> unit) -> Browser.Types.MouseEvent -> unit }
+
+/// Hook: die Auslöser eines Kopfs (`BuddyFlight.hold`).
+let private useHead () : HeadParts =
     let cancel = React.useRef<(unit -> unit) option> None
+    let pressedAt = React.useRef<(float * float) option> None
+    let byFinger = React.useRef false
+    let started = React.useRef false
     let firstFace, _ = React.useState BuddyFlight.shownFace
     let calm () =
         cancel.current |> Option.iter (fun stop -> stop ())
         cancel.current <- None
-    let mark =
-        brandMarkWith MarkSide firstFace [
-            prop.custom ("data-testid", BuddyFlight.tileTestId)
-            prop.onPointerEnter (fun event ->
-                calm ()
-                cancel.current <- BuddyFlight.hold (string event.pointerType) (event.currentTarget :?> Browser.Types.HTMLElement))
-            prop.onPointerLeave (fun _ -> calm ())
-        ]
-    brandWith mark (fun () ->
-        calm ()
-        onClick ())
+        pressedAt.current <- None
+    let isMouse (event: Browser.Types.PointerEvent) = string event.pointerType = "mouse"
+    { Face = firstFace
+      Tile =
+        [ prop.custom ("data-testid", BuddyFlight.tileTestId)
+          prop.onPointerEnter (fun event ->
+              if isMouse event then
+                  calm ()
+                  cancel.current <- BuddyFlight.hold "mouse" BuddyFlight.Rests (event.currentTarget :?> Browser.Types.HTMLElement) ignore)
+          prop.onPointerLeave (fun event -> if isMouse event then calm ()) ]
+      Place =
+        [ prop.onPointerDown (fun event ->
+              started.current <- false
+              byFinger.current <- not (isMouse event)
+              if byFinger.current then
+                  calm ()
+                  let place = event.currentTarget :?> Browser.Types.HTMLElement
+                  let head = place.querySelector $"[data-testid=\"{BuddyFlight.tileTestId}\"]" :?> Browser.Types.HTMLElement
+                  pressedAt.current <- Some (event.clientX, event.clientY)
+                  cancel.current <- BuddyFlight.hold (string event.pointerType) BuddyFlight.Presses head (fun () -> started.current <- true))
+          prop.onPointerMove (fun event ->
+              match pressedAt.current with
+              | Some start when BuddyFlight.pulledAway start (event.clientX, event.clientY) -> calm ()
+              | _ -> ())
+          prop.onPointerUp (fun event -> if not (isMouse event) then calm ())
+          // Der Browser übernimmt den Finger, etwa zum Scrollen.
+          prop.onPointerCancel (fun _ -> calm ())
+          // Langes Drücken öffnet sonst ein Menü. Der Rechtsklick der Maus bleibt.
+          prop.onContextMenu (fun event -> if byFinger.current then event.preventDefault ())
+          prop.custom ("style", Fable.Core.JsInterop.createObj [ "WebkitTouchCallout", box "none" ]) ]
+      Click =
+        fun onClick event ->
+            calm ()
+            // Eine Taste (`detail` 0) hat nie gehalten.
+            let releasedAfterStart = started.current && event.detail > 0.0
+            started.current <- false
+            if not releasedAfterStart then onClick () }
+
+/// Die Marke der Seitenleiste mit Auslöser für die Maus. Ihr Gesicht zeigt den Budgetstatus.
+[<ReactComponent>]
+let private FlyingBrand (onClick: unit -> unit) =
+    let head = useHead ()
+    brandWith (brandMarkWith MarkSide head.Face head.Tile) (fun event -> head.Click onClick event)
+
+/// Klassen des Orts mit dem Kopf: beim Halten markiert der Browser keinen Text, ein Doppeltipp zoomt nicht.
+let private headPlaceClass = "select-none touch-manipulation"
+
+/// Der Ort „Übersicht“ der Leiste mit Buddys Kopf, der den Budgetstatus zeigt.
+[<ReactComponent>]
+let private BottomHeadItem (active: bool, label: string, onClick: unit -> unit) =
+    let head = useHead ()
+    let place = prop.custom ("data-testid", "buddy-ort") :: head.Place
+    bottomButton active label (freeHead head.Face (prop.custom (BuddyFlight.freeHeadAttribute, "") :: head.Tile)) headPlaceClass place (head.Click onClick)
+
+/// Derselbe Ort in der Rail, mit Zähler.
+[<ReactComponent>]
+let private RailHeadItem (active: bool, label: string, count: int option, onClick: unit -> unit) =
+    let head = useHead ()
+    let place = prop.custom ("data-testid", "buddy-ort") :: head.Place
+    railButtonWith active label true (freeHead head.Face (prop.custom (BuddyFlight.freeHeadAttribute, "") :: head.Tile)) count headPlaceClass place (head.Click onClick)
 
 /// Die Bühne für Buddys Flug und den Wechsel seines Gesichts (Styleguide §6): Figur, Flamme, Funken und der große Kopf über
 /// Seite, Navigation und Dialogen, unter Toast, offenem Sheet und der Rückfrage über einem Sheet. Sie nimmt keine Klicks an,
@@ -323,6 +392,10 @@ let buddyFlight () =
             Html.img [ testId "buddy-flamme"; prop.alt ""; prop.className "hidden" ]
         ]
     ]
+
+// ============================================
+// Seitenleiste (ab 1024 px)
+// ============================================
 
 let private sideRowClass (active: bool) =
     "w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors "
@@ -482,6 +555,48 @@ let sidebar (props: Props) =
     ]
 
 // ============================================
+// Leiste unten und Rail (mit Buddys Kopf)
+// ============================================
+
+let private bottomPlace (props: Props) (item: NavItem) =
+    if item.Page = Overview then
+        BottomHeadItem (isCurrent props Overview, item.Label, fun () -> props.OnNavigate Overview)
+    else
+        bottomItem props item
+
+/// Leiste unten am Handy: gleich breite Spalten, Symbol 22 px über Beschriftung 12 px, 60 px plus Safe-Area. An der Übersicht
+/// Buddys Kopf.
+let bottomBar (props: Props) =
+    Html.nav [
+        prop.ariaLabel "Orte"
+        prop.className $"md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-pb {bottomBarClass}"
+        prop.children [ for item in navItems do React.KeyedFragment (item.Label, [ bottomPlace props item ]) ]
+    ]
+
+let private railPlace (props: Props) (item: NavItem) =
+    if item.Page = Overview then
+        RailHeadItem (isCurrent props Overview, item.Label, countOf props Overview, fun () -> props.OnNavigate Overview)
+    else
+        railItem props item
+
+/// Schmale Rail links (rund 72 px): Orte als Symbol mit kurzer Beschriftung, unten das Zahnrad. Keine Konten. An der
+/// Übersicht Buddys Kopf.
+let rail (props: Props) =
+    Html.nav [
+        prop.ariaLabel "Orte"
+        prop.className (
+            $"hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-50 {NavWidths.rail} flex-col gap-1 px-1 py-3 "
+            + $"border-r border-border-default {Backgrounds.dark}"
+        )
+        prop.children [
+            for item in navItems do
+                React.KeyedFragment (item.Label, [ railPlace props item ])
+            Html.div [ prop.className "flex-1" ]
+            railButton props.SettingsActive "Einstellungen" false gear None props.OnSettings
+        ]
+    ]
+
+// ============================================
 // Zusammen
 // ============================================
 
@@ -497,16 +612,28 @@ let navigation (props: Props) =
 // Vorschau ohne `fixed` (Styleguide-Galerie, Export-Bundle)
 // ============================================
 
-/// Leiste unten ohne `fixed`, zum Einbetten in die Galerie (`/styleguide`, `design-system-t82sg`).
+/// Leiste unten ohne `fixed` und mit ruhendem Kopf, zum Einbetten in die Galerie (`/styleguide`, `design-system-t82sg`).
 let bottomBarPreview (props: Props) =
+    let place (item: NavItem) =
+        if item.Page = Overview then
+            bottomButton (isCurrent props Overview) item.Label (freeHead BuddyFace.Green []) headPlaceClass [] (fun _ -> props.OnNavigate Overview)
+        else
+            bottomItem props item
     Html.nav [
         prop.ariaLabel "Orte (Vorschau)"
         prop.className $"relative w-full {bottomBarClass}"
-        prop.children [ for item in navItems do React.KeyedFragment (item.Label, [ bottomItem props item ]) ]
+        prop.children [
+            for item in navItems do React.KeyedFragment (item.Label, [ place item ])
+        ]
     ]
 
 /// Rail ohne `fixed`: gleiche Einträge wie `rail`, feste Höhe für die Galerie.
 let railPreview (props: Props) =
+    let place (item: NavItem) =
+        if item.Page = Overview then
+            railButtonWith (isCurrent props Overview) item.Label true (freeHead BuddyFace.Green []) (countOf props Overview) headPlaceClass [] (fun _ -> props.OnNavigate Overview)
+        else
+            railItem props item
     Html.nav [
         prop.ariaLabel "Orte (Vorschau)"
         prop.className (
@@ -514,7 +641,7 @@ let railPreview (props: Props) =
         )
         prop.children [
             for item in navItems do
-                React.KeyedFragment (item.Label, [ railButton (isCurrent props item.Page) item.Label true item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
+                React.KeyedFragment (item.Label, [ place item ])
             Html.div [ prop.className "flex-1" ]
             railButton props.SettingsActive "Einstellungen" false gear None props.OnSettings
         ]
@@ -525,7 +652,7 @@ let sidebarPreview (props: Props) =
     Html.div [
         prop.className $"flex {NavWidths.sidebar} h-[520px] flex-col gap-0.5 px-3 py-4 border border-border-default rounded-lg {Backgrounds.dark}"
         prop.children [
-            brandWith (brandMark MarkSide BuddyFace.Green) props.OnBrand
+            brandWith (brandMark MarkSide BuddyFace.Green) (fun _ -> props.OnBrand ())
             for item in navItems do
                 React.KeyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
             sidebarGroupHead "Budget" None

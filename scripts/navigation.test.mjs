@@ -127,11 +127,13 @@ test("[fable] Die Übersicht fragt den Monat mit dem Berliner Monatsersten als J
   try {
     await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
     await stateNamed("uebersicht").mock(page);
-    const asked = page.waitForRequest((req) => req.url().includes("/api/BudgetApi/getBudgetMonth"));
+    // Zwei Anfragen: die Karte „Monat“ und Buddys Gesicht (design-system-jynde).
+    const bodies = [];
+    const asked = page.waitForRequest((req) => req.url().includes("/api/BudgetApi/getBudgetMonth") && bodies.push(JSON.parse(req.postData() ?? "null")) === 2);
     await page.goto(`http://127.0.0.1:${port}/#/`, { waitUntil: "load" });
-    const body = JSON.parse((await asked).postData() ?? "null");
+    await asked;
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
-    assert.deepEqual(body, [`${today.slice(0, 7)}-01`]);
+    assert.deepEqual(bodies, [[`${today.slice(0, 7)}-01`], [`${today.slice(0, 7)}-01`]]);
   } finally {
     await context.close();
   }

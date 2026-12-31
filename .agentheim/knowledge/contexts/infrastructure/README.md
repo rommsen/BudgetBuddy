@@ -29,7 +29,7 @@ Konkret bei BudgetBuddy:
   **nur die statische App-Shell**; **`/api/*` ist strikt network-only und wird NIE gecacht**
   (`navigateFallbackDenylist: [/^\/api\//]`; in `runtimeCaching` je eine Route `NetworkOnly` für POST und GET auf `/api/`, ohne `cacheName`. Der Worker beantwortet `/api/` damit selbst per `respondWith(fetch(request))`, weil Firefox Anfragen ohne `respondWith` selbst ans Netz schickt und dabei nach einem Proxy-Neustart POST-Rümpfe verlor, infrastructure-yr83a, Wächter `scripts/pwa-update.test.mjs` und `scripts/pwa-api-route.test.mjs`) — gecachte Finanzdaten
   wären gegen die Live-Companion-Vision schädlich (stale Beträge, Dedup-/ImportId-Verwirrung).
-  Nicht im Precache steht das Modul für Buddys Flug (`globIgnores` für `assets/buddy-flug-*.js`, seine Bilder sind `webp` und
+  Nicht im Precache steht das Modul für Buddys Flug (`globIgnores` für `assets/buddy-flug-*.js`, seine Bilder liegen als `webp` unter `assets/` und
   fallen nicht unter `globPatterns`), der Client lädt es erst bei Bedarf (design-system-bf7ry).
   Nachrichten zeigt und öffnet die Zusatzdatei `src/Client/public/push-sw.js`, die der erzeugte Worker über `importScripts` lädt (ledger-fkbqw, **Nachrichten über Web-Push**): kein `fetch`-Listener, nicht im Precache. Sie und `sw.js` liefert der Server mit `Cache-Control: no-cache` aus (`Server.StaticFiles.optionsFor`), sonst liefe nach einem Deploy die alte Zusatzdatei weiter.
   `registerType: 'prompt'` mit `injectRegister: false` (ADR 0057): der Client registriert den Service Worker selbst (`src/Client/Pwa.fs`), prüft beim Zurückholen höchstens alle 5 Minuten, lädt sofort neu und zeigt bei laufender Eingabe den Hinweis "Neue Version verfügbar" mit Knopf. SW-`scope: /`, kein

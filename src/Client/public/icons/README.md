@@ -20,5 +20,6 @@ Flächenmittel. Es schärft nicht nach und färbt nicht um. Alle Dateien sind de
 | `../favicon.svg` | 64 × 64 | `buddy-kopf-2048.jpeg` | Kopf als eingebettetes PNG | Favicon (SVG) |
 | `../brand/buddy-kopf-64.png`, `-128.png` | 64, 128 | `buddy-kopf-2048.jpeg` | Kopf eng | Zeichen in der Seitenleiste |
 | `../brand/buddy-kopf-gelb-*.png`, `../brand/buddy-kopf-rot-*.png` | 64, 128 | `buddy-kopf-gelb-1024.jpeg`, `buddy-kopf-rot-1024.jpeg` | Zuschnitt wie der Kopf in Grün | Zeichen in der Seitenleiste je Budgetstatus |
+| `../brand/buddy-kopf-frei-*.webp` | 128 | `buddy-kopf-2048.jpeg`, `buddy-kopf-gelb-1024.jpeg`, `buddy-kopf-rot-1024.jpeg` | derselbe Zuschnitt, freigestellt aus den Schichten des Wechsels | Kopf in Leiste und Rail je Budgetstatus |
 
 `theme_color` und `background_color` im Manifest (`vite.config.js`) bleiben `#08081a` (`--bg-app`).

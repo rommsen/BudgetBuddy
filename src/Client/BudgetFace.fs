@@ -1,5 +1,7 @@
 /// Buddys Gesicht zeigt den Budgetstatus (design-system-de2yr): liest den laufenden Monat auf jeder Seite, unabhängig von
-/// Übersicht und Budget, und gibt das Gesicht zum Status weiter. Wann gelesen wird, sagt `State.budgetMayHaveChanged`.
+/// Übersicht und Budget, und gibt das Gesicht zum Status weiter. Wann gelesen wird, sagt `State.budgetMayHaveChanged`. Ob gerade
+/// ein Kopf zu sehen ist, spielt keine Rolle (design-system-jynde): erscheint die Leiste am Handy wieder, trägt er so sofort das
+/// aktuelle Gesicht.
 module BudgetFace
 
 open System
@@ -25,8 +27,7 @@ let init : Model = { Status = None; Month = ""; ReadAt = None; Request = 0; Read
 type Msg =
     /// Das Budget kann sich geändert haben, oder die App startet.
     | Needed of today: DateTime
-    /// Die App kam in den Vordergrund, das Fenster zeigt jetzt den Kopf, oder ein neuer Monat hat begonnen: lesen, wenn der
-    /// Stand alt ist.
+    /// Die App kam in den Vordergrund, oder ein neuer Monat hat begonnen: lesen, wenn der Stand alt ist.
     | Refresh of now: DateTime * today: DateTime
     /// Eine Seite hat diesen Monat gelesen. Widerspricht er dem Status oder fehlt der noch, und läuft kein Lesen, liest das
     /// Gesicht nach: so folgt es auch einer Änderung von einem anderen Gerät, und die Antwort einer Seite kann es nie auf einen
@@ -35,9 +36,7 @@ type Msg =
     | MonthRead of request: int * now: DateTime * Result<Shared.Budgeting.BudgetMonth, string>
 
 type Ports =
-    { /// Zeigt das Fenster den Kopf (ab 1024 px)? Ohne Kopf liest BB nichts.
-      HeadShown: unit -> bool
-      LoadMonth: string -> Async<Result<Shared.Budgeting.BudgetMonth, string>>
+    { LoadMonth: string -> Async<Result<Shared.Budgeting.BudgetMonth, string>>
       Show: BuddyFace.Face -> unit }
 
 let faceOf (status: BudgetStatus) : BuddyFace.Face =
@@ -72,20 +71,12 @@ let newMonth (known: string) (today: DateTime) : string option =
 
 let update (ports: Ports) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
-    // Ohne Kopf gilt der Stand als alt, und ein laufendes Lesen ist überholt: wird das Fenster breiter, liest `Refresh`.
-    | Needed today when not (ports.HeadShown ()) ->
-        { model with
-            Month = Client.BerlinDate.monthKey today
-            ReadAt = None
-            Request = model.Request + 1
-            Reading = false },
-        Cmd.none
     | Needed today -> read ports (Client.BerlinDate.monthKey today) model
     | Refresh (now, today) ->
         let month = Client.BerlinDate.monthKey today
-        if stale now month model && ports.HeadShown () then read ports month model else model, Cmd.none
+        if stale now month model then read ports month model else model, Cmd.none
     | MonthSeen seen ->
-        if not model.Reading && seen.Month = model.Month && model.Status <> Some (budgetStatus seen) && ports.HeadShown () then
+        if not model.Reading && seen.Month = model.Month && model.Status <> Some (budgetStatus seen) then
             read ports model.Month model
         else
             model, Cmd.none
@@ -98,6 +89,5 @@ let update (ports: Ports) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
 
 /// Die Lambda greift erst beim Aufruf auf den Proxy zu, unter .NET wirft er.
 let livePorts : Ports =
-    { HeadShown = Viewport.isInspectorPanelViewport
-      LoadMonth = fun month -> async { return! Client.Retry.reading Api.budget.getBudgetMonth month }
+    { LoadMonth = fun month -> async { return! Client.Retry.reading Api.budget.getBudgetMonth month }
       Show = BuddyFlight.showFace }

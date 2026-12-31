@@ -406,6 +406,10 @@ module BrandMark =
     let sidePx = 30
     let large = "w-16 h-16"
     let largePx = 64
+    /// Der freigestellte Kopf in Leiste und Rail (design-system-jynde): 36 px, der Rand zieht ihn auf die 22 px der Symbole
+    /// daneben zurück, damit die Beschriftungen auf einer Höhe stehen.
+    let free = "w-9 h-9 -my-[7px]"
+    let freePx = 36
     /// Die runden Ecken des früheren Felds „B“ (`rounded-sm`, 8 px aus `--radius-sm` in styles.css).
     let radius = "rounded-sm"
 

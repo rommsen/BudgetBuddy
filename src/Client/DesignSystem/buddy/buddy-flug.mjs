@@ -142,6 +142,7 @@ function createSparks(gl, canvas) {
   };
 }
 
+// Die Routen mit „-hoch“ gelten für den Start aus der Leiste unten am Handy (design/skizzen/design-system-jynde/handy.html).
 // Wegpunkte: t (0 bis 1), x/y als Anteil des Fensters, s als Breite der Figur (Anteil der Fensterhöhe), r Rolle,
 // d Drehung (0 = schaut dich an, + nach rechts, -90 Profil nach links, -180 Rücken), p Beugung nach vorn, je in Grad.
 // t0 und t1: wann er neben der Kachel ist (Abflug, Landung).
@@ -155,6 +156,14 @@ const ROUTES = {
   nah: { ms: 8200, t0: 0.12, t1: 0.88, d0: 60, d1: -238, keys: [
     { t: 0.29, x: 0.6, y: 0.2, s: 0.17, d: 112, p: 26 }, { t: 0.41, x: 0.84, y: 0.36, s: 0.34, d: 54, p: 13 }, { t: 0.53, x: 0.66, y: 0.58, s: 1.05, d: -4 }, { t: 0.62, x: 0.53, y: 0.62, s: 1.4, d: -8 },
     { t: 0.72, x: 0.33, y: 0.52, s: 0.8, d: -84, p: 14 }, { t: 0.8, x: 0.19, y: 0.31, s: 0.33, d: -150, p: 24 } ],
+    acts: [["winken", 0.48, 0.68], ["zwinkern", 0.58, 0.63]] },
+  "runde-hoch": { ms: 9400, t0: 0.115, t1: 0.9, d0: 34, d1: -238, keys: [
+    { t: 0.215, x: 0.56, y: 0.7, s: 0.42, d: 56, p: 22 }, { t: 0.32, x: 0.6, y: 0.53, s: 0.8, d: 30, p: 11 }, { t: 0.4, x: 0.53, y: 0.46, s: 1, d: 2 },
+    { t: 0.5, x: 0.51, y: 0.45, s: 1.02, d: -6 }, { t: 0.6, x: 0.52, y: 0.43, s: 0.98, d: -10 }, { t: 0.68, x: 0.6, y: 0.29, s: 0.6, d: -84, p: 14 }, { t: 0.755, x: 0.38, y: 0.24, s: 0.34, d: -130, p: 24 }, { t: 0.83, x: 0.2, y: 0.5, s: 0.24, d: -170, p: 24 } ],
+    acts: [["winken", 0.32, 0.48], ["zwinkern", 0.41, 0.45], ["wurf", 0.48, 0.63]] },
+  "nah-hoch": { ms: 8200, t0: 0.12, t1: 0.9, d0: 60, d1: -238, keys: [
+    { t: 0.27, x: 0.66, y: 0.36, s: 0.24, d: 100, p: 26 }, { t: 0.4, x: 0.74, y: 0.3, s: 0.42, d: 54, p: 13 }, { t: 0.53, x: 0.55, y: 0.46, s: 1.1, d: -4 }, { t: 0.62, x: 0.5, y: 0.5, s: 1.42, d: -8 },
+    { t: 0.71, x: 0.36, y: 0.36, s: 0.8, d: -84, p: 14 }, { t: 0.81, x: 0.22, y: 0.5, s: 0.32, d: -160, p: 24 } ],
     acts: [["winken", 0.48, 0.68], ["zwinkern", 0.58, 0.63]] },
 };
 let view3d = null, sparkle = null;
@@ -241,7 +250,8 @@ export const prepare = (stage) => (warm ??= (async () => {
 
 // Fliegt die Route ("runde" oder "nah") aus der Kachel und zurück. Erst nach prepare() rufen. Erfüllt sich mit true,
 // wenn Buddy gelandet, der letzte Funke verloschen und die Kachel wieder ruhig ist; danach läuft kein requestAnimationFrame mehr. Hat die
-// Grafikkarte die Fläche inzwischen verworfen, fliegt er nicht (false). Bei einem Fehler im Flug verschwindet die Bühne,
+// Grafikkarte die Fläche inzwischen verworfen, fliegt er nicht (false). Verschwindet die Kachel im Flug, endet er sofort (false):
+// Leiste am Handy ausgeblendet oder Breite gewechselt. Verschiebt sie sich, etwa mit der Adressleiste, landet er am neuen Ort. Bei einem Fehler im Flug verschwindet die Bühne,
 // der Kopf steht wieder in der Kachel, und das Promise wird abgelehnt.
 // `face` ist Buddys Gesicht ("gruen", "gelb", "rot"): `shown()` das gezeigte, `wanted()` das zum Budgetstatus, `swap()`
 // meldet den Tausch im Flug (design-system-de2yr).
@@ -250,13 +260,14 @@ export const fly = (stage, tile, name, face) => new Promise((done, fail) => {
   const head = tile.querySelector("img"), box = tile.getBoundingClientRect();
   const from = { x: box.left + box.width / 2, y: box.top + box.height / 2, w: box.width };
   const vw = innerWidth, vh = innerHeight, unit = Math.min(vh, vw * 0.8), dpr = Math.min(2, devicePixelRatio || 1);
-  const route = ROUTES[name], total = route.ms, { t0, t1 } = route;
+  const low = from.y > vh / 2; // Start aus der Leiste unten
+  const route = ROUTES[low ? `${name}-hoch` : name], total = route.ms, { t0, t1 } = route;
   const w0 = (from.w * 0.94) / HEAD.w; // in dieser Größe deckt sich der Kopf der Figur mit dem Kopf in der Kachel
   const dock = { x: from.x + (0.5 - HEAD.x) * w0, y: from.y + (0.5 - HEAD.y) * w0, s: w0, r: 0, d: 0, p: 0 };
-  const beside = (t, d) => ({ t, x: from.x + vw * 0.06, y: from.y + vh * 0.09, s: Math.max(w0 * 1.6, unit * 0.11), r: 0, d, p: 8 });
+  const beside = (t, d) => ({ t, x: from.x + vw * (low ? 0.1 : 0.06), y: from.y + vh * (low ? -0.1 : 0.09), s: Math.max(w0 * 1.6, unit * 0.11), r: 0, d, p: 8 });
   const last = route.keys.at(-1), lastRoll = last.r ?? 0, turns = Math.round((route.d1 - 98) / 360) * 360;
   const keys = [{ t: 0, ...dock }, beside(t0, route.d0), ...route.keys.map((k) => ({ t: k.t, x: k.x * vw, y: k.y * vh, s: k.s * unit, r: k.r ?? 0, d: k.d ?? 0, p: k.p ?? 0 })),
-    { ...beside(t1, route.d1), y: from.y + vh * 0.05, r: lastRoll }, { t: 1, ...dock, r: lastRoll, d: turns }];
+    { ...beside(t1, route.d1), y: from.y + vh * (low ? -0.08 : 0.05), r: lastRoll }, { t: 1, ...dock, r: lastRoll, d: turns }];
   const [X, Y, W, R, Dr, P] = [(k) => k.x, (k) => k.y, (k) => Math.log(k.s), (k) => k.r, (k) => k.d, (k) => k.p].map((f) => curve(keys, f));
 
   sparkle.resize(vw, vh);
@@ -286,6 +297,8 @@ export const fly = (stage, tile, name, face) => new Promise((done, fail) => {
     }
   };
   const draw = (now) => {
+    const spot = landed ? null : tile.getBoundingClientRect();
+    if (spot && !spot.width) { view3d.clear(); sparkle.flush(); stage.style.visibility = ""; head.style.opacity = ""; done(false); return; }
     const gap = before ? now - before : 0; before = now;
     // Erst zeichnen, dann starten: Die ersten Bilder nach dem Einblenden hängen, da steht Buddy noch deckungsgleich in der Kachel.
     if (calmed < 4 && waited++ < 40) calmed = gap > 0 && gap < 22 ? calmed + 1 : 0;
@@ -296,7 +309,8 @@ export const fly = (stage, tile, name, face) => new Promise((done, fail) => {
     // Kommt die Grafikkarte dauerhaft nicht nach, wird Buddy in kleinen Schritten gröber, höchstens auf 70 %.
     if (running && gap > 4) { fastest = Math.min(fastest, gap); late = Math.max(0, late + (gap > fastest * 1.5 ? 2 : -1)); if (late > 24 && quality > 0.7) { quality = Math.max(0.7, quality - 0.04); late = 12; } }
     t = Math.min(1, t + dt / total);
-    const x = X(t), y = Y(t), w = Math.exp(W(t)), e = 0.004, per = 2 * e * (total / 1000);
+    const near = spot ? smooth(t1 - 0.1, 1, t) : 0; // Anteil der Verschiebung der Kachel seit dem Abflug
+    const x = X(t) + (near && (spot.left + spot.width / 2 - from.x) * near), y = Y(t) + (near && (spot.top + spot.height / 2 - from.y) * near), w = Math.exp(W(t)), e = 0.004, per = 2 * e * (total / 1000);
     const vx = (X(Math.min(1, t + e)) - X(Math.max(0, t - e))) / per, vy = (Y(Math.min(1, t + e)) - Y(Math.max(0, t - e))) / per;
     const speed = Math.min(1, Math.hypot(vx, vy) / (vw * 0.5));
     const go = t * (0.11 / t0), back = 1 - (1 - t) * (0.06 / (1 - t1)); // Zeit von Abflug und Landung, für jede Route gleich gezählt
@@ -313,7 +327,7 @@ export const fly = (stage, tile, name, face) => new Promise((done, fail) => {
       const flameM = all(T(n0[0], n0[1], n0[2]), RZ(ang), S(k * SIZE * (0.94 + speed * 0.12), k * SIZE * thrust, 1), T(-970 / SIZE, -1615 / SIZE));
       // Aus der Kachel klettern: erst ist nur der Kopf da, dann schieben sich Körper und Münze nach.
       const free = smooth(0.01, 0.09, go) * (1 - smooth(0.95, 0.995, back)), coinFree = smooth(0.04, 0.1, go) * (1 - smooth(0.93, 0.98, back));
-      const half = 0.68 * w, cx = Math.max(0, Math.floor(x - half)), cy = Math.max(0, Math.floor(y + bob - half)), crop = [cx, cy, Math.max(1, Math.min(vw, Math.ceil(x + half)) - cx), Math.max(1, Math.min(vh, Math.ceil(y + bob + half)) - cy)];
+      const half = 0.68 * w, cx = Math.max(0, Math.floor(x - half)), cy = Math.max(0, Math.floor(y + bob - half)), crop = [cx, cy, Math.max(1, Math.min(innerWidth, Math.ceil(x + half)) - cx), Math.max(1, Math.min(innerHeight, Math.ceil(y + bob + half)) - cy)];
       view3d.place(crop, dpr, quality);
       view3d.draw(world, j.list, j.coin, free > 0.6 ? flameM : S(0), p, [vw, vh, eye, 1.4 * w + 10], [free > 0.99 && coinFree > 0.99 ? 1e6 : 1440 + 500 * coinFree, free > 0.99 ? 1e6 : 925 + 900 * free], crop, face.shown());
 

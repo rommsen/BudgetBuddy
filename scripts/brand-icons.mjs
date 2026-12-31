@@ -8,7 +8,8 @@
 // Quadrat zu ahnen ist. Die Figur samt Schein der Flamme bleibt, wie sie ist.
 //
 // Dazu die Schichten für den Wechsel des Gesichts (design-system-de2yr): der Kopf ohne Gesicht, freigestellt, und Augen und
-// Mund je Status, vom Visier gelöst (`gesicht-loesen.mjs`).
+// Mund je Status, vom Visier gelöst (`gesicht-loesen.mjs`). Aus denselben Schichten entstehen die drei freigestellten Köpfe
+// für Leiste und Rail (design-system-jynde).
 //
 // Werkzeug: Playwright-Chromium dekodiert die JPEG-Master (Canvas `getImageData`) und rechnet die Schichten des Wechsels. Zuschnitt, Skalierung
 // (Flächenmittel), PNG- und ICO-Kodierung laufen hier in Node ohne weitere Abhängigkeit.
@@ -362,6 +363,30 @@ async function faceLayers(page, heads, square, width) {
   return Object.entries(files).map(([name, base64]) => [name, Buffer.from(base64, "base64")]);
 }
 
+/// Der freigestellte Kopf je Status für Leiste und Rail, 128 px: die fertigen Schichten aus `faceLayers` übereinander. Vorlage:
+/// design/skizzen/design-system-jynde/kopf-frei.mjs. Gibt Dateiname und WebP-Bytes zurück.
+async function freeHeads(page, layers) {
+  const uri = (name) => `data:image/webp;base64,${layers.find(([file]) => file === `wechsel-${name}.webp`)[1].toString("base64")}`;
+  const heads = [];
+  for (const mood of ["gruen", "gelb", "rot"]) {
+    const base64 = await page.evaluate(async (sources) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 128;
+      const context = canvas.getContext("2d");
+      context.imageSmoothingQuality = "high";
+      for (const src of sources) {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        context.drawImage(image, 0, 0, 128, 128);
+      }
+      return canvas.toDataURL("image/webp", 0.95).split(",")[1];
+    }, [uri("kopf"), uri(`augen-${mood}`), uri(`mund-${mood}`)]);
+    heads.push([`buddy-kopf-frei-${mood}.webp`, Buffer.from(base64, "base64")]);
+  }
+  return heads;
+}
+
 const dataUri = (buffer) => `data:image/jpeg;base64,${buffer.toString("base64")}`;
 
 async function withPage(work) {
@@ -460,9 +485,17 @@ async function main() {
   console.log("  favicon.svg (Kopf 64 px als eingebettetes PNG)");
 
   const heads = { gruen: dataUri(buffers.kopf), gelb: dataUri(buffers["kopf-gelb"]), rot: dataUri(buffers["kopf-rot"]) };
-  for (const [name, bytes] of await withPage((page) => faceLayers(page, heads, squareOf("kopf", HEAD_FRACTION), sizes.kopf.width))) {
+  const { layers, free } = await withPage(async (page) => {
+    const layers = await faceLayers(page, heads, squareOf("kopf", HEAD_FRACTION), sizes.kopf.width);
+    return { layers, free: await freeHeads(page, layers) };
+  });
+  for (const [name, bytes] of layers) {
     await writeFile(path.join(LAYER_DIR, name), bytes);
     console.log(`  ${path.relative(ROOT, path.join(LAYER_DIR, name))} (256 px)`);
+  }
+  for (const [name, bytes] of free) {
+    await writeFile(path.join(PUBLIC_DIR, "brand", name), bytes);
+    console.log(`  brand/${name} (128 px, freigestellt)`);
   }
 }
 

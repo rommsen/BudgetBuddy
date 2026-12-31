@@ -177,14 +177,12 @@ let faceTests =
 type private Probe =
     { Asked: ResizeArray<string>
       Shown: ResizeArray<Face>
-      mutable Answer: Result<BudgetMonth, string>
-      mutable Head: bool }
+      mutable Answer: Result<BudgetMonth, string> }
 
-let private probe () = { Asked = ResizeArray(); Shown = ResizeArray(); Answer = Error "Netz"; Head = true }
+let private probe () = { Asked = ResizeArray(); Shown = ResizeArray(); Answer = Error "Netz" }
 
 let private portsOf (probe: Probe) : BudgetFace.Ports =
-    { HeadShown = fun () -> probe.Head
-      LoadMonth = fun month -> async { probe.Asked.Add month; return probe.Answer }
+    { LoadMonth = fun month -> async { probe.Asked.Add month; return probe.Answer }
       Show = probe.Shown.Add }
 
 let private rootPorts (probe: Probe) : State.UpdatePorts =
@@ -216,16 +214,14 @@ type private ReadStep =
     | Fails
     /// Eine Seite zeigt den Stand des Servers.
     | Sees
-    /// Das Fenster wird schmal.
-    | Narrows
-    /// Das Fenster wird breit.
-    | Widens
+    /// BB kommt in den Vordergrund.
+    | Returns
 
 let rec private readSequences (length: int) : ReadStep list list =
     if length = 0 then [ [] ]
     else
         [ for rest in readSequences (length - 1) do
-              for step in [ Changes; Answers; Fails; Sees; Narrows; Widens ] -> step :: rest ]
+              for step in [ Changes; Answers; Fails; Sees; Returns ] -> step :: rest ]
 
 let private send (probe: Probe) (msg: BudgetFace.Msg) (model: BudgetFace.Model) = BudgetFace.update (portsOf probe) msg model |> fst
 
@@ -278,21 +274,6 @@ let readTests =
             Tests.CmdTiming.firstDispatchedAfter 3000 cmd |> ignore
             Expect.sequenceEqual probe.Asked [ january ] "der neue Monat"
 
-        testCase "Ohne Kopf (unter 1024 px) liest er nichts, wird das Fenster breiter, liest er" <| fun () ->
-            let probe = probe ()
-            let read = send probe (BudgetFace.Needed dec31) BudgetFace.init |> answer probe (noon dec31) (Ok (green december))
-            probe.Head <- false
-            let changed, cmd = BudgetFace.update (portsOf probe) (BudgetFace.Needed dec31) read
-            Expect.isEmpty cmd "kein Lesen ohne Kopf"
-            let refreshed = send probe (BudgetFace.Refresh (noon dec31, dec31)) changed
-            Expect.isFalse refreshed.Reading "auch nicht im Vordergrund"
-            probe.Head <- true
-            Expect.isTrue (send probe (BudgetFace.Refresh (noon dec31, dec31)) refreshed).Reading "breiter: der Stand gilt als alt"
-            probe.Head <- false
-            let never = send probe (BudgetFace.Needed dec31) BudgetFace.init
-            probe.Head <- true
-            Expect.isTrue (send probe (BudgetFace.Refresh (noon dec31, dec31)) never).Reading "auch wenn er nie gelesen hat"
-
         testCase "Zeigt eine Seite den laufenden Monat mit anderem Status, liest er nach; ein anderer Monat oder derselbe Status nicht" <| fun () ->
             let probe = probe ()
             let read = send probe (BudgetFace.Needed dec31) BudgetFace.init |> answer probe (noon dec31) (Ok (green december))
@@ -311,9 +292,8 @@ let readTests =
             Expect.equal (BudgetFace.newMonth december jan1) (Some january) "am ersten Tag"
             Expect.isNone (BudgetFace.newMonth january jan1) "danach nicht wieder"
 
-        // Doktrin Punkt 20. Verhindert (Review 2026-12-31): Eine Änderung bei schmalem Fenster ließ ein laufendes Lesen gültig,
-        // dessen alte Antwort galt danach zwei Minuten als frisch. Das Orakel ist der Status auf dem Server.
-        testCase "In jeder Reihenfolge von Änderung, Antwort und Fensterbreite zeigt das Gesicht am Ende den Stand des Servers" <| fun () ->
+        // Doktrin Punkt 20. Das Orakel ist der Status auf dem Server.
+        testCase "In jeder Reihenfolge von Änderung, Antwort und Vordergrund zeigt das Gesicht am Ende den Stand des Servers" <| fun () ->
             for steps in readSequences 5 do
                 let probe = probe ()
                 let mutable model = BudgetFace.init
@@ -342,11 +322,7 @@ let readTests =
                     | Answers -> answer false
                     | Fails -> answer true
                     | Sees -> send (BudgetFace.MonthSeen (List.head server))
-                    | Narrows -> probe.Head <- false
-                    | Widens ->
-                        probe.Head <- true
-                        refresh ()
-                probe.Head <- true
+                    | Returns -> refresh ()
                 refresh ()
                 while not (List.isEmpty underway) do answer false
                 let expected = BudgetFace.faceOf (budgetStatus (List.head server))

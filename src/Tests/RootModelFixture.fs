@@ -4,10 +4,9 @@ module RootModelFixture
 
 open Types
 
-/// Ein Fenster ohne Kopf: Buddys Gesicht liest nichts.
+/// Buddys Gesicht ohne Netz: Das Lesen scheitert, gezeigt wird nichts.
 let noFacePorts : BudgetFace.Ports =
-    { HeadShown = (fun () -> false)
-      LoadMonth = (fun _ -> async { return Error "nicht gefragt" })
+    { LoadMonth = (fun _ -> async { return Error "nicht gefragt" })
       Show = ignore }
 
 let rootModel (page: Page) : State.Model =

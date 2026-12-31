@@ -121,7 +121,9 @@ async function openPage(width, height, { fail = false, requestedKeys = [], fixtu
   );
   await page.route("**/api/BudgetApi/getBudgetMonth", (route) => {
     const [key] = JSON.parse(route.request().postData() ?? "[]");
-    requestedKeys.push(key);
+    // Buddys Gesicht liest auf jeder Breite den echten laufenden Monat dazu (design-system-jynde), gezählt wird die Seite.
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
+    if (key !== `${today.slice(0, 7)}-01`) requestedKeys.push(key);
     if (failNext) {
       failNext = false;
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "YNAB rate limit exceeded. Retry after 60 seconds" }) });

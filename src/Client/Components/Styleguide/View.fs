@@ -3119,10 +3119,11 @@ let private navigationSection =
                             ]
                     ]
                 ]
-                note "Ändert sich der Status, kommt der Kopf ab 1024 px kurz groß aus der Kachel der echten Seitenleiste und tauscht das Gesicht. Bei reduzierter Bewegung wechselt nur das Bild."
-                note "Ruht der Mauszeiger 1 Sekunde auf der Kachel der echten Seitenleiste (ab 1024 px), fliegt Buddy eine Runde (Navigation.buddyFlight), bei reduzierter Bewegung nicht. Regeln in styleguide.md §6."
+                note "Ändert sich der Status, kommt der Kopf kurz groß aus der echten Navigation (Leiste unten, Rail, Seitenleiste) und tauscht das Gesicht. Bei reduzierter Bewegung wechselt nur das Bild."
+                note "Ruht der Mauszeiger 1 Sekunde auf Buddys Kopf in der echten Navigation oder hält der Finger 1 Sekunde auf „Übersicht“ in Leiste oder Rail, fliegt Buddy eine Runde (Navigation.buddyFlight), bei reduzierter Bewegung nicht. Regeln in styleguide.md §6."
                 subTitle "Seitenleiste (ab 1024 px)"
                 Navigation.sidebarPreview demoProps
+                note "In Rail und Leiste unten steht an der Übersicht Buddys Kopf freigestellt, 36 px. Ob sie aktiv ist, zeigt in der Leiste nur die Beschriftung."
                 subTitle "Rail (768 bis 1023 px)"
                 Navigation.railPreview demoProps
                 subTitle "Leiste unten (Handy)"

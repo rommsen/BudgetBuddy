@@ -85,7 +85,8 @@ async function openPage(width, height, handlers) {
     json(route, { Ok: { CurrentMonth: "2026-11-01", Months: ["2026-10-01", "2026-11-01"], CategoryOrder: handlers.order ?? [guid(1)], MonthStartHidden: [] } })
   );
   await page.route("**/api/BudgetApi/getBudgetMonth", (route) => {
-    calls.month += 1;
+    // Buddys Gesicht liest am Handy den laufenden Monat dazu (design-system-jynde), gezählt wird der Monat der Seite.
+    if (readsShownMonth(route.request())) calls.month += 1;
     json(route, { Ok: monthFixture() });
   });
   await page.route("**/api/BudgetApi/previewTargets", (route) => {
@@ -105,6 +106,9 @@ async function openPage(width, height, handlers) {
   await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor();
   return { context, page, calls };
 }
+
+/// Liest diese Anfrage den Monat, den die Seite zeigt (`CurrentMonth` im Rahmen)?
+const readsShownMonth = (request) => (request.postData() ?? "").includes("2026-11-01");
 
 /// Die Vorschau über das Feld Targets anwenden der Leiste Monatserster öffnen (budgeting-m3x7f).
 const open = async (page) => {
@@ -147,7 +151,7 @@ test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine
     assert.equal(await text(page.locator('[data-testid="targets-result-line"]').first()), "Kategorie 1 h2zfn 0,00 € auf 10,00 €", "nur Kategorie und Beträge");
     assert.equal(await page.locator('[data-testid="targets-differs"]').count(), 0, "kein Unterschied zur gesendeten Vorschau");
 
-    const reread = page.waitForResponse("**/api/BudgetApi/getBudgetMonth");
+    const reread = page.waitForResponse((r) => r.url().endsWith("/api/BudgetApi/getBudgetMonth") && readsShownMonth(r.request()));
     await page.getByRole("button", { name: "Schließen" }).last().click(); // der Knopf im Fuß; das X im Kopf heißt ebenso
     await page.locator('[data-testid="targets-count"]').waitFor({ state: "detached" });
     await reread;

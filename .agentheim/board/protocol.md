@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 16:28 -- Task verified and completed: design-system-jynde - "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
+
+**Type:** Work / Task completion
+**Task:** design-system-jynde - "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
+**Summary:** Buddys Kopf steht am Handy in der Leiste unten und in der Rail statt des Hauses, zeigt den Budgetstatus samt Wechsel, fliegt beim Halten und nach einem Deploy
+**Duration:** rund 1h27m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 27
+**Tests added:** 3
+**ADRs written:** none (Nachtrag zu ADR 0087)
+**README length:** ledger README now 697 lines (ADR-0041 trigger: ~600), consider `modeling` CONSOLIDATE
+
+---
+
 ## 2026-12-31 15:01 -- Batch started: [design-system-jynde]
 
 **Type:** Work / Batch start

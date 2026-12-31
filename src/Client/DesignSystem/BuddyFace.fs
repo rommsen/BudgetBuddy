@@ -24,6 +24,9 @@ let tileImages (face: Face) : string * string =
     let name = match face with Green -> "" | other -> key other + "-"
     $"/brand/buddy-kopf-{name}64.png", $"/brand/buddy-kopf-{name}128.png"
 
+/// Das Bild des freigestellten Kopfs in Leiste und Rail mit 128 px (design-system-jynde, `npm run brand:icons`).
+let freeImage (face: Face) : string = $"/brand/buddy-kopf-frei-{key face}.webp"
+
 /// Womit die Kachel gerade beschäftigt ist. Ein Wechsel und ein Flug schließen sich aus.
 type Activity =
     | Resting

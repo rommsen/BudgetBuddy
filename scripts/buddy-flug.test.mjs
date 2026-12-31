@@ -8,6 +8,9 @@
 // Dazu der Wechsel von Buddys Gesicht (design-system-de2yr) in der Kachel und im Flug. Welches Gesicht wann kommt, entscheiden
 // `BudgetFace` und `BuddyFace` (geprüft in `src/Tests/BuddyFaceTests.fs`).
 //
+// Am Handy sitzt der Kopf in der Leiste unten, von 768 bis 1023 px in der Rail (design-system-jynde): Halten mit dem Finger,
+// ausgeblendete Leiste, Start und Landung im Bild.
+//
 // Ausführen: npm run test:scripts -- scripts/buddy-flug.test.mjs
 
 import { test, before, after } from "node:test";
@@ -134,13 +137,24 @@ function watch({ key, remembered, noWebgl, faceKey, face }) {
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
 }
 
+/// Hält die gestellte Uhr eine Stunde nach dem Start an. Playwright verliert diesen Stand selten wieder (gemessen am 2026-12-31:
+/// etwa jeder zehnte Lauf, am PC wie am Handy), die Uhr steht dann kurz nach dem Start, und kein Bild wird mehr gezeichnet. Der
+/// Grund ist offen. Dann rückt sie hier erneut vor.
+async function holdClock(page) {
+  for (let hour = 1; hour < 6; hour++) {
+    if ((await page.evaluate(() => Date.now())) >= START.getTime() + 3600_000) return;
+    await page.clock.pauseAt(new Date(START.getTime() + hour * 3600_000));
+  }
+  assert.fail("die Uhr der Seite bleibt nicht stehen");
+}
+
 /// `face` ist das gemerkte Gesicht, `budget.face` der Status, den der Server gerade liefert (`null`: nicht lesbar). Ohne
 /// `budget` kommt der Monat der Übersicht. `failOnce`: die erste Anfrage auf diesen Pfad scheitert.
 /// `realClock`: die Uhr der Seite bleibt echt, für Fälle, die nur auf Bedingungen warten. Am 2026-12-31 stand die gestellte Uhr
 /// dort unter Last wieder auf der Startzeit, Zeitgeber von BB liefen nicht mehr ab, und das Gate war rot. Der Grund in
 /// Playwright ist offen.
-async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, failOnce, realClock = false, route = "/budget" }) {
-  const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion, serviceWorkers: "block" });
+async function openApp({ version, remembered, noWebgl = false, width = 1280, reducedMotion = "no-preference", face, budget, failOnce, realClock = false, route = "/budget", touch = false, height = 720 }) {
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion, serviceWorkers: "block", hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   const errors = [];
@@ -162,11 +176,12 @@ async function openApp({ version, remembered, noWebgl = false, width = 1280, red
   if (failOnce) await page.route(failOnce, (r) => r.abort(), { times: 1 });
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(version) }));
   await Promise.all([versionRead(page), page.goto(`${origin}/#${route}`, { waitUntil: "networkidle" })]);
-  if (!realClock) await page.clock.pauseAt(new Date(START.getTime() + 3600_000));
+  if (!realClock) await holdClock(page);
   return { context, page, errors, loaded, months, drawerAsked, remembered: () => page.evaluate((key) => localStorage.getItem(key), KEY) };
 }
 
-const tileOf = (page) => page.locator('[data-testid="buddy-kachel"]');
+/// Der sichtbare Kopf. Leiste, Rail und Seitenleiste stehen zugleich im Dokument.
+const tileOf = (page) => page.locator('[data-testid="buddy-kachel"]').filter({ visible: true });
 const flights = (page) => page.evaluate(() => window.__flights);
 const hidden = (page) => page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="buddy-buehne"]')).visibility === "hidden");
 const started = (page) => page.waitForFunction(() => window.__flights === 1);
@@ -177,7 +192,10 @@ const prepared = (page) => page.waitForFunction(() => document.querySelector('[d
 /// Stellt die Uhr der Seite weiter, bis die Bühne wieder unsichtbar ist. Sie springt um 250 ms je Bild (`fastForward`),
 /// sonst zeichnet der Browser im Gate ohne Grafikkarte rund 600 Bilder und braucht dafür eine Minute.
 async function flyToEnd(page) {
-  for (let i = 0; i < MAX_FRAMES && !(await hidden(page)); i++) await page.clock.fastForward(250);
+  for (let i = 0; i < MAX_FRAMES && !(await hidden(page)); i++) {
+    await holdClock(page);
+    await page.clock.fastForward(250);
+  }
   assert.ok(await hidden(page), "nach der Landung ist die Bühne unsichtbar");
 }
 
@@ -192,7 +210,7 @@ async function expectQuiet(page) {
 
 /// Das Gesicht im Bild der Kachel. `decode` scheitert, wenn das Bild fehlt.
 const tileFace = (page) =>
-  tileOf(page).locator("img").evaluate(async (img) => (await img.decode(), img.getAttribute("src")).match(/buddy-kopf-(?:(gelb|rot)-)?64/)[1] ?? "gruen");
+  tileOf(page).locator("img").evaluate(async (img) => (await img.decode(), img.getAttribute("src")).match(/buddy-kopf-(?:frei-)?(gruen|gelb|rot)?/)[1] ?? "gruen");
 const turns = (page) => page.evaluate(() => window.__turns);
 const rememberedFace = (page) => page.evaluate((key) => localStorage.getItem(key), FACE_KEY);
 
@@ -212,6 +230,16 @@ const holdTurn = (page) =>
         held.push(run);
       }
       return run;
+    };
+    /// Die Lage des großen Kopfs über den ganzen Wechsel, alle 25 ms, als [links, oben, rechts, unten].
+    window.__turnPath = () => {
+      const path = [];
+      for (let t = 0; t < 1500; t += 25) {
+        held.forEach((run) => (run.currentTime = t));
+        const box = document.querySelector('[data-testid="buddy-wechsel"]').getBoundingClientRect();
+        path.push([box.left, box.top, box.right, box.bottom]);
+      }
+      return path;
     };
     window.__letTurn = () => {
       Element.prototype.animate = animate;
@@ -328,8 +356,23 @@ test("[flow:buddy-deploy] Nach einem Deploy fliegt Buddy beim Laden einmal und m
     await first.context.close();
   }
 
-  // Ohne Flug: reduzierte Bewegung, schmales Fenster, kein WebGL 2. Kein Fehler, die Version bleibt ungemerkt.
-  for (const options of [{ reducedMotion: "reduce" }, { width: 1000 }, { noWebgl: true }]) {
+  // Am Handy fliegt er ebenso, aus der Leiste unten.
+  const phone = await openApp({ version: NEW, remembered: OLD, width: 412, height: 915, touch: true });
+  try {
+    await prepared(phone.page);
+    await phone.page.clock.runFor(1000);
+    await started(phone.page);
+    assert.equal(await phone.remembered(), OLD, "Handy: gemerkt wird erst nach der Landung");
+    await flyToEnd(phone.page);
+    await phone.page.waitForFunction(([key, version]) => localStorage.getItem(key) === version, [KEY, NEW]);
+    await expectQuiet(phone.page);
+  } finally {
+    await phone.context.close();
+  }
+
+  // Ohne Flug: reduzierte Bewegung, kein WebGL 2, beim Durchgehen am Handy ausgeblendete Leiste. Kein Fehler, die Version
+  // bleibt ungemerkt.
+  for (const options of [{ reducedMotion: "reduce" }, { noWebgl: true }, { width: 412, height: 915, touch: true, route: "/review" }]) {
     const quiet = await openApp({ version: NEW, remembered: OLD, ...options });
     try {
       const what = JSON.stringify(options);
@@ -435,15 +478,212 @@ test("[flow:buddy-wechsel] Ändert sich der Budgetstatus, wechselt Buddy auf jed
     }
   }
 
-  // Unter 1024 px liest BB keinen Status. Wird das Fenster breiter, kommt der Kopf mit dem Wechsel.
-  const narrow = await openApp({ version: null, face: "gruen", budget: { face: "rot" }, width: 1000, route: "/settings", realClock: true });
+  // Wechselt die Breite, trägt der dann sichtbare Kopf das aktuelle Gesicht, und der nächste Wechsel startet von ihm.
+  const lean = { face: "gelb" };
+  const turnedPhone = await openApp({ version: null, face: "gruen", budget: lean, width: 412, height: 915, route: "/settings" });
   try {
-    assert.deepEqual(narrow.months, [], "kein Lesen ohne Kopf");
-    await narrow.page.setViewportSize({ width: 1280, height: 720 });
-    await turned(narrow.page, 1);
-    assert.equal(await tileFace(narrow.page), "rot");
+    await turned(turnedPhone.page, 1);
+    assert.equal(await tileFace(turnedPhone.page), "gelb", "Leiste");
+    for (const [width, height, next, count] of [[900, 412, "rot", 2], [1280, 720, "gruen", 3]]) {
+      await turnedPhone.page.setViewportSize({ width, height });
+      assert.equal(await tileFace(turnedPhone.page), lean.face, `${width} px: Gesicht nach dem Wechsel der Breite`);
+      lean.face = next;
+      await holdTurn(turnedPhone.page);
+      await comeBack(turnedPhone.page);
+      await turnedPhone.page.waitForFunction((n) => window.__turns === n, count);
+      const middle = (el) => {
+        const box = el.getBoundingClientRect();
+        return [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)];
+      };
+      assert.deepEqual(await turnedPhone.page.getByTestId("buddy-wechsel").evaluate(middle), await tileOf(turnedPhone.page).evaluate(middle), `${width} px: Start am sichtbaren Kopf`);
+      await letTurn(turnedPhone.page);
+      await turned(turnedPhone.page, count);
+      assert.equal(await tileFace(turnedPhone.page), next, `${width} px: neues Gesicht`);
+    }
+    assert.deepEqual(turnedPhone.errors, []);
   } finally {
-    await narrow.context.close();
+    await turnedPhone.context.close();
+  }
+});
+
+/// Ein Finger über das Protokoll des Browsers: echte Zeiger-Ereignisse samt Klick beim Loslassen.
+async function finger(page) {
+  const session = await page.context().newCDPSession(page);
+  const send = (type, points) => session.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  return {
+    async down(locator, part = 0.5) {
+      const box = await locator.boundingBox();
+      await send("touchStart", [{ x: box.x + box.width / 2, y: box.y + box.height * part }]);
+    },
+    up: () => send("touchEnd", []),
+    cancel: () => send("touchCancel", []),
+  };
+}
+
+test("[flow:buddy-handy] Am Handy eine Sekunde auf „Übersicht“ halten startet einen Flug, ein Tipp führt zur Übersicht, Loslassen, Wegziehen und Scrollen brechen ab", async () => {
+  const budget = { face: "gruen" };
+  const { context, page, errors, loaded } = await openApp({ version: null, face: "gruen", budget, width: 412, height: 915, touch: true });
+  try {
+    const place = page.getByTestId("buddy-ort").filter({ visible: true });
+    const touch = await finger(page);
+    const go = async (route) => {
+      await page.evaluate((hash) => (location.hash = hash), `#${route}`);
+      await page.clock.runFor(100);
+    };
+    const onBudget = () => assert.match(page.url(), /#\/budget$/, "noch auf derselben Seite");
+
+    // Ein kurzer Tipp auf die Beschriftung führt zur Übersicht und lädt nichts vom Flug.
+    await touch.down(place, 0.85);
+    await page.clock.runFor(100);
+    await touch.up();
+    await page.waitForURL(/#\/$/);
+    await page.clock.runFor(2000);
+    assert.deepEqual(loaded, [], "der Tipp lädt weder Zeichner noch Bilder");
+    assert.equal(await flights(page), 0, "Tipp");
+
+    // Zu früh losgelassen, weggezogen, vom Scrollen übernommen.
+    await go("/budget");
+    await touch.down(place);
+    await page.clock.runFor(900);
+    await touch.up();
+    await page.clock.runFor(2000);
+    assert.equal(await flights(page), 0, "zu früh losgelassen");
+    await go("/budget");
+    await touch.down(place);
+    await prepared(page);
+    await page.clock.runFor(300);
+    // Knapp über 10 px. Ein echter Finger meldet erst ab rund 15 px eine Bewegung, dann übernimmt ihn Chromium zum Scrollen.
+    await place.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const at = { clientX: box.left + box.width / 2 + 11, clientY: box.top + box.height / 2 };
+      el.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", ...at }));
+    });
+    await page.clock.runFor(2000);
+    await touch.up();
+    assert.equal(await flights(page), 0, "weggezogen");
+    await go("/budget");
+    await touch.down(place);
+    await page.clock.runFor(300);
+    await touch.cancel();
+    await page.clock.runFor(2000);
+    assert.equal(await flights(page), 0, "der Browser scrollt");
+    onBudget();
+
+    // Beim Halten auf der Beschriftung öffnet sich kein Menü und nichts wird markiert. Der Kopf ist unruhig.
+    await touch.down(place, 0.85);
+    await page.clock.runFor(500);
+    assert.equal(await place.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))), false, "kein Menü");
+    assert.equal(await place.evaluate((el) => getComputedStyle(el).userSelect), "none");
+    assert.equal(await tileOf(page).evaluate((el) => el.getAnimations().length), 1, "der Kopf bewegt sich");
+    await page.clock.runFor(600);
+    await started(page);
+    await touch.up();
+    await page.clock.runFor(500);
+    onBudget();
+
+    // Im Flug gehen Tipps durch die Bühne.
+    await page.getByRole("button", { name: "Kassenbuch", exact: true }).filter({ visible: true }).tap();
+    await page.waitForURL(/#\/ledger$/);
+    await flyToEnd(page);
+    await expectQuiet(page);
+    const settled = () => tileOf(page).evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
+    await settled();
+
+    // Bleibt der Finger liegen, startet kein zweiter Flug. Das Loslassen führt auch dann nicht zur Übersicht.
+    await go("/budget");
+    await touch.down(place);
+    await page.clock.runFor(1100);
+    await page.waitForFunction(() => window.__flights === 2);
+    await flyToEnd(page);
+    await settled();
+    await page.clock.runFor(2000);
+    assert.equal(await flights(page), 2, "der Finger muss neu aufsetzen");
+    await touch.up();
+    onBudget();
+
+    // Verschwindet die Leiste im Flug, endet er. Ohne Leiste ändert sich das Gesicht ohne Wechsel, danach trägt es der Kopf.
+    await touch.down(place);
+    await page.clock.runFor(1100);
+    await page.waitForFunction(() => window.__flights === 3);
+    await touch.up();
+    await go("/review");
+    await tileOf(page).waitFor({ state: "hidden" });
+    await page.clock.runFor(100);
+    assert.ok(await hidden(page), "ohne Kopf kein Flug");
+    budget.face = "rot";
+    await comeBack(page);
+    await page.waitForFunction((key) => localStorage.getItem(key) === "rot", FACE_KEY);
+    assert.equal(await turns(page), 0, "ohne Kopf kein Wechsel");
+    await go("/budget");
+    await tileOf(page).waitFor();
+    assert.equal(await tileFace(page), "rot");
+    await expectQuiet(page);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+/// Schreibt je Bild des Flugs mit, wo der Ausschnitt der Figur liegt (`__figure`), als [links, oben, rechts, unten].
+function traceFlight() {
+  window.__figure = [];
+  const viewport = WebGL2RenderingContext.prototype.viewport;
+  WebGL2RenderingContext.prototype.viewport = function (x, y, w, h) {
+    viewport.call(this, x, y, w, h);
+    if (this.canvas.dataset.testid !== "buddy-figur" || getComputedStyle(this.canvas).visibility !== "visible") return;
+    // Die Lage setzt der Zeichner direkt danach.
+    queueMicrotask(() => {
+      const m = new DOMMatrix(this.canvas.style.transform);
+      window.__figure.push([m.e, m.f, m.e + w * m.a, m.f + h * m.d]);
+    });
+  };
+}
+
+test("[layout] Der große Kopf bleibt am Handy ganz im Bild, und Buddy startet und landet im Kopf der Leiste und der Rail", async () => {
+  for (const [width, height] of [[320, 640], [412, 915], [900, 412]]) {
+    const what = `${width} × ${height}`;
+    // Rot sinkt beim Wechsel, das ist die tiefste Lage.
+    const budget = { face: "gruen" };
+    const { context, page, errors } = await openApp({ version: null, face: "gruen", budget, width, height, touch: true });
+    try {
+      // Unter der Leiste liegt am Handy die Safe-Area, hier nachgestellt.
+      await page.addStyleTag({ content: "nav.safe-area-pb { padding-bottom: 34px }" });
+      await page.evaluate(traceFlight);
+      budget.face = "rot";
+      await holdTurn(page);
+      await comeBack(page);
+      await page.waitForFunction(() => window.__turns === 1);
+      const big = await page.evaluate(() => window.__turnPath());
+      assert.ok(big.some(([left, , right]) => right - left > 119), `${what}: der große Kopf ist gewachsen`);
+      for (const [left, top, right, bottom] of big) {
+        assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height, `${what}: großer Kopf bei ${[left, top, right, bottom].map(Math.round)}`);
+      }
+      await letTurn(page);
+      await turned(page, 1);
+
+      const box = await tileOf(page).boundingBox();
+      const touch = await finger(page);
+      await touch.down(page.getByTestId("buddy-ort").filter({ visible: true }));
+      await page.clock.runFor(300);
+      await prepared(page);
+      await page.clock.runFor(800);
+      await started(page);
+      await touch.up();
+      await flyToEnd(page);
+      const figure = await page.evaluate(() => window.__figure);
+      // So liegt der Ausschnitt, wenn sich der Kopf der Figur mit dem Kopf in der Navigation deckt (`dock` in buddy-flug.mjs).
+      const w = (box.width * 0.94) / 0.456;
+      const dock = { right: box.x + box.width / 2 + (0.5 - 0.465 + 0.68) * w, top: box.y + box.height / 2 + (0.5 - 0.29 - 0.68) * w };
+      for (const [when, frame] of [["Abflug", figure[0]], ["Landung", figure.at(-1)]]) {
+        assert.ok(Math.abs(frame[2] - dock.right) <= 3, `${what}, ${when}: rechts ${frame[2]} statt ${dock.right}`);
+        assert.ok(Math.abs(frame[1] - Math.max(0, dock.top)) <= 3, `${what}, ${when}: oben ${frame[1]} statt ${dock.top}`);
+      }
+      // Aus der Leiste unten geht es nur nach oben. Mit den Routen vom PC sank er beim Abflug aus dem Bild.
+      if (width < 768) assert.ok(Math.max(...figure.map(([, top]) => top)) <= dock.top + 3, `${what}: Buddy sinkt unter die Leiste`);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
   }
 });
 

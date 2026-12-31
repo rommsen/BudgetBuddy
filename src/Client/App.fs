@@ -57,26 +57,22 @@ let private notificationSubscription (_model: State.Model) : Elmish.Sub<State.Ms
                 member _.Dispose() = stop () }
     ]
 
-// Buddys Gesicht (design-system-de2yr): liest nach, wenn das Fenster ab 1024 px den Kopf zeigt und wenn bei offener App ein
-// neuer Monat beginnt. Eine Minute reicht als Takt, der Vordergrund liest ohnehin.
+// Buddys Gesicht (design-system-de2yr): liest nach, wenn bei offener App ein neuer Monat beginnt. Eine Minute reicht als Takt,
+// der Vordergrund liest ohnehin.
 let private budgetFaceSubscription (_model: State.Model) : Elmish.Sub<State.Msg> =
     [
         [ "budget-face" ],
         fun dispatch ->
-            let refresh () = dispatch (State.BudgetFaceMsg (BudgetFace.Refresh (System.DateTime.Now, Client.BerlinDate.today ())))
-            let stopWatching = Client.DesignSystem.Viewport.onInspectorPanelChange refresh
             let mutable month = Client.BerlinDate.monthKey (Client.BerlinDate.today ())
             let tick () =
                 match BudgetFace.newMonth month (Client.BerlinDate.today ()) with
                 | Some current ->
                     month <- current
-                    refresh ()
+                    dispatch (State.BudgetFaceMsg (BudgetFace.Refresh (System.DateTime.Now, Client.BerlinDate.today ())))
                 | None -> ()
             let timer = window.setInterval (tick, 60000)
             { new System.IDisposable with
-                member _.Dispose() =
-                    window.clearInterval timer
-                    stopWatching () }
+                member _.Dispose() = window.clearInterval timer }
     ]
 
 // Wechselt ein anderer Tab den Nutzer dieses Geräts, lädt dieser neu (infrastructure-hndrc).

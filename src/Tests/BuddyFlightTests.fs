@@ -44,15 +44,23 @@ let readTests =
 [<Tests>]
 let triggerTests =
     testList "BuddyFlight" [
-        testCase "Buddy fliegt nur ab 1024 px, ohne reduzierte Bewegung und nie zweimal zugleich" <| fun () ->
-            Expect.isTrue (BuddyFlight.allowed true false false) "PC, nichts läuft"
-            Expect.isFalse (BuddyFlight.allowed false false false) "schmales Fenster"
+        testCase "Buddy fliegt nur, wenn ein Kopf zu sehen ist, ohne reduzierte Bewegung und nie zweimal zugleich" <| fun () ->
+            Expect.isTrue (BuddyFlight.allowed true false false) "Kopf in Leiste, Rail oder Seitenleiste, nichts läuft"
+            Expect.isFalse (BuddyFlight.allowed false false false) "kein Kopf, etwa beim Durchgehen am Handy"
             Expect.isFalse (BuddyFlight.allowed true true false) "reduzierte Bewegung"
             Expect.isFalse (BuddyFlight.allowed true false true) "ein Flug läuft"
-        testCase "nur die Maus löst das Halten aus, und nur, wenn Buddy fliegen darf" <| fun () ->
-            Expect.isTrue (BuddyFlight.holdStarts "mouse" true) "Maus"
-            Expect.isFalse (BuddyFlight.holdStarts "touch" true) "Finger"
-            Expect.isFalse (BuddyFlight.holdStarts "mouse" false) "Flug nicht erlaubt"
+        testCase "die Maus löst das Halten beim Ruhen aus, ein Finger beim Aufsetzen, beide nur, wenn Buddy fliegen darf" <| fun () ->
+            Expect.isTrue (BuddyFlight.holdStarts "mouse" BuddyFlight.Rests true) "Maus ruht"
+            Expect.isFalse (BuddyFlight.holdStarts "mouse" BuddyFlight.Presses true) "ein Mausklick hält nicht"
+            Expect.isTrue (BuddyFlight.holdStarts "touch" BuddyFlight.Presses true) "Finger setzt auf"
+            Expect.isFalse (BuddyFlight.holdStarts "touch" BuddyFlight.Rests true) "ein Finger ruht nicht darüber"
+            Expect.isTrue (BuddyFlight.holdStarts "pen" BuddyFlight.Presses true) "Stift wie Finger"
+            Expect.isFalse (BuddyFlight.holdStarts "mouse" BuddyFlight.Rests false) "Flug nicht erlaubt, Maus"
+            Expect.isFalse (BuddyFlight.holdStarts "touch" BuddyFlight.Presses false) "Flug nicht erlaubt, Finger"
+        testCase "mehr als 10 px Wegziehen bricht das Halten ab, in jede Richtung" <| fun () ->
+            Expect.isFalse (BuddyFlight.pulledAway (100.0, 800.0) (110.0, 800.0)) "genau 10 px"
+            Expect.isTrue (BuddyFlight.pulledAway (100.0, 800.0) (100.0, 789.0)) "11 px nach oben"
+            Expect.isTrue (BuddyFlight.pulledAway (100.0, 800.0) (92.0, 808.0)) "schräg, je 8 px"
     ]
 
 [<Tests>]

@@ -63,10 +63,10 @@ export default defineConfig({
       workbox: {
         // Precache ONLY the built app shell. offline.html is a public asset and is
         // matched by the html glob below so it gets precached as the navigate floor.
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}', 'brand/*.webp'],
         // Buddys Flug (design-system-bf7ry) lädt der Client erst beim Halten oder nach einem Deploy, nicht mit der
-        // Installation, den Wechsel des Gesichts (design-system-de2yr) vor dem ersten Wechsel. Ihre Bilder sind webp und
-        // stehen damit nicht in globPatterns.
+        // Installation, den Wechsel des Gesichts (design-system-de2yr) vor dem ersten Wechsel. Ihre Bilder sind webp unter
+        // `assets/` und stehen damit nicht in globPatterns, Buddys Kopf in Leiste und Rail (`brand/*.webp`) schon.
         // Die Zusatzdatei des Workers lädt der Browser mit ihm selbst.
         globIgnores: ['**/node_modules/**/*', 'assets/buddy-flug-*.js', 'assets/buddy-wechsel-*.js', 'push-sw.js'],
         // Nachricht zeigen und Tipp öffnen (ledger-fkbqw, ADR 0124): src/Client/public/push-sw.js, ohne fetch-Listener.
