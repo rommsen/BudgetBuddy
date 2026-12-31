@@ -149,6 +149,6 @@ jetzt aus zwei Karten.
   Antwort der Karten nach, und das Speichern einer Karte schließt nur deren Formular.
 - Kein Depot von der Bank steht gelb da statt mit ✓. Nach einer abgelehnten TAN bekommt das Feld am PC den Fokus. Ab zwei Depots sagt ein Satz, dass BB genau eines abruft.
 - Umbenannt: `FetchReadingBanks` (vorher `FetchReadingFailure`), `BankSettingsLoaded` (vorher `IngSettingsLoaded`). `testOffered` und der Satz zur unlesbaren Sperre gelten für beide Karten.
-- Tests: neun ergänzt, sechs umgeschrieben oder gestrichen, darunter ein Wettrennen im Browser-Test. Gegenprobe mit 14 Mutanten, alle rot. Neuer Wächter: jeder Port der Einstellungen ruft den gleichnamigen
+- Tests: 27 Fälle mehr unter .NET und einer im Browser (Fokus), schwache Prüfungen umgeschrieben oder gestrichen, ein Wettrennen im Browser-Test behoben. Gegenprobe mit 14 Mutanten, alle rot. Neuer Wächter: jeder Port der Einstellungen ruft den gleichnamigen
   Endpoint.
 - Offen für Roman: Die Karte sagt „Eingerichtet“, auch wenn noch kein Depot gewählt ist (wie bei der ING), das Sheet „Abrufen“ dann „nicht eingerichtet“.
