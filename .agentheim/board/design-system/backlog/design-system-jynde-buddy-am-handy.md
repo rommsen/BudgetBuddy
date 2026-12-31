@@ -73,7 +73,14 @@ Buddy, wenn das Handy quer liegt.
 - [ ] Wechsel und beide Flüge sehen auf Romans Handy weich aus. [human-eye]
 
 ## Notes
-**Offen bis zur Freigabe:** die Skizze. Deshalb liegt die Task im Backlog.
+**Offen bis zur Freigabe:** Die Skizze ist gebaut und wartet auf Roman, deshalb liegt die Task im Backlog.
+`design/skizzen/design-system-jynde/handy.html`, zum Ansehen: https://claude.ai/artifact/E6AFU13RLRHYHTjqpgyMcQ. Zu entscheiden:
+- Kopf 36 px ohne Grund (Vorschlag), 30 px ohne Grund oder 30 px als dunkle Kachel wie am PC. Ohne Grund braucht es neue
+  Kopfbilder (`kopf-frei-*`) aus `npm run brand:icons` und eine Ausnahme in den Markenregeln.
+- Rail (768 bis 1023 px) ebenfalls mit Kopf.
+- Unter dem Finger hebt sich der Kopf beim Halten um 34 px und wächst, damit der Daumen ihn nicht verdeckt. Halten geht auf dem
+  ganzen Ort „Übersicht“, nicht nur auf dem Kopf.
+- Flugbahnen `runde-hoch` und `nah-hoch` für den Start unten links. Die Rail behält die Bahnen vom PC.
 
 **Was heute an 1024 px hängt**
 - `BuddyFlight.allowedNow` und `animatedNow` und `BudgetFace.livePorts.HeadShown` fragen `Viewport.isInspectorPanelViewport`. Sie
