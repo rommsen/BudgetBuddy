@@ -98,3 +98,9 @@ Falls gewünscht als Nachtrag zu ADR 0126: die Abweichung bei „Abrufen“ (Pun
 **Verifier:** PASS in Iteration 1, dazu fünf eigene Mutanten, alle rot. Der README-Satz zu den Fehlern im **Consors-Abruf** wurde vor der Integration genauer gefasst. Die drei Abweichungen
 vom Wortlaut von ADR 0126 stehen dort als Nachtrag, die zu „Abrufen“ und der Sperre braucht noch Romans Bestätigung. `check:readme-delta` für ledger und infrastructure braucht
 `--also banking-import=<delta>`, weil Prüfung 9 sonst die alten Namen in der README von banking-import meldet.
+
+**Nach dem Review (2026-12-31):**
+- „TAN nötig“ ist ein Ja oder Nein, `TanNeeded` ersetzt `TanNeededSince`, `ConsorsTanNeeded` und `ConsorsTanRejected` tragen keinen Zeitpunkt mehr.
+- Sperre und „TAN nötig“ schließen sich aus. Eine Antwort ohne Dokument ist kein leeres Depot (`HoldingsNotDelivered`). Die gespeicherte Depotliste liest BB vor dem Aufruf, ein Schreibfehler
+  danach kostet weder das Urteil der Bank noch den Bestand.
+- Elf fehlende Tests ergänzt, drei umgeschrieben. Gegenprobe mit 13 Mutanten, alle rot.

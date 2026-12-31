@@ -66,3 +66,7 @@ einer neuen. Wie lange das hält, ist nicht gemessen. Der Sidecar kennt heute nu
   (beides nicht nach 9942) und neue Zugangsdaten.
 - **Zu Punkt 2 und 7:** Ist ein Depot gewählt, holt der Aufruf mit TAN den Bestand, die Depots zur Auswahl kommen aus der gespeicherten Liste. Ein zweiter Aufruf bräuchte eine zweite TAN oder
   die Ausnahme. Aus demselben Grund ist genau ein Depot wählbar.
+- **Zu Punkt 4 und 5 (Review):** Sperre und „TAN nötig“ schließen sich aus. Verlangt die Bank eine TAN, fällt eine Sperre ohne 9942, lehnt sie die Anmeldung ab, fällt „TAN nötig“. Vorher
+  standen beide, und der Satz zur Sperre („tippe auf Verbindung testen“) half nicht, weil der Test bei „TAN nötig“ nicht anruft.
+- **Zu Punkt 7 (Review):** Eine Antwort ohne ein einziges MT535-Dokument gilt bei Consors als nicht geliefert, nie als leeres Depot. BB setzte das Depot sonst auf 0 und buchte beim nächsten
+  Bewerten den ganzen Wert ab. Bei der ING bleibt sie ein leeres Depot. Ob dort dasselbe gelten soll, ist offen (Roman).
