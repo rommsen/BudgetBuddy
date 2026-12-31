@@ -10,10 +10,10 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
+- **Backlog:** 1
 - **Todo:** 0
 - **Doing:** 0
-- **Done:** 47
+- **Done:** 48
 <!-- task-counts:end -->
 
 ### Todo
@@ -26,6 +26,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **banking-import-krjey** — "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist" (spike) — `done/banking-import-krjey-consors-depot-sonde.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `done/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 - **banking-import-rrvwj** — "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten" (feature) — `done/banking-import-rrvwj-depotabruf-im-abruflauf.md`
 - **banking-import-h6qw5** — "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client" (feature) — `done/banking-import-h6qw5-depot-in-den-ing-einstellungen.md`
@@ -64,7 +65,6 @@ research touching this BC, and concept synthesis pages.
 ### Backlog
 <!-- backlog-list:start -->
 - **banking-import-w5k8r** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-w5k8r-kann-sammlung-banking-import.md`
-- **banking-import-krjey** — "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist" (spike) — `backlog/banking-import-krjey-consors-depot-sonde.md`
 <!-- backlog-list:end -->
 
 

@@ -167,6 +167,29 @@ Nur Struktur und Zählungen.
   MT940 und CAMT, Zahlen gleich wie bei python-fints, Umlaute richtig. Das maskierte Feld für die Benutzerkennung lässt `@` stehen. Teilweise
   ausgeführte Aufträge (3010 neben 3997) meldet libfintx als Fehlschlag, obwohl die Daten da sind.
 
+## Live-Befund Consorsbank per FinTS (2026-12-31, `banking-import-krjey`)
+
+Ein anonymer Dialog und zwei erfolgreiche Sitzungen mit python-fints 5.0.1, eigene Produktnummer, Wegwerf-Sonden außerhalb des
+Repos. Nur Struktur. In BB ist davon nichts gebaut, der Sidecar kennt nur die ING.
+
+- **Zugang:** `https://brokerage-hbci.consorsbank.de/hbci`, BLZ 76030080 (frühere DAB-Konten 70120400, gleiche BPD). Kennung ist die
+  Kontonummer plus dreistellige Berechtigtennummer, die PIN ist die vom Online-Banking. Die BPD kommen auch anonym, ohne Kennung und PIN.
+- **BPD:** HIWPDS 2 bis 6, HIKAZS 3 bis 7, HISALS 3 bis 6, HITANS 7. **Kein HKWDU** (Depotumsätze) und kein HKCAZ (CAMT).
+- **TAN beim Login:** Mit einer neuen Kundensystem-ID verlangt die Bank eine TAN (0030), bei Verfahren 900 und 901. Bei 901 („Consorsbank/myPrivateBank
+  App“) wird sie in der App erzeugt und abgetippt, eine Freigabe per Push (3955) kam nicht. Fünf Minuten später liefen zwei Logins mit
+  derselben Kundensystem-ID **ohne TAN** (3076 „Keine starke Authentifizierung erforderlich.“), wieder mit 900 und 901. Wie lange
+  das hält, ist nicht gemessen. Die Synchronisierung (HKSYN, Verfahren 999) lief ohne TAN.
+- **Depot:** HKWPD 6 liefert den Bestand als MT535, ohne eigene TAN. Mit HKTAN steht neben den Daten eine 9050 („Nachricht teilweise
+  fehlerhaft.“), ohne HKTAN nur 0010 und 0020. BBs MT535-Leser liest das Dokument unverändert, samt Einstandskurs, und die Summe
+  passt zum Gesamtwert. Der Kurs trägt nur den Tag (`:98A::PRIC`), ein Handelsplatz fehlt.
+- **Konten (UPD):** Der Kontotyp ist leer, das Depot erkennt man an HKWPD unter den erlaubten Aufträgen. Die Reihenfolge der Konten wechselt
+  zwischen Sitzungen. In HISPA steht das Depot ohne SEPA-Kennzeichen; `get_sepa_accounts` von python-fints lässt es deshalb weg, und
+  der Sidecar fände es mit seinem heutigen Weg für `/v1/holdings` nicht.
+- **Signaturkopf:** python-fints 5.0.1 schreibt im Zwei-Schritt-Verfahren PIN:2 in HNVSK, aber PIN:1 in HNSHK. Die Consorsbank lehnt das mit
+  9010 und 9800 ab, mit PIN:2 in beiden geht es. Die 0030 zum Login hängt laut python-fints PR 218 an HKIDN statt an HKTAN; die Sonde suchte
+  sie in der ganzen Antwort.
+- **Falsche PIN:** 9942 „PIN ungültig.“ mit 9800, wie bei der ING. Der nächste Login mit richtiger PIN ging.
+
 ## Open questions
 - **ING** als zweite Quelle: beantwortet mit ADR 0102 Punkt 7, eigener schmaler Abrufweg neben dem Comdirect-Port (siehe **ING-Abruf**, in „Abrufen“ und im automatischen Abruf).
 - **Bank-Source-Port**: durch ADR 0071 Punkt 5 beantwortet (siehe **Bank-Port**). Der ING-Adapter ist mit ADR 0102 Punkt 7 beantwortet (**ING-Abruf**).

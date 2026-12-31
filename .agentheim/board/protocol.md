@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-31 16:33 -- Spike completed: banking-import-krjey - "Consors-Depot-Sonde"
+
+**Type:** Work / Spike (vom Conductor mit Roman geführt, ohne Worker und Verifier)
+**Task:** banking-import-krjey - "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist"
+**Summary:** HKWPD geht, HKWDU gibt es nicht. Eine TAN beim ersten Login, fünf Minuten später mit gespeicherter Kundensystem-ID ohne TAN; wie lange das hält, ist offen. Optionen in der Task, Zeile in der Kann-Sammlung banking-import.
+**Files changed:** nur Doku, kein Code
+**ADRs written:** none
+
+---
+
 ## 2026-12-31 16:28 -- Task verified and completed: design-system-jynde - "Buddy am Handy mit allen Funktionen: Kopf statt Haus in der Leiste unten, Gesicht nach Budgetstatus, Wechsel, Runde beim Halten, Flug nach einem Deploy"
 
 **Type:** Work / Task completion
