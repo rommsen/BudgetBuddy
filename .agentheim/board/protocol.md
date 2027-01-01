@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 17:11 -- Batch started: [budgeting-wht0m]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-wht0m - "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
+**Parallel:** no (1 worker), zweite Welle des Laufs, hängt an budgeting-sctz7
+
+---
+
 ## 2027-01-01 17:11 -- Modeling / Promoted: budgeting-wht0m - "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
 
 **Type:** Modeling / Promote
