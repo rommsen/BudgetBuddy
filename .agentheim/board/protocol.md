@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 19:15 -- Review-Lauf: budgeting-wht0m
+
+**Type:** Review / Review-Lauf
+**Bereich:** f5a3d853 (70 Dateien, 510 neue Zeilen Produktivcode)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 17, verworfen 0, Rückfrage 1 (Prüfliste), Ticket 0, Kann-Sammlung 4
+**Commits:** 581dde2b f6b16e9b 4dabfb7d
+**Verworfen:** keine
+**Rückfrage:** ob „Minus ausgleichen“ Summe und Rest nennt, wenn die erwarteten Einnahmen nur teilweise reichen
+**Verifikation:** VERIFY: PASS (dotnet 8277, node 611), Sweeps 64/64. Davor zwei rote Läufe: `Money.coveredWord` als Wert auf Modulebene (aus den Review-Fixes), dann ein Fokus-Wettlauf aus budgeting-sctz7, beide behoben
+
+---
+
 ## 2027-01-01 18:16 -- Task verified and completed: budgeting-wht0m - "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
 
 **Type:** Work / Task completion
