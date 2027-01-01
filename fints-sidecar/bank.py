@@ -317,6 +317,9 @@ def fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes
     # Ohne HKTAN im Auftrag (Consorsbank) erkennt python-fints die Forderung nicht, sie steht nur in den Codes.
     if isinstance(answer, NeedTANResponse) or TYPED_TAN_CODE in [item.code for item in recorder.order]:
         raise BankDialogFailed(recorder.codes())
+    # Auch ohne Ausnahme kann ein Teil fehlen: nach einem Aufsetzpunkt kam kein HIWPD mehr.
+    if recorder.holdings_parts and not recorder.holdings_complete:
+        raise BankDialogFailed(recorder.codes())
     # Ohne HIWPD gibt es keinen Teil. Ob das Depot leer ist, sagt das nicht, BB meldet es als nicht geliefert.
     return tuple(recorder.holdings_parts)
 

@@ -441,6 +441,13 @@ class HoldingsTests(unittest.TestCase):
             fetch_holdings(wpd=(WPD_PART_1,), wpd_error=ValueError("kaputt"))
         self.assertIn("3040", caught.exception.codes)
 
+    def test_a_missing_part_is_no_holdings_even_if_the_library_ends_normally(self):
+        # Bug (Review zu banking-import-k8j3r): nach dem Aufsetzpunkt kam eine Antwort ohne HIWPD, python-fints endete ohne
+        # Fehler, und der erste Teil galt als ganzer Bestand. BB hätte das Depot um den Rest zu niedrig geführt.
+        with self.assertRaises(BankDialogFailed) as caught:
+            fetch_holdings(wpd=(WPD_PART_1, WPD_EMPTY))
+        self.assertIn("3040", caught.exception.codes)
+
     def test_a_broken_connection_after_collecting_is_still_a_transport_failure(self):
         with self.assertRaises(BankTimeout):
             fetch_holdings(wpd_fail_after=1, wpd_fail_error=wrapped(requests.ReadTimeout("read timed out")))
