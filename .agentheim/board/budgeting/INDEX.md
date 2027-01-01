@@ -89,7 +89,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **budgeting-wht0m** — "Erwartete Einnahme: Kindergeld einmal hinterlegen, ein davon gedecktes Minus in Zu verteilen ist gelb statt rot" (feature) — `backlog/budgeting-wht0m-erwartete-einnahme-gelb-statt-rot.md`
+- **budgeting-wht0m** — "Erwartete Einnahmen: an einer Buchung wie dem Kindergeld „Jeden Monat erwarten“ wählen, ein davon gedecktes Minus in Zu verteilen ist gelb statt rot" (feature) — `backlog/budgeting-wht0m-erwartete-einnahme-gelb-statt-rot.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
 <!-- backlog-list:end -->
 

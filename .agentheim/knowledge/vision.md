@@ -208,7 +208,7 @@ dass Roman ein Portal oder Check24 öffnet.
 - **Open Source, allgemeiner Bankimport.** Erst mal für Roman. FinTS für Romans eigene Konten ist seit
   2026-11-20 Ziel (banking-import-r28hx), mit eigener Produktnummer, die nicht im Repo steht.
 - **Backlog-Flut.** Verfeinert wird nur die nächste Etappe des Fahrplans.
-- **Prognosen, Cashflow-Vorschau.** Die erwartete Einnahme ist eine einzelne Ankündigung,
+- **Prognosen, Cashflow-Vorschau.** Eine erwartete Einnahme ist eine Ankündigung für den laufenden Monat,
   kein Forecast-Modul. Geplante oder wiederkehrende Buchungen in der Zukunft gibt es auch nicht (Roman, 2027-01-01): Echte
   Buchungen kommen über den Abruf.
 - **Lena-Sicht** im Budget als eigenes Feature.
@@ -282,8 +282,8 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
   und Herkunft. Die **Budget-Historie** ist ihre Folge.
 - **Erwartete Einnahme**: eine Ankündigung für jeden Monat ("Kindergeld, Betrag, kommt bis zum 20."), die ein davon gedecktes
   Minus in Zu verteilen gelb statt rot macht und mit der echten Buchung eingelöst wird. Keine Buchung, Zu verteilen ändert sich nicht.
-  Erwartet wird nur, was sicher noch im laufenden Monat kommt und für ihn gedacht ist: das Kindergeld, nie das Gehalt, nie eine
-  Erstattung ohne Termin.
+  Angelegt aus einer früheren Buchung, beliebig viele. Erwartet wird nur, was sicher noch im laufenden Monat kommt und für ihn gedacht
+  ist, etwa das Kindergeld. Nie das Gehalt, nie eine Erstattung ohne Termin.
 - **Zählt ab**: der Monat, in dem eine Einnahme im Budget zählt, wenn er vom Buchungsdatum abweicht (Gehalt). Buchungsdatum und
   Kontostand bleiben.
 - **Auslage**: eine Ausgabe, die jemand erstattet (Reisekosten). **Offen**, bis die Erstattung da ist. Ein Merker an der Buchung,

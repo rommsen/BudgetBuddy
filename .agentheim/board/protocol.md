@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 14:55 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahmen, generisch und aus einer Buchung
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog
+**Summary:** Nach Romans Rückmeldung zur ersten Skizze: beliebig viele erwartete Einnahmen statt einer, angelegt aus einer Buchung („Jeden Monat erwarten“), Liste in den Einstellungen, Link aus „Minus ausgleichen“. Skizze jetzt dreizehn Ansichten, Freigabe steht aus.
+**ADRs written:** none
+
+---
+
 ## 2027-01-01 13:40 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahme, Kindergeld gelb statt rot
 
 **Type:** Modeling / Refine
