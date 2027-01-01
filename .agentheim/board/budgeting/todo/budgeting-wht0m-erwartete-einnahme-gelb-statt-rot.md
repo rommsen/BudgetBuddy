@@ -1,7 +1,7 @@
 ---
 id: budgeting-wht0m
 title: "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2027-01-01
