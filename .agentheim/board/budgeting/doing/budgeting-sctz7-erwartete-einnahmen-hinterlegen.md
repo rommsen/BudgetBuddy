@@ -1,7 +1,7 @@
 ---
 id: budgeting-sctz7
 title: "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2027-01-01

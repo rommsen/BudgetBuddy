@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 15:43 -- Batch started: [budgeting-sctz7]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-sctz7 - "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
+**Parallel:** no (1 worker), scoped: Roman nannte budgeting-sctz7, danach budgeting-wht0m (hängt davon ab, wird nach der Integration freigeschaltet)
+
+---
+
 ## 2027-01-01 15:16 -- Modeling / Promoted: budgeting-sctz7 - "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
 
 **Type:** Modeling / Promote
