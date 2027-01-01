@@ -2385,7 +2385,7 @@ body:has(.jump-back) .list-panel {
 }
 
 .status-dot.connected { background: var(--color-success); }
-/* „Nicht eingerichtet“ und „Gesperrt“: braucht dich, kein Fehler (ADR 0087 Punkt 3). */
+/* Alles außer „Eingerichtet“ (etwa „Nichts gewählt“ und „Gesperrt“): braucht dich, kein Fehler (ADR 0087 Punkt 3). */
 .status-dot.attention { background: var(--color-attention); }
 
 .status-label {

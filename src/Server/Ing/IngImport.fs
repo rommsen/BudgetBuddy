@@ -186,7 +186,7 @@ type IngDepotFailure =
     | DepotRejected of BankLoginBlock
     /// Keine Antwort der ING (`bank-timeout`).
     | DepotNoAnswer
-    /// Ein anderer Fehler des Dienstes, auch `DepotNotFound` und `OrderRejected`.
+    /// Ein anderer Fehler des Dienstes, auch `DepotNotFound`, `HoldingsNotDelivered` und `OrderRejected`.
     | DepotServiceFailed of SidecarError
     /// Abgerufen, aber nicht im Kassenbuch.
     | DepotNotStored of HoldingsProblem

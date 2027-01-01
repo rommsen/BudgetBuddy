@@ -7,7 +7,7 @@ open Client
 open Client.DesignSystem
 
 // Der Stand der Bankverbindung als `Badge`, für Einstellungen und das Sheet „Abrufen“. Persistenter Status
-// gehört laut Styleguide in ein Badge, nie in einen Toast.
+// gehört laut Styleguide in ein Badge, nie in einen Toast. Dazu je Bank die Frage, ob sie eingerichtet ist.
 
 /// Liest den Stand, lesend und deshalb über `Retry.reading`.
 let load (toMsg: Result<BankConnectionStatus, string> -> 'msg) : Cmd<'msg> =

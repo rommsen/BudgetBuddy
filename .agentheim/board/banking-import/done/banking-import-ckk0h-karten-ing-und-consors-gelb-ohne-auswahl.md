@@ -73,3 +73,10 @@ Die Köpfe der Karten ING und Consors zeigen mit Kennung und Passwort, aber ohne
 - `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ckk0h-consors-1440.png`
 
 Keine Follow-ups, nichts für die Kann-Sammlung.
+
+## Nach dem Review
+
+- **Verlorene Antwort bei der ING:** Ging die Antwort auf „Konten speichern“ oder „Zugangsdaten speichern“ verloren, las die Karte nicht nach und konnte weiter
+  „Nichts gewählt“ sagen, obwohl gespeichert war. Jetzt liest sie ihre Sicht nach wie Consors, Formular und Eingaben bleiben (Test rot vor dem Fix).
+- Offen für Roman: Bei offener Wahl mit vorbelegten Häkchen steht im Kopf „Nichts gewählt“, bis gespeichert ist (Prüfliste).
+- Zwei Punkte in der Kann-Sammlung (20 und 21).

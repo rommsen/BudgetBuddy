@@ -376,7 +376,8 @@ let private consorsBlockDetail (kind: LoginRejectionKind) : string =
     | LoginRefused -> "Zugang im Online-Banking prüfen · danach Verbindung testen"
 
 /// Was Consors von Roman braucht: eine Sperre oder die TAN, nie beides (`consorsStatus` der Karte). Ohne FinTS-Dienst auf dem
-/// Server nichts, die Karte hätte dann kein Feld. Ohne gewähltes Depot ebenfalls nichts, das sagt nur die Karte.
+/// Server nichts, die Karte hätte dann kein Feld. Dass kein Depot gewählt ist, ergibt keinen Eintrag, das
+/// sagt nur die Karte.
 let private consorsTodo (consors: ConsorsSettingsView option) : Todo list =
     match consors |> Option.filter (fun view -> view.SidecarConfigured) |> Option.map Components.Settings.Types.consorsStatus with
     | Some (Components.Settings.Types.ConsorsBlocked block) ->

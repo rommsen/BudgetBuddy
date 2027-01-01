@@ -60,3 +60,11 @@ Eine Antwort der ING mit bekanntem Depot, ohne Ablehnung und ohne ein einziges M
 **ADR 0126:** letzter Punkt im Nachtrag beim Integrieren nachgezogen. ADR 0117 und ADR 0102 sagen zu einem Depotabruf ohne Dokument nichts, dort ist nichts zu ändern. Kein neues ADR.
 
 **Bekannte Folge, in der Task so gewählt:** Schickt die ING für ein wirklich leeres Depot kein Dokument, steht dieser Fehler bei jedem Abruf, bis das Depot abgewählt ist.
+
+## Nach dem Review
+
+- **Halber Bestand galt als ganzer** (älter als diese Task, dieselbe Folge: das Depot stünde zu niedrig): Kündigte die Bank mit 3040 weitere Teile an und schickte
+  dann eine Antwort ohne Dokument, gab der Sidecar nur den ersten Teil zurück. Jetzt ist es `bank-dialog-failed` (`fints-sidecar/bank.py`, Test rot vor dem
+  Fix). Nie beobachtet: ING und Consors schicken laut Log vom 2027-01-01 je einen Teil ohne 3040.
+- Die Antwort ohne Dokument hat eine Vertragsdatei (`fints-sidecar/contract/holdings-ohne-dokument.json`), geprüft vom Sidecar und von BB für beide Banken.
+- Der Consors-Test zum Dokument ohne Position läuft ohne Datenbank, den Weg ins Kassenbuch prüft der Test der ING.
