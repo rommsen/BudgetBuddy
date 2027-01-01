@@ -61,7 +61,7 @@ einer neuen. Wie lange das hält, ist nicht gemessen. Der Sidecar kennt heute nu
 - **Eigener Port `BankPort` wie Comdirect (ADR 0071):** dort geht es um Push-TAN und Token, nichts davon passt.
 
 ## Nachtrag 2026-12-31 (banking-import-khyrs, im Bau entschieden)
-- **Zu Punkt 5, Bestätigung durch Roman offen:** „Abrufen“ von Hand hebt bei Consors keine Sperre auf, auch keine ohne 9942. Bei der ING hebt es eine Sperre ohne 9942 auf. Grund:
+- **Zu Punkt 5, von Roman am 2027-01-01 bestätigt:** „Abrufen“ von Hand hebt bei Consors keine Sperre auf, auch keine ohne 9942. Bei der ING hebt es eine Sperre ohne 9942 auf. Grund:
   „Abrufen“ fragt alle Banken und schickte sonst jedes Mal dieselbe abgelehnte PIN mit. Aufheben können die Sperre ein gelungener Verbindungstest, eine gelungene Anmeldung mit TAN
   (beides nicht nach 9942) und neue Zugangsdaten.
 - **Zu Punkt 2 und 7:** Ist ein Depot gewählt, holt der Aufruf mit TAN den Bestand, die Depots zur Auswahl kommen aus der gespeicherten Liste. Ein zweiter Aufruf bräuchte eine zweite TAN oder
@@ -69,4 +69,5 @@ einer neuen. Wie lange das hält, ist nicht gemessen. Der Sidecar kennt heute nu
 - **Zu Punkt 4 und 5 (Review):** Sperre und „TAN nötig“ schließen sich aus. Verlangt die Bank eine TAN, fällt eine Sperre ohne 9942, lehnt sie die Anmeldung ab, fällt „TAN nötig“. Vorher
   standen beide, und der Satz zur Sperre („tippe auf Verbindung testen“) half nicht, weil der Test bei „TAN nötig“ nicht anruft.
 - **Zu Punkt 7 (Review):** Eine Antwort ohne ein einziges MT535-Dokument gilt bei Consors als nicht geliefert, nie als leeres Depot. BB setzte das Depot sonst auf 0 und buchte beim nächsten
-  Bewerten den ganzen Wert ab. Bei der ING bleibt sie ein leeres Depot. Ob dort dasselbe gelten soll, ist offen (Roman).
+  Bewerten den ganzen Wert ab. Bei der ING ist sie heute noch ein leeres Depot. Roman hat am 2027-01-01 entschieden, dass dort dasselbe gilt, gebaut wird es mit
+  banking-import-k8j3r.

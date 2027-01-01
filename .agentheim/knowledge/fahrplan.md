@@ -4,7 +4,11 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-31 abends (Consors-Depot auf `main`, noch nicht deployt). Zuletzt deployt am 2026-12-31 17:24 auf Romans Auftrag (Stand f77e03be, Code wie 2aea817f, über
+Zuletzt aktualisiert: 2027-01-01 (Consors-Depot deployt). Zuletzt deployt am 2027-01-01 11:03 auf Romans Auftrag (Stand 6215d65d, Code wie 152b5598, über `scripts/deploy.sh`, Sweeps
+64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): banking-import-x8aj9, banking-import-khyrs und banking-import-nqgt0 samt Review-Fixes. Messzeilen gesichert
+(75 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1059.log`), alle Container healthy, Egress des Sidecars genau fints.ing.de:443 und
+brokerage-hbci.consorsbank.de:443 (beide erreicht, example.org abgelehnt), BB über Tailscale erreichbar, `getServerVersion` liefert die Version (von Hand nur mit Content-Type,
+sonst 500 aus Fable.Remoting), nicht nach GitHub gepusht. Davor am 2026-12-31 17:24 auf Romans Auftrag (Stand f77e03be, Code wie 2aea817f, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): design-system-jynde samt Review-Fixes.
 Der erste Anlauf brach vor dem Push ab, weil ein Sweep rot war (Kann-Sammlung design-system, Punkt 18). Messzeilen gesichert (6 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1722.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB
@@ -84,7 +88,7 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
-- **2026-12-31 abends (Consors-Depot in BB, nicht deployt):** Auftrag Roman, drei Tasks nacheinander, 17:32 bis 22:10: banking-import-x8aj9 (Sidecar und
+- **2026-12-31 abends (Consors-Depot in BB, deployt am 2027-01-01 um 11:03):** Auftrag Roman, drei Tasks nacheinander, 17:32 bis 22:10: banking-import-x8aj9 (Sidecar und
   Egress kennen die Consorsbank, f7f89622), banking-import-khyrs (Zugang, „TAN nötig“, Bestand im Abruflauf, f6f3ee7a) und banking-import-nqgt0 (Karte
   „Consors-Verbindung“ mit TAN-Eingabe, Zeile im Sheet „Abrufen“, „Zu tun“, dfbdc95f). khyrs PASS im ersten Anlauf, die anderen in Iteration 2 (bei nqgt0
   nur README-Sätze). Die Review-Läufe fanden echte Fehler, alle mit Test behoben, darunter: Eine Antwort ohne Dokument galt als leeres Depot, BB hätte den
@@ -92,8 +96,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   rotes Gate durch einen Browser-Test zu Buddys Gesicht, Ursache im Test behoben (64ab0061). Prüfliste: Gruppe 96 mit zehn Punkten, darunter drei Fragen.
   **Offen:** Gegen die echte Consorsbank lief der Code noch nie. Ob eine TAN gilt, die vor dem Login erzeugt wurde, ist nicht belegt; scheitert es, gilt die
   Alternative aus ADR 0126 (Dialog kurz offen halten). Wie lange es ohne TAN geht, zeigt `consors.sh --tan-vorab` um den 7. Januar und Ende Januar.
-  **Nächster Schritt:** Deploy auf Romans Auftrag. App, Sidecar und Egress gehen dabei zusammen hinaus, ein offener Client muss danach neu laden. Danach trägt
-  Roman Kontonummer und Passwort in der neuen Karte ein. Am 1. Januar der Monatswechsel wie unten.
+  **Antworten Romans (Prüfliste, 2027-01-01):** „Abrufen“ hebt eine Consors-Sperre nicht auf (ADR 0126 bestätigt). Ein ING-Depotabruf ohne Dokument wird ein
+  Fehler (banking-import-k8j3r), die Karten ING und Consors werden gelb, solange nichts gewählt ist (banking-import-ckk0h). Beide verfeinert im Backlog.
+  **Nächster Schritt:** Roman lädt BB neu und trägt Kontonummer und Passwort in der Karte „Consors-Verbindung“ ein. Scheitert die TAN, gilt die Alternative aus
+  ADR 0126. Danach die zwei kleinen Tasks auf Romans Auftrag. Am 1. Januar der Monatswechsel wie unten. Vorgeschlagen: `/architecture-review banking-import`.
 - **2026-12-31 nachmittags (Buddy am Handy, deployt um 17:24):** Auftrag Roman, eine Task: design-system-jynde (Buddys Kopf statt des Hauses in
   der Leiste unten und in der Rail, mit Budgetstatus, Wechsel, „Runde“ beim Halten und Flug nach einem Deploy, 86f53019). PASS im ersten
   Anlauf. Der Review-Lauf fand drei echte Fehler (Kopf hob sich in der Rail aus dem Bild, großer Kopf blitzte auf, Flug aus einem nicht
