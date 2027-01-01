@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 15:10 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahmen, überall nur die Summe
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog
+**Summary:** Nach Romans Rückmeldung nennen Übersicht, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“ nur die Summe der offenen Einnahmen, bei einer wie bei mehreren gleich. Aufgeschlüsselt wird nur in der Liste in den Einstellungen. Skizze dritte Fassung, Freigabe steht aus.
+**ADRs written:** none
+
+---
+
 ## 2027-01-01 14:55 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahmen, generisch und aus einer Buchung
 
 **Type:** Modeling / Refine

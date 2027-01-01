@@ -33,27 +33,27 @@ steht in den Einstellungen.
 - **Eingelöst** ist sie mit einer passenden Buchung, die eine Kategorie hat. Ohne Kategorie zählt die Buchung noch nicht in Zu
   verteilen, die Einnahme bleibt dann offen.
 - **Ausgeblieben** ist sie nach ihrem Tag ohne passende Buchung. Dann zählt sie nicht mehr.
-- **Mehrere offene** zählen zusammen. Zwei heißen „Kindergeld und Garagenmiete“, ab drei „3 Einnahmen“, der Tag ist der späteste. Im
-  Block steht ab zwei „2 Einnahmen bis 20. ›“.
+- **Mehrere offene** zählen zusammen. Jede Anzeige außer der Liste nennt nur die Summe, nie einen Namen oder Tag, und lautet bei einer
+  Einnahme gleich wie bei fünf (Roman, 2027-01-01: „keine große Komplexität“). Aufgeschlüsselt wird nur in den Einstellungen.
 
 Stand des Gesprächs vom 2027-01-01: Heute ist es nur das Kindergeld. Das Gehalt ist für den nächsten Monat
 gedacht und gehört nie hierher, es würde jedes Minus decken (dafür ledger-j9a13, „Zählt ab“). Auslagen gehören auch nicht
 hierher, weil ihr Termin offen ist.
 
 ### Skizze
-`design/skizzen/budgeting-wht0m/`, dreizehn Ansichten, zweite Fassung. **Freigabe durch Roman steht aus.** Sichtbare Elemente:
+`design/skizzen/budgeting-wht0m/`, dreizehn Ansichten, dritte Fassung. **Freigabe durch Roman steht aus.** Sichtbare Elemente:
 
-- `uebersicht`: gelbe Zeile „Kindergeld kommt bis zum 20.“ / „Deckt das Minus von <Betrag> in Zu verteilen“ als letzter Eintrag in „Zu
+- `uebersicht`: gelbe Zeile „Erwartete Einnahmen decken das Minus“ / „<Minus> · es kommen noch <Summe>“ als letzter Eintrag in „Zu
   tun“, Betrag „Zu verteilen“ in der Karte Monat gelb, Buddy gelb.
 - `uebersicht-allein`: dieselbe Zeile ohne weiteren Eintrag, ohne großen ersten Eintrag und ohne Hauptknopf.
-- `uebersicht-teil`: roter Eintrag wie heute, Zeile 2 „<Minus> · nach Kindergeld fehlen noch <Rest>“.
-- `budget-kopf`: Block Zu verteilen gelb (neue Variante `Button.waitingFigure`, Form wie `alertFigure`), rechts „Kindergeld bis 20. ›“.
-- `ausgleichen`: „Noch offen“ gelb, darunter der Hinweis „Kindergeld (<Betrag>) kommt bis zum 20. und deckt das Minus. Du musst nichts
-  ausgleichen.“ Alles andere wie heute.
-- `targets-anwenden`: „Zu verteilen danach“ gelb, darunter „Kindergeld (<Betrag>) kommt bis zum 20. und deckt das Minus.“
+- `uebersicht-teil`: roter Eintrag wie heute, Zeile 2 „<Minus> · <Summe> erwartet, <Rest> fehlen“.
+- `budget-kopf`: Block Zu verteilen gelb (neue Variante `Button.waitingFigure`, Form wie `alertFigure`), rechts „<Summe> erwartet ›“.
+- `ausgleichen`: „Noch offen“ gelb, darunter der Hinweis „Es kommen noch erwartete Einnahmen von <Summe>. Sie decken das Minus, du musst
+  nichts ausgleichen.“ Alles andere wie heute.
+- `targets-anwenden`: „Zu verteilen danach“ gelb, darunter „Erwartete Einnahmen von <Summe> decken das Minus.“
 - `buchung`: Zeile „Jeden Monat erwarten ›“ unter „Regel anlegen“.
-- `buchung-formular`: das Formular am Handy im Sheet, am PC im Panel mit „‹ Buchung“. Name (Hinweis „So heißt sie in Übersicht und
-  Budget.“), Betrag, „Kommt bis zum“ (Hinweis „Zuletzt am 12.“), „Kommt von“ fest, Satz zu Payee und Gehalt, Abbrechen und Speichern.
+- `buchung-formular`: das Formular am Handy im Sheet, am PC im Panel mit „‹ Buchung“. Name (Hinweis „So heißt sie in der
+  Liste.“), Betrag, „Kommt bis zum“ (Hinweis „Zuletzt am 12.“), „Kommt von“ fest, Satz zu Payee und Gehalt, Abbrechen und Speichern.
 - `einstellungen`: Karte „Erwartete Einnahmen“ unter „Konten“, je Zeile Name, Betrag, „bis zum 20.“ (ab 768 px „von <Payee>“), Marke,
   Bearbeiten und Entfernen, darunter „Einnahme hinzufügen“.
 - `einstellungen-leer`, `einstellungen-auswahl` („Welche Einnahme kommt jeden Monat?“ mit den letzten Eingängen), `einstellungen-formular`.
@@ -86,8 +86,8 @@ hierher, weil ihr Termin offen ist.
 - [ ] Reicht die Einnahme nicht, bleibt alles rot, und „Zu tun“ nennt den Rest wie in `uebersicht-teil`.
 - [ ] Die gelbe Zeile in „Zu tun“ steht immer am Ende, nie groß und nie mit Hauptknopf. Ein Tipp öffnet wie heute das Budget mit „Minus
       ausgleichen“. Steht nur sie da, ist „+ Buchung“ die Hauptaktion (`captureQuiet`).
-- [ ] Der gelbe Block im Budget-Kopf öffnet wie der rote „Minus ausgleichen“, Ausgleichen geht dort weiter. Ein langer Name kürzt im
-      Block, der Kopf läuft bei keiner Breite über.
+- [ ] Der gelbe Block im Budget-Kopf öffnet wie der rote „Minus ausgleichen“, Ausgleichen geht dort weiter. Auch mit fünfstelligen
+      Beträgen läuft der Kopf bei keiner Breite über.
 - [ ] Auch „danach“ beim Zuweisen und die Zeile „Zu verteilen“ in der Kategorie-Auswahl sind dann gelb statt rot, soweit sie heute rot
       sind (nicht in der Skizze, damit dasselbe Minus nirgends zwei Farben hat).
 - [ ] Andere Monate als der laufende bleiben unverändert.
@@ -103,8 +103,8 @@ hierher, weil ihr Termin offen ist.
   es braucht keine Payee-Auswahl und kein Muster. Erkennt BB die Buchung nicht, zählt die Einnahme bis zu ihrem Tag doppelt und verdeckt
   ein echtes Minus, deshalb zeigt die Karte die Marke je Monat.
 - **Nur monatlich.** Einmalige Einnahmen sind nicht dabei, bis Roman sie braucht.
-- **Weg zum Client:** `BudgetMonth` bekommt eine Liste der offenen Einnahmen mit Name, Tag und Betrag, gefüllt nur im laufenden
-  Monat. Übersicht, Budget und Buddy lesen schon denselben Monat. Fixtures in `scripts/*.test.mjs` im selben Schritt prüfen.
+- **Weg zum Client:** `BudgetMonth` bekommt die Summe der offenen Einnahmen, gesetzt nur im laufenden Monat. Die Liste lesen nur
+  die Einstellungen. Übersicht, Budget und Buddy lesen schon denselben Monat. Fixtures in `scripts/*.test.mjs` im selben Schritt prüfen.
 - Die Entscheidungen werden nach der Freigabe eine ADR.
 
 **Abgleich mit BB heute**
