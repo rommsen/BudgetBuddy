@@ -22,39 +22,57 @@ let ExpectedIncomeNotSavedText = "Einnahme nicht gespeichert, bitte noch einmal 
 [<Literal>]
 let ExpectedIncomeNotRemovedText = "Einnahme nicht entfernt, bitte noch einmal versuchen."
 
-/// Die Buchungen des laufenden und des vorigen Monats auf Konten im Budget, ohne gelöschte.
-let private recentEntries (today: DateOnly) : Async<Ledger.Domain.Entry list> =
+/// Die Buchungen des laufenden Monats und der `monthsBefore` davor auf Konten im Budget, ohne gelöschte.
+let private entriesSince (monthsBefore: int) (today: DateOnly) : Async<Ledger.Domain.Entry list> =
     let thisMonth = DateTime(today.Year, today.Month, 1)
-    Ledger.Persistence.loadEntriesBetween OnlyBudgetAccounts None (thisMonth.AddMonths -1) (thisMonth.AddMonths(1).AddDays -1.0)
+    Ledger.Persistence.loadEntriesBetween OnlyBudgetAccounts None (thisMonth.AddMonths -monthsBefore) (thisMonth.AddMonths(1).AddDays -1.0)
 
-/// Die erwarteten Einnahmen mit ihrem Stand am Berliner Tag `today`. Ohne hinterlegte liest BB das Kassenbuch nicht.
-let expectedIncomesWith (connect: unit -> SqliteConnection) (today: DateOnly) : Async<Result<ExpectedIncomeView list, string>> =
+/// Mit dem vorigen Monat: er zeigt den letzten Eingang und steht zur Auswahl.
+let private recentEntries = entriesSince 1
+
+/// Für die offene Summe zählt nur der laufende Monat.
+let currentEntries : DateOnly -> Async<Ledger.Domain.Entry list> = entriesSince 0
+
+let private viewsWith
+    (connect: unit -> SqliteConnection)
+    (entriesOf: DateOnly -> Async<Ledger.Domain.Entry list>)
+    (today: DateOnly)
+    : Async<Result<ExpectedIncomeView list, string>> =
     async {
         try
             use conn = connect ()
             match Budgeting.Persistence.loadExpectedIncomesOn conn with
             | [] -> return Ok []
             | incomes ->
-                let! entries = recentEntries today
+                let! entries = entriesOf today
                 return Ok (expectedIncomeViews today entries incomes)
         with ex ->
             Budgeting.Persistence.logReadFailure "Erwartete Einnahmen lesen" ex.Message
             return Error ExpectedIncomesUnreadableText
     }
 
+/// Die erwarteten Einnahmen mit ihrem Stand am Berliner Tag `today`. Ohne hinterlegte liest BB das Kassenbuch nicht.
+let expectedIncomesWith (connect: unit -> SqliteConnection) (today: DateOnly) : Async<Result<ExpectedIncomeView list, string>> =
+    viewsWith connect recentEntries today
+
 /// Trägt die offene Summe (`Domain.openExpectedIncome`) in den gelesenen Monat der Budget-Seite ein, nur im laufenden.
-/// Sind die Einnahmen nicht lesbar, kommt der Monat ohne sie, ein Minus bleibt dann rot (budgeting-wht0m).
+/// Sind die Einnahmen oder ihre Buchungen (`entriesOf`, in der Produktion `currentEntries`) nicht lesbar, kommt der Monat ohne
+/// sie, ein Minus bleibt dann rot (budgeting-wht0m). `timer` misst das Lesen als `einnahmen`.
 let withOpenExpectedIncome
+    (timer: ReadTiming.ReadTimer)
     (connect: unit -> SqliteConnection)
+    (entriesOf: DateOnly -> Async<Ledger.Domain.Entry list>)
     (today: DateOnly)
     (read: Async<Result<BudgetMonth, string>>)
     : Async<Result<BudgetMonth, string>> =
     async {
         match! read with
         | Ok month when month.Month = currentMonthKey today ->
-            match! expectedIncomesWith connect today with
+            match! timer.Time "einnahmen" (fun () -> viewsWith connect entriesOf today) with
             | Ok views -> return Ok { month with OpenExpectedIncome = openExpectedIncome views }
-            | Error _ -> return Ok month
+            | Error reason ->
+                Budgeting.Persistence.logBestEffortFailure $"Offene Summe für {month.Month} lesen" reason
+                return Ok month
         | other -> return other
     }
 

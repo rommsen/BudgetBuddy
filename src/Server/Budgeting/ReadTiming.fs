@@ -81,13 +81,14 @@ let monthOfValidated (validated: Result<string, 'E>) : string =
     | Ok key -> key
     | Error _ -> "ungültig"
 
-/// Die Schritte der Kette in der Reihenfolge der Zeile. Die oberste Ebene (`anker`, `summen`, `monate`) zählt für
-/// `rest_ms`; `ereignisse_*` und `kb_*` liegen innerhalb von `summen` und `monate`.
+/// Die Schritte der Kette in der Reihenfolge der Zeile, zuletzt die offene Summe der erwarteten Einnahmen (`einnahmen`,
+/// budgeting-wht0m). Die oberste Ebene (`anker`, `summen`, `monate`, `einnahmen`) zählt für `rest_ms`; `ereignisse_*` und
+/// `kb_*` liegen innerhalb von `summen` und `monate`.
 let private chainSteps =
     [ "anker"; "summen"; "ereignisse_bis_anker"; "monate"; "ereignisse_monate"; "kb_kategorien"; "kb_erste_buchung"
-      "kb_aktivitaet"; "kb_unkategorisiert" ]
+      "kb_aktivitaet"; "kb_unkategorisiert"; "einnahmen" ]
 
-let private topLevelSteps = [ "anker"; "summen"; "monate" ]
+let private topLevelSteps = [ "anker"; "summen"; "monate"; "einnahmen" ]
 
 let private chainCounts =
     [ "kette_monate"; "kategorien"; "ereignisse_bis_anker"; "ereignisse_monate" ]

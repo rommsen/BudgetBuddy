@@ -30,7 +30,8 @@ let private pureTests =
         // Gegenprobe: in `ReadTimer.add` die Summe durch Überschreiben ersetzt (`store[key] <- value`), dann steht
         // `monate_ms=5` und `kette_monate=1`, der Fall ist rot.
         testCase "Zwei Aufrufe desselben Schritts summieren sich, ein nicht gelaufener Schritt steht mit 0, Rest ist Gesamt ohne oberste Ebene" <| fun () ->
-            // Je Aufruf 5 ms: Start, Anker (2 Aufrufe), Monate zweimal (je 2), Ende. Gesamt 35, Anker 5, Monate 10, Rest 20.
+            // Je Aufruf 5 ms: Start, Anker (2 Aufrufe), Monate zweimal (je 2), Einnahmen (2), Ende. Gesamt 45, Anker 5, Monate 10,
+            // Einnahmen 5, Rest 25.
             let timer = ReadTimer(steppingTicks 5L, 1000L)
             let lines = Collections.Generic.List<string>()
             let work () =
@@ -40,12 +41,13 @@ let private pureTests =
                     timer.Count "kette_monate" 2
                     do! timer.Time "monate" (fun () -> done')
                     timer.Count "kette_monate" 1
+                    do! timer.Time "einnahmen" (fun () -> done')
                     return Ok ()
                 }
             timedRead lines.Add timer "getBudgetMonth" (ChainRead "2031-11-01") work |> run |> ignore
             Expect.equal
                 (List.ofSeq lines)
-                [ "Budget-Ladezeit: anfrage=getBudgetMonth monat=2031-11-01 ergebnis=ok gesamt_ms=35 anker_ms=5 summen_ms=0 ereignisse_bis_anker_ms=0 monate_ms=10 ereignisse_monate_ms=0 kb_kategorien_ms=0 kb_erste_buchung_ms=0 kb_aktivitaet_ms=0 kb_unkategorisiert_ms=0 rest_ms=20 kette_monate=3 kategorien=0 ereignisse_bis_anker=0 ereignisse_monate=0" ]
+                [ "Budget-Ladezeit: anfrage=getBudgetMonth monat=2031-11-01 ergebnis=ok gesamt_ms=45 anker_ms=5 summen_ms=0 ereignisse_bis_anker_ms=0 monate_ms=10 ereignisse_monate_ms=0 kb_kategorien_ms=0 kb_erste_buchung_ms=0 kb_aktivitaet_ms=0 kb_unkategorisiert_ms=0 einnahmen_ms=5 rest_ms=25 kette_monate=3 kategorien=0 ereignisse_bis_anker=0 ereignisse_monate=0" ]
                 "die Zeile"
 
         // Gegenprobe: in `ReadTimer.Time` die Dauer nach `return!` addiert statt im `finally`, dann fehlt `anker`.

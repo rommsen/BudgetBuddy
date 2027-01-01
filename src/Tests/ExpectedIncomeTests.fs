@@ -335,10 +335,16 @@ let handlerTests =
             let today = DateOnly(2027, 1, 1)
             Expect.equal (expectedIncomesWith connect today |> run) (Error ExpectedIncomesUnreadableText) "Liste"
             let month = pageMonth "2027-01-01"
+            let monthWith connect entriesOf =
+                withOpenExpectedIncome Server.Budgeting.ReadTiming.ReadTimer.Off connect entriesOf today (async.Return (Ok month)) |> run
+            Expect.equal (monthWith connect (fun _ -> async.Return [])) (Ok month) "der Monat liest sich ohne lesbare Einnahmen, ohne offene Summe"
+            let _stored, withIncome = isolated true
+            saveExpectedIncomeWith withIncome now draft |> run |> ignore
             Expect.equal
-                (withOpenExpectedIncome connect today (async.Return (Ok month)) |> run)
-                (Ok month)
-                "der Monat liest sich trotzdem, ohne offene Summe"
+                (monthWith withIncome (fun _ -> async.Return []) |> Result.map (fun m -> m.OpenExpectedIncome))
+                (Ok (Some income.Amount))
+                "Gegenprobe: lesbar steht die Summe da"
+            Expect.equal (monthWith withIncome (fun _ -> async { return failwith "nicht lesbar" })) (Ok month) "ebenso ohne lesbares Kassenbuch"
             Expect.equal (incomeCandidatesWith connect today |> run) (Error IncomeCandidatesUnreadableText) "Auswahl"
             Expect.equal (saveExpectedIncomeWith connect now draft |> run) (Error [ ExpectedIncomeNotSavedText ]) "Speichern"
             Expect.equal (removeExpectedIncomeWith connect income.Id |> run) (Error ExpectedIncomeNotRemovedText) "Entfernen"
