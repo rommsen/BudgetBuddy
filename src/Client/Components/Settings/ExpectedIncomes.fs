@@ -408,6 +408,16 @@ let failedElsewhere (msg: Msg) (model: Model) : FailureLine option =
     | SaveAnswerLost (save, reason) -> line save (Client.CallBroken reason)
     | _ -> None
 
+/// Kann die Nachricht die offene Summe und damit Buddy, Übersicht und Budget geändert haben (budgeting-wht0m)? Nicht nach
+/// einer Ablehnung, ein Abbruch zählt wie ein Erfolg (wie `Components.Budget.State.changesBudget`).
+let changesBudgetStand (msg: Msg) : bool =
+    match msg with
+    | Saved (_, Ok _)
+    | SaveAnswerLost _
+    | Removed (_, Ok ())
+    | Removed (_, Error (Client.CallBroken _)) -> true
+    | _ -> false
+
 /// Zeigt die Fehler am Entwurf und steuert das erste betroffene Feld an.
 let private refuse (ports: ExpectedIncomesPorts) (form: Form) (errors: (ErrorPlace * string) list) (model: Model) : Model * Cmd<Msg> =
     { model with Form = Some { form with Save = NotSaving; Errors = errors } },

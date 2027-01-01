@@ -41,7 +41,7 @@ let private holiday : BudgetCategory =
 let private monthWith (month: string) (pause: PauseSource option) : BudgetMonth =
     { Month = month
       ToBeBudgeted = eur 500m
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ { trip with Pause = pause }; holiday ] } ] }
 
 let private frame : BudgetFrame =

@@ -79,7 +79,7 @@ let private previewSlot (month: BudgetMonth) (category: BudgetCategory) (tab: Mo
             match assignPreview month category tab with
             | NoPreview -> ()
             | InvalidCalculation -> invalidHint "assign-amount-hint" AmountMath.InvalidCalculationText
-            | AssignAfter (available, assigned, toBeBudgeted) ->
+            | AssignAfter (available, assigned, toBeBudgeted, verdict) ->
                 Html.div [
                     prop.className ListRoles.mobileLine1
                     prop.children [
@@ -97,7 +97,7 @@ let private previewSlot (month: BudgetMonth) (category: BudgetCategory) (tab: Mo
                             prop.className ListRoles.muted
                             prop.text $"Ergebnis {moneyText assigned} · Zu verteilen danach"
                         ]
-                        availableAmount toBeBudgeted
+                        toBeBudgetedAmount verdict toBeBudgeted
                     ]
                 ]
         ]
@@ -227,7 +227,8 @@ let private sideContent (label: string) (side: TransferEnd option) (placeholder:
           ]
       ]
       match side with
-      | Some { After = after } -> availableAmount after
+      | Some { After = after; Verdict = Some verdict } -> toBeBudgetedAmount verdict after
+      | Some { After = after; Verdict = None } -> availableAmount after
       | None -> () ]
 
 let private fixedSide (testId: string) (label: string) (side: TransferEnd option) =
@@ -245,7 +246,10 @@ let counterpartPickerProps (model: Model) (month: BudgetMonth) (tab: MoneyTabSta
       CurrentAccount = None
       AccountsLoad = CategoryPicker.PickerReady
       OfferWithout = false
-      ToBeBudgeted = Some month.ToBeBudgeted
+      ToBeBudgeted =
+        Some
+            { Amount = month.ToBeBudgeted
+              Covered = isCovered (minusVerdict month.OpenExpectedIncome month.ToBeBudgeted.Amount) }
       StandLabel = None
       LoadState = CategoryPicker.PickerReady
       OnRetry = ignore

@@ -191,6 +191,7 @@
     <Compile Include="SettingsConsorsCardTests.fs" />
     <Compile Include="SettingsPersonsTests.fs" />
     <Compile Include="SettingsExpectedIncomesTests.fs" />
+    <Compile Include="ExpectedIncomeCoverTests.fs" />
     <Compile Include="SettingsUsersTests.fs" />
     <Compile Include="PushDeviceTests.fs" />
     <Compile Include="SettingsNotificationsTests.fs" />

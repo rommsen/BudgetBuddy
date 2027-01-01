@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 18:16 -- Task verified and completed: budgeting-wht0m - "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
+
+**Type:** Work / Task completion
+**Task:** budgeting-wht0m - "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
+**Summary:** Ein Minus in Zu verteilen, das die offenen erwarteten Einnahmen decken, steht überall gelb statt rot. Reicht die Summe nicht, bleibt es rot, und „Zu tun“ nennt Summe und Rest
+**Duration:** 1h 6m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 70
+**Tests added:** 24
+**ADRs written:** none
+
+---
+
+## 2027-01-01 18:13 -- Verification failed: budgeting-wht0m - "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
+
+**Type:** Work / Verification failure
+**Task:** budgeting-wht0m - "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“"
+**Iteration:** 1 of 3
+**Reasons:** Skizzenvergleich für „Minus ausgleichen“ scheitert manchmal, weil er nicht auf „Zuletzt verwendet“ wartet, kein Test für „Zu verteilen danach“ beim Zuweisen und die Zeile „von“
+**Iteration hint:** likely-fixable
+**Next:** kleine Funde, der Conductor behebt sie im Worktree (CLAUDE.md, „Wann was läuft“)
+
+---
+
 ## 2027-01-01 17:11 -- Batch started: [budgeting-wht0m]
 
 **Type:** Work / Batch start

@@ -189,6 +189,13 @@ const budgetMonthWithoutOverdrawn = (key) => {
   };
 };
 
+/// budgeting-wht0m: bei diesen Breiten decken erwartete Einnahmen das Minus, derselbe Zustand steht dort gelb. Bei seinen
+/// übrigen Breiten bleibt er rot, beide Fälle werden gemessen (kein eigener Zustand, `MAX_LAYOUT_STATES`).
+const COVERED_WIDTHS = [413, 1439];
+const isCovered = (page, widths = COVERED_WIDTHS) => widths.includes(page.viewportSize().width);
+/// Der Kopf mit fünfstelligen Beträgen: 768 px ist am PC am engsten, ab 1440 px steht der Knopf zur Überziehung daneben.
+const COVERED_HEAD_WIDTHS = [413, 768, 1441];
+
 /// Derselbe Monat mit Zu verteilen über 0 (budgeting-q8m4z): „Zu tun“ trägt dann keinen Eintrag „Zu verteilen ist im
 /// Minus“ und ist so lang wie sein Platzhalter. Für Zustände, die anderes prüfen als diesen Eintrag.
 const budgetMonthPositive = (key) => ({ ...budgetMonth(key), ToBeBudgeted: eur(12345.67) });
@@ -1336,6 +1343,28 @@ const mockBudgetBalance = (report) => async (page) => {
   await mockBudget(page);
   await page.route("**/api/BudgetApi/assignMany", (r) => json(r, { Ok: report }));
 };
+/// Der Monat mit einer offenen Summe bei COVERED_WIDTHS, sonst wie `budgetMonth` (budgeting-wht0m).
+const mockCoveredMonth = (page, expected) =>
+  page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
+    const [key] = JSON.parse(r.request().postData() ?? "[]");
+    return json(r, { Ok: { ...budgetMonth(key), OpenExpectedIncome: isCovered(page) ? eur(expected) : null } });
+  });
+/// Der Monat von `budget-kopf-minus`: rot mit dreistelligem Minus, bei COVERED_HEAD_WIDTHS gelb und alles fünfstellig. Die
+/// Überziehung nur ab 1440 px: darunter kommt ihr Knopf in einer eigenen Zeile und schöbe die Liste beim Laden.
+const headMonth = (page, key) => {
+  if (!isCovered(page, COVERED_HEAD_WIDTHS)) return { ...budgetMonth(key), ToBeBudgeted: eur(-182.9) };
+  const covered = { ...budgetMonth(key), OpenExpectedIncome: eur(23456.78) };
+  if (page.viewportSize().width < PC_WIDTH) return covered;
+  const parts = (amount, UncategorizedCount) => ({ Uncategorized: eur(amount), UncategorizedCount, Categories: [] });
+  return {
+    ...covered,
+    MonthOverspent: eur(-11111.11), MonthOverspentParts: parts(-11111.11, 3),
+    PreviousMonthOverspent: eur(0), PreviousMonthOverspentParts: parts(0, 0),
+  };
+};
+/// Die Aufforderung im Block: „Ausgleichen ›“ im roten, „… erwartet ›“ im gelben.
+const headPrompt = (page) =>
+  page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText(isCovered(page, COVERED_HEAD_WIDTHS) ? "erwartet ›" : "Ausgleichen ›");
 const balanceScope = (page, mobile) => (mobile ? page.locator(".bottom-sheet.fixed-height.active") : page.locator('aside[data-testid="budget-balance"]'));
 const openBalance = async (page, mobile) => {
   await openBudget(page);
@@ -1423,7 +1452,9 @@ export const STATES = [
   {
     name: "budget-kopf-minus",
     route: "/budget",
-    widths: [390, HANDY_WIDTH, 1024, 1280, PC_WIDTH],
+    // budgeting-wht0m: bei COVERED_HEAD_WIDTHS der gelbe Block. Ohne Umbruch nach dem Betrag scrollte die Seite bei 768 px um
+    // 4 px, ab 1440 px mit fünfstelliger Überziehung daneben um 34 px seitlich.
+    widths: [...COVERED_HEAD_WIDTHS, 390, HANDY_WIDTH, 1024, 1280, PC_WIDTH],
     mock: async (page) => {
       await mockBudget(page);
       await page.route("**/api/SettingsApi/getSettings", (r) =>
@@ -1431,7 +1462,7 @@ export const STATES = [
       );
       await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
         const [key] = JSON.parse(r.request().postData() ?? "[]");
-        return json(r, { Ok: { ...budgetMonth(key), ToBeBudgeted: eur(-182.9) } });
+        return json(r, { Ok: headMonth(page, key) });
       });
     },
     open: async (page, { deferred }) => {
@@ -1440,19 +1471,22 @@ export const STATES = [
         await page.locator('[data-testid="budget-month-name"]:visible').waitFor();
       } else {
         await openBudget(page);
-        await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›").waitFor();
+        await headPrompt(page).waitFor();
       }
       await page.locator('[data-testid="budget-categories-button"]:visible').waitFor();
     },
     deferred: {
       api: "**/api/BudgetApi/getBudgetMonth",
-      body: { Ok: { ...budgetMonth(CURRENT), ToBeBudgeted: eur(-182.9) } },
-      loaded: (page) => page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›"),
+      body: (page) => ({ Ok: headMonth(page, CURRENT) }),
+      loaded: headPrompt,
       holds: (page) => page.locator('[data-testid="budget-list-area"]'),
     },
     // Bei 390 px bricht die Zeile Monatserster mit „14.060,00 anwenden ›“ in zwei Reihen um, der Platzhalter hält eine: die
-    // Beträge kennt er vorher nicht. Bei 412 px steht alles in einer Reihe.
-    exceptions: [{ width: 390, inv: 9, selector: '[data-testid="budget-list-area"]' }],
+    // Beträge kennt er vorher nicht. Bei 412 px steht alles in einer Reihe. Bei 768 px dasselbe, auch mit rotem Block.
+    exceptions: [
+      { width: 390, inv: 9, selector: '[data-testid="budget-list-area"]' },
+      { width: 768, inv: 9, selector: '[data-testid="budget-list-area"]' },
+    ],
     oneRow: budgetHeadRow,
   },
   // budgeting-q8m4z: das Sheet „Minus ausgleichen“ in der Eingabe, ein Betrag über Verfügbar (Fehler am Feld), am
@@ -1460,10 +1494,16 @@ export const STATES = [
   {
     name: "budget-ausgleichen",
     route: "/budget",
-    widths: [390, HANDY_WIDTH, 1280],
-    mock: mockBudgetBalance(balanceReport([])),
+    // budgeting-wht0m: bei COVERED_WIDTHS der gelbe Satz und der Link zur Liste, sonst der Link zum Hinterlegen.
+    widths: [390, HANDY_WIDTH, 1280, ...COVERED_WIDTHS],
+    mock: async (page) => {
+      await mockBudgetBalance(balanceReport([]))(page);
+      await mockCoveredMonth(page, 12345.67);
+    },
     open: async (page, { mobile }) => {
       await openBalance(page, mobile);
+      await balanceScope(page, mobile).getByTestId("balance-expected-link").waitFor();
+      if (isCovered(page)) await balanceScope(page, mobile).getByTestId("balance-expected").waitFor();
       const field = balanceField(page, mobile, "Kleidung");
       await field.click();
       await field.fill("2000");
@@ -1674,8 +1714,12 @@ export const STATES = [
   {
     name: "budget-targets-anwenden",
     route: "/budget",
-    widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: mockBudget,
+    // budgeting-wht0m: bei COVERED_WIDTHS „Zu verteilen danach“ gelb mit dem Satz darunter.
+    widths: [HANDY_WIDTH, PC_WIDTH, ...COVERED_WIDTHS],
+    mock: async (page) => {
+      await mockBudget(page);
+      await mockCoveredMonth(page, 500000);
+    },
     open: async (page, { deferred }) => {
       await openBudget(page);
       await page.locator('[data-testid="month-start-apply"]:visible').click();
@@ -2953,12 +2997,15 @@ export const STATES = [
   {
     name: "uebersicht-zu-tun-minus",
     route: "/",
-    widths: [390, HANDY_WIDTH, 1280],
+    // budgeting-wht0m: bei COVERED_WIDTHS decken erwartete Einnahmen das Minus, die gelbe Zeile steht am Ende. Bei 390 px reichen
+    // sie nicht, der rote Eintrag nennt Summe und Rest.
+    widths: [390, HANDY_WIDTH, 1280, ...COVERED_WIDTHS],
     mock: async (page) => {
       await mockOverview(page);
       await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
         const [key] = JSON.parse(r.request().postData() ?? "[]");
-        return json(r, { Ok: budgetMonth(key) });
+        const expected = isCovered(page) ? 23456.78 : page.viewportSize().width === 390 ? 11111.11 : null;
+        return json(r, { Ok: { ...budgetMonth(key), OpenExpectedIncome: expected === null ? null : eur(expected) } });
       });
       await page.route("**/api/SettingsApi/getSettings", (r) =>
         json(r, {
@@ -2969,7 +3016,13 @@ export const STATES = [
       );
     },
     open: async (page) => {
+      if (isCovered(page)) {
+        await page.getByTestId("overview-todo-first").filter({ hasText: "Consors braucht eine TAN" }).waitFor();
+        await page.getByTestId("overview-todo-waiting").waitFor();
+        return;
+      }
       await page.locator('[data-testid="overview-todo-first"]').filter({ hasText: "Zu verteilen ist im Minus" }).waitFor();
+      if (page.viewportSize().width === 390) await page.getByTestId("overview-todo-first").filter({ hasText: "1.234,56 € fehlen" }).waitFor();
       await page.getByTestId("overview-todo").filter({ hasText: "Consors braucht eine TAN" }).waitFor();
     },
   },

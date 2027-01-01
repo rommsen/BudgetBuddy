@@ -6,9 +6,10 @@ open Shared.Budgeting
 type BudgetStatus =
     /// Nichts überzogen, kein Target offen. Auch mit Geld in Zu verteilen.
     | StatusGreen
-    /// Etwas ist überzogen, Zu verteilen reicht dafür, oder einem Target fehlt noch Geld.
+    /// Etwas ist überzogen, Zu verteilen reicht dafür, oder einem Target fehlt noch Geld. Auch, wenn erst die erwarteten
+    /// Einnahmen das Minus decken (budgeting-wht0m).
     | StatusYellow
-    /// Zu verteilen ist im Minus oder deckt das Überzogene nicht.
+    /// Zu verteilen ist im Minus oder deckt das Überzogene nicht, auch nicht mit den erwarteten Einnahmen.
     | StatusRed
 
 /// Die Überziehung des Monats, negativ oder 0. Ohne BBs Kette (`MonthOverspent = None`) die Summe der negativen Verfügbar.
@@ -21,6 +22,9 @@ let private overspent (month: BudgetMonth) : decimal =
 let budgetStatus (month: BudgetMonth) : BudgetStatus =
     let overspent = overspent month
     let targetOpen (c: BudgetCategory) = Month.targetUnderfunded c |> Option.exists (fun missing -> missing.Amount > 0m)
-    if month.ToBeBudgeted.Amount + overspent < 0m then StatusRed
-    elif overspent < 0m || month.Groups |> List.exists (fun g -> g.Categories |> List.exists targetOpen) then StatusYellow
-    else StatusGreen
+    match minusVerdict month.OpenExpectedIncome (month.ToBeBudgeted.Amount + overspent) with
+    | UncoveredMinus -> StatusRed
+    | CoveredMinus _ -> StatusYellow
+    | NoMinus ->
+        if overspent < 0m || month.Groups |> List.exists (fun g -> g.Categories |> List.exists targetOpen) then StatusYellow
+        else StatusGreen

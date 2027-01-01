@@ -417,22 +417,40 @@ let frameDueAfterLostCall (model: Model) : bool =
 /// Ein Betrag als Text: "1.600,00 €".
 let moneyText (m: Money) = Money.formatAmountText false true m.Amount m.Currency
 
+/// Die Farbe eines Betrags in Zu verteilen: ein Minus rot, gelb, wenn die erwarteten Einnahmen es decken
+/// (budgeting-wht0m), sonst `plain`.
+let minusColor (plain: string) (verdict: MinusVerdict) : string =
+    match verdict with
+    | NoMinus -> plain
+    | CoveredMinus _ -> Tokens.Colors.attention
+    | UncoveredMinus -> Tokens.Colors.error
+
+let isCovered (verdict: MinusVerdict) : bool =
+    match verdict with
+    | CoveredMinus _ -> true
+    | NoMinus
+    | UncoveredMinus -> false
+
 /// Wie der Block Zu verteilen im Kopf steht (budgeting-xq9zb, Skizze „Auge führen“): über 0 grün („Geld da“), genau 0
-/// grau ohne Knopf, unter 0 rot als ein Knopf „Ausgleichen ›“. Der Betrag ist der des geladenen Monats; während eines
+/// grau ohne Knopf, unter 0 rot als ein Knopf „Ausgleichen ›“, gelb „<Summe> erwartet ›“, wenn die erwarteten Einnahmen
+/// es decken (budgeting-wht0m). Der Betrag ist der des geladenen Monats; während eines
 /// Monatswechsels bleibt der alte, gedimmt.
 type ToBeBudgetedBlock =
     | MoneyLeft of Money
     | NothingLeft of Money
     | MinusLeft of Money
+    | MinusExpected of Money * openExpectedIncome: Money
 
 /// Der Block aus dem geladenen Monat; ohne geladenen Monat keiner.
 let toBeBudgetedBlock (model: Model) : ToBeBudgetedBlock option =
     match model.Month with
     | Success month ->
         let m = month.ToBeBudgeted
-        if m.Amount > 0m then Some (MoneyLeft m)
-        elif m.Amount < 0m then Some (MinusLeft m)
-        else Some (NothingLeft m)
+        match minusVerdict month.OpenExpectedIncome m.Amount with
+        | UncoveredMinus -> Some (MinusLeft m)
+        | CoveredMinus expected -> Some (MinusExpected (m, expected))
+        | NoMinus when m.Amount > 0m -> Some (MoneyLeft m)
+        | NoMinus -> Some (NothingLeft m)
     | _ -> None
 
 /// Steht der Knopf „Verteilen“ im grünen Block (budgeting-xq9zb, R1)? Nur bei Zu verteilen über 0, in einem Monat, der
@@ -446,7 +464,7 @@ let distributeAction (model: Model) : Msg option =
         Some OpenTargets
     | _ -> None
 
-/// Sind die Knöpfe im Block gesperrt („Verteilen“ im grünen, der ganze rote Block)? Während eines Monatswechsels steht
+/// Sind die Knöpfe im Block gesperrt („Verteilen“ im grünen, der ganze rote oder gelbe Block)? Während eines Monatswechsels steht
 /// noch der Betrag des alten Monats; ein Klick darauf soll nichts für einen Monat öffnen, der gerade geht (wie der
 /// frühere Kopf-Knopf, Review budgeting-baw01).
 let toBeBudgetedBlockLocked (model: Model) : bool = monthChanging model

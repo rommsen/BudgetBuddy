@@ -42,6 +42,22 @@ let expectedIncomesWith (connect: unit -> SqliteConnection) (today: DateOnly) : 
             return Error ExpectedIncomesUnreadableText
     }
 
+/// Trägt die offene Summe (`Domain.openExpectedIncome`) in den gelesenen Monat der Budget-Seite ein, nur im laufenden.
+/// Sind die Einnahmen nicht lesbar, kommt der Monat ohne sie, ein Minus bleibt dann rot (budgeting-wht0m).
+let withOpenExpectedIncome
+    (connect: unit -> SqliteConnection)
+    (today: DateOnly)
+    (read: Async<Result<BudgetMonth, string>>)
+    : Async<Result<BudgetMonth, string>> =
+    async {
+        match! read with
+        | Ok month when month.Month = currentMonthKey today ->
+            match! expectedIncomesWith connect today with
+            | Ok views -> return Ok { month with OpenExpectedIncome = openExpectedIncome views }
+            | Error _ -> return Ok month
+        | other -> return other
+    }
+
 /// Die Eingänge, aus denen eine erwartete Einnahme werden kann (`Domain.incomeCandidates`).
 let incomeCandidatesWith (connect: unit -> SqliteConnection) (today: DateOnly) : Async<Result<IncomeCandidate list, string>> =
     async {

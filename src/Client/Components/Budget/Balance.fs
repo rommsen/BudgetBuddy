@@ -208,31 +208,59 @@ let private writtenSum (report: ApplyReport) : decimal =
 
 type StatusTone =
     | StatusOpen
+    /// Offen, die erwarteten Einnahmen decken es (budgeting-wht0m).
+    | StatusExpected
     | StatusCovered
     | StatusNeutral
 
 type BalanceStatus = { Label: string; Amount: Money; Tone: StatusTone }
 
-/// Der Status oben während der Eingabe: „Noch offen“ rot, solange die Summe unter dem Minus liegt, „Gedeckt, danach zu
-/// verteilen“ grün bei genau gedeckt, „Danach zu verteilen“ neutral, wenn die Summe das Minus übersteigt.
-let editingStatus (toBeBudgeted: Money) (sum: decimal) : BalanceStatus =
+/// „Noch offen“, wenn `amount` unter 0 ist: gelb, soweit die erwarteten Einnahmen es decken, sonst rot.
+let private openStatus (openExpectedIncome: Money option) (amount: decimal) : BalanceStatus option =
+    match minusVerdict openExpectedIncome amount with
+    | NoMinus -> None
+    | CoveredMinus _ -> Some { Label = "Noch offen"; Amount = eur amount; Tone = StatusExpected }
+    | UncoveredMinus -> Some { Label = "Noch offen"; Amount = eur amount; Tone = StatusOpen }
+
+/// Der Status oben während der Eingabe: „Noch offen“ (`openStatus`), solange die Summe unter dem Minus liegt, „Gedeckt,
+/// danach zu verteilen“ grün bei genau gedeckt, „Danach zu verteilen“ neutral, wenn die Summe das Minus übersteigt.
+let editingStatus (openExpectedIncome: Money option) (toBeBudgeted: Money) (sum: decimal) : BalanceStatus =
     let after = toBeBudgeted.Amount + sum
-    if after < 0m then { Label = "Noch offen"; Amount = eur after; Tone = StatusOpen }
-    elif after = 0m then { Label = "Gedeckt, danach zu verteilen"; Amount = eur 0m; Tone = StatusCovered }
-    else { Label = "Danach zu verteilen"; Amount = eur after; Tone = StatusNeutral }
+    match openStatus openExpectedIncome after with
+    | Some status -> status
+    | None when after = 0m -> { Label = "Gedeckt, danach zu verteilen"; Amount = eur 0m; Tone = StatusCovered }
+    | None -> { Label = "Danach zu verteilen"; Amount = eur after; Tone = StatusNeutral }
 
 /// Der Status nach dem Lauf: Zu verteilen vorher plus die geschriebenen Zeilen (und ein geschriebenes Rückgängig).
 /// Bleibt es unter 0, steht wieder „Noch offen“, sonst „Zu verteilen jetzt“.
-let runStatus (run: BalanceRun) : BalanceStatus =
+let runStatus (openExpectedIncome: Money option) (run: BalanceRun) : BalanceStatus =
     let undone = run.Undo |> Option.map writtenSum |> Option.defaultValue 0m
     let now = run.ToBeBudgetedBefore.Amount + writtenSum run.Report + undone
-    if now < 0m then { Label = "Noch offen"; Amount = eur now; Tone = StatusOpen }
-    else { Label = "Zu verteilen jetzt"; Amount = eur now; Tone = StatusNeutral }
+    openStatus openExpectedIncome now
+    |> Option.defaultValue { Label = "Zu verteilen jetzt"; Amount = eur now; Tone = StatusNeutral }
 
 let status (month: BudgetMonth) (sheet: BalanceSheet) : BalanceStatus =
     match sheet.Run with
-    | Some run -> runStatus run
-    | None -> editingStatus month.ToBeBudgeted (total (shownCandidates month sheet) sheet.Texts)
+    | Some run -> runStatus month.OpenExpectedIncome run
+    | None -> editingStatus month.OpenExpectedIncome month.ToBeBudgeted (total (shownCandidates month sheet) sheet.Texts)
+
+/// Was unter dem Status zu den erwarteten Einnahmen steht (budgeting-wht0m).
+type ExpectedHint =
+    /// Sie decken das Minus: der gelbe Satz und der Link zur Liste in den Einstellungen.
+    | IncomeCovers of openExpectedIncome: Money
+    /// Sie decken es nicht, oder es gibt keine: nur der Link zum Hinterlegen.
+    | IncomeMissing
+
+/// Nur im laufenden Monat (`isCurrent`), sonst zählen keine erwarteten Einnahmen. Gerechnet wird mit Zu verteilen des Monats
+/// und nicht mit der Eingabe: sonst sprängen die Felder unter dem Satz beim Tippen.
+let expectedHint (isCurrent: bool) (month: BudgetMonth) : ExpectedHint option =
+    match minusVerdict month.OpenExpectedIncome month.ToBeBudgeted.Amount with
+    | CoveredMinus expected when isCurrent -> Some (IncomeCovers expected)
+    | UncoveredMinus when isCurrent -> Some IncomeMissing
+    | _ -> None
+
+let expectedCoversText (openExpectedIncome: Money) : string =
+    $"Es kommen noch erwartete Einnahmen von {moneyText openExpectedIncome}. Sie decken das Minus, du musst nichts ausgleichen."
 
 // ============================================
 // Knopf unten
@@ -260,6 +288,10 @@ let inputsLocked (sheet: BalanceSheet) : bool = sheet.Call <> BalanceIdle
 
 /// Der Name des Knopfs Zu verteilen im Minus im Kopf der Budget-Seite: mit dem Betrag, den der Knopf zeigt.
 let toBeBudgetedButtonLabel (toBeBudgeted: Money) : string = $"Zu verteilen {moneyText toBeBudgeted}, ausgleichen"
+
+/// Derselbe Knopf in Gelb, wenn die erwarteten Einnahmen das Minus decken (budgeting-wht0m).
+let expectedButtonLabel (toBeBudgeted: Money) (openExpectedIncome: Money) : string =
+    $"Zu verteilen {moneyText toBeBudgeted}, {moneyText openExpectedIncome} erwartet, Einzelheiten"
 
 [<Literal>]
 let AwaitsReadText = "Zurücknehmen geht erst wieder, wenn die Beträge neu geladen sind."

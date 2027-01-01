@@ -112,15 +112,16 @@ let applyApplied (result: Result<ApplyResult, string>) (model: Model) : Model =
         | Error message -> { model with Targets = ApplyFailed (sent, ApplyRefused message) }
     | _ -> model
 
-/// Wie "Zu verteilen danach" in der Vorschau steht (budgeting-kyxjj, Styleguide §2 „Rot heißt Minus“).
-type AfterTone =
-    /// Im Minus: rot, wie im Tab Geld.
-    | AfterMinus
-    /// Null oder im Plus: im Ton der Zeile.
-    | AfterPlain
+/// Die offene Summe der erwarteten Einnahmen aus dem Monat der Seite (budgeting-wht0m).
+let openExpectedIncome (model: Model) : Money option =
+    match model.Month with
+    | Success month -> month.OpenExpectedIncome
+    | _ -> None
 
-let toBeBudgetedAfterTone (amount: decimal) : AfterTone =
-    if amount < 0m then AfterMinus else AfterPlain
+/// Das Urteil über "Zu verteilen danach" in der Vorschau und "Zu verteilen jetzt" nach dem Anwenden, je über den eigenen
+/// Betrag und nicht über Zu verteilen des Monats (Styleguide §2 „Rot heißt Minus“).
+let targetsVerdict (model: Model) (toBeBudgeted: Money) : MinusVerdict =
+    minusVerdict (openExpectedIncome model) toBeBudgeted.Amount
 
 /// Die Antwort auf "Übernehmen" fehlt (budgeting-kyxjj): ob etwas geschrieben wurde, ist unbekannt.
 let applyLost (model: Model) : Model =

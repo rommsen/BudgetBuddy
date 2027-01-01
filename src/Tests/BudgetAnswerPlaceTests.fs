@@ -32,7 +32,7 @@ let private category (id: Guid) (name: string) : BudgetCategory =
 let private monthOf (key: string) (categories: BudgetCategory list) : BudgetMonth =
     { Month = key
       ToBeBudgeted = eur 500m
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = categories } ] }
 
 let private month = monthOf current [ category food "Essen"; category clothes "Kleidung" ]

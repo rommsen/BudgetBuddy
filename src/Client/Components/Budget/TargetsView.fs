@@ -16,22 +16,26 @@ open Client.DesignSystem.Tokens
 open Components.Budget.MonthView
 open Components.Budget.TargetsPause
 
-/// Ein Betrag im Dialog ohne Währungszeichen, in Mono, wie die Skizze. `minus`: rot (Styleguide §2), sonst im Ton der
-/// Zeile.
-let private amountWith (minus: bool) (testId: string option) (m: Money) =
+/// Ein Betrag im Dialog ohne Währungszeichen, in Mono, wie die Skizze. `color` ist "" im Ton der Zeile.
+let private amountWith (color: string) (testId: string option) (m: Money) =
     Html.span [
         match testId with
         | Some id -> prop.custom ("data-testid", id)
         | None -> ()
-        prop.className (if minus then $"font-mono tabular-nums {Colors.error}" else "font-mono tabular-nums")
+        prop.className [ "font-mono tabular-nums"; if color <> "" then color ]
         prop.text (Money.formatAmountText false false m.Amount m.Currency)
     ]
 
-let private dialogAmount (testId: string option) (m: Money) = amountWith false testId m
+let private dialogAmount (testId: string option) (m: Money) = amountWith "" testId m
 
-/// "Zu verteilen danach": im Minus rot (`toBeBudgetedAfterTone`), sonst im Ton der Zeile.
-let private afterAmount (m: Money) =
-    amountWith (toBeBudgetedAfterTone m.Amount = AfterMinus) (Some "targets-after") m
+/// Der Satz unter "Zu verteilen danach", wenn erwartete Einnahmen das Minus decken. Gibt es welche, steht sein Platz immer:
+/// beim An- und Abwählen sprängen die Knöpfe sonst.
+let private expectedLine (covers: bool) (expected: Money) =
+    Html.p [
+        prop.custom ("data-testid", "targets-expected")
+        prop.className [ $"{FontSizes.xs} {Colors.textSecondary}"; if not covers then "invisible" ]
+        prop.text $"Erwartete Einnahmen von {moneyText expected} decken das Minus."
+    ]
 
 /// Eine Zeile der Vorschau (Skizze Zeile 186): Checkbox links vor dem Namen, der Betrag, den die Zeile zuweist, rechts,
 /// ganz rechts das Pause-Symbol (Skizze budgeting-z3we7, Variante A). Die Checkbox ist die native der Skizze
@@ -109,7 +113,7 @@ let private pauseLineSlot (model: Model) (shown: PreviewShown) (dispatch: Msg ->
     Feedback.sheetLineSlot "targets-pause-line" (line |> Option.exists (fun l -> l.ActLocked)) message
 
 /// "Summe" und "Zu verteilen danach" mit ihren Werten.
-let private summaryRows (testId: string) (total: ReactElement) (after: ReactElement) =
+let private summaryRows (testId: string) (total: ReactElement) (after: ReactElement) (expected: ReactElement option) =
     Html.div [
         prop.custom ("data-testid", testId)
         prop.className "flex flex-col shrink-0"
@@ -122,12 +126,19 @@ let private summaryRows (testId: string) (total: ReactElement) (after: ReactElem
                 prop.className $"flex items-center justify-between gap-3 min-h-7 {FontSizes.compact} text-text-secondary"
                 prop.children [ Html.span [ prop.text "Zu verteilen danach" ]; after ]
             ]
+            yield! Option.toList expected
         ]
     ]
 
 /// "Summe" und "Zu verteilen danach" unter den Zeilen (Skizze Zeile 188 und 189). Beide folgen der Auswahl.
-let private summary (preview: TargetPreview) =
-    summaryRows "targets-summary" (dialogAmount (Some "targets-total") preview.Total) (afterAmount preview.ToBeBudgetedAfter)
+let private summary (model: Model) (preview: TargetPreview) =
+    let after = preview.ToBeBudgetedAfter
+    let verdict = targetsVerdict model after
+    summaryRows
+        "targets-summary"
+        (dialogAmount (Some "targets-total") preview.Total)
+        (amountWith (minusColor "" verdict) (Some "targets-after") after)
+        (openExpectedIncome model |> Option.map (expectedLine (isCovered verdict)))
 
 /// Zwei gleich breite Knöpfe nebeneinander (Skizze Zeile 190), neutral nach ADR 0075.
 let private buttonPair (left: ReactElement) (right: ReactElement) =
@@ -170,7 +181,7 @@ let private previewPlaceholder (model: Model) : ReactElement list =
                       ]
           ]
       ]
-      summaryRows "targets-summary-placeholder" (Loading.barOnElevated "h-3.5 w-20") (Loading.barOnElevated "h-3.5 w-20")
+      summaryRows "targets-summary-placeholder" (Loading.barOnElevated "h-3.5 w-20") (Loading.barOnElevated "h-3.5 w-20") (openExpectedIncome model |> Option.map (expectedLine false))
       Feedback.sheetLineSlot "targets-pause-line" false None ]
 
 let private previewBody (order: System.Guid list) (model: Model) (shown: PreviewShown) (dispatch: Msg -> unit) =
@@ -199,7 +210,7 @@ let private previewBody (order: System.Guid list) (model: Model) (shown: Preview
               prop.className "flex flex-col min-h-0 overflow-y-auto -mr-3 pr-3 md:-mr-1.5 md:pr-1.5"
               prop.children (orderedPreviewLines order (visiblePreviewLines shown) |> List.map (previewLine model shown dispatch))
           ]
-      summary selected
+      summary model selected
       pauseLineSlot model shown dispatch
       buttonPair
           (wideButton "Abbrechen" false (fun () -> dispatch CloseTargets))
@@ -223,7 +234,7 @@ let private reportLine (l: ApplyLineResult) =
         ]
     ]
 
-let private doneBody (preview: TargetPreview) (report: ApplyReport) =
+let private doneBody (model: Model) (preview: TargetPreview) (report: ApplyReport) =
     [ Html.div [
           prop.className "flex flex-col gap-2 shrink-0"
           prop.children [
@@ -243,6 +254,7 @@ let private doneBody (preview: TargetPreview) (report: ApplyReport) =
                               { Money.defaultProps with
                                   Amount = actual.Amount
                                   Currency = actual.Currency
+                                  Covered = isCovered (targetsVerdict model actual)
                                   Size = Money.Medium
                                   ShowSign = false }
                       ]
@@ -312,12 +324,12 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
         ]
     | PreviewReady shown -> card (previewBody (categoryOrder model) model shown dispatch)
     | Applying shown ->
-        card [ summary (selectedPreview shown); Loading.centered ApplyingText ]
+        card [ summary model (selectedPreview shown); Loading.centered ApplyingText ]
     | ApplyFailed (preview, failure) ->
         // Platz 2 aus §7.13: die Zeile über "Schließen", rot die Ablehnung, gelb der unklare Ausgang (budgeting-kyxjj).
         let tone, text = applyFailureLine failure
         card [
-            summary preview
+            summary model preview
             Html.div [
                 prop.custom ("data-testid", "targets-apply-failed")
                 prop.children [ Feedback.sheetLineWrapping { Tone = feedbackToneOf tone; Action = text; Detail = None; Act = None } ]
@@ -326,6 +338,6 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
         ]
     | ApplyDone applied ->
         card [
-            yield! doneBody applied.Sent applied.Report
+            yield! doneBody model applied.Sent applied.Report
             footer [ Button.ghost "Schließen" close ]
         ]

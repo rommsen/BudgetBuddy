@@ -407,11 +407,13 @@ module ErrorDisplay =
 
     /// Hinweis in Gelb ohne Symbol, Text in `attention` 13 px auf getönter Fläche mit kräftigerem Rand: der Grund, warum
     /// eine Aktion an einer Zeile gesperrt ist, unter der Liste (Skizze „Personen in den Einstellungen“, factsheets-pqk6h:
-    /// „Lena steht an 3 Steckbriefen. …“). Braucht dich, kein Fehler (ADR 0087 Punkt 3).
-    let attentionNote (message: string) =
+    /// „Lena steht an 3 Steckbriefen. …“), oder warum ein Minus nicht rot ist („Minus ausgleichen“, budgeting-wht0m).
+    /// Braucht dich, kein Fehler (ADR 0087 Punkt 3). `spacing` ist der Abstand, den die Stelle braucht, sonst "".
+    let attentionNote (testId: string) (spacing: string) (message: string) =
         Html.p [
             prop.role "status"
-            prop.className attentionNoteClass
+            prop.custom ("data-testid", testId)
+            prop.className [ if spacing <> "" then spacing; attentionNoteClass ]
             prop.text message
         ]
 

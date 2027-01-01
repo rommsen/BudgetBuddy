@@ -49,7 +49,7 @@ let private holiday : BudgetCategory =
 let private monthWith (month: string) (goal: decimal) : BudgetMonth =
     { Month = month
       ToBeBudgeted = eur 500m
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ trip goal; holiday ] } ] }
 
 let private frame : BudgetFrame =
@@ -372,7 +372,7 @@ type private Walk = {
 let private monthOfGoals (month: string) (goals: Map<Guid, decimal>) : BudgetMonth =
     { Month = month
       ToBeBudgeted = eur 500m
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ trip goals[tripId]; { holiday with Target = Some (targetOf goals[holidayId]) } ] } ] }
 
 let private events (walk: Walk) : (string * Walk) list =

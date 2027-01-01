@@ -1260,7 +1260,9 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
       release = gate.resolve;
       await page.route(state.deferred.api, async (route) => {
         await gate.promise;
-        await route.fulfill({ contentType: "application/json", body: JSON.stringify(state.deferred.body) });
+        // `body` ist die Antwort oder `(page) => Antwort`, wenn sie von der Breite abhängt.
+        const { body } = state.deferred;
+        await route.fulfill({ contentType: "application/json", body: JSON.stringify(typeof body === "function" ? body(page) : body) });
       });
     }
     await page.goto(`${baseUrl}/#${state.route}`, { waitUntil: "load" });

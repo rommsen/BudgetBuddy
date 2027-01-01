@@ -19,7 +19,7 @@ let private categoryA = Guid.Parse "00000000-0000-0000-0000-0000000e7a01"
 let private october : BudgetMonth =
     { Month = "2026-09-01"
       ToBeBudgeted = eur 0m
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups =
         [ { Name = "Alltag"
             Categories =

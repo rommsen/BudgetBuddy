@@ -33,7 +33,7 @@ let private budgetCategory name (assigned: int64) : BudgetCategory =
 let private monthWith (cats: BudgetCategory list) : BudgetMonth =
     { Month = "2026-11-01"
       ToBeBudgeted = eur -50000L
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 
 let private lineOf (id: Guid) (amount: int64) : AssignManyLine = { CategoryId = id; Amount = eur amount }

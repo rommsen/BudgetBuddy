@@ -34,6 +34,10 @@ let plainAmount (m: Money) =
 
 let availableAmount (m: Money) = Money.available m.Amount m.Currency
 
+/// Zu verteilen wie `availableAmount`, ein von den erwarteten Einnahmen gedecktes Minus gelb (budgeting-wht0m).
+let toBeBudgetedAmount (verdict: MinusVerdict) (m: Money) =
+    Money.toBeBudgeted (isCovered verdict) m.Amount m.Currency
+
 /// Der Inhalt, solange ein Monatswechsel läuft: gedimmt, ohne Spinner und ohne Sprung. Liste, Suche,
 /// Filter und Tabs bleiben bedienbar, Fokus und Scrollposition überstehen den Wechsel. Die Aufträge
 /// im Tab Geld und "Targets anwenden" sind gesperrt, bis der neue Monat da ist (`monthChanging`).
@@ -106,18 +110,20 @@ let monthStepper (compact: bool) (frame: BudgetFrame) (month: string) (dispatch:
     ]
 
 /// Betrag und „Zu verteilen“ im Block (`Button.figureAmount`): die Farbe folgt dem Block, grün über 0, gedämpft bei 0,
-/// rot unter 0.
+/// rot unter 0, gelb, wenn erwartete Einnahmen das Minus decken.
 let private toBeBudgetedFigure (compact: bool) (block: ToBeBudgetedBlock) =
     let tone, m =
         match block with
         | MoneyLeft m -> Button.FigurePositive, m
         | NothingLeft m -> Button.FigureZero, m
         | MinusLeft m -> Button.FigureNegative, m
+        | MinusExpected (m, _) -> Button.FigureWaiting, m
     Button.figureAmount compact tone (moneyText m) "Zu verteilen"
 
 /// Der Block Zu verteilen (budgeting-xq9zb, Skizze „Auge führen“, Stufe gedämpft): über 0 grün mit „Verteilen“, wenn
 /// `distributeAction` es erlaubt (öffnet die Vorschau „Targets anwenden“); genau 0 grau ohne Knopf; unter 0 rot, der
-/// ganze Block ist ein Knopf mit „Ausgleichen ›“ (budgeting-q8m4z, öffnet „Minus ausgleichen“). Beide Knöpfe sind während
+/// ganze Block ist ein Knopf mit „Ausgleichen ›“ (budgeting-q8m4z, öffnet „Minus ausgleichen“). Decken die erwarteten
+/// Einnahmen das Minus, steht er gelb mit „<Summe> erwartet ›“ und öffnet dasselbe (budgeting-wht0m). Alle Knöpfe sind während
 /// eines Monatswechsels gesperrt. Am Handy (`compact`) über die volle Breite.
 let private toBeBudgetedBlockView (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     let locked = toBeBudgetedBlockLocked model
@@ -141,6 +147,15 @@ let private toBeBudgetedBlockView (compact: bool) (model: Model) (dispatch: Msg 
             (fun () -> dispatch OpenBalance)
             (toBeBudgetedFigure compact block)
             "Ausgleichen"
+    | Some (MinusExpected (m, expected) as block) ->
+        Button.waitingFigure
+            "budget-to-be-budgeted"
+            (Components.Budget.Balance.expectedButtonLabel m expected)
+            compact
+            locked
+            (fun () -> dispatch OpenBalance)
+            (toBeBudgetedFigure compact block)
+            (moneyText expected)
 
 /// Der Block Zu verteilen, solange der Monat steht. Die Überziehung steht seit budgeting-hv4t8 als eigener Knopf neben dem Block
 /// (`OverspentView.overspentHead`). Beim Monatswechsel bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf

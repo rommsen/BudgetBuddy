@@ -781,7 +781,8 @@ let toBudgetMonthWith
       MonthOverspent = None
       PreviousMonthOverspent = None
       MonthOverspentParts = None
-      PreviousMonthOverspentParts = None }
+      PreviousMonthOverspentParts = None
+      OpenExpectedIncome = None }
 
 /// Der Monat mit YNABs Zugewiesen, ohne BBs Faltung und ohne Ausgaben der Periode (Targets prüfen, das den
 /// Fehlbetrag nicht nutzt). Ein Target, das Periodenmonate braucht, bleibt hier ohne Fehlbetrag.
@@ -1713,6 +1714,20 @@ let expectedIncomeViews
         { Income = income
           State = expectedIncomeState today matching income
           LastArrival = List.tryLast matching |> Option.map (fun e -> e.Date.Date) })
+
+/// Die offene Summe (ADR 0127, budgeting-wht0m): die Beträge der offenen Einnahmen, dazu bei den gekommenen, was noch ohne
+/// Kategorie ist und deshalb nicht in Zu verteilen steht. Ausgebliebene zählen nicht. `None`, wenn nichts offen ist.
+let openExpectedIncome (views: ExpectedIncomeView list) : Money option =
+    let stillMissing =
+        views
+        |> List.choose (fun view ->
+            match view.State with
+            | IncomeOpen -> Some view.Income.Amount
+            | IncomeArrived arrived -> arrived.Uncategorized
+            | IncomeMissed -> None)
+    match stillMissing with
+    | [] -> None
+    | first :: _ -> Some { first with Amount = stillMissing |> List.sumBy (fun amount -> amount.Amount) }
 
 /// Die Eingänge aus `entries`, aus denen eine erwartete Einnahme werden kann: jeder Payee einmal mit der jüngsten
 /// Buchung, jüngste zuerst, ohne die Payees aus `stored`.

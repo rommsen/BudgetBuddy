@@ -25,6 +25,8 @@ type MoneyProps = {
     Size: MoneySize
     ShowSign: bool          // Show +/- sign
     ShowCurrency: bool      // Show currency code
+    /// Ein Minus, das erwartete Einnahmen decken: `attention` statt `error` (budgeting-wht0m).
+    Covered: bool
     ClassName: string option
 }
 
@@ -34,6 +36,7 @@ let defaultProps = {
     Size = Medium
     ShowSign = true
     ShowCurrency = true
+    Covered = false
     ClassName = None
 }
 
@@ -47,8 +50,9 @@ let private sizeToClass = function
     | Large -> "text-lg md:text-xl"
     | Hero -> "text-2xl md:text-4xl"
 
-let private getColorClass amount =
+let private getColorClass covered amount =
     if amount >= 0m then "text-success"
+    elif covered then Colors.attention
     else "text-error"
 
 // Geld trägt keinen Glow: Glow gibt es nur an der Hauptaktion und an Rückmeldungen (ADR 0087 Punkt 6).
@@ -115,7 +119,7 @@ let formatAmountText (showSign: bool) (showCurrency: bool) (amount: decimal) (cu
 /// Create a money display with the specified props
 let view (props: MoneyProps) =
     let sizeClass = sizeToClass props.Size
-    let colorClass = getColorClass props.Amount
+    let colorClass = getColorClass props.Covered props.Amount
     let extraClass = props.ClassName |> Option.defaultValue ""
     let formatted = formatAmountText props.ShowSign props.ShowCurrency props.Amount props.Currency
 
@@ -188,21 +192,34 @@ let noSign amount currency =
 let money (m: Money) =
     fromMoney m
 
+let private availableIn (color: string) : string =
+    $"font-mono font-medium tabular-nums whitespace-nowrap {ListRoles.primarySize} {color}"
+
 /// Klassen des Verfügbar-Betrags in einer Auswahlzeile (ADR 0049): Mono 500,
 /// `tabular-nums`, Größe wie der Zeilenname, kein Glow. Positiv neutral,
 /// null gedämpft, nur negativ Rot.
 let availableClass (amount: decimal) : string =
-    let color =
-        if amount > 0m then Colors.textPrimary
-        elif amount < 0m then "text-error"
-        else Colors.textMuted
-    $"font-mono font-medium tabular-nums whitespace-nowrap {ListRoles.primarySize} {color}"
+    if amount > 0m then Colors.textPrimary
+    elif amount < 0m then "text-error"
+    else Colors.textMuted
+    |> availableIn
 
 /// Verfügbar-Betrag für die Kategorie-Auswahlen. Kein führendes "+", die Rechtsbündigkeit
 /// liegt beim Aufrufer (siehe `PickerParts.row`).
 let available (amount: decimal) (currency: string) =
     Html.span [
         prop.className (availableClass amount)
+        prop.text (formatAmountText false true amount currency)
+    ]
+
+let private toBeBudgetedClass (covered: bool) (amount: decimal) : string =
+    if covered then availableIn Colors.attention else availableClass amount
+
+/// Zu verteilen an derselben Stelle: wie `available`, ein Minus, das erwartete Einnahmen decken (`covered`), in `attention`
+/// (budgeting-wht0m).
+let toBeBudgeted (covered: bool) (amount: decimal) (currency: string) =
+    Html.span [
+        prop.className (toBeBudgetedClass covered amount)
         prop.text (formatAmountText false true amount currency)
     ]
 

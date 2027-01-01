@@ -1001,6 +1001,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match openBalance model with
         | opened, Some answer -> opened, recentCmd answer, NoOp
         | opened, None -> opened, Cmd.none, NoOp
+    | OpenExpectedIncomes add -> model, Cmd.none, ShowExpectedIncomes add
     | BalanceMsg balanceMsg ->
         let ctx = balanceContext model
         let sheet, effects = Components.Budget.Balance.update ctx balanceMsg model.Balance
@@ -1231,7 +1232,8 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | CancelRemoveCheckTarget
     | OpenEntryInLedger _
     | ToggleExplanation
-    | CloseExplanation -> MsgRoute.Free
+    | CloseExplanation
+    | OpenExpectedIncomes _ -> MsgRoute.Free
     // Wie ein Kategoriewechsel: die offene Eingabe im Inspektor wird gespeichert, dann schließt er.
     | OpenBalance -> MsgRoute.Leaves
 

@@ -78,7 +78,7 @@ let private potOf (model: Model) (dispatch: Msg -> unit) (members: FactsheetView
 
 /// Die Hülle eines Sammeltopfs. Ist er das Ziel eines Sprungs aus dem Budget (factsheets-zpdet), rollt er nach dem
 /// Rendern einmal in die Mitte des Bilds und leuchtet kurz (`Feedback.flash`), danach `onRevealed`. Im Effekt, nicht im
-/// Rendern (Vorbild `BankCardSection` der Einstellungen). Unter `prefers-reduced-motion` springt er ohne Rollen, sonst
+/// Rendern (Vorbild `JumpCardSection` der Einstellungen). Unter `prefers-reduced-motion` springt er ohne Rollen, sonst
 /// erbte `scrollIntoView` das weiche Rollen von `html`.
 [<ReactComponent>]
 let private PotTarget (categoryId: Guid) (highlighted: bool) (onRevealed: unit -> unit) (pot: ReactElement) =

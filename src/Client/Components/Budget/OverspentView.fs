@@ -72,8 +72,8 @@ let private actionView (compact: bool) (month: BudgetMonth) (ready: bool) (state
                                     OnClick = fun () -> dispatch (ExplanationMsg Components.Budget.Overspent.Cover) }
                         ]
                     ]
-                    let after = coverAfter plan
-                    Explanation.afterNote after.Text after.Amount after.IsNegative
+                    let after = coverAfter month.OpenExpectedIncome plan
+                    Explanation.afterNote after.Text after.Amount (Components.Budget.Month.minusColor "" after.Verdict)
                 | None -> ()
             ]
         ]

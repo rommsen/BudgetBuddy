@@ -1166,7 +1166,18 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                 | Some line -> Cmd.ofMsg (ShowFeedback (FeedbackSlot.ofNote (Guid.NewGuid()) (FailureLine.note line)))
                 | None -> Cmd.none
             | _ -> Cmd.none
-        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; syncCategoriesCmd; bankCallCmd; incomeFailureCmd ]
+        // Ist Roman beim Speichern schon weitergegangen, zieht die gezeigte Seite nach (budgeting-wht0m). Sonst liest sie beim
+        // Betreten.
+        let incomeStandCmd =
+            match settingsMsg with
+            | Components.Settings.Types.ExpectedIncomesMsg msg when Components.Settings.ExpectedIncomes.changesBudgetStand msg ->
+                if model.CurrentPage = Overview then
+                    Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
+                elif model.CurrentPage = Budget then
+                    Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.QuietReloadRequested)
+                else Cmd.none
+            | _ -> Cmd.none
+        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; syncCategoriesCmd; bankCallCmd; incomeFailureCmd; incomeStandCmd ]
 
     // ============================================
     // Sheet „Abrufen“ (banking-import-d0fey)
@@ -1591,7 +1602,8 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
         | Components.Overview.Types.TodoMyQuestions -> model, Cmd.ofMsg (NavigateTo Questions)
         | Components.Overview.Types.TodoReview -> model, Cmd.ofMsg (NavigateTo Review)
         | Components.Overview.Types.TodoQuestions asked -> toLedger (Components.Ledger.Types.PresetQuestionFor asked)
-        | Components.Overview.Types.TodoBalance _ -> toBudget Components.Budget.Types.BalanceFromOverview
+        | Components.Overview.Types.TodoBalance _
+        | Components.Overview.Types.TodoExpected -> toBudget Components.Budget.Types.BalanceFromOverview
         | Components.Overview.Types.TodoCoverAll -> toBudget Components.Budget.Types.CoverAllFromOverview
         | Components.Overview.Types.TodoCover categoryId ->
             toBudget (Components.Budget.Types.CoverFromOverview categoryId)
@@ -1652,6 +1664,11 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                 | Some filters ->
                     Cmd.batch [ Cmd.ofMsg (LedgerMsg (Components.Ledger.Types.PresetFilters filters)); Cmd.ofMsg (NavigateTo Ledger) ]
                 | None -> Cmd.none
+            | Components.Budget.Types.ShowExpectedIncomes add ->
+                Cmd.batch [
+                    Cmd.ofMsg (SettingsMsg (Components.Settings.Types.RevealExpectedIncomesRequested add))
+                    Cmd.ofMsg (NavigateTo Settings)
+                ]
 
         { model with Budget = budgetModel' }, Cmd.batch [ Cmd.map BudgetMsg budgetCmd; externalCmd ]
 
@@ -1661,6 +1678,8 @@ let budgetMayHaveChanged (msg: Msg) : bool =
     match msg with
     | LedgerMsg ledgerMsg -> Components.Ledger.State.changesBudgetStand ledgerMsg
     | BudgetMsg budgetMsg -> Components.Budget.State.changesBudget budgetMsg
+    | SettingsMsg (Components.Settings.Types.ExpectedIncomesMsg incomesMsg) ->
+        Components.Settings.ExpectedIncomes.changesBudgetStand incomesMsg
     | _ -> false
 
 /// Der Monat, den eine Seite mit dieser Nachricht liest.

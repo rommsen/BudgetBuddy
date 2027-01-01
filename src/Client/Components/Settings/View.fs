@@ -627,7 +627,7 @@ let private ingCardHeadId = "ing-verbindung-kopf"
 /// „Nicht eingerichtet“ (gelb, braucht dich, wie die Karte Comdirect; Abweichung von der Skizze ING, die Rot zeigt,
 /// Roman 2026-12-03) oder „Gesperrt“ (gelb). Ohne FinTS-Dienst steht nur der Titel.
 let private ingCardHeader (status: IngStatus option) =
-    // Fokusziel mit `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`BankCardSection`).
+    // Fokusziel mit `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`JumpCardSection`).
     cardHeadWith CardTitleSmall (Some ingCardHeadId) "ING-Verbindung" (
         status |> Option.map (fun s -> statusPill [ prop.custom ("data-testid", "settings-ing-status") ] (s = IngReady) (ingStatusText s)))
 
@@ -993,8 +993,8 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
         ]
     ]
 
-/// Welche Karte `BankCardSection` hält.
-type private BankCardFrame = {
+/// Welche Karte `JumpCardSection` hält.
+type private JumpCardFrame = {
     /// Anker der Karte (`id` der `section`).
     Anchor: string
     /// Id des Kopfs, der beim Sprung den Fokus bekommt (`cardHeadWith`).
@@ -1003,12 +1003,12 @@ type private BankCardFrame = {
     Title: string
 }
 
-/// Die Hülle der Karten ING und Consors. Ziel der Einträge in „Zu tun“, von „TAN eingeben“ im Sheet „Abrufen“ und von
-/// „Bearbeiten“: ist `reveal` gesetzt, rollt die Karte nach dem Rendern einmal ins Bild (`scroll-mt-20` hält sie unter dem
+/// Die Hülle der Karten ING, Consors und „Erwartete Einnahmen“. Ziel der Einträge in „Zu tun“, von „TAN eingeben“ im Sheet
+/// „Abrufen“, der Links in „Minus ausgleichen“ (budgeting-wht0m) und von „Bearbeiten“: ist `reveal` gesetzt, rollt die Karte nach dem Rendern einmal ins Bild (`scroll-mt-20` hält sie unter dem
 /// Kopf), der Fokus geht auf ihren Kopf (Tastatur und Screenreader landen dort, `preventScroll`, damit das Rollen bleibt),
 /// danach `onRevealed`. Im Effekt, nicht im Rendern: ein `dispatch` im `ref`-Callback lief mitten im Rendern.
 [<ReactComponent>]
-let private BankCardSection (frame: BankCardFrame) (reveal: bool) (onRevealed: unit -> unit) (card: ReactElement) =
+let private JumpCardSection (frame: JumpCardFrame) (reveal: bool) (onRevealed: unit -> unit) (card: ReactElement) =
     let section = React.useElementRef ()
     React.useEffect (
         (fun () ->
@@ -1044,7 +1044,7 @@ let private notOnServer (text: string) =
 
 let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let view = ingSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
-    BankCardSection
+    JumpCardSection
         { Anchor = ingCardAnchor; HeadId = ingCardHeadId; TestId = "settings-ing-card"; Title = "ING-Verbindung" }
         (model.RevealIngCard && settingsLoaded model)
         (fun () -> dispatch IngCardRevealed)
@@ -1246,7 +1246,7 @@ let private consorsReadView (model: Model) (view: ConsorsSettingsView) (dispatch
 
 let private consorsSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let view = consorsSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
-    BankCardSection
+    JumpCardSection
         { Anchor = consorsCardAnchor; HeadId = consorsCardHeadId; TestId = "settings-consors-card"; Title = "Consors-Verbindung" }
         (model.RevealConsorsCard && settingsLoaded model)
         (fun () -> dispatch ConsorsCardRevealed)
@@ -1381,22 +1381,20 @@ let private pageHeader (back: ReactElement) (dispatch: Msg -> unit) =
 // Main View
 // ============================================
 
-/// Die Id der Karte „Erwartete Einnahmen“, Ziel eines Sprungs von außen (angeschlossen mit budgeting-wht0m).
-let expectedIncomesCardAnchor = "erwartete-einnahmen"
+let private expectedIncomesCardHeadId = "erwartete-einnahmen-kopf"
 
+/// Ziel der beiden Links in „Minus ausgleichen“ (`RevealExpectedIncomesRequested`).
 let private expectedIncomesCard (model: Model) (dispatch: Msg -> unit) =
-    Html.section [
-        prop.id expectedIncomesCardAnchor
-        prop.custom ("data-testid", "settings-expected-card")
-        prop.ariaLabel "Erwartete Einnahmen"
-        prop.className "scroll-mt-20"
-        prop.children [
+    JumpCardSection
+        { Anchor = "erwartete-einnahmen"; HeadId = expectedIncomesCardHeadId; TestId = "settings-expected-card"; Title = "Erwartete Einnahmen" }
+        (model.RevealExpectedIncomes && settingsLoaded model)
+        (fun () -> dispatch ExpectedIncomesRevealed)
+        (
             Card.standard [
-                cardHeadWith CardTitleBody None "Erwartete Einnahmen" None
+                cardHeadWith CardTitleBody (Some expectedIncomesCardHeadId) "Erwartete Einnahmen" None
                 ExpectedIncomesView.body model.ExpectedIncomes (ExpectedIncomesMsg >> dispatch)
             ]
-        ]
-    ]
+        )
 
 /// `back`: „Zurück“ zur Seite, die vor den Einstellungen offen war (design-system-k6kfw).
 let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =

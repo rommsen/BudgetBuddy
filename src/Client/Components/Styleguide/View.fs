@@ -409,7 +409,7 @@ let private buttonSection =
                             ]
                         ]
                         subTitle "Block Zu verteilen"
-                        note "figureBlock, figureAmount, figureAction und alertFigure (budgeting-xq9zb, Skizze Auge führen): der Block Zu verteilen im Kopf der Budget-Seite. figureAmount: Betrag Mono 600 in der Farbe des Blocks (grün über 0, gedämpft bei 0, rot unter 0), darunter die Bezeichnung. Geld da grün mit „Verteilen“ (figureAction, grün getönt mit SuccessTint, die einzige Ausnahme zur Hauptaktion im Akzent, budgeting-hv4t8), 0 grau ohne Knopf, Minus rot als ein Knopf mit „Ausgleichen ›“ (alertFigure, der Pfeil ohne Namen). compact: am Handy über die volle Breite, Knopf 48 px."
+                        note "figureBlock, figureAmount, figureAction, alertFigure (budgeting-xq9zb, Skizze Auge führen) und waitingFigure (budgeting-wht0m): der Block Zu verteilen im Kopf der Budget-Seite. figureAmount: Betrag Mono 600 in der Farbe des Blocks (grün über 0, gedämpft bei 0, rot unter 0), darunter die Bezeichnung. Geld da grün mit „Verteilen“ (figureAction, grün getönt mit SuccessTint, die einzige Ausnahme zur Hauptaktion im Akzent, budgeting-hv4t8), 0 grau ohne Knopf, Minus rot als ein Knopf mit „Ausgleichen ›“ (alertFigure, der Pfeil ohne Namen), gelb mit ruhigerer Kante und der Summe, wenn erwartete Einnahmen es decken (waitingFigure). compact: am Handy über die volle Breite, Knopf 48 px."
                         Html.div [
                             prop.className "flex flex-col items-start gap-3 max-w-sm"
                             prop.children [
@@ -428,6 +428,14 @@ let private buttonSection =
                                     ignore
                                     (Button.figureAmount false Button.FigureNegative "-182,90 €" "Zu verteilen")
                                     "Ausgleichen"
+                                Button.waitingFigure
+                                    "styleguide-waiting-figure"
+                                    "Zu verteilen -182,90 €, 560,00 € erwartet, Einzelheiten"
+                                    false
+                                    false
+                                    ignore
+                                    (Button.figureAmount false Button.FigureWaiting "-182,90 €" "Zu verteilen")
+                                    "560,00 €"
                                 Button.figureBlock "styleguide-figure-block-compact" true Button.FigureMoneyLeft [
                                     Button.figureAmount true Button.FigurePositive "1.650,00 €" "Zu verteilen"
                                     Button.figureAction "styleguide-figure-action-compact" true "Verteilen" false ignore
@@ -584,6 +592,7 @@ let private buttonSection =
                         // Platz eines fehlenden Pfeils, „Lösen“ (×) und Zeilen zum Ankreuzen im Sheet Angepinnt (angekreuzt,
                         // markiert, leer).
                         Button.quietAccentText "styleguide-quiet-accent-text" "Bearbeiten" ignore
+                        Button.quietAccentTextStart "styleguide-quiet-accent-text-start" "Erwartete Einnahmen ansehen" ignore
                         Html.div [
                             prop.className "flex items-center gap-2"
                             prop.children [
@@ -1533,7 +1542,7 @@ let private errorSection =
                 // Gelb am Ort: der Ausgang ist unsicher, die Antwort fehlt (banking-import-gjm4f).
                 ErrorDisplay.inlineAttention "Antwort auf das Speichern fehlt. BB liest den gespeicherten Stand neu."
                 // Grund einer gesperrten Aktion unter einer Liste (Karte Personen, factsheets-pqk6h).
-                ErrorDisplay.attentionNote "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen."
+                ErrorDisplay.attentionNote "styleguide-attention-note" "" "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen."
                 // Derselbe Hinweis auf seinem festen Platz: leere Live-Region, gefüllt erst beim Tipp (Karte Personen).
                 ErrorDisplay.attentionNoteSlot "styleguide-attention-slot" (Some "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.")
                 // Derselbe Platz mit Text in 12 px, damit die Karte Personen bei drei Schriftgrößen bleibt (factsheets-f5rb3).
@@ -2695,7 +2704,7 @@ let private CategoryPickerSingleDemo () =
                         toBeBudgetedOpen
                         { pickerProps (fun () -> setToBeBudgetedOpen false) with
                             OfferWithout = false
-                            ToBeBudgeted = Some { Amount = 35.45m; Currency = "EUR" }
+                            ToBeBudgeted = Some { Amount = { Amount = 35.45m; Currency = "EUR" }; Covered = false }
                             OnSelect = fun _ -> setToBeBudgetedOpen false }
                 ]
             ]
@@ -4311,7 +4320,7 @@ let private explanationParts (compact: bool) (suffix: string) =
           prop.className "flex flex-col gap-1.5"
           prop.children [
               Button.viewBlock { Button.defaultProps with Text = "63,00 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
-              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "1.587,00 €" false
+              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "1.587,00 €" ""
           ]
       ]
       Explanation.sectionTitle "20,00 € aus Oktober abgezogen"
@@ -4322,7 +4331,7 @@ let private explanationParts (compact: bool) (suffix: string) =
 let private ExplanationDemo () =
     let isOpen, setOpen = React.useState false
     section "30. Erklärung (Explanation)" [
-        note "Die Erklärung zur Überziehung im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf: Überziehung erklären“). Ab 1024 px popover unter dem Knopf (420 px, surface-elevated, Rand border, Radius 12 px) mit popoverHead (Titel Display 17 px, ✕ 32 px); darunter in BottomSheet.view mit demselben Inhalt. Teile: sentence (13 px, am Handy 14 px), cause mit Wirkung (Betrag Rot und „›“) und ohne Wirkung (ohne „›“, etwa eine gelöschte Kategorie), sectionTitle (zweiter Abschnitt mit Linie), Hauptknopf Button.viewBlock in Primary, afterNote (12 px mittig, ein negativer Betrag am Ende in Rot). Vier Größen nach der Skizze (§7.14)."
+        note "Die Erklärung zur Überziehung im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf: Überziehung erklären“). Ab 1024 px popover unter dem Knopf (420 px, surface-elevated, Rand border, Radius 12 px) mit popoverHead (Titel Display 17 px, ✕ 32 px); darunter in BottomSheet.view mit demselben Inhalt. Teile: sentence (13 px, am Handy 14 px), cause mit Wirkung (Betrag Rot und „›“) und ohne Wirkung (ohne „›“, etwa eine gelöschte Kategorie), sectionTitle (zweiter Abschnitt mit Linie), Hauptknopf Button.viewBlock in Primary, afterNote (12 px mittig, ein negativer Betrag am Ende in Rot, in Gelb, wenn erwartete Einnahmen ihn decken). Vier Größen nach der Skizze (§7.14)."
         subTitle "popover (ab 1024 px)"
         Html.div [
             prop.className "relative inline-block"
@@ -4353,7 +4362,8 @@ let private ExplanationDemo () =
             prop.className "flex max-w-sm flex-col gap-1.5"
             prop.children [
                 Button.viewBlock { Button.defaultProps with Text = "22,54 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
-                Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" true
+                Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" Tokens.Colors.error
+                Explanation.afterNote "von erwarteten Einnahmen gedeckt, Zu verteilen danach" "-12,54 €" Tokens.Colors.attention
             ]
         ]
     ]

@@ -47,6 +47,10 @@ let accountRowKey (a: PickerAccount) : string =
     let (LedgerAccountId id) = a.Id
     $"a-{id}"
 
+/// Der Betrag der Zeile "Zu verteilen". `Covered`: ein Minus, das erwartete Einnahmen decken, steht gelb statt rot
+/// (budgeting-wht0m).
+type PickerToBeBudgeted = { Amount: Money; Covered: bool }
+
 /// Was die Wahl einer Zeile an den Aufrufer meldet
 type PickerChoice =
     /// `None` ist "Ohne Kategorie"
@@ -77,7 +81,7 @@ type CategoryPickerProps = {
     /// Steht die Zeile "Ohne Kategorie" zur Wahl? Der Import-Split bietet sie nicht an.
     OfferWithout: bool
     /// Betrag von Zu verteilen. `Some` zeigt ganz oben die Zeile "Zu verteilen", `None` lässt sie weg.
-    ToBeBudgeted: Money option
+    ToBeBudgeted: PickerToBeBudgeted option
     /// Beschriftung der Fußzeile, zum Beispiel "Stand 14:02". `None` blendet sie aus.
     StandLabel: string option
     /// Ladezustand der Kategorien: statt der Liste ein Ladehinweis oder ein Fehlerhinweis
@@ -106,7 +110,7 @@ type Layout = {
     /// ein Übertrag braucht keine Kategorien.
     Notice: PickerNotice option
     /// Die Zeile "Zu verteilen" mit ihrem Betrag, ganz oben in der Liste
-    ToBeBudgeted: Money option
+    ToBeBudgeted: PickerToBeBudgeted option
     ShowWithout: bool
     Suggested: YnabCategory list
     /// Abschnitt "Zuletzt verwendet" (ledger-d4msf)
@@ -241,7 +245,7 @@ let filterAccounts (search: string) (accounts: PickerAccount list) : PickerAccou
 let accountLabel (a: PickerAccount) : string = $"→ {a.Name}"
 
 let private buildLayout
-    (toBeBudgeted: Money option)
+    (toBeBudgeted: PickerToBeBudgeted option)
     (offerWithout: bool)
     (accounts: PickerAccount list)
     (accountsLoad: PickerLoadState)
@@ -482,9 +486,9 @@ let private Content (input: ContentProps) =
             ])
             (c.Available |> Option.map (fun m -> m.Amount, m.Currency))
 
-    let toBeBudgetedRow (amount: Money) =
+    let toBeBudgetedRow (toBeBudgeted: PickerToBeBudgeted) =
         let index = nextIndex ()
-        PickerParts.row
+        PickerParts.rowWith
             (rowClassFor (active = Some index))
             [
                 prop.key "to-be-budgeted"
@@ -499,7 +503,7 @@ let private Content (input: ContentProps) =
                     props.OnSelect ChoseToBeBudgeted)
             ]
             (PickerParts.name toBeBudgetedLabel)
-            (Some (amount.Amount, amount.Currency))
+            (Some (Money.toBeBudgeted toBeBudgeted.Covered toBeBudgeted.Amount.Amount toBeBudgeted.Amount.Currency))
 
     let withoutRow () =
         let index = nextIndex ()
@@ -623,7 +627,7 @@ let private Content (input: ContentProps) =
                             prop.className "flex flex-col"
                             prop.children [
                                 match lay.ToBeBudgeted with
-                                | Some amount -> toBeBudgetedRow amount
+                                | Some toBeBudgeted -> toBeBudgetedRow toBeBudgeted
                                 | None -> ()
 
                                 if lay.ShowWithout then withoutRow ()

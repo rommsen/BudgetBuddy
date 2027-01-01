@@ -66,24 +66,24 @@ let mutedName (text: string) : ReactElement =
         prop.text text
     ]
 
-/// Picker-Zeile. `nameElement` ist der Name (bei Mehrfachauswahl die Checkbox mit
-/// Beschriftung), `available` der Verfügbar-Betrag. `extraClass` und `extraProps`
-/// tragen Innenabstand und Verhalten des Aufrufers.
-let row (extraClass: string) (extraProps: IReactProperty list) (nameElement: ReactElement) (available: (decimal * string) option) : ReactElement =
+/// Picker-Zeile mit fertigem Betrag, sonst wie `row`.
+let rowWith (extraClass: string) (extraProps: IReactProperty list) (nameElement: ReactElement) (amount: ReactElement option) : ReactElement =
     Html.div [
         yield! extraProps
         prop.className $"{rowClass} {extraClass}"
         prop.children [
             nameElement
-            match available with
-            | Some (amount, currency) ->
-                Html.span [
-                    prop.className amountSlotClass
-                    prop.children [ Money.available amount currency ]
-                ]
+            match amount with
+            | Some amount -> Html.span [ prop.className amountSlotClass; prop.children [ amount ] ]
             | None -> ()
         ]
     ]
+
+/// Picker-Zeile. `nameElement` ist der Name (bei Mehrfachauswahl die Checkbox mit
+/// Beschriftung), `available` der Verfügbar-Betrag. `extraClass` und `extraProps`
+/// tragen Innenabstand und Verhalten des Aufrufers.
+let row (extraClass: string) (extraProps: IReactProperty list) (nameElement: ReactElement) (available: (decimal * string) option) : ReactElement =
+    rowWith extraClass extraProps nameElement (available |> Option.map (fun (amount, currency) -> Money.available amount currency))
 
 /// Gruppenkopf
 let groupHeader (text: string) : ReactElement =

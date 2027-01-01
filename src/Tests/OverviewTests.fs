@@ -18,7 +18,7 @@ let private category (assigned: decimal) (activity: decimal) (available: decimal
       Underfunded = None; Target = None; Pause = None; Deactivated = None }
 
 let private monthOf (key: string) (categories: BudgetCategory list) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur 120m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = categories } ] }
+    { Month = key; ToBeBudgeted = eur 120m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = categories } ] }
 
 let private november = monthOf "2026-11-01" [ category 1400m -747.90m 652.10m; category 80m -80.10m -0.10m; category 60m 12m 72m ]
 

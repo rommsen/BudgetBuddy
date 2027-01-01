@@ -36,7 +36,7 @@ let private monthKey = "2026-11-01"
 let private monthOf (toBeBudgeted: decimal) : BudgetMonth =
     { Month = monthKey
       ToBeBudgeted = eur toBeBudgeted
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups =
         [ { Name = "Lebenshaltung"; Categories = [ food; drugstore; restaurant; overdrawn ] }
           { Name = "Rücklagen"; Categories = [ holiday; empty; off ] }
@@ -79,19 +79,19 @@ let private statusTests =
         { CategoryId = c.Id; CategoryName = c.Name; OldAssigned = c.Assigned; NewAssigned = eur (c.Assigned.Amount - amount) }
     testList "Status oben" [
         test "Noch offen, rot, solange die Summe unter dem Minus liegt" {
-            Expect.equal (editingStatus (eur -182.90m) 112m) { Label = "Noch offen"; Amount = eur -70.90m; Tone = StatusOpen } "offen"
+            Expect.equal (editingStatus None (eur -182.90m) 112m) { Label = "Noch offen"; Amount = eur -70.90m; Tone = StatusOpen } "offen"
         }
         test "Genau gedeckt: Gedeckt, danach zu verteilen 0,00 €, grün" {
-            Expect.equal (editingStatus (eur -182.90m) 182.90m) { Label = "Gedeckt, danach zu verteilen"; Amount = eur 0m; Tone = StatusCovered } "gedeckt"
+            Expect.equal (editingStatus None (eur -182.90m) 182.90m) { Label = "Gedeckt, danach zu verteilen"; Amount = eur 0m; Tone = StatusCovered } "gedeckt"
         }
         test "Über das Minus: Danach zu verteilen, neutral" {
-            Expect.equal (editingStatus (eur -182.90m) 200m) { Label = "Danach zu verteilen"; Amount = eur 17.10m; Tone = StatusNeutral } "darüber"
+            Expect.equal (editingStatus None (eur -182.90m) 200m) { Label = "Danach zu verteilen"; Amount = eur 17.10m; Tone = StatusNeutral } "darüber"
         }
         test "Nach dem Lauf zählen die Zeilen des Berichts: Zu verteilen jetzt" {
             let report = { run'.Report with Lines = [ line restaurant 92m; line food 90.90m ] }
-            Expect.equal (runStatus { run' with Report = report }) { Label = "Zu verteilen jetzt"; Amount = eur 0m; Tone = StatusNeutral } "gedeckt"
+            Expect.equal (runStatus None { run' with Report = report }) { Label = "Zu verteilen jetzt"; Amount = eur 0m; Tone = StatusNeutral } "gedeckt"
             let less = { report with Lines = [ report.Lines.Head; line food 50.90m ] }
-            Expect.equal (runStatus { run' with Report = less }) { Label = "Noch offen"; Amount = eur -40m; Tone = StatusOpen } "40 offen"
+            Expect.equal (runStatus None { run' with Report = less }) { Label = "Noch offen"; Amount = eur -40m; Tone = StatusOpen } "40 offen"
         }
     ]
 

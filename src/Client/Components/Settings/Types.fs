@@ -162,6 +162,8 @@ type Model = {
     RevealIngCard: bool
     /// Dasselbe für die Karte Consors: Ziel von „TAN eingeben“ im Sheet „Abrufen“ und der Einträge zu Consors in „Zu tun“.
     RevealConsorsCard: bool
+    /// Dasselbe für die Karte „Erwartete Einnahmen“: Ziel der Links in „Minus ausgleichen“ (budgeting-wht0m).
+    RevealExpectedIncomes: bool
 
     // Form inputs
     ComdirectClientIdInput: string
@@ -266,6 +268,11 @@ type Msg =
     | RevealConsorsCardRequested
     /// Die Karte Consors ist ins Bild gerollt.
     | ConsorsCardRevealed
+    /// Ein Link in „Minus ausgleichen“ (budgeting-wht0m): die Seite rollt die Karte „Erwartete Einnahmen“ ins Bild. Mit `add`
+    /// zeigt sie gleich die letzten Eingänge zur Auswahl, sonst die Liste.
+    | RevealExpectedIncomesRequested of add: bool
+    /// Die Karte „Erwartete Einnahmen“ ist ins Bild gerollt.
+    | ExpectedIncomesRevealed
     /// Die Sicht von ING und Consors still nachlesen (nach einem Abruf, bei der Rückkehr in die App). Keine Aktion des
     /// Nutzers: Eingaben, Formulare und die Rückmeldung bleiben stehen.
     | RereadBankViews
@@ -424,6 +431,8 @@ let isNextAction (msg: Msg) : bool =
     | IngCardRevealed
     | RevealConsorsCardRequested
     | ConsorsCardRevealed
+    | RevealExpectedIncomesRequested _
+    | ExpectedIncomesRevealed
     | RereadBankViews
     | BankViewsReloaded _
     | SettingsLoaded _

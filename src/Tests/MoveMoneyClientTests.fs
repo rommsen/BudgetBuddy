@@ -34,7 +34,7 @@ let private monthKey = "2026-11-01"
 let private monthOf (toBeBudgeted: decimal) (cats: BudgetCategory list) : BudgetMonth =
     { Month = monthKey
       ToBeBudgeted = eur toBeBudgeted
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 let private month = monthOf 100m [ food; trip; clothes ]
 let private frame : BudgetFrame =
@@ -131,7 +131,7 @@ let private fieldTests =
     testList "Feld Zugewiesen" [
         test "+20 zeigt Verfügbar danach, Ergebnis und Zu verteilen danach" {
             let model = run [ typed "+20" ] onFood
-            Expect.equal (previewOf food model) (AssignAfter (eur 100m, eur 920m, eur 80m)) "Vorschau"
+            Expect.equal (previewOf food model) (AssignAfter (eur 100m, eur 920m, eur 80m, NoMinus)) "Vorschau"
         }
         test "Bei +0 oder dem Stand steht keine Vorschau" {
             for text in [ "+0"; "900"; "900,00" ] do
@@ -1015,12 +1015,12 @@ let private transferTests =
         }
         test "von und nach zeigen je den Stand danach" {
             let source, target = endsOf takeReady
-            Expect.equal source (Some { Label = "Urlaub"; After = eur -50.5m }) "von, negativ ist gültig"
-            Expect.equal target (Some { Label = "Lebensmittel"; After = eur 100m }) "nach"
+            Expect.equal source (Some { Label = "Urlaub"; After = eur -50.5m; Verdict = None }) "von, negativ ist gültig"
+            Expect.equal target (Some { Label = "Lebensmittel"; After = eur 100m; Verdict = None }) "nach"
         }
         test "Die Gegenseite Zu verteilen zeigt Zu verteilen danach" {
             let model = run [ PickCounterpart ToBeBudgetedSide ] takeReady
-            Expect.equal (fst (endsOf model)) (Some { Label = "Zu verteilen"; After = eur 80m }) "danach"
+            Expect.equal (fst (endsOf model)) (Some { Label = "Zu verteilen"; After = eur 80m; Verdict = Some NoMinus }) "danach"
         }
         test "Ohne gültigen Betrag stehen die heutigen Stände" {
             let model = run [ TransferAmountChanged "abc" ] takeReady

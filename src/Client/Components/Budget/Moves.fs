@@ -210,7 +210,8 @@ let assignFieldInvalid (tab: MoneyTabState) : bool =
 type AssignPreview =
     | NoPreview
     | InvalidCalculation
-    | AssignAfter of availableAfter: Money * assigned: Money * toBeBudgetedAfter: Money
+    /// `verdict` ist das Urteil über Zu verteilen danach (budgeting-wht0m).
+    | AssignAfter of availableAfter: Money * assigned: Money * toBeBudgetedAfter: Money * verdict: MinusVerdict
 
 let assignPreview (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) : AssignPreview =
     match tab.Entry with
@@ -221,10 +222,12 @@ let assignPreview (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTab
         | Some value when value = entry.BaseAssigned -> NoPreview
         | Some value ->
             let delta = value - entry.BaseAssigned
+            let toBeBudgetedAfter = month.ToBeBudgeted.Amount - delta
             AssignAfter (
                 { category.Available with Amount = category.Available.Amount + delta },
                 { category.Assigned with Amount = value },
-                { month.ToBeBudgeted with Amount = month.ToBeBudgeted.Amount - delta }
+                { month.ToBeBudgeted with Amount = toBeBudgetedAfter },
+                minusVerdict month.OpenExpectedIncome toBeBudgetedAfter
             )
 
 let private editEntry (text: BudgetCategory -> AssignEntry option -> AssignText option) (model: Model) : Model =
@@ -642,8 +645,9 @@ let private sides (tab: MoneyTabState) : MoveSide option * MoveSide option =
     | AssignMode
     | TakeMode -> tab.Transfer.Counterpart, x
 
-/// Eine Zeile `von` oder `nach` mit dem Stand danach.
-type TransferEnd = { Label: string; After: Money }
+/// Eine Zeile `von` oder `nach` mit dem Stand danach. Zu verteilen trägt das Urteil über diesen Betrag (budgeting-wht0m),
+/// eine Kategorie keines: ihr Minus decken erwartete Einnahmen nicht.
+type TransferEnd = { Label: string; After: Money; Verdict: MinusVerdict option }
 
 let private standOf (month: BudgetMonth) (side: MoveSide) : Money option =
     match side with
@@ -659,7 +663,13 @@ let transferEnds (month: BudgetMonth) (tab: MoneyTabState) : TransferEnd option 
         |> Option.bind (fun s ->
             standOf month s
             |> Option.map (fun stand ->
-                { Label = counterpartName month s; After = { stand with Amount = stand.Amount + delta } }))
+                let after = stand.Amount + delta
+                { Label = counterpartName month s
+                  After = { stand with Amount = after }
+                  Verdict =
+                    match s with
+                    | ToBeBudgetedSide -> Some (minusVerdict month.OpenExpectedIncome after)
+                    | CategorySide _ -> None }))
     let source, target = sides tab
     endOf -amount source, endOf amount target
 

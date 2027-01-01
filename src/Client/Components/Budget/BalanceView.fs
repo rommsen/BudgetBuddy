@@ -33,6 +33,7 @@ let private nextField (e: Browser.Types.KeyboardEvent) =
 let private statusClass (tone: StatusTone) =
     match tone with
     | StatusOpen -> Colors.error
+    | StatusExpected -> Colors.attention
     | StatusCovered -> Colors.success
     | StatusNeutral -> Colors.textPrimary
 
@@ -49,6 +50,22 @@ let private statusBox (status: BalanceStatus) =
             ]
         ]
     ]
+
+/// Was unter dem Status zu den erwarteten Einnahmen steht (budgeting-wht0m): der gelbe Satz, wenn sie das Minus decken, und der
+/// Link in die Einstellungen. Es scrollt mit den Zeilen: fest über ihnen bliebe am Handy bei offener Tastatur kein Platz für
+/// das Betragsfeld.
+let private expectedArea (model: Model) (month: BudgetMonth) (dispatch: Msg -> unit) =
+    let link text add =
+        Html.div [
+            prop.className "flex pt-4 pb-3 md:pt-3.5 md:pb-3"
+            prop.children [ Button.quietAccentTextStart "balance-expected-link" text (fun () -> dispatch (OpenExpectedIncomes add)) ]
+        ]
+    [ match expectedHint (Components.Budget.Month.displayedMonthKind model = Some CurrentMonth) month with
+      | Some (IncomeCovers expected) ->
+          ErrorDisplay.attentionNote "balance-expected" "mt-2 mb-2 lg:mb-0" (expectedCoversText expected)
+          link "Erwartete Einnahmen ansehen" false
+      | Some IncomeMissing -> link "Kommt noch Geld? Erwartete Einnahme hinterlegen" true
+      | None -> () ]
 
 /// Die Schritt-Knöpfe am Handy unter der Zeile mit dem zuletzt fokussierten Feld (wie `assignSteps`). Sie nehmen dem Feld
 /// den Fokus nicht.
@@ -251,7 +268,10 @@ let balanceSheet (model: Model) (dispatch: Msg -> unit) =
             [ statusBox (status month sheet) ]
             [ Html.div [
                   prop.custom ("data-testid", "budget-balance")
-                  prop.children [ rowsView month (recentOf model) sheet true dispatch ]
+                  prop.children [
+                      yield! expectedArea model month dispatch
+                      rowsView month (recentOf model) sheet true dispatch
+                  ]
               ] ]
     | _ -> Html.none
 
@@ -279,15 +299,23 @@ let balancePanel (model: Model) (dispatch: Msg -> unit) =
     Detail.panelWith "budget-balance" Title [
         match model.Balance, model.Month with
         | Some sheet, Success month when month.Month = sheet.Month ->
+          let expected = expectedArea model month dispatch
           PinnedPanel [
             Html.div [
                 prop.className "shrink-0"
                 prop.children [ Detail.sheetHead Title (Some Subtitle) "Schließen" "balance-close" false (fun () -> dispatch (BalanceMsg Close)) ]
             ]
-            Html.div [ prop.className "px-4 pb-2 shrink-0"; prop.children [ statusBox (status month sheet) ] ]
+            // Der Abstand zu den Zeilen steht unter dem, was zuletzt kommt.
+            Html.div [
+                prop.className (if expected.IsEmpty then "px-4 pb-2 shrink-0" else "px-4 shrink-0")
+                prop.children [ statusBox (status month sheet) ]
+            ]
             Html.div [
                 prop.className "flex-1 min-h-0 overflow-y-auto px-4"
-                prop.children [ rowsView month (recentOf model) sheet false dispatch ]
+                prop.children [
+                    if not expected.IsEmpty then Html.div [ prop.className "pb-2"; prop.children expected ]
+                    rowsView month (recentOf model) sheet false dispatch
+                ]
             ]
             Html.div [
                 prop.className $"flex shrink-0 border-t {Borders.subtle} p-4"

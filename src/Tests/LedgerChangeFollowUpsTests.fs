@@ -930,7 +930,7 @@ let private budgetCategory : BudgetCategory =
       Deactivated = None }
 
 let private monthWith (key: string) (toBeBudgeted: decimal) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur toBeBudgeted; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+    { Month = key; ToBeBudgeted = eur toBeBudgeted; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ budgetCategory ] } ] }
 
 let private frameAt (month: string) : BudgetFrame =

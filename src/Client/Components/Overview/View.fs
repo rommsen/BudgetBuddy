@@ -181,7 +181,7 @@ let private monthCard (actions: Actions) (summary: MonthSummary) =
                                 yield!
                                     Truncate.textProps
                                         ($"{Fonts.mono} tabular-nums "
-                                         + if summary.ToBeBudgeted.Amount < 0m then Colors.error else Colors.textPrimary)
+                                         + Components.Budget.Month.minusColor Colors.textPrimary summary.Verdict)
                                         toBeBudgeted
                             ]
                         ]
@@ -726,7 +726,7 @@ let private todoDetailClass = $"{FontSizes.compact} {Colors.textSecondary}"
 /// Skizze, der Rest gedämpft.
 let private todoDetail (todo: Todo) =
     match todo.Target with
-    | TodoBalance amount ->
+    | TodoBalance (amount, expected) ->
         Html.div [
             prop.className todoDetailClass
             prop.children [
@@ -734,7 +734,7 @@ let private todoDetail (todo: Todo) =
                     prop.className $"{Fonts.mono} tabular-nums {Colors.error}"
                     prop.text (Components.Budget.Month.moneyText amount)
                 ]
-                Html.span [ prop.text $" · {BalanceDetailText}" ]
+                Html.span [ prop.text $" · {balanceNote amount expected}" ]
             ]
         ]
     | _ -> Html.div [ prop.className todoDetailClass; prop.text todo.Detail ]
@@ -778,7 +778,13 @@ let private firstTodo (actions: Actions) (todo: Todo) (more: bool) =
 let private todoRow (actions: Actions) (todo: Todo) =
     Html.button [
         prop.type' "button"
-        prop.custom ("data-testid", (match todo.Target with TodoQuestions _ -> "overview-questions-asked" | _ -> "overview-todo"))
+        prop.custom (
+            "data-testid",
+            match todo.Target with
+            | TodoQuestions _ -> "overview-questions-asked"
+            | TodoExpected -> "overview-todo-waiting"
+            | _ -> "overview-todo"
+        )
         prop.className $"w-full flex items-center gap-2.5 px-3 py-2.5 min-h-12 text-left border-b {Borders.subtle} last:border-b-0 {rowHover}"
         prop.onClick (fun _ -> actions.OpenTodo todo.Target)
         prop.children [
@@ -807,22 +813,25 @@ let private todoBlock (actions: Actions) (model: Model) =
     | TodosFailed message ->
         ErrorDisplay.cardCompact $"Was zu tun ist, konnte nicht geladen werden: {message}" (Some actions.Retry)
     | TodosShown [] -> Card.allDone "overview-all-done" "Alles erledigt" "Neue Aufgaben erscheinen nach dem nächsten Import."
-    | TodosShown (first :: rest) ->
+    | TodosShown todos ->
+        let first, rest = leadingTodo todos
         Html.div [
             prop.custom ("data-testid", "overview-todos")
             prop.className cardClass
             prop.children [
-                firstTodo actions first (not rest.IsEmpty)
+                match first with
+                | Some first -> firstTodo actions first (not rest.IsEmpty)
+                | None -> ()
                 for todo in rest do
                     React.KeyedFragment (todoKey todo.Target, [ todoRow actions todo ])
             ]
         ]
 
-/// Steht in „Zu tun“ etwas? Dann ist „+ Buchung“ ruhig, damit es bei einer Hauptaktion je Ansicht bleibt (§7.14).
-/// Beim Laden auch ruhig: sonst wechselte der Knopf, sobald die Liste kommt.
+/// Steht in „Zu tun“ ein großer Eintrag mit Hauptknopf? Dann ist „+ Buchung“ ruhig, damit es bei einer Hauptaktion je Ansicht
+/// bleibt (§7.14). Beim Laden auch ruhig: sonst wechselte der Knopf, sobald die Liste kommt.
 let captureQuiet (model: Model) : bool =
     match todoState model with
-    | TodosShown [] -> false
+    | TodosShown todos -> (fst (leadingTodo todos)).IsSome
     | _ -> true
 
 /// `hintOf` ist der Hinweis unter einem Konto (`Ledger.State.accountHint`), den die Wurzel aus dem Kassenbuch bildet.

@@ -879,11 +879,13 @@ let figureBlock (testId: string) (compact: bool) (tone: FigureBlockTone) (childr
         prop.children children
     ]
 
-/// Die Farbe des Betrags im Block: Grün über 0 (`success`), gedämpft bei 0 (`text-muted`), Rot unter 0 (`error`).
+/// Die Farbe des Betrags im Block: Grün über 0 (`success`), gedämpft bei 0 (`text-muted`), Rot unter 0 (`error`), Gelb
+/// (`attention`) für ein Minus, das erwartete Einnahmen decken (budgeting-wht0m).
 type FigureAmountTone =
     | FigurePositive
     | FigureZero
     | FigureNegative
+    | FigureWaiting
 
 /// Ein Pfeil „›“ hinter einem Text, der weiterführt: nur Zeichen, kein Teil des Namens (`aria-hidden`).
 let private forwardMark () = Html.span [ prop.ariaHidden true; prop.text "›" ]
@@ -900,6 +902,7 @@ let figureAmount (compact: bool) (tone: FigureAmountTone) (amountText: string) (
         | FigurePositive -> Colors.success
         | FigureZero -> Colors.textMuted
         | FigureNegative -> Colors.error
+        | FigureWaiting -> Colors.attention
     Html.span [
         prop.className "flex flex-col items-start"
         prop.children [
@@ -926,27 +929,57 @@ let figureAction (testId: string) (compact: bool) (text: string) (disabled: bool
         prop.text text
     ]
 
+/// `alertFigure` und `waitingFigure`, `toneClass` sind Kante, Fläche und Hover, `wrapClass` sagt, ob die Aufforderung umbricht.
+let private promptFigure
+    (toneClass: string)
+    (wrapClass: string)
+    (testId: string)
+    (ariaLabel: string)
+    (compact: bool)
+    (disabled: bool)
+    (onClick: unit -> unit)
+    (figure: ReactElement)
+    (prompt: string)
+    =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        prop.disabled disabled
+        prop.className $"{figureBlockShape compact} text-left border transition-colors cursor-pointer touch-manipulation disabled:cursor-default {toneClass}"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            figure
+            Html.span [
+                prop.className [ $"{FontSizes.xs} {Colors.textPrimary}"; wrapClass ]
+                prop.children [ Html.text prompt; forwardMark () ]
+            ]
+        ]
+    ]
+
 /// Eine Kennzahl mit Aufforderung (budgeting-q8m4z, als Block seit budgeting-xq9zb): Zu verteilen im Minus im Kopf der
 /// Budget-Seite, der ganze Block ist ein Knopf. Form wie `figureBlock` (`compact` am Handy), rote Kante auf rot getöntem
 /// Grund, beim Darüberfahren kräftiger getönt wie `Danger` (`bg-error/20`); gesperrt ohne Wirkung und ohne Hover. Links
 /// `figure` (`figureAmount`), rechts die Aufforderung `prompt` 12 px `text-primary` mit „›“ („Ausgleichen ›“); den Namen
 /// trägt `ariaLabel` („Zu verteilen -182,90 €, ausgleichen“).
 let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: bool) (onClick: unit -> unit) (figure: ReactElement) (prompt: string) =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", testId)
-        prop.ariaLabel ariaLabel
-        prop.disabled disabled
-        prop.className $"{figureBlockShape compact} text-left border {Borders.error} {Backgrounds.errorSubtle} enabled:hover:bg-error/20 transition-colors cursor-pointer touch-manipulation disabled:cursor-default"
-        prop.onClick (fun _ -> onClick ())
-        prop.children [
-            figure
-            Html.span [
-                prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"
-                prop.children [ Html.text $"{prompt} "; forwardMark () ]
-            ]
-        ]
-    ]
+    promptFigure $"{Borders.error} {Backgrounds.errorSubtle} enabled:hover:bg-error/20" "whitespace-nowrap" testId ariaLabel compact disabled onClick figure $"{prompt} "
+
+/// Derselbe Block in Gelb (budgeting-wht0m): das Minus decken erwartete Einnahmen. Ruhigere Kante (`attention` 45 %) als
+/// `alertFigure`, rechts was noch kommt („560,00 € erwartet ›“, `expected` ist der formatierte Betrag). Fehlt dem Kopf der
+/// Platz (fünfstellige Beträge bei 320, 768 und 1440 px), bricht es nach dem Betrag um, sonst liefe der Kopf über.
+let waitingFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: bool) (onClick: unit -> unit) (figure: ReactElement) (expected: string) =
+    let unbroken = expected.Replace (" ", "\u00a0")
+    promptFigure
+        $"border-attention/45 {Backgrounds.attentionSubtle} enabled:hover:bg-attention/20"
+        "text-right"
+        testId
+        ariaLabel
+        compact
+        disabled
+        onClick
+        figure
+        $"{unbroken} erwartet\u00a0"
 
 /// Die Klassen einer Zeile `von` oder `nach`, wählbar oder fest: Text und Betrag brechen um.
 let private sideRowClass =
@@ -1176,23 +1209,27 @@ let rowTextButton (tone: RowTextTone) (testId: string) (ariaLabel: string) (busy
 /// (budgeting-w9yt4, Prototyp Version 17 `.xs.c-acc`). Er führt in die Auswahl, ist also Auswahl/Navigation (ADR 0087
 /// Punkt 2). Trefferfläche 48 px am Handy; der negative Rand hält den Abschnittskopf so hoch wie ohne Knopf. Normaler
 /// Buchstabenabstand, auch im gesperrten Abschnittskopf.
-let private quietAccent (underline: bool) (testId: string) (text: string) (onClick: unit -> unit) =
+let private quietAccent (placeClass: string) (testId: string) (text: string) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.className (
-            $"inline-flex items-center justify-center {TouchTargets.minSize} md:min-h-9 md:min-w-0 -my-4 md:-my-2.5 px-1 -mr-1 text-xs tracking-normal cursor-pointer touch-manipulation {Colors.accent} hover:text-text-primary transition-colors"
-            + (if underline then " underline" else "")
+            $"inline-flex items-center justify-center {TouchTargets.minSize} md:min-h-9 md:min-w-0 -my-4 md:-my-2.5 px-1 text-xs tracking-normal cursor-pointer touch-manipulation {Colors.accent} hover:text-text-primary transition-colors"
+            + placeClass
         )
         prop.onClick (fun _ -> onClick ())
         prop.text text
     ]
 
-let quietAccentText (testId: string) (text: string) (onClick: unit -> unit) = quietAccent false testId text onClick
+let quietAccentText (testId: string) (text: string) (onClick: unit -> unit) = quietAccent " -mr-1" testId text onClick
+
+/// `quietAccentText` am Anfang einer eigenen Zeile, ohne den Ausgleich am rechten Rand: die Links zu den erwarteten Einnahmen
+/// in „Minus ausgleichen“ (budgeting-wht0m).
+let quietAccentTextStart (testId: string) (text: string) (onClick: unit -> unit) = quietAccent "" testId text onClick
 
 /// `quietAccentText` unterstrichen, als Textlink zwischen anderen: „Alle“ und „Keine“ in der Kategorienauswahl eines
 /// Reports (Skizze budgeting-jjy6p, Board E).
-let quietAccentLink (testId: string) (text: string) (onClick: unit -> unit) = quietAccent true testId text onClick
+let quietAccentLink (testId: string) (text: string) (onClick: unit -> unit) = quietAccent " -mr-1 underline" testId text onClick
 
 /// Ein leiser Textlink, 12 px `text-muted`, unterstrichen, ohne Rand und Fläche, links ausgerichtet: „31 gelöschte
 /// Buchungen zeigen“ unten in der Übersicht im Panel des Kassenbuchs (Skizze „Kassenbuch am PC“, ledger-rd7gb). Leiser

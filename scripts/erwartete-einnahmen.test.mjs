@@ -1,8 +1,9 @@
 // scripts/erwartete-einnahmen.test.mjs
 //
 // budgeting-sctz7: erwartete Einnahmen hinterlegen. Hier steht nur, was der Browser allein zeigt: der Happy Path am Handy aus
-// einer Buchung, der Wechsel zwischen Name und Betrag ohne Verlust des Fokus (die Tastatur bleibt offen) und wohin der Fokus
-// in der Karte der Einstellungen geht, wenn sein Element verschwindet, am Handy samt Lage des Formulars im Bild. Vorbelegung, Fehler, Stand und Sperren prüfen die
+// einer Buchung, der Wechsel zwischen Name und Betrag ohne Verlust des Fokus (die Tastatur bleibt offen), wohin der Fokus
+// in der Karte der Einstellungen geht, wenn sein Element verschwindet, am Handy samt Lage des Formulars im Bild, und dass die
+// Karte nach dem Sprung aus „Minus ausgleichen“ im Bild steht (budgeting-wht0m). Vorbelegung, Fehler, Stand und Sperren prüfen die
 // .NET-Tests (`src/Tests/ExpectedIncomeTests.fs`, `src/Tests/SettingsExpectedIncomesTests.fs`), das Layout der Sweep
 // (Zustände `einstellungen`, `einstellungen-fehler`, `kassenbuch-detail`).
 //
@@ -178,4 +179,31 @@ test("[fokus] In der Karte „Erwartete Einnahmen“ geht der Fokus nach Auswahl
       assert.fail(`Überschrift des Formulars bei ${Math.round(await title.evaluate((el) => el.getBoundingClientRect().top))} px statt im Bild`);
     });
   });
+});
+
+// budgeting-wht0m: die Karte steht weit unten auf der Seite und lädt nach dem Sprung noch.
+test("[scroll] Aus „Minus ausgleichen“ steht die Karte „Erwartete Einnahmen“ im Bild, mit den letzten Eingängen, „Zurück“ führt ins Budget", async () => {
+  const mock = async (page) => {
+    await stateNamed("budget-ausgleichen").mock(page);
+    await stateNamed("einstellungen").mock(page);
+    await mockExpectedIncomes(page, { incomes: EXPECTED_INCOMES, candidates: INCOME_CANDIDATES });
+  };
+  for (const options of [HANDY, { viewport: { width: 1280, height: 900 } }]) {
+    await withPage(options, mock, async (page) => {
+      const where = `${options.viewport.width} px`;
+      await page.goto(`http://127.0.0.1:${port}/#/budget`, { waitUntil: "load" });
+      await page.locator('[data-testid="budget-to-be-budgeted"]:visible').click();
+      await page.locator('[data-testid="balance-expected-link"]:visible').click();
+      const card = page.getByTestId("settings-expected-card");
+      await card.getByTestId("settings-expected-pick").first().waitFor();
+      const handle = await card.elementHandle();
+      // Die Seite rollt weich, das sieht `settle` nicht: warten, bis die Karte oben im Bild steht.
+      const atTop = (el) => { const { top } = el.getBoundingClientRect(); return top >= 0 && top <= innerHeight / 2; };
+      await page.waitForFunction(atTop, handle, { timeout: 5000 }).catch(async () => {
+        assert.fail(`${where}: Karte bei ${Math.round(await handle.evaluate((el) => el.getBoundingClientRect().top))} px statt oben im Bild`);
+      });
+      await page.getByTestId("page-back").click();
+      await page.locator('[data-testid="budget-to-be-budgeted"]:visible').waitFor();
+    });
+  }
 });

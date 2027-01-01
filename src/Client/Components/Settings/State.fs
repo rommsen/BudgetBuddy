@@ -45,6 +45,7 @@ let init () : Model * Cmd<Msg> =
         Settings = NotAsked
         RevealIngCard = false
         RevealConsorsCard = false
+        RevealExpectedIncomes = false
         ComdirectClientIdInput = ""
         ComdirectClientSecretInput = ""
         ComdirectUsernameInput = ""
@@ -725,6 +726,15 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         Cmd.none
 
     | ConsorsCardRevealed -> { model with RevealConsorsCard = false }, Cmd.none
+
+    // Ein angefangenes Formular in der Karte bleibt stehen, eine offene Auswahl von einem früheren Besuch weicht der Liste.
+    | RevealExpectedIncomesRequested add ->
+        { model with
+            RevealExpectedIncomes = true
+            ExpectedIncomes = { model.ExpectedIncomes with Choice = None } },
+        (if add then Cmd.ofMsg (ExpectedIncomesMsg ExpectedIncomes.AddRequested) else Cmd.none)
+
+    | ExpectedIncomesRevealed -> { model with RevealExpectedIncomes = false }, Cmd.none
 
     | RereadBankViews -> rereadBankViews ports model
 

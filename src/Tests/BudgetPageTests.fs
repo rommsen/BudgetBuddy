@@ -20,7 +20,7 @@ let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" 
 let private monthK7wmd : BudgetMonth =
     { Month = "2026-10-01"
       ToBeBudgeted = eur -12.34m
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [] }
 
 let private frameK7wmd : BudgetFrame =
@@ -420,7 +420,7 @@ let private detailCategoryFixture : BudgetCategory =
 let private detailMonth : BudgetMonth =
     { Month = "2026-10-01"
       ToBeBudgeted = eur 0m
-      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ detailCategoryFixture ] } ] }
 
 let private withMonth = { init () with Month = Success detailMonth }

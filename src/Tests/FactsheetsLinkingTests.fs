@@ -179,7 +179,7 @@ let private food : BudgetCategory =
 
 let private monthOf (key: string) : BudgetMonth =
     { Month = key; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; MonthOverspent = None
-      PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
       Groups = [ { Name = "Versicherungen"; Categories = [ food ] } ] }
 
 /// Das Budget im November mit offenem Kategorie-Detail im Tab Historie, der laufende Monat ist Dezember.

@@ -137,7 +137,7 @@ let private targetTests =
             Expect.isFalse (navigableRows l |> List.contains ToBeBudgetedRow) "nicht navigierbar"
         }
         test "mit ToBeBudgeted steht Zu verteilen als erste Zeile und meldet ChoseToBeBudgeted" {
-            let amount = { Amount = 35.45m; Currency = "EUR" }
+            let amount = { Amount = { Amount = 35.45m; Currency = "EUR" }; Covered = false }
             let l = layoutForPicker { targetProps with ToBeBudgeted = Some amount } ""
             Expect.equal l.ToBeBudgeted (Some amount) "mit Betrag"
             let rows = navigableRows l
@@ -145,7 +145,7 @@ let private targetTests =
             Expect.equal (keyAction "Enter" rows (Some 0) false) (Choose ChoseToBeBudgeted) "Enter wählt sie"
         }
         test "die Suche filtert Zu verteilen wie jede andere Zeile" {
-            let props = { targetProps with ToBeBudgeted = Some { Amount = 1m; Currency = "EUR" } }
+            let props = { targetProps with ToBeBudgeted = Some { Amount = { Amount = 1m; Currency = "EUR" }; Covered = false } }
             Expect.isSome (layoutForPicker props "verteil").ToBeBudgeted "Treffer"
             Expect.isNone (layoutForPicker props "miete").ToBeBudgeted "kein Treffer"
         }

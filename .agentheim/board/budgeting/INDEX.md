@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 126
+- **Doing:** 0
+- **Done:** 127
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-wht0m** — "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“" (feature) — `doing/budgeting-wht0m-erwartete-einnahme-gelb-statt-rot.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-wht0m** — "Ein Minus in Zu verteilen, das erwartete Einnahmen decken, ist gelb statt rot: Buddy, „Zu tun“, Budget-Kopf, „Minus ausgleichen“ und „Targets anwenden“" (feature) — `done/budgeting-wht0m-erwartete-einnahme-gelb-statt-rot.md`
 - **budgeting-sctz7** — "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist" (feature) — `done/budgeting-sctz7-erwartete-einnahmen-hinterlegen.md`
 - **budgeting-xzcnk** — "Überzogene Kategorien zusammen decken geht immer, auch wenn Zu verteilen dadurch ins Minus geht oder schon im Minus ist" (feature) — `done/budgeting-xzcnk-ueberzogene-decken-auch-ins-minus.md`
 - **budgeting-kr517** — "Budget: Historie zeigt überall den heutigen Kategorienamen, „Zu tun“ sagt „überzogen“, Targets anwenden ohne „3 von 3“ und „geschrieben“" (feature) — `done/budgeting-kr517-namen-und-woerter-pruefliste.md`

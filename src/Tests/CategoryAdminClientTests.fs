@@ -778,7 +778,7 @@ let groupDeactivationTests =
                   Available = { Amount = 0m; Currency = "EUR" }; Underfunded = None; Target = None; Pause = None
                   Deactivated = None }
             let month : BudgetMonth =
-                { Month = "2026-11-01"; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+                { Month = "2026-11-01"; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None
                   Groups =
                     [ { Name = "Alltag"; Categories = [ category drogerie "Drogerie" 0m ] }
                       { Name = "Wohnen"; Categories = [ category miete "Miete" 0m; category strom "Strom" -30m ] } ] }

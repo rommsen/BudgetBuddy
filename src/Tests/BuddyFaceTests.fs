@@ -23,7 +23,7 @@ let private categoryWith (available: decimal) (missing: decimal option) : Budget
 let private monthOf (key: string) (toDistribute: decimal) (overspent: decimal option) (categories: BudgetCategory list) : BudgetMonth =
     { Month = key; ToBeBudgeted = eur toDistribute; Groups = [ { Name = "Alltag"; Categories = categories } ]; CopiedAt = None
       MonthOverspent = overspent |> Option.map eur; PreviousMonthOverspent = None
-      MonthOverspentParts = None; PreviousMonthOverspentParts = None }
+      MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None }
 
 let private november = "2026-11-01"
 let private month = monthOf november
@@ -56,6 +56,16 @@ let statusTests =
             Expect.equal (budgetStatus (month 120m None categories)) StatusYellow "genau gedeckt"
             Expect.equal (budgetStatus (month 119.99m None categories)) StatusRed "ein Cent zu wenig"
             Expect.equal (budgetStatus (month 0m None [ categoryWith 500m None ])) StatusGreen "nichts überzogen"
+
+        // budgeting-wht0m, ADR 0127 Punkt 6
+        testCase "Decken die erwarteten Einnahmen Minus und Überziehung zusammen, ist er gelb statt rot, ein Cent zu wenig bleibt rot" <| fun () ->
+            let expecting amount month = { month with OpenExpectedIncome = Some (eur amount) }
+            Expect.equal (budgetStatus (month -182.9m (Some 0m) [] |> expecting 182.9m)) StatusYellow "nur das Minus, genau gedeckt"
+            Expect.equal (budgetStatus (month -182.9m (Some 0m) [] |> expecting 182.89m)) StatusRed "ein Cent zu wenig"
+            Expect.equal (budgetStatus (month -182.9m (Some -20m) [ categoryWith -20m None ] |> expecting 202.9m)) StatusYellow "mit Überziehung, genau gedeckt"
+            Expect.equal (budgetStatus (month -182.9m (Some -20m) [ categoryWith -20m None ] |> expecting 202.89m)) StatusRed "mit Überziehung, ein Cent zu wenig"
+            Expect.equal (budgetStatus (month 10m (Some -20m) [] |> expecting 10m)) StatusYellow "die Überziehung allein"
+            Expect.equal (budgetStatus (month 0m (Some 0m) [ categoryWith 40m None ] |> expecting 560m)) StatusGreen "ohne Minus ändern sie nichts"
     ]
 
 // ============================================
@@ -414,6 +424,24 @@ let rootTests =
                       State.BudgetMsg (Components.Budget.Types.MonthStartHideAnswered (Ok ()))
                       State.FetchMsg Components.Fetch.Types.ResultShown ] do
                     Expect.equal (timesAsked msg (RootModelFixture.rootModel page)) 0 $"{page}: {msg}"
+
+        // budgeting-wht0m: die offene Summe steckt im Budgetstatus.
+        testCase "Nach dem Speichern und Entfernen einer erwarteten Einnahme liest das Gesicht auf jeder Seite neu, nach einer Ablehnung nicht" <| fun () ->
+            let save : ExpectedIncomeSave = { Target = StoredExpectedIncome id; Name = "Kindergeld"; Amount = eur 500m; LatestDay = 20 }
+            let asked msg page = timesAsked (State.SettingsMsg (Components.Settings.Types.ExpectedIncomesMsg msg)) (RootModelFixture.rootModel page)
+            for page in pages do
+                for msg in
+                    [ Components.Settings.ExpectedIncomes.Saved (save, Ok (Ok []))
+                      Components.Settings.ExpectedIncomes.Saved (save, Ok (Error "nicht neu gelesen"))
+                      Components.Settings.ExpectedIncomes.SaveAnswerLost (save, "Netz")
+                      Components.Settings.ExpectedIncomes.Removed (id, Ok ())
+                      Components.Settings.ExpectedIncomes.Removed (id, Error (Client.CallBroken "Netz")) ] do
+                    Expect.equal (asked msg page) 1 $"{page}: {msg}"
+                for msg in
+                    [ Components.Settings.ExpectedIncomes.Saved (save, Error [ "nein" ])
+                      Components.Settings.ExpectedIncomes.Removed (id, Error (Client.CallRefused "nein"))
+                      Components.Settings.ExpectedIncomes.Loaded (0, Ok []) ] do
+                    Expect.equal (asked msg page) 0 $"{page}: {msg}"
 
         testCase "Jede Antwort der Budget-Seite ist eingeordnet" <| fun () ->
             let sent = budgetAnswers |> List.collect (fun (_, writes, _) -> writes)

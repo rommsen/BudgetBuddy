@@ -36,7 +36,7 @@ let private previewOf (after: decimal) (lines: TargetLine list) : TargetPreview 
       ToBeBudgetedAfter = eur after
       CommandId = None }
 
-let private month : BudgetMonth = { Month = "2026-11-01"; ToBeBudgeted = eur 100m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [] }
+let private month : BudgetMonth = { Month = "2026-11-01"; ToBeBudgeted = eur 100m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; OpenExpectedIncome = None; CopiedAt = None; Groups = [] }
 let private frame : BudgetFrame =
     { CurrentMonth = "2026-11-01"; Months = [ "2026-10-01"; "2026-11-01" ]; CategoryOrder = []; MonthStartHidden = [] }
 let private loaded = { init () with OnPage = BudgetPageShown; Frame = Success frame; Month = Success month }
@@ -179,12 +179,6 @@ let private confirmTests =
             let call (_: string) (_: TargetPreview) : Async<Result<ApplyResult, string>> = async { return failwith "Netz weg" }
             let msg, _ = Tests.CmdTiming.firstDispatchedAfter 3000 (Components.Budget.State.applyCmdWith call preview)
             Expect.equal msg (TargetsApplyLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") "fehlende Antwort, keine Ablehnung"
-        }
-        // budgeting-kyxjj: „Zu verteilen danach“ war in der Vorschau immer neutral, im Tab Geld im Minus rot (§2).
-        test "Zu verteilen danach ist nur im Minus rot" {
-            Expect.equal (toBeBudgetedAfterTone -0.01m) AfterMinus "negativ"
-            Expect.equal (toBeBudgetedAfterTone 0m) AfterPlain "null"
-            Expect.equal (toBeBudgetedAfterTone 12.3m) AfterPlain "positiv"
         }
     ]
 

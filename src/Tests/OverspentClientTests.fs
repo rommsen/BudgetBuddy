@@ -47,7 +47,8 @@ let private monthWith (key: string) (toBeBudgeted: decimal) (overspent: decimal 
       MonthOverspent = overspent |> Option.map eur
       PreviousMonthOverspent = before |> Option.map eur
       MonthOverspentParts = None
-      PreviousMonthOverspentParts = None }
+      PreviousMonthOverspentParts = None
+      OpenExpectedIncome = None }
 
 /// Der Dezember vom 15.12.: 78,70 € zu verteilen, 215,91 € überzogen (ohne Kategorie 152,91 €, zwei Kategorien).
 let private decemberBoth =
@@ -182,14 +183,14 @@ let private coverTests =
             | Some plan ->
                 Expect.equal (plan.Lines |> List.map (fun l -> l.CategoryId, l.Amount)) [ food.Id, eur 58m; pocket.Id, eur 5m ] "Zeilen"
                 Expect.equal (coverButtonText plan) "63,00 € aus Zu verteilen decken" "Knopf"
-                Expect.equal (coverAfter plan) { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = "15,70 €"; IsNegative = false } "Zeile darunter"
+                Expect.equal (coverAfter None plan) { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = "15,70 €"; Verdict = NoMinus } "Zeile darunter"
             | None -> failtest "decken erwartet"
 
         testCase "Genau so viel Zu verteilen wie überzogen: decken steht, danach 0" <| fun () ->
             let exact = { decemberBoth with ToBeBudgeted = eur 63m }
             Expect.equal
-                (coverPlan exact |> Option.map coverAfter)
-                (Some { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = "0,00 €"; IsNegative = false })
+                (coverPlan exact |> Option.map (coverAfter None))
+                (Some { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = "0,00 €"; Verdict = NoMinus })
                 "danach 0, nicht negativ"
 
         // budgeting-xzcnk
@@ -200,16 +201,16 @@ let private coverTests =
                 let plan = coverPlan { decemberBoth with ToBeBudgeted = eur toBeBudgeted }
                 Expect.equal (plan |> Option.map (fun p -> p.Lines, coverButtonText p)) full $"{toBeBudgeted}: dieselben Zeilen und derselbe Knopf, kein Teildecken"
                 Expect.equal
-                    (plan |> Option.map coverAfter)
-                    (Some { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = rest; IsNegative = true })
+                    (plan |> Option.map (coverAfter None))
+                    (Some { Text = "deckt 2 Kategorien, Zu verteilen danach"; Amount = rest; Verdict = UncoveredMinus })
                     $"{toBeBudgeted}: Zeile darunter"
 
         // budgeting-xzcnk
         testCase "Eine einzige überzogene Kategorie: decken steht auch bei zu wenig Zu verteilen" <| fun () ->
             let one = monthWith december 1m (Some -5m) (Some 0m) [ clothes; pocket ]
             Expect.equal
-                (coverPlan one |> Option.map (fun p -> coverButtonText p, coverAfter p))
-                (Some ("5,00 € aus Zu verteilen decken", { Text = "deckt 1 Kategorie, Zu verteilen danach"; Amount = "-4,00 €"; IsNegative = true }))
+                (coverPlan one |> Option.map (fun p -> coverButtonText p, coverAfter None p))
+                (Some ("5,00 € aus Zu verteilen decken", { Text = "deckt 1 Kategorie, Zu verteilen danach"; Amount = "-4,00 €"; Verdict = UncoveredMinus }))
                 "Knopf und Zeile"
 
         testCase "Nur gelöschte überzogen oder keine Kategorie überzogen: kein decken" <| fun () ->

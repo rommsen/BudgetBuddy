@@ -1370,7 +1370,8 @@ let budgetApiWith
         let timer = newTimer ()
         let month = Server.Budgeting.ReadTiming.monthOfValidated (Validation.validateMonthKey monthKeyText)
         timedRead timer "getBudgetMonth" (Server.Budgeting.ReadTiming.ChainRead month) (fun () ->
-            budgetMonthFor monthKeyText (timedBbChainSource timer day))
+            budgetMonthFor monthKeyText (timedBbChainSource timer day)
+            |> Server.Budgeting.ExpectedIncomes.withOpenExpectedIncome Persistence.getConnection day)
 
       previewTargets = fun monthKeyText ->
         let day = today ()

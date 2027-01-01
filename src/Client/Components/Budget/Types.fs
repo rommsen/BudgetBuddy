@@ -740,6 +740,9 @@ type Msg =
     | CheckFlashEnded of count: int
     /// „Ausgleichen ›“ am Kopf, wenn Zu verteilen im Minus ist (budgeting-q8m4z): das Sheet „Minus ausgleichen“ öffnen.
     | OpenBalance
+    /// Ein Link in „Minus ausgleichen“ zur Karte „Erwartete Einnahmen“ in den Einstellungen (budgeting-wht0m), mit `add`
+    /// gleich mit der Auswahl der letzten Eingänge.
+    | OpenExpectedIncomes of add: bool
     /// Nachrichten des Sheets „Minus ausgleichen“.
     | BalanceMsg of Components.Budget.Balance.Msg
     /// Der Knopf zur Überziehung im Kopf (budgeting-hv4t8): öffnet die Erklärung für den gezeigten Monat oder schließt sie.
@@ -782,6 +785,9 @@ type ExternalMsg =
     /// Ins Kassenbuch, „Alle im Budget“, mit Chip „Ohne Kategorie“ und dem Monat "YYYY-MM-01" (budgeting-hv4t8), Weg wie
     /// „Im Kassenbuch zeigen“ im Report.
     | ShowUncategorizedInLedger of month: string
+    /// Zur Karte „Erwartete Einnahmen“ in den Einstellungen, mit `add` gleich mit der Auswahl der letzten Eingänge
+    /// (budgeting-wht0m).
+    | ShowExpectedIncomes of add: bool
 
 /// Der Leerzustand eines Monats ohne sichtbare Kategorie.
 [<Literal>]

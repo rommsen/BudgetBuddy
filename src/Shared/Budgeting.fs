@@ -214,7 +214,26 @@ type BudgetMonth = {
     MonthOverspentParts: OverspentParts option
     /// Die Teile von `PreviousMonthOverspent`, wie `MonthOverspentParts`.
     PreviousMonthOverspentParts: OverspentParts option
+    /// Die offene Summe der erwarteten Einnahmen (ADR 0127, budgeting-wht0m): was im laufenden Monat noch kommt oder
+    /// gekommen ist und noch ohne Kategorie steht. In `ToBeBudgeted` steckt sie nicht. `None` ohne offene Einnahme, in
+    /// jedem anderen Monat, bei nicht lesbaren Einnahmen und bei einem älteren Server.
+    OpenExpectedIncome: Money option
 }
+
+/// Das Urteil über einen Betrag in Zu verteilen (ADR 0127 Punkt 6, budgeting-wht0m). Ein Minus, das die erwarteten
+/// Einnahmen decken, steht gelb statt rot.
+type MinusVerdict =
+    | NoMinus
+    /// Gedeckt durch diese offene Summe.
+    | CoveredMinus of openExpectedIncome: Money
+    | UncoveredMinus
+
+/// Die eine Regel für jede Anzeige: gedeckt ist ein Minus, wenn `amount` mit der offenen Summe mindestens 0 ergibt.
+let minusVerdict (openExpectedIncome: Money option) (amount: decimal) : MinusVerdict =
+    match openExpectedIncome with
+    | _ when amount >= 0m -> NoMinus
+    | Some expected when amount + expected.Amount >= 0m -> CoveredMinus expected
+    | _ -> UncoveredMinus
 
 /// Der Rahmen der Budget-Seite (budgeting-g8s3w, ADR 0074): liegt je Seitenaufruf im Client, damit
 /// ein Monatswechsel nur eine Anfrage kostet.

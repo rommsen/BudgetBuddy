@@ -229,13 +229,13 @@ let coverPlan (month: BudgetMonth) : CoverPlan option =
 let coverButtonText (plan: CoverPlan) : string = $"{moneyText plan.Total} aus Zu verteilen decken"
 
 /// Die Zeile unter dem Knopf: „deckt 2 Kategorien, Zu verteilen danach 15,70 €“, der Betrag getrennt vom Text, weil er im
-/// Minus rot steht.
-type CoverAfter = { Text: string; Amount: string; IsNegative: bool }
+/// Minus rot steht, gelb, wenn erwartete Einnahmen es decken (budgeting-wht0m).
+type CoverAfter = { Text: string; Amount: string; Verdict: MinusVerdict }
 
-let coverAfter (plan: CoverPlan) : CoverAfter =
+let coverAfter (openExpectedIncome: Money option) (plan: CoverPlan) : CoverAfter =
     { Text = $"deckt {categoriesText plan.Lines.Length}, Zu verteilen danach"
       Amount = moneyText plan.After
-      IsNegative = plan.After.Amount < 0m }
+      Verdict = minusVerdict openExpectedIncome plan.After.Amount }
 
 // ============================================
 // Lauf und Rückgängig

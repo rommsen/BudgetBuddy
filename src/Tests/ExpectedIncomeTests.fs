@@ -174,6 +174,36 @@ let stateTests =
     ]
 
 // ============================================
+// Die offene Summe (budgeting-wht0m)
+// ============================================
+
+[<Tests>]
+let openSumTests =
+    let named payee amount day = { income with Id = Guid.NewGuid(); Name = payee; Payee = payee; Amount = eur amount; LatestDay = day }
+    let sumOn day entries incomes = expectedIncomeViews (DateOnly(2027, 1, day)) entries incomes |> openExpectedIncome
+    testList "Erwartete Einnahmen: offene Summe" [
+        testCase "Alle offenen zählen mit ihrem Betrag, ausgebliebene nicht" <| fun () ->
+            let incomes = [ named "Familienkasse" 500m 20; named "Untermiete" 60m 5; named "Garage" 45.5m 3 ]
+            Expect.equal (sumOn 1 [] incomes) (Some (eur 605.5m)) "am Ersten alle drei"
+            Expect.equal (sumOn 4 [] incomes) (Some (eur 560m)) "die Garage ist ausgeblieben"
+            Expect.isNone (sumOn 21 [] incomes) "alle ausgeblieben"
+            Expect.isNone (sumOn 1 [] []) "keine hinterlegt"
+
+        // Sonst würde ein gedecktes Minus zwischen Abruf und Kategorisieren rot (ADR 0127 Punkt 4).
+        testCase "Eine gekommene zählt mit dem Betrag ihrer Buchung, bis sie eine Kategorie trägt" <| fun () ->
+            let without = { observed "Familienkasse" (utc 2027 1 12) 487.5m with Category = None }
+            let incomes = [ named "Familienkasse" 500m 20; named "Untermiete" 60m 31 ]
+            Expect.equal (sumOn 12 [ entry without ] incomes) (Some (eur 547.5m)) "ohne Kategorie, auch mit anderem Betrag"
+            Expect.equal (sumOn 25 [ entry without ] incomes) (Some (eur 547.5m)) "auch nach ihrem Tag"
+            Expect.equal (sumOn 12 [ entry { without with Category = Some zuVerteilen } ] incomes) (Some (eur 60m)) "mit Kategorie steckt sie in Zu verteilen"
+    ]
+
+/// Der gelesene Monat mit `ToBeBudgeted` und ohne offene Summe.
+let private pageMonth (key: string) : BudgetMonth =
+    { Month = key; ToBeBudgeted = eur -182.9m; Groups = []; MonthOverspent = None; PreviousMonthOverspent = None
+      MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; OpenExpectedIncome = None }
+
+// ============================================
 // Die Auswahl der Eingänge
 // ============================================
 
@@ -304,6 +334,11 @@ let handlerTests =
             let _anchor, connect = isolated false
             let today = DateOnly(2027, 1, 1)
             Expect.equal (expectedIncomesWith connect today |> run) (Error ExpectedIncomesUnreadableText) "Liste"
+            let month = pageMonth "2027-01-01"
+            Expect.equal
+                (withOpenExpectedIncome connect today (async.Return (Ok month)) |> run)
+                (Ok month)
+                "der Monat liest sich trotzdem, ohne offene Summe"
             Expect.equal (incomeCandidatesWith connect today |> run) (Error IncomeCandidatesUnreadableText) "Auswahl"
             Expect.equal (saveExpectedIncomeWith connect now draft |> run) (Error [ ExpectedIncomeNotSavedText ]) "Speichern"
             Expect.equal (removeExpectedIncomeWith connect income.Id |> run) (Error ExpectedIncomeNotRemovedText) "Entfernen"
@@ -367,31 +402,33 @@ let ledgerTests =
                 "nur die Buchung im Budget ist gekommen"
             Expect.equal (incomeCandidatesWith connect today |> run) (Ok []) "hinterlegte stehen nicht mehr zur Auswahl"
 
-        // Doktrin Punkt 3: die echte Verdrahtung im Budget-API samt Berliner Kalendertag. Der Juni 1960 gehört nur diesem Fall.
+        // Doktrin Punkt 3: die echte Verdrahtung im Budget-API samt Berliner Kalendertag. Mai und Juni 1960 gehören nur diesem Fall.
         testCase "Über die BudgetApi hinterlegt ändert sie weder den Monat noch die Historie, und es entsteht kein Ereignis" <| fun () ->
             Persistence.initializeDatabase ()
             Ledger.Persistence.initializeLedgerSchema ()
             Budgeting.Persistence.initializeBudgetingSchema ()
-            let month = "1960-06-01"
+            let month, previous = "1960-06-01", "1960-05-01"
             use conn = Persistence.getConnection ()
             if conn.State <> Data.ConnectionState.Open then conn.Open()
             let food : YnabMonthCategory =
                 { Id = Guid.NewGuid(); Name = "Essen"; GroupName = "Alltag"; GroupId = None; Assigned = eur 100m; Activity = eur -40m
                   Available = eur 75m; Target = None; Hidden = false; Deleted = false; Internal = false }
             (use tx = conn.BeginTransaction()
-             Budgeting.Persistence.writeYnabMonthSnapshotOn conn tx
-                 { Raw = { Month = month; ToBeBudgeted = eur -400m; Categories = [ food ] }; FetchedAt = now; Validity = SnapshotValidity.Current }
+             for key in [ month; previous ] do
+                 Budgeting.Persistence.writeYnabMonthSnapshotOn conn tx
+                     { Raw = { Month = key; ToBeBudgeted = eur -400m; Categories = [ food ] }; FetchedAt = now; Validity = SnapshotValidity.Current }
              tx.Commit())
             // In UTC noch der 20., in Berlin schon der 21. Juni.
             let clock () = DateTime(1960, 6, 20, 23, 30, 0, DateTimeKind.Utc)
             let api =
                 Server.Api.budgetApiWith asRoman (fun _ -> failwith "kein Befehl am Budget") clock (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let readMonth key =
+                match api.getBudgetMonth key |> run with
+                | Ok read -> read
+                | Error e -> failtest e
             let figures () =
-                let read =
-                    match api.getBudgetMonth month |> run with
-                    | Ok read -> read
-                    | Error e -> failtest e
-                read, api.getBudgetHistory () |> run, conn.ExecuteScalar<int64> "SELECT COUNT(*) FROM events"
+                // Die offene Summe ist kein Geld des Monats, sie steht eigens unten.
+                { readMonth month with OpenExpectedIncome = None }, api.getBudgetHistory () |> run, conn.ExecuteScalar<int64> "SELECT COUNT(*) FROM events"
             let before = figures ()
             let (shown, history, _) = before
             Expect.isOk history "die Historie ist lesbar"
@@ -416,6 +453,8 @@ let ledgerTests =
                 (Ok ())
                 "eine noch offene"
             Expect.equal (figures ()) before "offen: auch dann unverändert"
+            Expect.equal (readMonth month).OpenExpectedIncome (Some draft.Amount) "die offene Summe des laufenden Monats, ohne die ausgebliebene"
+            Expect.isNone (readMonth previous).OpenExpectedIncome "ein anderer Monat trägt keine"
             Expect.equal (api.removeExpectedIncome openId |> run) (Ok ()) "wieder weg"
             Expect.equal (api.removeExpectedIncome id |> run) (Ok ()) "entfernt"
             Expect.isEmpty (listed ()) "weg"

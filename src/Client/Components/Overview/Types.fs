@@ -226,6 +226,8 @@ type MonthSummary = {
     /// Lage der Marke „▲ heute“ auf dem Balken, 0 bis 1: das Ende des heutigen Tags im Monat.
     TodayShare: float
     ToBeBudgeted: Money
+    /// Das Urteil über `ToBeBudgeted` (budgeting-wht0m).
+    Verdict: MinusVerdict
     /// Kategorien mit Verfügbar unter null, dieselbe Zahl wie der Filter „Überzogen“ der Budget-Seite.
     OverdrawnCount: int
 }
@@ -254,6 +256,7 @@ let monthSummary (month: BudgetMonth) (today: DateTime) : MonthSummary =
       SpentShare = spentShare
       TodayShare = float day / float days
       ToBeBudgeted = month.ToBeBudgeted
+      Verdict = minusVerdict month.OpenExpectedIncome month.ToBeBudgeted.Amount
       OverdrawnCount = Components.Budget.Month.filterCount Components.Budget.Types.OverdrawnOnly month.Groups }
 
 /// „noch N Tage“ rechts im Kopf des Monats.
@@ -292,8 +295,8 @@ type TodoTarget =
     /// Zuerst: „Fragen an dich“, eine nach der anderen (ledger-g6jy5).
     | TodoMyQuestions
     /// 0: Zu verteilen ist im Minus (budgeting-q8m4z): die Budget-Seite im laufenden Monat mit dem Sheet „Minus
-    /// ausgleichen“. Trägt das Minus für die Zeile 2.
-    | TodoBalance of toBeBudgeted: Money
+    /// ausgleichen“. Trägt das Minus für die Zeile 2 und die erwarteten Einnahmen, die es nicht decken (budgeting-wht0m).
+    | TodoBalance of toBeBudgeted: Money * openExpectedIncome: Money option
     /// 1: das Durchgehen Karte für Karte (ledger-v6s7c).
     | TodoReview
     /// Die ING ist nach einer Anmeldeablehnung gesperrt (ADR 0102 Punkt 6, banking-import-kxjj1): die Einstellungen an
@@ -314,6 +317,9 @@ type TodoTarget =
     | TodoDistribute
     /// 4, am Ende: das Kassenbuch in „Alle im Budget“ mit dem Filter „An <Name>“ (ledger-p2hd0, ledger-g6jy5).
     | TodoQuestions of asked: UserId
+    /// Immer zuletzt: die erwarteten Einnahmen decken das Minus in Zu verteilen (budgeting-wht0m). Führt zu „Minus
+    /// ausgleichen“ wie `TodoBalance`, steht nie groß.
+    | TodoExpected
 
 /// Die Marke vor einem Eintrag: „braucht dich“ (Gelb), Fehler (Rot) oder das Flag-Symbol einer Rückfrage.
 type TodoMark =
@@ -356,9 +362,14 @@ let private targetGaps (month: BudgetMonth) : Money list =
     |> List.choose (fun c -> Components.Budget.Month.targetUnderfunded c)
     |> List.filter (fun m -> m.Amount > 0m)
 
-/// Zeile 2 von Eintrag 0 hinter dem Betrag.
-[<Literal>]
-let BalanceDetailText = "Geld aus Kategorien zurücknehmen"
+/// Zeile 2 von Eintrag 0 hinter dem Betrag: was zu tun ist, oder was trotz der erwarteten Einnahmen fehlt
+/// (budgeting-wht0m).
+let balanceNote (toBeBudgeted: Money) (openExpectedIncome: Money option) : string =
+    match openExpectedIncome with
+    | Some expected ->
+        let missing = { toBeBudgeted with Amount = -(toBeBudgeted.Amount + expected.Amount) }
+        $"{moneyText expected} erwartet, {moneyText missing} fehlen"
+    | None -> "Geld aus Kategorien zurücknehmen"
 
 /// Zeile 2 einer Sperre nach einem abgelehnten Passwort, bei ING und Consors gleich.
 let private wrongPasswordDetail = "Passwort abgelehnt · in den Einstellungen neu eingeben"
@@ -406,13 +417,23 @@ let askedByText (today: DateTime) (questions: OpenQuestionView list) : string =
 
 /// „Zu tun“ in der festen Reihenfolge, jeder Eintrag nur, wenn seine Bedingung gilt (Task ledger-s1weh).
 let todos (inputs: TodoInputs) : Todo list =
-    let balance =
+    let balance, expected =
         match inputs.Month with
-        | Some month when month.ToBeBudgeted.Amount < 0m ->
-            [ { Target = TodoBalance month.ToBeBudgeted
-                Title = "Zu verteilen ist im Minus"
-                Detail = $"{moneyText month.ToBeBudgeted} · {BalanceDetailText}" } ]
-        | _ -> []
+        | Some month ->
+            let toBeBudgeted = month.ToBeBudgeted
+            match minusVerdict month.OpenExpectedIncome toBeBudgeted.Amount with
+            | UncoveredMinus ->
+                [ { Target = TodoBalance (toBeBudgeted, month.OpenExpectedIncome)
+                    Title = "Zu verteilen ist im Minus"
+                    Detail = $"{moneyText toBeBudgeted} · {balanceNote toBeBudgeted month.OpenExpectedIncome}" } ],
+                []
+            | CoveredMinus expected ->
+                [],
+                [ { Target = TodoExpected
+                    Title = "Erwartete Einnahmen decken das Minus"
+                    Detail = $"{moneyText toBeBudgeted} · es kommen noch {moneyText expected}" } ]
+            | NoMinus -> [], []
+        | None -> [], []
     let review =
         if inputs.NeedsReview > 0 then
             [ { Target = TodoReview
@@ -473,7 +494,15 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    mine @ balance @ review @ ingBlocked @ consorsTodo inputs.Consors @ coverAll @ overdrawn @ targets @ distribute @ waiting
+    mine @ balance @ review @ ingBlocked @ consorsTodo inputs.Consors @ coverAll @ overdrawn @ targets @ distribute @ waiting @ expected
+
+/// Der große erste Eintrag mit dem Hauptknopf und die Zeilen darunter. Die Zeile zu den erwarteten Einnahmen steht nie groß:
+/// gibt es nur sie, hat „Zu tun“ keinen Hauptknopf (budgeting-wht0m).
+let leadingTodo (todos: Todo list) : Todo option * Todo list =
+    match todos with
+    | { Target = TodoExpected } :: _ -> None, todos
+    | first :: rest -> Some first, rest
+    | [] -> None, []
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
@@ -489,6 +518,7 @@ let todoKey (target: TodoTarget) : string =
     | TodoApplyTargets -> "targets"
     | TodoQuestions (UserId id) -> "questions-" + string id
     | TodoDistribute -> "distribute"
+    | TodoExpected -> "expected"
 
 /// Die Marke je Ziel.
 let todoMark (target: TodoTarget) : TodoMark =
@@ -503,7 +533,8 @@ let todoMark (target: TodoTarget) : TodoMark =
     | TodoConsorsBlocked _
     | TodoConsorsTan
     | TodoApplyTargets
-    | TodoDistribute -> MarkAttention
+    | TodoDistribute
+    | TodoExpected -> MarkAttention
 
 /// Bricht Zeile 2 eines Eintrags als Zeile um, statt mit „…“ gekürzt zu werden? Nur bei den Einträgen zu einer Bank: dort
 /// steht, was Roman tun muss (Skizze ING `Uebersicht`).
@@ -519,7 +550,8 @@ let todoDetailWraps (target: TodoTarget) : bool =
     | TodoCover _
     | TodoApplyTargets
     | TodoDistribute
-    | TodoQuestions _ -> false
+    | TodoQuestions _
+    | TodoExpected -> false
 
 /// Die Beschriftung des Hauptknopfs, wenn der Eintrag oben steht.
 let todoActionLabel (target: TodoTarget) : string =
@@ -535,7 +567,8 @@ let todoActionLabel (target: TodoTarget) : string =
     | TodoConsorsBlocked _ -> "Karte Consors öffnen"
     | TodoConsorsTan -> Components.Fetch.Types.tanEntryText
     | TodoQuestions _
-    | TodoDistribute -> "Öffnen"
+    | TodoDistribute
+    | TodoExpected -> "Öffnen"
 
 /// Was der Block „Zu tun“ zeigt.
 type TodoState =
