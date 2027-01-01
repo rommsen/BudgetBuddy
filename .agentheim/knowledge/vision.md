@@ -1,5 +1,9 @@
 # Vision: BudgetBuddy
 
+> **Revision 2027-01-01.** Geld zählt für das Budget manchmal zu einer anderen Zeit, als es auf dem Konto steht (Roman). Drei Fälle, die
+> einzeln gebaut werden: die **erwartete Einnahme** (Kindergeld, zählt schon, bevor es da ist, `budgeting-wht0m`), **„Zählt ab“** (Gehalt, ist da und
+> zählt erst ab dem Ersten, `ledger-j9a13`) und die **offene Auslage** (ist weg und kommt zurück, eine Zeile im Fahrplan).
+>
 > **Revision 2026-12-22.** Mehrere Nutzer sind jetzt Ziel (Roman). Nutzer werden in den Einstellungen angelegt, jedes Gerät
 > merkt sich, wer es benutzt, und jede Entscheidung in Kassenbuch und Budget trägt ihren Urheber. „Lena fragen“ wird zu
 > „<Nutzer> fragen“, dazu kommt eine Nachricht von BB über Web-Push. Kein Login, keine Rechte, kein Konfliktmodell. Tasks:
@@ -86,6 +90,10 @@ Single-User-Modell mit gemeinsamem Konto. Kein Multi-Tenant, keine Rollen, kein 
    - **Leihen kennt YNAB nicht.** Beim Autokauf hat Roman in Excel geführt, aus welchen
      Kategorien er Geld geliehen hat, und es nach und nach zurückgezahlt.
    - **Am Handy** kann man nicht nach einer Kategorie suchen.
+   - **Das Gehalt kommt zu früh** (neu 2027-01-01). Es ist etwa eine Woche vor dem Ersten da und für den nächsten Monat gedacht. Roman
+     lässt die Buchung so lange ungeprüft liegen.
+   - **Auslagen** (neu 2027-01-01). Roman und Lena legen Reisekosten aus, die Erstattung kommt oft erst im nächsten Monat oder
+     später. Gedeckt wird die Auslage aus Zu verteilen. Welche schon zurück ist, sieht man nirgends.
 
 5. **Kein Produkt aus einer Hand** (Stand 2026-11-07). Was heute noch zu YNAB zwingt:
    Kategorien bearbeiten und von Hand buchen (ING-Tagesgeld, dabei sind Buchungen liegen
@@ -153,7 +161,9 @@ gezeigt, dass eine reine Lese-Sicht nicht benutzt wird. Sehen und Handeln kommen
 - **Stufe 2:** **Budget-Historie** (wer hat wann wie viel zugewiesen, verschoben,
   per Targets verteilt), allgemein und pro Kategorie, nach Art filterbar.
 - **Stufe 3, besser als YNAB:**
-  - **Erwartete Einnahme**: Gelb statt Rot, wird beim Comdirect-Import eingelöst.
+  - **Erwartete Einnahme** (`budgeting-wht0m`): Gelb statt Rot, wird beim Abruf eingelöst.
+  - **„Zählt ab“** (`ledger-j9a13`): das früh gekommene Gehalt ist geprüft und zählt ab dem Ersten.
+  - **Offene Auslagen**: sehen, welche Auslage schon erstattet ist und welche nicht.
   - **Leihen und zurückzahlen** zwischen Kategorien.
   - **Entwurf**: Verschiebungen durchspielen, Summe sehen, übernehmen oder verwerfen.
   - **Targets in BB pflegen**, mit **Deckel** ("50 € pro Monat bis 1000 €").
@@ -199,7 +209,8 @@ dass Roman ein Portal oder Check24 öffnet.
   2026-11-20 Ziel (banking-import-r28hx), mit eigener Produktnummer, die nicht im Repo steht.
 - **Backlog-Flut.** Verfeinert wird nur die nächste Etappe des Fahrplans.
 - **Prognosen, Cashflow-Vorschau.** Die erwartete Einnahme ist eine einzelne Ankündigung,
-  kein Forecast-Modul.
+  kein Forecast-Modul. Geplante oder wiederkehrende Buchungen in der Zukunft gibt es auch nicht (Roman, 2027-01-01): Echte
+  Buchungen kommen über den Abruf.
 - **Lena-Sicht** im Budget als eigenes Feature.
 - ~~**Depot-Vermögenssicht** (ING-Depot, Consors): Vermögen, kein Budget-Geld. Kommt als
   eigene Sicht, wenn sie gebraucht wird.~~ Seit 2026-12-18 Ziel (ADR 0117, `ledger-d3p7v`): Depots als
@@ -269,9 +280,14 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
   verlangen (YNABs "Underfunded" ohne Auswählen).
 - **Budget-Bewegung**: eine Zuweisung, Verschiebung oder Target-Anwendung mit Zeitpunkt
   und Herkunft. Die **Budget-Historie** ist ihre Folge.
-- **Erwartete Einnahme**: eine Ankündigung ("Kindergeld, ca. 250 €, am 15."), die ein
-  negatives Zu verteilen gelb statt rot macht und beim Import der echten Buchung eingelöst
-  wird. Keine Buchung.
+- **Erwartete Einnahme**: eine Ankündigung für jeden Monat ("Kindergeld, Betrag, kommt bis zum 20."), die ein davon gedecktes
+  Minus in Zu verteilen gelb statt rot macht und mit der echten Buchung eingelöst wird. Keine Buchung, Zu verteilen ändert sich nicht.
+  Erwartet wird nur, was sicher noch im laufenden Monat kommt und für ihn gedacht ist: das Kindergeld, nie das Gehalt, nie eine
+  Erstattung ohne Termin.
+- **Zählt ab**: der Monat, in dem eine Einnahme im Budget zählt, wenn er vom Buchungsdatum abweicht (Gehalt). Buchungsdatum und
+  Kontostand bleiben.
+- **Auslage**: eine Ausgabe, die jemand erstattet (Reisekosten). **Offen**, bis die Erstattung da ist. Ein Merker an der Buchung,
+  ohne Wirkung auf Zu verteilen und Budgetstatus.
 - **Leihe**: Geld, das aus einer Kategorie genommen wurde und zurück soll. Bleibt offen,
   bis es zurückgezahlt ist.
 - **Entwurf**: eine Reihe von Verschiebungen, die noch nicht gilt; zeigt die Summe und
@@ -304,6 +320,12 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
   Code ist „Vertrag“ für JSON-Verträge belegt.
 
 ## Open questions
+- **Erwartete Einnahme:** Wo wird sie gepflegt, und was zeigt der Block Zu verteilen im Kopf der Budget-Seite? Klärt die Skizze zu
+  `budgeting-wht0m`. (open since 2027-01-01)
+- **„Zählt ab“ im Report:** Zählt das Gehalt in „Einnahmen und Ausgaben“ im Monat des Buchungsdatums oder in dem, ab dem es im Budget
+  zählt? (open since 2027-01-01)
+- **Offene Auslagen:** Reicht eine Kategorie „Auslagen“ mit festem Puffer, auf die auch die Erstattung gebucht wird, oder braucht es den
+  Merker an der Buchung? Und wie wird eine Erstattung zugeordnet, die mehrere Auslagen deckt? (open since 2027-01-01)
 - **Steckbriefe im Fahrplan:** vor, neben oder nach Etappe 4 (Termin 2. Februar 2027)? YNAB ist seit 2026-12-14
   abgekoppelt, es wird noch nachgezogen. (open since 2026-12-14)
 - **Steckbriefe, erste Angaben:** von Hand, zusammengesucht oder mit agentischer Hilfe? Klärt sich beim Benutzen.

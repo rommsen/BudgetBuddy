@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 1
+- **Backlog:** 2
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 240
@@ -105,6 +105,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-j9a13** — "„Zählt ab“: eine früh gekommene Einnahme wie das Gehalt prüfen und erst ab dem Ersten des nächsten Monats im Budget zählen lassen" (feature) — `backlog/ledger-j9a13-zaehlt-ab-dem-ersten.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 <!-- backlog-list:end -->
 

@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 12:52 -- Brainstorm: Geld, das zu einer anderen Zeit zählt (Kindergeld, Gehalt, Auslagen)
+
+**Type:** Brainstorm
+**Outcome:** vision extended
+**BCs identified:** none (budgeting, ledger bestehen)
+**Summary:** Die erwartete Einnahme aus Budget-Stufe 3 ist geschärft: nur das Kindergeld, ein spätester Tag, gelb statt rot, solange sie das Minus deckt, keine Buchung, Zu verteilen unverändert. Neu sind „Zählt ab“ für das früh gekommene Gehalt und die offene Auslage als Merker ohne Wirkung auf den Budgetstatus (nur eine Zeile im Fahrplan).
+**ADRs written:** none
+**Tasks captured (backlog):** budgeting-wht0m (erwartete Einnahme), ledger-j9a13 („Zählt ab“)
+**Foundation tasks emitted:** skipped, das Projekt hat seine Grundlagen
+
+---
+
 ## 2027-01-01 12:08 -- Work session ended
 
 **Type:** Work / Session end

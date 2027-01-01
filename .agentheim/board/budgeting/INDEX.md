@@ -10,7 +10,7 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 1
+- **Backlog:** 2
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 125
@@ -89,6 +89,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **budgeting-wht0m** — "Erwartete Einnahme: Kindergeld einmal hinterlegen, ein davon gedecktes Minus in Zu verteilen ist gelb statt rot" (feature) — `backlog/budgeting-wht0m-erwartete-einnahme-gelb-statt-rot.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
 <!-- backlog-list:end -->
 

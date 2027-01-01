@@ -2463,8 +2463,14 @@ jede Arbeit bremst.
   - Das Jahr als Muster: Kategorie × Kalendermonat über alle Jahre, welche Monate immer teuer sind. Nur Rückblick, Prognosen
     bleiben Nicht-Ziel der Vision.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
-  Die erwartete Einnahme braucht Betrag und Datum (Kindergeld am 15.). YNABs „Expected Income“ ist nach den Quellen
-  nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen vermutlich nicht.
+  Die erwartete Einnahme (Kindergeld, gelb statt rot) liegt seit 2027-01-01 als `budgeting-wht0m` im Backlog, es fehlen Verfeinerung und
+  Skizze. YNABs „Expected Income“ ist nach den Quellen nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen
+  vermutlich nicht.
+- „Zählt ab“ (Roman, 2027-01-01, `ledger-j9a13` im Backlog): das früh gekommene Gehalt prüfen und erst ab dem Ersten im Budget zählen
+  lassen. Nach der erwarteten Einnahme.
+- Offene Auslagen (Roman, 2027-01-01), nur festgehalten, kein Ticket: ein Merker „kommt zurück“ an der Buchung, mit Person, erledigt durch die
+  Zuordnung der Erstattung, dazu eine Liste der offenen mit Summe und Alter. Ohne Wirkung auf Zu verteilen und Buddy. Davor ausprobieren, ob eine
+  Kategorie „Auslagen“ mit festem Puffer reicht, auf die auch die Erstattung gebucht wird.
 - Ideen aus dem YNAB-Katalog (Research `research/ynab-funktionen-katalog-2026-12-11.md`, Roman 2026-12-11):
   - Kategorien mit freiem Geld zeigen (Filter oder Sortierung nach „Frei“), für die Suche, woher Geld für eine
     größere Anschaffung kommt (YNAB „Focused View: Money Available“).
