@@ -234,26 +234,33 @@ let loadRowsWith
             return factsheets |> Result.map (personRows persons)
     }
 
-/// Fokus auf `target` nach dem nächsten Rendern, nur wenn er verloren ist (auf `body`) oder noch auf `from` steht: hat
-/// der Nutzer inzwischen etwas anderes fokussiert, bleibt es dort (wie `previewFocusCmd` in `Components/Budget/State.fs`).
-/// Beide sind Selektoren.
+/// Fokus auf `target` nach dem Rendern, nur wenn er verloren ist (auf `body`) oder noch auf `from` steht: hat der Nutzer
+/// inzwischen etwas anderes fokussiert, bleibt es dort (wie `previewFocusCmd` in `Components/Budget/State.fs`). Beide sind
+/// Selektoren. Auf einem langsamen Gerät kommt das nächste Bild vor dem Zeichnen: solange `target` fehlt oder der Fokus noch
+/// auf dem Element von vorher steht, wartet es bis zu 20 Bilder. Steht er dann noch auf `from`, geht er trotzdem weiter.
 let focusWhenLost (target: string) (from: string option) : unit =
-    Browser.Dom.window.requestAnimationFrame (fun _ ->
-        let document = Browser.Dom.document
-        let active = document.activeElement
-        let lost = isNull active || obj.ReferenceEquals (active, document.body)
-        let stillOnFrom =
-            match from with
-            | Some from ->
-                match document.querySelector from with
-                | null -> false
-                | element -> obj.ReferenceEquals (element, active)
-            | None -> false
-        if lost || stillOnFrom then
-            match document.querySelector target with
-            | null -> ()
-            | element -> (element :?> Browser.Types.HTMLElement).focus ())
-    |> ignore
+    let document = Browser.Dom.document
+    let before = document.activeElement
+    let focusTarget () =
+        match document.querySelector target with
+        | null -> false
+        | element ->
+            (element :?> Browser.Types.HTMLElement).focus ()
+            true
+    let isOn (selector: string) (active: Browser.Types.Element) =
+        match document.querySelector selector with
+        | null -> false
+        | element -> obj.ReferenceEquals (element, active)
+    let rec inNextFrame (framesLeft: int) : unit =
+        Browser.Dom.window.requestAnimationFrame (fun _ ->
+            let active = document.activeElement
+            let lost = isNull active || obj.ReferenceEquals (active, document.body)
+            let unchanged = obj.ReferenceEquals (active, before)
+            if lost && focusTarget () then ()
+            elif framesLeft > 0 then (if lost || unchanged then inNextFrame (framesLeft - 1))
+            elif from |> Option.exists (fun from -> isOn from active) then focusTarget () |> ignore)
+        |> ignore
+    inNextFrame 20
 
 let private focusLive (move: FocusMove) : unit =
     focusWhenLost (focusSelector move.Target) (move.From |> Option.map focusSelector)

@@ -282,7 +282,8 @@ let formTitleId = "erwartet-formular"
 let focusSelector (focus: Focus) : string =
     match focus with
     | FocusAdd -> $"#{addButtonSlotId} button"
-    | FocusChoice -> "[data-testid='settings-expected-choose'] button"
+    // Beim Laden steht dort nur „Abbrechen“.
+    | FocusChoice -> "[data-testid='settings-expected-choose'][aria-busy='false'] button"
     | FocusForm -> $"#{formTitleId}"
     | FocusEdit id -> $"[data-income='{id}'] [data-testid='settings-expected-edit']"
     | FocusRemove id -> $"[data-income='{id}'] [data-testid='settings-expected-remove']"

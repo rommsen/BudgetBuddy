@@ -307,6 +307,7 @@ let private candidateRow (candidate: IncomeCandidate) (dispatch: Msg -> unit) =
 let private candidateChoice (candidates: RemoteData<IncomeCandidate list>) (dispatch: Msg -> unit) =
     Html.div [
         prop.custom ("data-testid", "settings-expected-choose")
+        prop.ariaBusy (match candidates with NotAsked | Loading -> true | Success _ | Failure _ -> false)
         prop.className "space-y-3"
         prop.children [
             Html.div [

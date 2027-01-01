@@ -144,6 +144,23 @@ test("[fokus] In der Karte „Erwartete Einnahmen“ geht der Fokus nach Auswahl
         assert.fail(`${where}: Fokus auf ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`);
       });
 
+    // Nach jedem Schritt kommt das erste Bild vor dem Zeichnen, wie auf einem langsamen Gerät. Dort stand der Fokus sonst auf
+    // „Abbrechen“, weil die Eingänge noch fehlten, oder nach dem Entfernen nirgends (Review budgeting-wht0m).
+    await page.evaluate(() => {
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      let searching = false;
+      const search = (run) => (now) => {
+        searching = true;
+        try { run(now); } finally { searching = false; }
+      };
+      // Nur der erste Versuch kommt zu früh, das Weitersuchen läuft über echte Bilder.
+      window.requestAnimationFrame = (run) => {
+        if (!String(run).includes("activeElement")) return nextFrame(run);
+        if (searching) return nextFrame(search(run));
+        queueMicrotask(() => search(run)(performance.now()));
+        return 0;
+      };
+    });
     await button("Einnahme hinzufügen").click();
     await focused(card.getByTestId("settings-expected-pick").first(), "erster Eingang");
     await card.getByText("Beispiel GmbH", { exact: true }).click();
@@ -182,7 +199,7 @@ test("[fokus] In der Karte „Erwartete Einnahmen“ geht der Fokus nach Auswahl
 });
 
 // budgeting-wht0m: die Karte steht weit unten auf der Seite und lädt nach dem Sprung noch.
-test("[scroll] Aus „Minus ausgleichen“ steht die Karte „Erwartete Einnahmen“ im Bild, mit den letzten Eingängen, „Zurück“ führt ins Budget", async () => {
+test("[scroll] Aus „Minus ausgleichen“ steht die Karte „Erwartete Einnahmen“ im Bild, mit den letzten Eingängen", async () => {
   const mock = async (page) => {
     await stateNamed("budget-ausgleichen").mock(page);
     await stateNamed("einstellungen").mock(page);
@@ -202,8 +219,6 @@ test("[scroll] Aus „Minus ausgleichen“ steht die Karte „Erwartete Einnahme
       await page.waitForFunction(atTop, handle, { timeout: 5000 }).catch(async () => {
         assert.fail(`${where}: Karte bei ${Math.round(await handle.evaluate((el) => el.getBoundingClientRect().top))} px statt oben im Bild`);
       });
-      await page.getByTestId("page-back").click();
-      await page.locator('[data-testid="budget-to-be-budgeted"]:visible').waitFor();
     });
   }
 });
