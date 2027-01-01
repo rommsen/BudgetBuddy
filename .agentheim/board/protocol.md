@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 12:08 -- Review-Lauf: banking-import-k8j3r, banking-import-ckk0h
+
+**Type:** Review / Review-Lauf
+**Bereich:** 6e6a84bf..91d4dc2e (19 Dateien, 43 neue Zeilen Produktivcode)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 11, verworfen 0, Rückfrage 1, Ticket 0, Kann-Sammlung 2
+**Commits:** 4ae03582 (halb gelieferter Depotbestand galt im Sidecar als ganzer), 04785c61 (Karte ING liest nach einem Speichern ohne Antwort nach), 00dcc64e (Vertragsdatei, Consors-Test ohne Datenbank), d1543515 (Kommentare, README, Outcomes)
+**Rückfrage:** Wort im Kartenkopf bei offener Wahl mit vorbelegten Häkchen (Prüfliste, Gruppe 97)
+**Kann-Sammlung:** banking-import 20 und 21
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 8182, node 607), Sweeps 64/64, Sidecar 123 Tests im Docker-Image, alles auf d1543515
+
+---
+
 ## 2027-01-01 11:52 -- Task verified and completed: banking-import-ckk0h - "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
 
 **Type:** Work / Task completion
