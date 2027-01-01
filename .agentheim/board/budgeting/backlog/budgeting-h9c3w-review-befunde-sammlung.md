@@ -41,6 +41,15 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 17. Bei 390 px bricht die Leiste Monatserster mit „<Betrag> anwenden ›“ in zwei Reihen um, der Platzhalter hält eine, die Liste rutscht beim Laden 48 px. Ausnahme zu Invariante 9 im Layout-Zustand `budget-kopf-minus` (Review budgeting-wnkgj).
 18. Der Knopf im Panelkopf heißt für Screenreader bei Targets prüfen „Panel schließen“, bei Kategorien und „Minus ausgleichen“ „Schließen“ (Review budgeting-wnkgj).
 
+**Aus dem Review von budgeting-sctz7 (erwartete Einnahmen)**
+
+19. Erwartete Einnahmen: Ein Bankumsatz ohne Payee heißt im Kassenbuch „Unknown“ und steht damit zur Auswahl. Wer ihn hinterlegt, sieht „gekommen“ bei jedem Eingang ohne Payee.
+20. Erwartete Einnahmen: Der Name hat keine Obergrenze, andere Namen haben eine.
+21. Erwartete Einnahmen: „Einnahme hinzufügen“, abbrechen und gleich wieder öffnen: Scheitert die erste Anfrage spät, ersetzt ihr Fehler die schon gezeigte Auswahl (`CandidatesLoaded` ohne Nummer).
+22. Ein Tipp auf eine Nachricht verwirft den Entwurf von „Jeden Monat erwarten“ und „Regel anlegen“ ohne „Seite nicht gewechselt“ (`entryInputShown`).
+23. Das Formular „Jeden Monat erwarten“ hat am Handy „Speichern“ im scrollenden Inhalt statt im Fuß des Sheets, bei offener Tastatur liegt der Knopf außer Bild (so in der Skizze).
+24. Ohne Test: `isPageReady` wartet auf die erwarteten Einnahmen, `Errors = []` beim erneuten Speichern, Enter im Betrag speichert nur am PC.
+
 ## Zu prüfen
 - **Kann Geld betreffen:** Ein Target „Zurücklegen“ mit Fälligkeit rechnet BB nicht, wenn seine Periode einen Monat bis November 2026 ohne Ereignis enthält (`NotComputed`). „Targets anwenden“ lässt es dann still weg. Ob es solche Targets gibt, zeigt nur eine Abfrage in einer Sicherung der Produktion. Bei Treffern wird es eine eigene Bug-Task, sonst streichen.
 

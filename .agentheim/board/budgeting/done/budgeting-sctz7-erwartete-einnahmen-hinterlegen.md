@@ -116,3 +116,9 @@ Handänderungen in der README von budgeting (kein eindeutiger Anker für `replac
   NEU: Seit budgeting-sctz7 lassen sich erwartete Einnahmen hinterlegen, die YNAB nicht kennt. Später auch: Leihen zwischen
 - ALT: - **Customer of:** `banking-import` (künftig: Einlösen erwarteter Einnahmen beim Import).
   NEU: - **Lese-Naht zu `ledger` für erwartete Einnahmen** (budgeting-sctz7, ADR 0127): ob das Geld da ist, leitet das Budget aus den Buchungen des laufenden Monats ab (`Ledger.Persistence.loadEntriesBetween`, nur Konten im Budget). Der Abruf (`banking-import`) löst nichts ein.
+
+**Nach dem Review (2027-01-01)**
+- Was ohne Kategorie ist, zählt je Buchung (ADR 0127 Punkt 4), auch wenn eine andere schon eine Kategorie hat. Eine als mögliches Duplikat
+  wartende Buchung zählt nicht zur Summe. Das ersetzt die Regel im Abschnitt „What“.
+- Abweichungen von der Skizze: 8 px zwischen Bearbeiten und Entfernen am Handy, die Marke unter 412 px in einer eigenen Zeile.
+- Nach Auswahl und Stift steht der Fokus am Handy auf der Überschrift des Formulars, sie rollt ins Bild.

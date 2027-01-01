@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 17:11 -- Review-Lauf: budgeting-sctz7
+
+**Type:** Review / Review-Lauf
+**Bereich:** cf456070 (50 Dateien, 1520 neue Zeilen Produktivcode)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 19, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 6
+**Commits:** 63444f13 037ad62f 
+**Verworfen:** zweiter Typ für dieselbe Einnahme (ändert das Verhalten, Muster der Steckbriefe), Hinweis zum ersetzten Entwurf der Karte (ein Formularplatz ist gewollt), Satz „Keine weiteren Eingänge.“ ohne jeden Eingang (steht so in der Task)
+**Verifikation:** VERIFY: PASS (dotnet 8254, node 610), Sweeps 64/64
+
+---
+
 ## 2027-01-01 16:39 -- Task verified and completed: budgeting-sctz7 - "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
 
 **Type:** Work / Task completion
