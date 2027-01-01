@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 11:35 -- Task verified and completed: banking-import-k8j3r - "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot"
+
+**Type:** Work / Task completion
+**Task:** banking-import-k8j3r - "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot"
+**Summary:** Schickt die ING zu einem Depot kein Dokument, ist das ein Fehler und kein leeres Depot; der letzte Bestand bleibt stehen, das Urteil gilt für beide Banken an einer Stelle
+**Duration:** 14m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 9
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
 ## 2027-01-01 11:20 -- Batch started: [banking-import-k8j3r, banking-import-ckk0h]
 
 **Type:** Work / Batch start

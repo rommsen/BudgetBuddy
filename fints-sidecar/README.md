@@ -108,8 +108,9 @@ beim Dekodieren (es nimmt UTF-8, MT535 ist Latin-1) oder im Miniparser, gelten d
 Log steht nur der Typ der Ausnahme und die Zahl der Teile. Fehlt noch ein Teil, ist es `bank-dialog-failed`. Kennt die
 Bank die Depotnummer nicht, ist `depotFound` `false` und `parts` leer. Dasselbe gilt, wenn die Bank vor dem Dialogende
 ablehnt (9xxx), auch nachdem schon alle Teile da waren: `depotFound` `false` mit einer 9xxx in `order` (etwa 9210 auf
-HKWPD) oder bei `sync`/`init` in `dialog` ist eine Ablehnung, kein unbekanntes Depot. Verlangt die Bank zum Abruf
-selbst eine TAN, ist es `bank-dialog-failed`.
+HKWPD) oder bei `sync`/`init` in `dialog` ist eine Ablehnung, kein unbekanntes Depot. Schickt die Bank ohne Ablehnung kein
+einziges Dokument, ist `depotFound` `true` und `parts` leer; BB liest das bei beiden Banken als nicht geliefert, nie als
+leeres Depot. Verlangt die Bank zum Abruf selbst eine TAN, ist es `bank-dialog-failed`.
 
 ## Status und Fehler
 

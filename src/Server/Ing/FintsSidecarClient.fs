@@ -45,8 +45,8 @@ type SidecarError =
     | IngAccountNotFound
     /// Der Depotabruf fand das Depot nicht (`depotFound: false` ohne Ablehnung im Auftrag).
     | DepotNotFound
-    /// Nur Consors: das Depot ist bekannt, die Antwort trägt aber keinen MT535-Teil. BB hält das nie für ein leeres
-    /// Depot, sonst stünde es im Kassenbuch auf 0.
+    /// Das Depot ist bekannt, die Antwort trägt aber keinen MT535-Teil. BB hält das nie für ein leeres Depot, sonst
+    /// stünde es im Kassenbuch auf 0. Ein leeres Depot ist ein Dokument ohne Position.
     | HoldingsNotDelivered
     /// Der Dienst selbst war nicht erreichbar (Verbindung abgelehnt, Name unbekannt).
     | SidecarUnreachable
@@ -252,11 +252,13 @@ let private holdingsPayload : Decoder<bool * string list> =
 /// Urteil über eine Antwort von `POST /v1/holdings` (ADR 0117 Punkt 4): die MT535-Teile als Bytes aus Base64,
 /// unverändert und in Reihenfolge; `Mt535.readParts` liest sie als Latin-1. Eine 9xxx im Auftrag ist eine Ablehnung
 /// (`OrderRejected`), auch wenn `depotFound` dann `false` ist; nur ohne Ablehnung heißt `false`, dass die Bank das
-/// Depot unter diesen Zugangsdaten nicht kennt. Für die ING direkt, für Consors über `judgeConsorsHoldings`.
+/// Depot unter diesen Zugangsdaten nicht kennt. Ohne einen einzigen Teil ist der Bestand nicht geliefert
+/// (`HoldingsNotDelivered`). Für die ING direkt, für Consors über `judgeConsorsHoldings`.
 let judgeHoldings (status: int) (body: string) : Result<byte[] list, SidecarError> =
     match judgeAnswer status body holdingsPayload with
     | Error error -> Error error
     | Ok (false, _) -> Error DepotNotFound
+    | Ok (true, []) -> Error HoldingsNotDelivered
     | Ok (true, parts) ->
         try Ok (parts |> List.map Convert.FromBase64String)
         with :? FormatException -> Error (unreadable status)
@@ -304,13 +306,9 @@ let private consorsDepotsPayload : Decoder<Server.Validation.ListedDepot list> =
 let judgeConsorsDepots : int -> string -> Result<Server.Validation.ListedDepot list, ConsorsError> =
     judgeConsors (fun status body -> judgeAnswer status body consorsDepotsPayload)
 
-/// Urteil über den Depotbestand von Consors (`POST /v1/holdings`), hinter der TAN wie `judgeHoldings`. Eine Antwort ohne
-/// einen einzigen Teil ist anders als bei der ING kein leeres Depot (`HoldingsNotDelivered`).
+/// Urteil über den Depotbestand von Consors (`POST /v1/holdings`), hinter der TAN wie `judgeHoldings`.
 let judgeConsorsHoldings : int -> string -> Result<byte[] list, ConsorsError> =
-    judgeConsors (fun status body ->
-        match judgeHoldings status body with
-        | Ok [] -> Error HoldingsNotDelivered
-        | judged -> judged)
+    judgeConsors judgeHoldings
 
 /// Bereitschaft des Dienstes (`GET /health`), ohne Bankkontakt.
 type SidecarHealth =

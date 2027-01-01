@@ -7,7 +7,7 @@ date: 2026-12-31
 supersedes: []
 superseded_by: []
 amends: [0102, 0103, 0117]
-related_tasks: [banking-import-krjey, banking-import-x8aj9, banking-import-khyrs, banking-import-nqgt0]
+related_tasks: [banking-import-krjey, banking-import-x8aj9, banking-import-khyrs, banking-import-nqgt0, banking-import-k8j3r]
 related_adrs: [0071, 0102, 0103, 0114, 0117]
 related_research: [consors-depot-und-kursquellen-2026-12-18]
 ---
@@ -69,5 +69,5 @@ einer neuen. Wie lange das hält, ist nicht gemessen. Der Sidecar kennt heute nu
 - **Zu Punkt 4 und 5 (Review):** Sperre und „TAN nötig“ schließen sich aus. Verlangt die Bank eine TAN, fällt eine Sperre ohne 9942, lehnt sie die Anmeldung ab, fällt „TAN nötig“. Vorher
   standen beide, und der Satz zur Sperre („tippe auf Verbindung testen“) half nicht, weil der Test bei „TAN nötig“ nicht anruft.
 - **Zu Punkt 7 (Review):** Eine Antwort ohne ein einziges MT535-Dokument gilt bei Consors als nicht geliefert, nie als leeres Depot. BB setzte das Depot sonst auf 0 und buchte beim nächsten
-  Bewerten den ganzen Wert ab. Bei der ING ist sie heute noch ein leeres Depot. Roman hat am 2027-01-01 entschieden, dass dort dasselbe gilt, gebaut wird es mit
-  banking-import-k8j3r.
+  Bewerten den ganzen Wert ab. Bei der ING gilt seit banking-import-k8j3r dasselbe (Entscheidung Roman, 2027-01-01). Ein leeres Depot ist bei beiden Banken
+  ein Dokument ohne Position.

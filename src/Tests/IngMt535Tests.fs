@@ -120,9 +120,6 @@ let mt535ReaderTests =
             Expect.equal holdings.StatementTime (Some(PricedAt(DateTime(2026, 12, 18, 12, 0, 0)))) "Stichtag"
             Expect.equal holdings.Total (Some(euro 30.5m)) "Gesamtwert"
 
-        testCase "Ohne Teile ist der Bestand leer" <| fun () ->
-            Expect.equal (read []) { StatementTime = None; Positions = []; Total = None } "leer"
-
         testCase "Felder in einem Unterblock (SUBBAL) gehören nicht zur Position" <| fun () ->
             let position =
                 document (

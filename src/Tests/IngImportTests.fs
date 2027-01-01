@@ -917,6 +917,16 @@ let private holdingsWithOtherTotal () =
     let changed = Text.Encoding.Latin1.GetBytes(lastPart.Replace("HOLP//EUR1545,96", "HOLP//EUR1545,97"))
     ok.Replace(Convert.ToBase64String(List.last parts), Convert.ToBase64String changed)
 
+/// Das Depot ist bekannt, die ING schickt aber kein Dokument, nur einen Hinweis.
+let private holdingsWithoutDocument =
+    """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[{"code":"3955","text":"Hinweis."}],"depotFound":true,"parts":[]}"""
+
+/// Ein Dokument ohne eine Position (`FIN`).
+let private holdingsWithoutPosition =
+    let document = [ ""; ":16R:GENL"; ":28E:1/ONLY"; ":13A::STAT//535"; ":98C::STAT//20261218120000"; ":16S:GENL"; "-" ]
+    let part = Convert.ToBase64String(Text.Encoding.Latin1.GetBytes(String.concat "\r\n" document))
+    $"""{{"dialog":[],"order":[],"depotFound":true,"parts":["{part}"]}}"""
+
 [<Tests>]
 let depotFetchTests =
     // Das Kassenbuch-Schema je Fall vor „Depot einrichten“, in der Closure (infra-sdad8).
@@ -1075,6 +1085,43 @@ let depotFetchTests =
             match probe.Run Manual |> expectDepots with
             | [ IngDepotFailed (DepotNotStored (HoldingsUnreadable _)); IngDepotRecorded _ ] -> ()
             | other -> failtestf "erstes unlesbar, zweites abgelegt erwartet: %A" other
+
+        // Bug (banking-import-k8j3r): null Teile galten bei der ING als leeres Depot. BB hätte den Bankstand jedes Kontos
+        // auf 0 gesetzt und zum Monatswechsel den ganzen Depotwert abgebucht.
+        testCase "Schickt die ING zu einem Depot kein Dokument, ist das ein Fehler: der letzte Bestand bleibt stehen, das nächste Depot läuft" <| fun () ->
+            let calls = ref 0
+            let probe =
+                Probe([], fun _ _ ->
+                    HttpStatusCode.OK, (if Interlocked.Increment calls = 3 then holdingsWithoutDocument else contract "holdings-ok.json"))
+            let first = chooseDepots probe 2 |> List.head
+            let stored () =
+                (Ledger.Persistence.loadDepotSnapshots first.Id |> run |> List.exactlyOne).Observation,
+                Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind first.CatchAllAccountId
+            probe.Run Scheduled |> ignore
+            let before = stored ()
+            Expect.equal (fst before).Positions.Length 2 "der erste Lauf legt den Bestand ab"
+            let result = probe.Run Scheduled
+            match expectDepots result with
+            | [ IngDepotFailed (DepotServiceFailed HoldingsNotDelivered); IngDepotRecorded _ ] -> ()
+            | other -> failtestf "erstes nicht geliefert, zweites abgelegt erwartet: %A" other
+            Expect.equal
+                (ingBankOutcomeOf result)
+                (BankRan (emptyFetchCounts, Some "Depotbestand nicht abgerufen: Die ING hat keinen Bestand geliefert."))
+                "Satz im Ergebnis"
+            Expect.equal (stored ()) before "Bestand und Bankstand unverändert"
+            Expect.isNone (storedBlock probe) "keine Sperre"
+
+        testCase "Ein Dokument ohne Position ist ein leeres Depot: kein Papier, Bankstand 0" <| fun () ->
+            let calls = ref 0
+            let probe =
+                Probe([], fun _ _ ->
+                    HttpStatusCode.OK, (if Interlocked.Increment calls = 2 then holdingsWithoutPosition else contract "holdings-ok.json"))
+            let depot = chooseDepots probe 1 |> List.exactlyOne
+            probe.Run Scheduled |> ignore
+            Expect.equal (ingBankOutcomeOf (probe.Run Scheduled)) (BankRan (emptyFetchCounts, None)) "kein Problem"
+            Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.exactlyOne).Observation.Positions "keine Position"
+            let balance = Expect.wantSome (Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind depot.CatchAllAccountId) "Bankstand"
+            Expect.equal balance.Amount { Amount = 0m; Currency = "EUR" } "Bankstand 0"
 
         // banking-import-khyrs: ein Depot der Consorsbank nimmt nie einen Bestand der ING.
         testCase "Ein Depot der Consorsbank unter den gewählten Depots wird bei der ING nicht abgerufen" <| fun () ->

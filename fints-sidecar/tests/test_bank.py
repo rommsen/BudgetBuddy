@@ -466,7 +466,7 @@ class HoldingsTests(unittest.TestCase):
                 self.assertEqual(result.parts, ())
                 self.assertEqual([f.code for f in result.order], ["3040", "9210"])
 
-    def test_an_empty_depot_is_found_without_parts(self):
+    def test_an_answer_without_a_document_is_found_without_parts(self):
         result = fetch_holdings(wpd=(WPD_EMPTY,), positions=[])
         self.assertTrue(result.depot_found)
         self.assertEqual(result.parts, ())

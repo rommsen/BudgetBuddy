@@ -284,7 +284,8 @@ let private blocksOfPart (text: string) : Result<Block list, Mt535ReadError> =
     | Ok _ -> Error NotMt535
 
 /// Liest die Teile eines Abrufs (je HIWPD-Segment einer, über Aufsetzpunkte) als Latin-1 und fügt die Positionen in
-/// Reihenfolge zusammen. Ein Fehler in einem Teil ist ein Fehler des ganzen Abrufs. Ohne Teile ist der Bestand leer.
+/// Reihenfolge zusammen. Ein Fehler in einem Teil ist ein Fehler des ganzen Abrufs. Ohne Position ist der Bestand leer;
+/// einen Abruf ohne Teile weist vorher `FintsSidecarClient.judgeHoldings` ab.
 let readParts (parts: byte[] list) : Result<DepotHoldings, Mt535ReadError> =
     let latin1 = Encoding.Latin1
     match parts |> List.map (latin1.GetString >> blocksOfPart) |> collect with

@@ -53,6 +53,11 @@ let private otherRejection = HttpStatusCode.OK, contract "login-rejected-9xxx.js
 let private noDocument =
     HttpStatusCode.OK,
     """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[{"code":"3955","text":"Hinweis."}],"depotFound":true,"parts":[]}"""
+/// Ein Dokument ohne eine Position (`FIN`).
+let private noPosition =
+    let document = [ ""; ":16R:GENL"; ":28E:1/ONLY"; ":13A::STAT//535"; ":98C::STAT//20261218120000"; ":16S:GENL"; "-" ]
+    let part = Convert.ToBase64String(Text.Encoding.Latin1.GetBytes(String.concat "\r\n" document))
+    HttpStatusCode.OK, $"""{{"dialog":[],"order":[],"depotFound":true,"parts":["{part}"]}}"""
 let private noDocumentText = "Depotbestand nicht abgerufen: Die Consorsbank hat keinen Bestand geliefert."
 let private noAnswer = HttpStatusCode.BadGateway, contract "error-502-timeout.json"
 
@@ -948,4 +953,16 @@ let ledgerTests =
             probe.Run Manual |> ignore
             Expect.equal (valuations ()) 1 "eine Bewertung im Monat"
             Expect.equal (Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.length) 1 "ein Bestand je Tag"
+
+        testCase "Ein Dokument ohne Position ist ein leeres Depot: kein Papier, Bankstand 0" <| fun () ->
+            let answer = ref holdingsOk
+            let probe = Probe(fun _ -> answer.Value)
+            probe.RealLedger <- true
+            let depot = probe.ChooseDepot(depotNumber "4321")
+            probe.Run Scheduled |> ignore
+            answer.Value <- noPosition
+            Expect.equal (probe.Run Scheduled) (BankRan (emptyFetchCounts, None)) "kein Problem"
+            Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.exactlyOne).Observation.Positions "keine Position"
+            let balance = Expect.wantSome (Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind depot.CatchAllAccountId) "Bankstand"
+            Expect.equal balance.Amount { Amount = 0m; Currency = "EUR" } "Bankstand 0"
     ]

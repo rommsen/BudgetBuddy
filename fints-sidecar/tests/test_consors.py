@@ -69,7 +69,7 @@ class WithoutTanTests(ConsorsTestCase):
         self.assertIsNone(request.find_segment_first("HKTAN"))
         self.assertEqual([f.code for f in result.order], ["0010", "0020"])
 
-    def test_an_empty_depot_is_found_without_parts(self):
+    def test_an_answer_without_a_document_is_found_without_parts(self):
         result = self.holdings(Consors(holdings="0020"))
         self.assertTrue(result.depot_found)
         self.assertEqual(result.parts, ())
