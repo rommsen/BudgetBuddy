@@ -82,7 +82,7 @@ let stateTests =
             Expect.equal (stateOn (DateOnly(2027, 1, 20)) [] income) IncomeOpen "am Tag"
             Expect.equal (stateOn (DateOnly(2027, 1, 21)) [] income) IncomeMissed "danach"
 
-        testCase "Tag 31 gilt im Februar als letzter Tag des Monats" <| fun () ->
+        testCase "Mit Tag 31 ist sie am letzten Februartag noch offen" <| fun () ->
             let last = { income with LatestDay = 31 }
             Expect.equal (stateOn (DateOnly(2027, 2, 28)) [] last) IncomeOpen "am 28. Februar"
             Expect.equal (stateOn (DateOnly(2027, 3, 1)) [] last) IncomeOpen "im neuen Monat beginnt sie von vorn"
@@ -132,8 +132,31 @@ let stateTests =
                 "beide offen"
             Expect.equal
                 (state [ entry second; entry { first with Category = Some zuVerteilen } ])
-                (arrivedOn (DateTime(2027, 1, 12)))
-                "eine trägt schon eine Kategorie"
+                (IncomeArrived { Day = DateTime(2027, 1, 12); Uncategorized = Some (eur 100m) })
+                "nur die ohne Kategorie"
+            let split =
+                { second with
+                    Splits =
+                        [ { Target = ToCategory (zuVerteilen.CategoryId, zuVerteilen.CategoryName); Amount = eur 70m; Memo = None }
+                          { Target = Uncategorized; Amount = eur 30m; Memo = None } ] }
+            Expect.equal
+                (state [ entry split ])
+                (IncomeArrived { Day = DateTime(2027, 1, 14); Uncategorized = Some (eur 30m) })
+                "von einer Aufteilung die Zeile ohne Kategorie"
+
+        // Ihr Geld steht vielleicht schon unter der anderen Buchung da: gekommen ja, noch erwartet nein.
+        testCase "Eine Buchung, die als mögliches Duplikat wartet, zählt nicht zur Summe ohne Kategorie" <| fun () ->
+            let held : EntryHeldAsPossibleDuplicatePayload =
+                { Reason = "Gleicher Betrag"; MatchYnabTransactionId = ""; MatchEntryId = None
+                  Match = { Date = utc 2027 1 12; Amount = eur 500m; Payee = None; CategoryName = None } }
+            let waiting day = { entry { observed income.Payee (utc 2027 1 day) 500m with Category = None } with PossibleDuplicate = Some held; LinkedToYnab = false }
+            let state entries = stateOn (DateOnly(2027, 1, 15)) entries income
+            Expect.equal (state [ waiting 12 ]) (arrivedOn (DateTime(2027, 1, 12))) "allein"
+            let real = entry { observed income.Payee (utc 2027 1 12) 500m with Category = None }
+            Expect.equal
+                (state [ real; waiting 13 ])
+                (IncomeArrived { Day = DateTime(2027, 1, 12); Uncategorized = Some (eur 500m) })
+                "neben der echten: einmal"
 
         testCase "Der letzte Eingang kommt aus der jüngsten passenden Buchung, auch aus dem Vormonat" <| fun () ->
             let entries =
@@ -146,8 +169,8 @@ let stateTests =
 
         testCase "Die Liste ist nach Tag sortiert, dann nach Name" <| fun () ->
             let named name day = { income with Id = Guid.NewGuid(); Name = name; LatestDay = day; Payee = name }
-            let views = expectedIncomeViews (DateOnly(2027, 1, 1)) [] [ named "miete" 5; named "Untermiete" 3; named "Garage" 5 ]
-            Expect.equal (views |> List.map (fun v -> v.Income.Name)) [ "Untermiete"; "Garage"; "miete" ] "Folge"
+            let views = expectedIncomeViews (DateOnly(2027, 1, 1)) [] [ named "Miete" 5; named "Untermiete" 3; named "garage" 5 ]
+            Expect.equal (views |> List.map (fun v -> v.Income.Name)) [ "Untermiete"; "garage"; "Miete" ] "Folge"
     ]
 
 // ============================================
@@ -160,9 +183,9 @@ let candidateTests =
     testList "Erwartete Einnahmen: Eingänge zur Auswahl" [
         testCase "Jeder Payee steht einmal mit der jüngsten Buchung, jüngste zuerst" <| fun () ->
             let entries =
-                [ entry (observed "Familienkasse Süd" (utc 2026 12 12) 480m)
-                  entry (observed "FAMILIENKASSE SÜD" (utc 2027 1 12) 500m)
-                  entry (observed "Beispiel GmbH" (utc 2026 12 23) 2900m) ]
+                [ entry (observed "Beispiel GmbH" (utc 2026 12 23) 2900m)
+                  entry (observed "Familienkasse Süd" (utc 2026 12 12) 480m)
+                  entry (observed "FAMILIENKASSE SÜD" (utc 2027 1 12) 500m) ]
             Expect.equal
                 (incomeCandidates names [] entries)
                 [ { Payee = "FAMILIENKASSE SÜD"; Amount = eur 500m; Date = DateTime(2027, 1, 12); AccountName = "Girokonto" }
@@ -317,6 +340,7 @@ let ledgerTests =
             seed inside "Da sctz7" (utc 2067 1 12) nothing
             seed inside "Vormonat sctz7" (utc 2066 12 1) nothing
             seed inside "Zu alt sctz7" (utc 2066 11 30) nothing
+            seed inside "Folgemonat sctz7" (utc 2067 2 1) nothing
             let today = DateOnly(2067, 1, 15)
 
             Expect.equal
@@ -369,7 +393,8 @@ let ledgerTests =
                     | Error e -> failtest e
                 read, api.getBudgetHistory () |> run, conn.ExecuteScalar<int64> "SELECT COUNT(*) FROM events"
             let before = figures ()
-            let (shown, _, _) = before
+            let (shown, history, _) = before
+            Expect.isOk history "die Historie ist lesbar"
             Expect.isLessThan shown.ToBeBudgeted.Amount 0m "der Monat ist lesbar und im Minus"
 
             let id = Guid.NewGuid()
@@ -384,7 +409,14 @@ let ledgerTests =
                 [ { Income = { income with Id = id; Payee = payee }; State = IncomeMissed; LastArrival = None } ]
                 "gelesen, am 21. ausgeblieben"
             Expect.equal (api.getIncomeCandidates () |> run) (Ok []) "keine Eingänge im Juni 1960"
-            Expect.equal (figures ()) before "Monat, Historie und Ereignisse unverändert"
+            Expect.equal (figures ()) before "ausgeblieben: Monat, Historie und Ereignisse unverändert"
+            let openId = Guid.NewGuid()
+            Expect.equal
+                (api.saveExpectedIncome { draft with Target = NewExpectedIncome (openId, $"Garage {openId:N}"); LatestDay = 31 } |> run)
+                (Ok ())
+                "eine noch offene"
+            Expect.equal (figures ()) before "offen: auch dann unverändert"
+            Expect.equal (api.removeExpectedIncome openId |> run) (Ok ()) "wieder weg"
             Expect.equal (api.removeExpectedIncome id |> run) (Ok ()) "entfernt"
             Expect.isEmpty (listed ()) "weg"
     ]

@@ -2097,8 +2097,8 @@ type ExpectedIncome = {
 type ArrivedIncome = {
     /// Der Tag der ersten.
     Day: DateTime
-    /// Ihre Summe, solange keine eine Kategorie oder Aufteilung trägt: dann steht das Geld noch nicht in Zu verteilen
-    /// (ADR 0127 Punkt 4).
+    /// Was davon ohne Kategorie ist und deshalb noch nicht in Zu verteilen steht (ADR 0127 Punkt 4), auch eine Zeile einer
+    /// Aufteilung. Buchungen, die als mögliches Duplikat warten, zählen nicht mit.
     Uncategorized: Money option
 }
 

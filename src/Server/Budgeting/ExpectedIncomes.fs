@@ -9,11 +9,12 @@ open Shared.Domain
 open Shared.Budgeting
 open Server.Budgeting.Domain
 
+// Nur der Grund: die Karte setzt „… konnten nicht geladen werden“ davor.
 [<Literal>]
-let ExpectedIncomesUnreadableText = "Erwartete Einnahmen nicht lesbar"
+let ExpectedIncomesUnreadableText = "Datenbankfehler, der Grund steht im Server-Log."
 
 [<Literal>]
-let IncomeCandidatesUnreadableText = "Eingänge aus dem Kassenbuch nicht lesbar"
+let IncomeCandidatesUnreadableText = "Datenbankfehler, der Grund steht im Server-Log."
 
 [<Literal>]
 let ExpectedIncomeNotSavedText = "Einnahme nicht gespeichert, bitte noch einmal versuchen."

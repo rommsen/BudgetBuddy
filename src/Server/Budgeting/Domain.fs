@@ -1678,15 +1678,20 @@ let private expectedIncomeState (today: DateOnly) (matching: Ledger.Domain.Entry
         matching |> List.filter (fun e -> e.Date.Year = today.Year && e.Date.Month = today.Month)
     match thisMonth with
     | first :: _ ->
-        let categorized = thisMonth |> List.exists (fun e -> e.Category.IsSome || not e.Splits.IsEmpty)
+        // Das Geld einer Buchung, die auf „doppelt?“ wartet, steht vielleicht schon unter der anderen da. Im Zweifel bleibt
+        // ein Minus rot.
+        let uncategorized =
+            thisMonth
+            |> List.filter (Ledger.Domain.isAwaitingDuplicateDecision >> not)
+            |> List.choose Ledger.Domain.uncategorizedShare
         IncomeArrived
             { Day = first.Date.Date
               Uncategorized =
-                if categorized then None
-                else Some { first.Amount with Amount = thisMonth |> List.sumBy (fun e -> e.Amount.Amount) } }
-    | [] ->
-        let lastDay = min income.LatestDay (DateTime.DaysInMonth(today.Year, today.Month))
-        if today.Day <= lastDay then IncomeOpen else IncomeMissed
+                match uncategorized with
+                | [] -> None
+                | shares -> Some { first.Amount with Amount = shares |> List.sumBy (fun share -> share.Amount) } }
+    // Ein Tag nach dem Monatsende wird nie erreicht: am letzten Februartag ist Tag 31 noch offen.
+    | [] -> if today.Day <= income.LatestDay then IncomeOpen else IncomeMissed
 
 /// Die erwarteten Einnahmen nach Tag, dann Name, je mit ihrem Stand am Tag `today`. `entries` sind die Buchungen des
 /// laufenden und des vorigen Monats; der Vormonat zählt nur für `LastArrival`.
