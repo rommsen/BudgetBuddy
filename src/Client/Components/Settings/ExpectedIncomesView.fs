@@ -46,7 +46,7 @@ let private inputState (error: string option) =
     | None -> Input.Normal
 
 let private formView (form: Form) (dispatch: Msg -> unit) =
-    let saving = form.Save = Saving
+    let saving = isSaving form
     let fieldError field = errorAt (AtField field) form
     let describedBy fieldId (error: string option) = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
     let nameError, amountError, dayError = fieldError NameField, fieldError AmountField, fieldError DayField
@@ -55,7 +55,14 @@ let private formView (form: Form) (dispatch: Msg -> unit) =
         prop.className "space-y-4"
         prop.children [
             match form.Place with
-            | InCard -> Html.h3 [ prop.className Presets.blockTitle; prop.text formTitle ]
+            | InCard ->
+                // Fokusziel nach Auswahl und Stift (`FocusForm`), ohne Klick-Rahmen.
+                Html.h3 [
+                    prop.id formTitleId
+                    prop.tabIndex -1
+                    prop.className $"{Presets.blockTitle} scroll-mt-20 [&:focus:not(:focus-visible)]:outline-none"
+                    prop.text formTitle
+                ]
             | AtEntry _ -> ()
 
             Input.groupForWithHelp nameFieldId "Name" "So heißt sie in der Liste." nameError (
@@ -198,7 +205,8 @@ let private incomeRow (model: Model) (view: ExpectedIncomeView) (dispatch: Msg -
                         ]
                     ]
                     Html.div [
-                        prop.className "flex items-center justify-between gap-3 pt-0.5"
+                        // Unter 412 px rutscht die Marke in eine eigene Zeile, der Tag bleibt ganz.
+                        prop.className "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-0.5"
                         prop.children [
                             Html.span [
                                 yield! Truncate.props $"{FontSizes.xs} {Colors.textSecondary}" $"{latestDayText income.LatestDay} von {income.Payee}"
@@ -212,8 +220,9 @@ let private incomeRow (model: Model) (view: ExpectedIncomeView) (dispatch: Msg -
                     ]
                 ]
             ]
+            // Am Handy 8 px zwischen den Flächen (§7.15): Entfernen wirkt sofort.
             Html.div [
-                prop.className "flex shrink-0"
+                prop.className "flex shrink-0 gap-2 md:gap-0"
                 prop.children [
                     Button.rowIconAction
                         "settings-expected-edit"
@@ -248,6 +257,9 @@ let private incomeList (model: Model) (views: ExpectedIncomeView list) (dispatch
                 prop.ariaLabel "Erwartete Einnahmen"
                 prop.children [ for view in views do incomeRow model view dispatch ]
             ]
+        match model.StaleRead with
+        | Some reason -> ErrorDisplay.inlineAttention (staleReadText reason)
+        | None -> ()
         match model.RemoveFailure with
         | Some (Client.CallRefused reason) -> ErrorDisplay.inline' reason
         | Some (Client.CallBroken reason) -> ErrorDisplay.inlineAttention (removeUnclearText reason)

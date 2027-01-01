@@ -32,7 +32,8 @@ type ErrorPlace =
 
 type FormSave =
     | NotSaving
-    | Saving
+    /// Dieser Auftrag läuft. An ihm erkennt das Formular seine Antwort.
+    | Saving of ExpectedIncomeSave
     /// Die Antwort fehlt, mit Grund. Es kann gespeichert sein; das bleibt bis zum nächsten Speichern oder Abbrechen stehen.
     | SaveUnclear of string
 
@@ -52,6 +53,8 @@ type Form = {
 
 type Model = {
     Incomes: RemoteData<ExpectedIncomeView list>
+    /// Das letzte Neulesen scheiterte, die Liste davor steht noch da: der Grund.
+    StaleRead: string option
     /// Zählt die Lesevorgänge. Eine Antwort mit älterer Nummer wird verworfen.
     ReadVersion: int
     /// „Einnahme hinzufügen“ ist offen: die Eingänge zur Auswahl.
@@ -82,12 +85,11 @@ type Msg =
     | AmountTyped of string
     | DayChosen of int
     | SaveRequested
-    | Saved of Guid * Result<Reread, string list>
-    | SaveAnswerLost of Guid * reason: string
+    | Saved of ExpectedIncomeSave * Result<Reread, string list>
+    | SaveAnswerLost of ExpectedIncomeSave * reason: string
     | FormClosed
     | Remove of Guid
-    | Removed of Guid * Result<unit, string>
-    | RemoveAnswerLost of Guid * reason: string
+    | Removed of Guid * Result<unit, Client.CallFailure>
     | FlashEnded of Guid
 
 /// Was der Nutzer tut. Die Einstellungen nehmen dabei ihre eigene Rückmeldung weg (Regel R3).
@@ -110,11 +112,11 @@ let isUserAction (msg: Msg) : bool =
     | Saved _
     | SaveAnswerLost _
     | Removed _
-    | RemoveAnswerLost _
     | FlashEnded _ -> false
 
 let init: Model = {
     Incomes = NotAsked
+    StaleRead = None
     ReadVersion = 0
     Choice = None
     Form = None
@@ -153,6 +155,12 @@ let private storedForm (place: FormPlace) (view: ExpectedIncomeView) : Form =
       Errors = []
       Save = NotSaving }
 
+let isSaving (form: Form) : bool =
+    match form.Save with
+    | Saving _ -> true
+    | NotSaving
+    | SaveUnclear _ -> false
+
 let private incomesOf (model: Model) : ExpectedIncomeView list =
     match model.Incomes with
     | Success views -> views
@@ -184,13 +192,16 @@ let errorAt (place: ErrorPlace) (form: Form) : string option =
     | [] -> None
     | texts -> Some (String.concat " " texts)
 
+let amountMissingText = "Der Betrag fehlt."
+
 /// Der Auftrag aus dem Entwurf, oder alle Fehler, die schon der Client kennt. Die übrigen Regeln prüft der Server.
 let saveRequest (form: Form) : Result<ExpectedIncomeSave, (ErrorPlace * string) list> =
     let nameErrors = if String.IsNullOrWhiteSpace form.Name then [ AtField NameField, ExpectedIncomeNameMissingText ] else []
     let amount =
         match parseAmountInput form.AmountText with
         | Some amount when amount > 0m -> Ok amount
-        | None when not (String.IsNullOrWhiteSpace form.AmountText) -> Error amountUnreadableText
+        | None when String.IsNullOrWhiteSpace form.AmountText -> Error amountMissingText
+        | None -> Error amountUnreadableText
         | _ -> Error ExpectedIncomeAmountText
     match nameErrors, amount with
     | [], Ok amount ->
@@ -201,7 +212,19 @@ let saveRequest (form: Form) : Result<ExpectedIncomeSave, (ErrorPlace * string) 
 /// Ein Grund am Satzende, mit genau einem Punkt.
 let private sentenceEnd (reason: string) : string = reason.TrimEnd '.' + "."
 
+/// Die Liste mit der gespeicherten Einnahme, wenn BB sie nach dem Speichern nicht neu lesen konnte: sonst sähe sie aus wie
+/// nicht gespeichert, und „Jeden Monat erwarten“ legte sie noch einmal an. Den Stand einer neuen kennt erst das nächste Lesen.
+let private withSaved (save: ExpectedIncomeSave) (views: ExpectedIncomeView list) : ExpectedIncomeView list =
+    let apply (income: ExpectedIncome) = { income with Name = save.Name.Trim(); Amount = save.Amount; LatestDay = save.LatestDay }
+    let id = expectedIncomeIdOf save.Target
+    match save.Target with
+    | NewExpectedIncome (_, payee) when views |> List.forall (fun view -> view.Income.Id <> id) ->
+        let income = apply { Id = id; Name = ""; Amount = save.Amount; LatestDay = save.LatestDay; Payee = payee.Trim() }
+        views @ [ { Income = income; State = IncomeOpen; LastArrival = None } ]
+    | _ -> views |> List.map (fun view -> if view.Income.Id = id then { view with Income = apply view.Income } else view)
+
 let saveUnclearText (reason: string) : string = $"Ob die Einnahme gespeichert ist, ist unklar: {sentenceEnd reason}"
+let staleReadText (reason: string) : string = $"Die Liste ist vielleicht nicht aktuell, das Neuladen ist gescheitert: {sentenceEnd reason}"
 let removeUnclearText (reason: string) : string = $"Ob die Einnahme entfernt ist, ist unklar: {sentenceEnd reason}"
 
 /// Was die Karte unter ihrer Einleitung zeigt.
@@ -223,12 +246,17 @@ let followEntry (shown: Guid option) (model: Model) : Model =
     | Some { Place = AtEntry (entryId, _) } when shown <> Some entryId -> { model with Form = None }
     | _ -> model
 
-/// Was das Kassenbuch für die Zeile „Jeden Monat erwarten“ braucht.
-let expectedPayees (model: Model) : ExpectedPayees =
+/// Was das Kassenbuch für die Zeile „Jeden Monat erwarten“ braucht. `None`, solange die Liste nicht gelesen ist.
+let expectedPayees (model: Model) : ExpectedPayees option =
     let keyOf (view: ExpectedIncomeView) = payeeKey (Some view.Income.Payee)
-    let views = incomesOf model
-    { Keys = views |> List.choose keyOf |> Set.ofList
-      Flashing = views |> List.tryFind (fun view -> model.Flash = Some view.Income.Id) |> Option.bind keyOf }
+    match model.Incomes with
+    | Success views ->
+        Some
+            { Keys = views |> List.choose keyOf |> Set.ofList
+              Flashing = views |> List.tryFind (fun view -> model.Flash = Some view.Income.Id) |> Option.bind keyOf }
+    | NotAsked
+    | Loading
+    | Failure _ -> None
 
 // ============================================
 // Fokus (Styleguide §7.8 Punkt 6)
@@ -237,7 +265,10 @@ let expectedPayees (model: Model) : ExpectedPayees =
 /// Wohin der Fokus geht, wenn sein Element verschwindet.
 type Focus =
     | FocusAdd
-    | FocusFirstCandidate
+    /// Der erste Knopf der Auswahl: der erste Eingang, ohne Eingänge „Abbrechen“, nach einem Ladefehler „Erneut versuchen“.
+    | FocusChoice
+    /// Die Überschrift des Formulars in der Karte: sie rollt ins Bild, ohne am Handy die Tastatur zu öffnen.
+    | FocusForm
     | FocusEdit of Guid
     | FocusRemove of Guid
     /// Der Pfeil der Zeile im Detail der Buchung.
@@ -246,10 +277,13 @@ type Focus =
 /// Die Id um „Einnahme hinzufügen“.
 let addButtonSlotId = "erwartet-hinzufuegen"
 
+let formTitleId = "erwartet-formular"
+
 let focusSelector (focus: Focus) : string =
     match focus with
     | FocusAdd -> $"#{addButtonSlotId} button"
-    | FocusFirstCandidate -> "[data-testid='settings-expected-pick']"
+    | FocusChoice -> "[data-testid='settings-expected-choose'] button"
+    | FocusForm -> $"#{formTitleId}"
     | FocusEdit id -> $"[data-income='{id}'] [data-testid='settings-expected-edit']"
     | FocusRemove id -> $"[data-income='{id}'] [data-testid='settings-expected-remove']"
     | FocusEntryRow -> "[data-testid='detail-expected-arrow']"
@@ -328,7 +362,6 @@ let private reload (ports: ExpectedIncomesPorts) (model: Model) : Model * Cmd<Ms
 /// Speichern und danach die Liste lesen: das Formular schließt erst, wenn die neue Liste da ist. Ein gescheitertes Lesen
 /// ist kein gescheitertes Speichern.
 let private saveCmd (ports: ExpectedIncomesPorts) (save: ExpectedIncomeSave) : Cmd<Msg> =
-    let id = expectedIncomeIdOf save.Target
     let pending = ports.SaveIncome save
     let saveAndRead () =
         async {
@@ -340,7 +373,7 @@ let private saveCmd (ports: ExpectedIncomesPorts) (save: ExpectedIncomeSave) : C
                 | Choice1Of2 result -> return Ok result
                 | Choice2Of2 ex -> return Ok (readFailed ex)
         }
-    Cmd.OfAsync.either saveAndRead () (fun result -> Saved (id, result)) (fun ex -> SaveAnswerLost (id, Client.Retry.failureText ex))
+    Cmd.OfAsync.either saveAndRead () (fun result -> Saved (save, result)) (fun ex -> SaveAnswerLost (save, Client.Retry.failureText ex))
 
 let private loadCandidates (ports: ExpectedIncomesPorts) (model: Model) : Model * Cmd<Msg> =
     let pending = ports.LoadCandidates ()
@@ -353,13 +386,27 @@ let private focusCmd (ports: ExpectedIncomesPorts) (target: Focus) (from: Focus 
 /// Ändert den Entwurf und nimmt den Fehler am Feld weg. Während des Speicherns wirkt es nicht.
 let private edit (field: FormField) (change: Form -> Form) (model: Model) : Model =
     match model.Form with
-    | Some form when form.Save <> Saving ->
+    | Some form when not (isSaving form) ->
         { model with Form = Some { change form with Errors = form.Errors |> List.filter (fun (place, _) -> place <> AtField field) } }
     | _ -> model
 
-/// Das Formular, dessen Speichern diese Antwort meint. Ist es zu oder ein anderes, gilt die Antwort nur der Liste.
-let private savingForm (id: Guid) (model: Model) : Form option =
-    model.Form |> Option.filter (fun form -> form.Save = Saving && expectedIncomeIdOf form.Target = id)
+/// Das Formular, dessen Speichern diese Antwort meint. Ist es zu oder ein anderes, gilt die Antwort nur der Liste, und ein
+/// Misserfolg steht im Meldungsplatz (`failedElsewhere`).
+let private savingForm (save: ExpectedIncomeSave) (model: Model) : Form option =
+    model.Form |> Option.filter (fun form -> form.Save = Saving save)
+
+/// Die Meldung zu einem Speichern, das abgelehnt oder unklar ist, wenn sein Formular nicht mehr offen ist (die nächste Karte
+/// im Durchgehen, eine andere Buchung, eine andere Seite). `model` ist der Stand vor der Nachricht.
+let failedElsewhere (msg: Msg) (model: Model) : FailureLine option =
+    let line (save: ExpectedIncomeSave) (failure: Client.CallFailure) =
+        if (savingForm save model).IsSome then None
+        else
+            let name = save.Name.Trim()
+            Some (FailureLine.ofFailure $"„{name}“ nicht gespeichert" $"„{name}“ gespeichert ist" failure)
+    match msg with
+    | Saved (save, Error texts) -> line save (Client.CallRefused (String.concat " " texts))
+    | SaveAnswerLost (save, reason) -> line save (Client.CallBroken reason)
+    | _ -> None
 
 /// Zeigt die Fehler am Entwurf und steuert das erste betroffene Feld an.
 let private refuse (ports: ExpectedIncomesPorts) (form: Form) (errors: (ErrorPlace * string) list) (model: Model) : Model * Cmd<Msg> =
@@ -380,24 +427,32 @@ let updateWith (ports: ExpectedIncomesPorts) (msg: Msg) (model: Model) : Model *
         reload ports { model with Incomes = incomes }
 
     | Loaded (version, _) when version <> model.ReadVersion -> model, Cmd.none
-    | Loaded (_, Ok views) -> { model with Incomes = Success views }, Cmd.none
-    | Loaded (_, Error reason) -> { model with Incomes = Failure reason }, Cmd.none
+    | Loaded (_, Ok views) -> { model with Incomes = Success views; StaleRead = None }, Cmd.none
+    | Loaded (_, Error reason) ->
+        { model with
+            Incomes = RemoteData.lateFailure reason model.Incomes
+            StaleRead = (if RemoteData.isSuccess model.Incomes then Some reason else None) },
+        Cmd.none
 
     | AddRequested -> loadCandidates ports model
 
     | CandidatesLoaded _ when model.Choice.IsNone -> model, Cmd.none
-    | CandidatesLoaded (Ok candidates) -> { model with Choice = Some (Success candidates) }, focusCmd ports FocusFirstCandidate None
-    | CandidatesLoaded (Error reason) -> { model with Choice = Some (Failure reason) }, Cmd.none
+    | CandidatesLoaded result ->
+        let choice =
+            match result with
+            | Ok candidates -> Success candidates
+            | Error reason -> Failure reason
+        { model with Choice = Some choice }, focusCmd ports FocusChoice None
 
     | CandidateChosen candidate ->
         { model with Choice = None; Form = Some (newForm InCard (ports.NewId ()) candidate.Payee candidate.Amount candidate.Date) },
-        Cmd.none
+        focusCmd ports FocusForm None
 
     | ChoiceCancelled -> { model with Choice = None }, focusCmd ports FocusAdd None
 
     | EditRequested id ->
         match incomesOf model |> List.tryFind (fun view -> view.Income.Id = id) with
-        | Some view -> { model with Choice = None; Form = Some (storedForm InCard view) }, Cmd.none
+        | Some view -> { model with Choice = None; Form = Some (storedForm InCard view) }, focusCmd ports FocusForm None
         | None -> model, Cmd.none
 
     | EntryRequested entry -> { model with Form = Some (formForEntry model ports.NewId entry) }, Cmd.none
@@ -408,55 +463,53 @@ let updateWith (ports: ExpectedIncomesPorts) (msg: Msg) (model: Model) : Model *
 
     | SaveRequested ->
         match model.Form with
-        | Some form when form.Save <> Saving ->
+        | Some form when not (isSaving form) ->
             match saveRequest form with
-            | Ok save -> { model with Form = Some { form with Save = Saving; Errors = [] } }, saveCmd ports save
+            | Ok save -> { model with Form = Some { form with Save = Saving save; Errors = [] } }, saveCmd ports save
             | Error errors -> refuse ports form errors model
         | _ -> model, Cmd.none
 
-    | Saved (id, Ok reread) ->
-        let incomes =
-            match reread with
-            | Ok views -> Success views
-            | Error reason -> Failure reason
+    | Saved (save, Ok reread) ->
+        let id = expectedIncomeIdOf save.Target
+        let incomes, staleRead =
+            match reread, model.Incomes with
+            | Ok views, _ -> Success views, None
+            | Error reason, Success views -> Success (withSaved save views), Some reason
+            | Error reason, _ -> Failure reason, None
         // Die Liste ist neuer als jede noch laufende Antwort auf ein Lesen.
-        let listed = { model with Incomes = incomes; ReadVersion = model.ReadVersion + 1; Flash = Some id }
+        let listed = { model with Incomes = incomes; StaleRead = staleRead; ReadVersion = model.ReadVersion + 1; Flash = Some id }
         let flash = Client.Debounce.delayed flashDurationMs (FlashEnded id)
-        match savingForm id model with
+        match savingForm save model with
         | Some form -> { listed with Form = None }, Cmd.batch [ focusCmd ports (focusAfterForm form) None; flash ]
         | None -> listed, flash
 
     // Der Server kennt mehr als die gezeigte Liste (ein anderes Gerät hat den Payee hinterlegt oder die Einnahme
     // entfernt): neu lesen.
-    | Saved (id, Error texts) ->
+    | Saved (save, Error texts) ->
         let reloaded, reloadCmd = reload ports model
-        match savingForm id model with
+        match savingForm save model with
         | Some form ->
             let refused, reveal = refuse ports form (texts |> List.map (fun text -> errorPlace text, text)) reloaded
             refused, Cmd.batch [ reloadCmd; reveal ]
         | None -> reloaded, reloadCmd
 
-    | SaveAnswerLost (id, reason) ->
+    | SaveAnswerLost (save, reason) ->
         let form =
-            match savingForm id model with
+            match savingForm save model with
             | Some form -> Some { form with Save = SaveUnclear reason }
             | None -> model.Form
         reload ports { model with Form = form }
 
     | FormClosed ->
         match model.Form with
-        | Some form when form.Save <> Saving -> { model with Form = None }, focusCmd ports (focusAfterForm form) None
+        | Some form when not (isSaving form) -> { model with Form = None }, focusCmd ports (focusAfterForm form) None
         | _ -> model, Cmd.none
 
     | Remove _ when model.Removing.IsSome -> model, Cmd.none
     | Remove id ->
         let pending = ports.RemoveIncome id
         { model with Removing = Some id },
-        Cmd.OfAsync.either
-            (fun () -> pending)
-            ()
-            (fun result -> Removed (id, result))
-            (fun ex -> RemoveAnswerLost (id, Client.Retry.failureText ex))
+        Client.Retry.sending (fun () -> pending) () (fun result -> Removed (id, result))
 
     | Removed (id, Ok ()) ->
         let views = incomesOf model
@@ -464,11 +517,15 @@ let updateWith (ports: ExpectedIncomesPorts) (msg: Msg) (model: Model) : Model *
             match model.Incomes with
             | Success _ -> Success (views |> List.filter (fun view -> view.Income.Id <> id))
             | other -> other
+        // Zu einer entfernten gibt es nichts mehr zu bearbeiten (wie bei „Personen“).
+        let form = model.Form |> Option.filter (fun form -> expectedIncomeIdOf form.Target <> id || isSaving form)
         // Auch ein laufendes Lesen kann den Stand von davor bringen.
-        { model with Removing = None; Incomes = incomes; ReadVersion = model.ReadVersion + 1 },
+        { model with Removing = None; Incomes = incomes; Form = form; ReadVersion = model.ReadVersion + 1 },
         focusCmd ports (focusAfterRemove views id) (Some (FocusRemove id))
-    | Removed (_, Error reason) -> { model with Removing = None; RemoveFailure = Some (Client.CallRefused reason) }, Cmd.none
-    | RemoveAnswerLost (_, reason) ->
-        reload ports { model with Removing = None; RemoveFailure = Some (Client.CallBroken reason) }
+    | Removed (_, Error failure) ->
+        let failed = { model with Removing = None; RemoveFailure = Some failure }
+        match failure with
+        | Client.CallRefused _ -> failed, Cmd.none
+        | Client.CallBroken _ -> reload ports failed
 
     | FlashEnded id -> (if model.Flash = Some id then { model with Flash = None } else model), Cmd.none

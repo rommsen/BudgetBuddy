@@ -729,13 +729,15 @@ let syncNavAccounts
 
 /// Steht die Seite auf Einstellungen, liest die Karte Comdirect den Bankstatus neu: ein Abruf aus dem Sheet kann eine TAN
 /// gestartet, bestätigt oder per „Abbrechen“ verworfen haben (banking-import-fw53m). Die Karten ING und Consors lesen ihre
-/// Sicht still nach: der Abruf kann eine Sperre oder „TAN nötig“ gesetzt haben (banking-import-nqgt0). Auf anderen Seiten
-/// nichts.
+/// Sicht still nach: der Abruf kann eine Sperre oder „TAN nötig“ gesetzt haben (banking-import-nqgt0). Auch die erwarteten
+/// Einnahmen: der Abruf kann das Geld gebracht haben, und am nächsten Tag kann ihr Tag vorbei sein (budgeting-sctz7). Auf
+/// anderen Seiten nichts.
 let private settingsBankCardsCmd (model: Model) : Cmd<Msg> =
     if model.CurrentPage = Settings then
         Cmd.batch [
             Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
             Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.RereadBankViews)
+            Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.ExpectedIncomesMsg Components.Settings.ExpectedIncomes.Load))
         ]
     else Cmd.none
 
@@ -942,7 +944,11 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                 Budget = budget
                 // Eine getippte, nicht gesendete TAN ist beim nächsten Besuch alt. Der Wechsel in die Consorsbank-App ist kein
                 // Seitenwechsel.
-                Settings = (if model.CurrentPage = Settings then { model.Settings with ConsorsTanInput = "" } else model.Settings)
+                Settings =
+                    { model.Settings with
+                        ConsorsTanInput = (if model.CurrentPage = Settings then "" else model.Settings.ConsorsTanInput)
+                        // Ein Seitenwechsel schließt das Formular an einer Buchung, wie das der Regel darunter.
+                        ExpectedIncomes = Components.Settings.ExpectedIncomes.followEntry None model.Settings.ExpectedIncomes }
                 CurrentPage = page
                 SettingsReturn = settingsReturn model.CurrentPage page model.SettingsReturn
                 // Ein Seitenwechsel schließt das Regel-Formular aus einer Buchung (ledger-hg5m5).
@@ -1151,7 +1157,16 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
             elif Components.Settings.State.changesLedgerAccounts settingsMsg then
                 Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.SidebarNeedsAccounts)
             else Cmd.none
-        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; syncCategoriesCmd; bankCallCmd ]
+
+        // Ein Speichern scheiterte, dessen Formular nicht mehr offen ist (budgeting-sctz7).
+        let incomeFailureCmd =
+            match settingsMsg with
+            | Components.Settings.Types.ExpectedIncomesMsg msg ->
+                match Components.Settings.ExpectedIncomes.failedElsewhere msg model.Settings.ExpectedIncomes with
+                | Some line -> Cmd.ofMsg (ShowFeedback (FeedbackSlot.ofNote (Guid.NewGuid()) (FailureLine.note line)))
+                | None -> Cmd.none
+            | _ -> Cmd.none
+        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; syncCategoriesCmd; bankCallCmd; incomeFailureCmd ]
 
     // ============================================
     // Sheet „Abrufen“ (banking-import-d0fey)
@@ -1373,13 +1388,20 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                         Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.CountsNeeded)
                 ]
 
+        // Ein Formular aus einer Buchung schließt, wenn das Kassenbuch sie nicht mehr zeigt (ledger-hg5m5, budgeting-sctz7),
+        // und wenn an ihr das andere aufgeht: beide teilen sich einen Platz.
+        let shownEntry = detailId ledgerModel'
+        let ruleEntry, incomeEntry =
+            match externalMsg with
+            | Components.Ledger.Types.OpenRuleForEntry _ -> shownEntry, None
+            | Components.Ledger.Types.OpenExpectedIncomeForEntry _ -> None, shownEntry
+            | _ -> shownEntry, shownEntry
         { model with
             Ledger = ledgerModel'
-            // Ein Formular aus einer Buchung schließt, wenn das Kassenbuch sie nicht mehr zeigt (ledger-hg5m5, budgeting-sctz7).
-            Rules = Components.Rules.State.followEntry (detailId ledgerModel') model.Rules
+            Rules = Components.Rules.State.followEntry ruleEntry model.Rules
             Settings =
                 { model.Settings with
-                    ExpectedIncomes = Components.Settings.ExpectedIncomes.followEntry (detailId ledgerModel') model.Settings.ExpectedIncomes }
+                    ExpectedIncomes = Components.Settings.ExpectedIncomes.followEntry incomeEntry model.Settings.ExpectedIncomes }
             Overview = syncNavAccounts model.Ledger ledgerMsg model.Overview },
         Cmd.batch [ Cmd.map LedgerMsg ledgerCmd; externalCmd; routeCmd; lateCmd ]
 

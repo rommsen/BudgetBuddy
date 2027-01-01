@@ -2,7 +2,7 @@
 //
 // budgeting-sctz7: erwartete Einnahmen hinterlegen. Hier steht nur, was der Browser allein zeigt: der Happy Path am Handy aus
 // einer Buchung, der Wechsel zwischen Name und Betrag ohne Verlust des Fokus (die Tastatur bleibt offen) und wohin der Fokus
-// in der Karte der Einstellungen geht, wenn sein Element verschwindet. Vorbelegung, Fehler, Stand und Sperren prüfen die
+// in der Karte der Einstellungen geht, wenn sein Element verschwindet, am Handy samt Lage des Formulars im Bild. Vorbelegung, Fehler, Stand und Sperren prüfen die
 // .NET-Tests (`src/Tests/ExpectedIncomeTests.fs`, `src/Tests/SettingsExpectedIncomesTests.fs`), das Layout der Sweep
 // (Zustände `einstellungen`, `einstellungen-fehler`, `kassenbuch-detail`).
 //
@@ -156,5 +156,26 @@ test("[fokus] In der Karte „Erwartete Einnahmen“ geht der Fokus nach Auswahl
     await focused(button("Kindergeld entfernen"), "nächste Zeile");
     await button("Kindergeld entfernen").click();
     await focused(button("Einnahme hinzufügen"), "ohne Zeilen");
+  });
+
+  // Am Handy ersetzt das kurze Formular eine lange Auswahl: ohne Fokus auf der Überschrift stand es über dem Bild.
+  const many = Array.from({ length: 14 }, (_, i) => ({ ...INCOME_CANDIDATES[0], Payee: `Beispiel ${i + 1}` }));
+  const longChoice = async (page) => {
+    await stateNamed("einstellungen").mock(page);
+    await mockExpectedIncomes(page, { candidates: many });
+  };
+  await withPage({ ...HANDY, viewport: { width: 412, height: 780 }, reducedMotion: "reduce" }, longChoice, async (page) => {
+    await page.goto(`http://127.0.0.1:${port}/#/settings`, { waitUntil: "load" });
+    const card = page.getByTestId("settings-expected-card");
+    await card.getByRole("button", { name: "Einnahme hinzufügen", exact: true }).tap();
+    await card.getByText("Beispiel 14", { exact: true }).tap();
+    const title = card.getByRole("heading", { name: "Jeden Monat erwarten" });
+    await title.and(page.locator(":focus")).waitFor({ timeout: 5000 });
+    // Die Seite rollt weich, das sieht `settle` nicht: warten, bis die Überschrift im Bild steht.
+    const inView = (el) => { const { top, bottom } = el.getBoundingClientRect(); return top >= 0 && bottom <= innerHeight; };
+    const heading = await title.elementHandle();
+    await page.waitForFunction(inView, heading, { timeout: 5000 }).catch(async () => {
+      assert.fail(`Überschrift des Formulars bei ${Math.round(await title.evaluate((el) => el.getBoundingClientRect().top))} px statt im Bild`);
+    });
   });
 });

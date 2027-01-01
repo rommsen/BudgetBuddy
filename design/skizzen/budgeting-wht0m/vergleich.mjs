@@ -72,7 +72,13 @@ export default {
     await row.click();
     await page.getByTestId("settings-expected-form").filter({ visible: true }).first().waitFor();
   }),
-  einstellungen: card(EXPECTED_INCOMES, (c) => c.getByTestId("settings-expected-row").nth(2).waitFor()),
+  einstellungen: {
+    ...card(EXPECTED_INCOMES, (c) => c.getByTestId("settings-expected-row").nth(2).waitFor()),
+    // Abweichung aus dem Review: unter 412 px steht die Marke in einer eigenen Zeile, sonst wäre der Tag abgeschnitten.
+    ausnahmen: Object.fromEntries(
+      ["settings-expected-row", "settings-expected-card"].map((id) => [id, { hoehe: "Marke unter 412 px in eigener Zeile" }]),
+    ),
+  },
   "einstellungen-leer": card([], (c) => c.getByTestId("settings-expected-empty").waitFor()),
   "einstellungen-auswahl": card([], async (c) => {
     await c.getByRole("button", { name: "Einnahme hinzufügen" }).click();

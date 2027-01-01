@@ -413,7 +413,7 @@ let init () : Model * Cmd<Msg> =
         CategorySuggestions = []
         CategoryRows = Map.empty
         Users = noQuestionUsers
-        ExpectedPayees = noExpectedPayees
+        ExpectedPayees = None
         QuestionRows = Map.empty
         AskMenu = None
         QuestionCounts = Map.empty
@@ -2015,17 +2015,18 @@ let expectedAlreadyLabel = "Wird jeden Monat erwartet"
 
 /// Die Zeile zur erwarteten Einnahme im Detail (budgeting-sctz7, ADR 0127 Punkt 5): an einem Eingang mit Payee auf einem
 /// Konto im Budget, nicht an einem Übertrag und nicht an einer Buchung, die nicht mehr zählt. Ist der Payee schon
-/// hinterlegt, heißt sie anders und öffnet das Bearbeiten. Rein.
+/// hinterlegt, heißt sie anders und öffnet das Bearbeiten. Solange die hinterlegten nicht gelesen sind, fehlt die Zeile:
+/// sie böte sonst an, was es schon gibt. Rein.
 let expectedRowFor (model: Model) (entry: LedgerEntryView) : ExpectedRow option =
-    match payeeKey entry.Payee with
-    | Some key when
+    match model.ExpectedPayees, payeeKey entry.Payee with
+    | Some payees, Some key when
         entry.Amount.Amount > 0m
         && not entry.IsTransfer
         && entry.Removal.IsNone
         && not (entryOutsideBudget (accountOnBudget model.Accounts) entry) ->
         Some
-            { Label = (if model.ExpectedPayees.Keys.Contains key then expectedAlreadyLabel else expectFromEntryLabel)
-              Flashing = (model.ExpectedPayees.Flashing = Some key) }
+            { Label = (if payees.Keys.Contains key then expectedAlreadyLabel else expectFromEntryLabel)
+              Flashing = (payees.Flashing = Some key) }
     | _ -> None
 
 /// Die Konten, auf denen das Formular erfasst: die gespiegelten der Sicht „Übertragsziele“, dahinter alle offenen

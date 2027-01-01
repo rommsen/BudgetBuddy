@@ -82,7 +82,14 @@ let private formOf (model: Model) : Form =
     | Some form -> form
     | None -> failtest "ein offenes Formular erwartet"
 
+/// Der laufende Auftrag des Formulars: mit ihm kommt die Antwort.
+let private sent (model: Model) : ExpectedIncomeSave =
+    match (formOf model).Save with
+    | Saving save -> save
+    | other -> failtest $"ein laufendes Speichern erwartet: {other}"
 
+let private editChild : ExpectedIncomeSave =
+    { Target = StoredExpectedIncome child.Income.Id; Name = "Kindergeld"; Amount = eur 500m; LatestDay = 20 }
 
 [<Tests>]
 let tests =
@@ -114,6 +121,7 @@ let tests =
                 Expect.equal form.Target (StoredExpectedIncome child.Income.Id) "die hinterlegte"
                 Expect.equal (form.Name, form.AmountText, form.LatestDay) ("Kindergeld", "500,00", 20) "ihre Werte"
                 Expect.equal form.Payee "FAMILIENKASSE SÜD" "ihr Payee"
+                Expect.equal form.LastArrival child.LastArrival "für „Zuletzt am 12.“"
 
             testCase "aus der Auswahl und beim Bearbeiten steht das Formular in der Karte" <| fun () ->
                 let ports = portsWith (newCalls ()) views
@@ -150,10 +158,10 @@ let tests =
                 Expect.isNone (errorAt (AtField NameField) (formOf fixed')) "Tippen nimmt den Fehler am Feld weg"
                 Expect.equal (errorAt (AtField AmountField) (formOf fixed')) (Some amountUnreadableText) "der andere bleibt"
 
-            testCase "leer und 0 sind kein Betrag" <| fun () ->
-                for text in [ ""; " "; "0"; "0,00" ] do
+            testCase "leer heißt „fehlt“, 0 ist kein Betrag" <| fun () ->
+                for text, reason in [ "", amountMissingText; " ", amountMissingText; "0", ExpectedIncomeAmountText; "0,00", ExpectedIncomeAmountText ] do
                     let form = { formOf (step (portsWith (newCalls ()) views) loaded (EditRequested child.Income.Id)) with AmountText = text }
-                    Expect.equal (saveRequest form) (Error [ AtField AmountField, ExpectedIncomeAmountText ]) $"„{text}“"
+                    Expect.equal (saveRequest form) (Error [ AtField AmountField, reason ]) $"„{text}“"
 
             testCase "gesendet werden die Werte des Entwurfs" <| fun () ->
                 let calls = newCalls ()
@@ -170,7 +178,7 @@ let tests =
                 let ports = portsWith calls views
                 let saving = steps ports loaded [ EntryRequested booking; AmountTyped "1"; SaveRequested ]
                 let refused =
-                    step ports saving (Saved (newId, Error [ ExpectedIncomeDayText; ExpectedIncomePayeeTakenText; "Nutzer unbekannt" ]))
+                    step ports saving (Saved (sent saving, Error [ ExpectedIncomeDayText; ExpectedIncomePayeeTakenText; "Nutzer unbekannt" ]))
                 let form = formOf refused
                 Expect.equal (form.AmountText, form.Save) ("1", NotSaving) "der Entwurf bleibt"
                 Expect.equal (errorAt (AtField DayField) form) (Some ExpectedIncomeDayText) "Tag"
@@ -195,7 +203,7 @@ let tests =
                 let calls = newCalls ()
                 let ports = portsWith calls views
                 let saving = steps ports loaded [ EntryRequested booking; NameTyped "Kindergeld"; SaveRequested ]
-                let lost = step ports saving (SaveAnswerLost (newId, "keine Verbindung zum Server"))
+                let lost = step ports saving (SaveAnswerLost (sent saving, "keine Verbindung zum Server"))
                 Expect.equal (formOf lost).Save (SaveUnclear "keine Verbindung zum Server") "unklar"
                 Expect.equal (formOf lost).Name "Kindergeld" "der Entwurf bleibt"
                 Expect.equal calls.Loads 1 "neu gelesen"
@@ -217,15 +225,15 @@ let tests =
                     let calls = newCalls ()
                     let ports = portsWith calls after
                     let saving = steps ports loaded (opened @ [ SaveRequested ])
-                    let saved = step ports saving (Saved (id, Ok (Ok after)))
+                    let saved = step ports saving (Saved (sent saving, Ok (Ok after)))
                     Expect.isNone saved.Form $"{label}: zu"
                     Expect.equal saved.Incomes (Success after) $"{label}: neue Liste"
                     Expect.equal saved.Flash (Some id) $"{label}: leuchtet"
-                    Expect.equal calls.Focused [ focus, None ] $"{label}: Fokus"
+                    Expect.equal (List.tryLast calls.Focused) (Some (focus, None)) $"{label}: Fokus"
                     Expect.isNone (step ports saved (FlashEnded id)).Flash $"{label}: Leuchten vorbei"
 
             testCase "das Leuchten endet nach seiner Zeit" <| fun () ->
-                let _, cmd = updateWith (portsWith (newCalls ()) views) (Saved (child.Income.Id, Ok (Ok views))) loaded
+                let _, cmd = updateWith (portsWith (newCalls ()) views) (Saved (editChild, Ok (Ok views))) loaded
                 Tests.CmdTiming.expectAfter flashDurationMs (FlashEnded child.Income.Id) cmd
 
             testCase "Speichern liest die Liste danach neu, ein gescheitertes Lesen ist kein gescheitertes Speichern" <| fun () ->
@@ -234,9 +242,9 @@ let tests =
                     let opened = step ports loaded (EditRequested child.Income.Id)
                     let _, cmd = updateWith ports SaveRequested opened
                     fst (Tests.CmdTiming.firstDispatchedAfter 3000 cmd)
-                Expect.equal (answer (fun () -> async { return Ok [ rent ] })) (Saved (child.Income.Id, Ok (Ok [ rent ]))) "neue Liste"
+                Expect.equal (answer (fun () -> async { return Ok [ rent ] })) (Saved (editChild, Ok (Ok [ rent ]))) "neue Liste"
                 match answer (fun () -> async { return failwith "weg" }) with
-                | Saved (id, Ok (Error _)) -> Expect.equal id child.Income.Id "gespeichert, aber nicht gelesen"
+                | Saved (save, Ok (Error _)) -> Expect.equal save editChild "gespeichert, aber nicht gelesen"
                 | other -> failtest $"gespeichert erwartet: {other}"
 
             testCase "eine Antwort zu einem geschlossenen Formular ändert ein neues nicht" <| fun () ->
@@ -244,12 +252,61 @@ let tests =
                 let saving = steps ports loaded [ EntryRequested booking; SaveRequested ]
                 // Das Kassenbuch zeigt eine andere Buchung, dann öffnet sich das Bearbeiten einer anderen Einnahme.
                 let other = step ports (followEntry None saving) (EditRequested garage.Income.Id)
-                for msg in [ Saved (newId, Ok (Ok views)); Saved (newId, Error [ ExpectedIncomeDayText ]); SaveAnswerLost (newId, "weg") ] do
+                let save = sent saving
+                for msg in [ Saved (save, Ok (Ok views)); Saved (save, Error [ ExpectedIncomeDayText ]); SaveAnswerLost (save, "weg") ] do
                     Expect.equal (step ports other msg).Form other.Form $"{msg}"
+
+            testCase "die Antwort auf ein früheres Speichern schließt ein zweites derselben Einnahme nicht" <| fun () ->
+                let ports = portsWith (newCalls ()) views
+                let first = steps ports loaded [ EditRequested child.Income.Id; AmountTyped "510"; SaveRequested ]
+                let second = steps ports { first with Form = None } [ EditRequested child.Income.Id; AmountTyped "520"; SaveRequested ]
+                Expect.equal (step ports second (Saved (sent first, Ok (Ok views)))).Form second.Form "läuft weiter"
+
+            // Die nächste Karte im Durchgehen oder ein Seitenwechsel schließt das Formular, während es speichert.
+            testCase "scheitert ein Speichern, dessen Formular zu ist, sagt es der Meldungsplatz, sonst das Formular" <| fun () ->
+                let ports = portsWith (newCalls ()) views
+                let saving = steps ports loaded [ EntryRequested booking; NameTyped "Kindergeld"; SaveRequested ]
+                let save, closed = sent saving, followEntry None saving
+                let refused, lost = Saved (save, Error [ ExpectedIncomePayeeTakenText ]), SaveAnswerLost (save, "keine Verbindung zum Server")
+                Expect.equal
+                    (failedElsewhere refused closed)
+                    (Some { Tone = FeedbackError; Title = "„Kindergeld“ nicht gespeichert"; Reason = ExpectedIncomePayeeTakenText })
+                    "abgelehnt"
+                Expect.equal
+                    (failedElsewhere lost closed)
+                    (Some { Tone = FeedbackWarning; Title = "Ob „Kindergeld“ gespeichert ist, ist unklar"; Reason = "keine Verbindung zum Server." })
+                    "unklar"
+                for msg in [ refused; lost ] do
+                    Expect.isNone (failedElsewhere msg saving) "das offene Formular zeigt es selbst"
+                Expect.isNone (failedElsewhere (Saved (save, Ok (Ok views))) closed) "gelungen: keine Meldung"
+
+            testCase "eine ältere Antwort auf ein Lesen überschreibt die Liste nach dem Speichern nicht" <| fun () ->
+                let after = views @ [ viewOf 99 "Familiengeld" 28 ]
+                let ports = portsWith (newCalls ()) after
+                let reading = step ports loaded Load
+                let saving = steps ports reading [ EntryRequested booking; SaveRequested ]
+                let saved = step ports saving (Saved (sent saving, Ok (Ok after)))
+                Expect.equal (step ports saved (Loaded (reading.ReadVersion, Ok views))).Incomes (Success after) "bleibt neu"
+
+            // Sonst hieße die Zeile an der Buchung weiter „Jeden Monat erwarten“, und ein zweites Anlegen würde abgelehnt.
+            testCase "gespeichert, aber nicht neu gelesen: die Einnahme steht trotzdem in der Liste, mit Hinweis" <| fun () ->
+                let ports = portsWith (newCalls ()) views
+                let saving = steps ports loaded [ EntryRequested booking; NameTyped " Kindergeld "; DayChosen 20; SaveRequested ]
+                let saved = step ports saving (Saved (sent saving, Ok (Error "weg")))
+                let income = { Id = newId; Name = "Kindergeld"; Amount = eur 487.5m; LatestDay = 20; Payee = "Familienkasse Süd" }
+                Expect.equal saved.Incomes (Success (views @ [ { Income = income; State = IncomeOpen; LastArrival = None } ])) "neu"
+                Expect.equal saved.StaleRead (Some "weg") "Hinweis"
+                Expect.isTrue ((expectedPayees saved).Value.Keys.Contains "familienkasse süd") "das Kassenbuch kennt den Payee"
+                let editing = steps ports loaded [ EditRequested child.Income.Id; AmountTyped "510"; SaveRequested ]
+                let changed = step ports editing (Saved (sent editing, Ok (Error "weg")))
+                Expect.equal
+                    changed.Incomes
+                    (Success [ rent; { child with Income = { child.Income with Amount = eur 510m } }; garage ])
+                    "geändert"
 
             // Doktrin Punkt 20: während des Speicherns wirken weder Tippen noch Abbrechen noch ein zweites Speichern.
             testCase "in jeder Reihenfolge läuft höchstens ein Speichern, und der Entwurf steht währenddessen still" <| fun () ->
-                let msgs = [ SaveRequested; SaveRequested; FormClosed; NameTyped "Anders"; Saved (child.Income.Id, Error [ "Nein" ]) ]
+                let msgs = [ SaveRequested; SaveRequested; FormClosed; NameTyped "Anders"; Saved (editChild, Error [ "Nein" ]) ]
                 let rec permutations =
                     function
                     | [] -> [ [] ]
@@ -268,10 +325,10 @@ let tests =
                         | SaveRequested when opened && not saving -> saving <- true; sent <- sent + 1
                         | FormClosed when not saving -> opened <- false
                         | NameTyped typed when opened && not saving -> name <- typed
-                        | Saved _ -> saving <- false
+                        | Saved _ when name = "Kindergeld" -> saving <- false
                         | _ -> ()
                         model <- step ports model msg
-                        Expect.equal (model.Form |> Option.map (fun f -> f.Name, f.Save = Saving)) (if opened then Some (name, saving) else None) $"{order} nach {msg}"
+                        Expect.equal (model.Form |> Option.map (fun f -> f.Name, isSaving f)) (if opened then Some (name, saving) else None) $"{order} nach {msg}"
                         Expect.equal calls.Saves.Length sent $"{order}: Aufrufe nach {msg}"
         ]
 
@@ -286,12 +343,21 @@ let tests =
                 Expect.equal (cardContent shown) (CandidateChoice (Success [ candidate ])) "zur Wahl"
                 let back = step ports shown ChoiceCancelled
                 Expect.equal (cardContent back) IncomeList "Liste"
-                Expect.equal calls.Focused [ FocusFirstCandidate, None; FocusAdd, None ] "Fokus"
+                Expect.equal calls.Focused [ FocusChoice, None; FocusAdd, None ] "Fokus"
                 Expect.equal (cardContent (step ports back (CandidatesLoaded (Ok [ candidate ])))) IncomeList "eine späte Antwort öffnet nichts"
 
             testCase "ein Ladefehler steht in der Auswahl" <| fun () ->
-                let failed = steps (portsWith (newCalls ()) views) loaded [ AddRequested; CandidatesLoaded (Error "weg") ]
+                let calls = newCalls ()
+                let failed = steps (portsWith calls views) loaded [ AddRequested; CandidatesLoaded (Error "weg") ]
                 Expect.equal (cardContent failed) (CandidateChoice (Failure "weg")) "mit Grund"
+                Expect.equal calls.Focused [ FocusChoice, None ] "Fokus auf „Erneut versuchen“"
+
+            // Das Formular ersetzt eine lange Liste: am Handy stand es sonst über dem Bild.
+            testCase "nach der Auswahl und beim Bearbeiten geht der Fokus auf die Überschrift des Formulars" <| fun () ->
+                for msg in [ CandidateChosen candidate; EditRequested child.Income.Id ] do
+                    let calls = newCalls ()
+                    step (portsWith calls views) loaded msg |> ignore
+                    Expect.equal calls.Focused [ FocusForm, None ] $"{msg}"
         ]
 
         testList "Entfernen" [
@@ -304,6 +370,12 @@ let tests =
                 Expect.equal removed.Incomes (Success [ rent; garage ]) "weg"
                 Expect.isNone removed.Removing "frei"
                 Expect.equal calls.Focused [ FocusRemove garage.Income.Id, Some (FocusRemove child.Income.Id) ] "nächste Zeile"
+
+            testCase "das Entfernen schließt ein Formular zu derselben Einnahme, ein anderes bleibt" <| fun () ->
+                let ports = portsWith (newCalls ()) views
+                let after edited = steps ports loaded [ Remove child.Income.Id; EditRequested edited; Removed (child.Income.Id, Ok ()) ]
+                Expect.isNone (after child.Income.Id).Form "zu"
+                Expect.isSome (after garage.Income.Id).Form "bleibt"
 
             testCase "der Fokus nach dem Entfernen: nächste, sonst vorige, sonst „Einnahme hinzufügen“" <| fun () ->
                 Expect.equal (focusAfterRemove views rent.Income.Id) (FocusRemove child.Income.Id) "nächste"
@@ -322,10 +394,10 @@ let tests =
                 let calls = newCalls ()
                 let ports = portsWith calls views
                 let removing = step ports loaded (Remove child.Income.Id)
-                let refused = step ports removing (Removed (child.Income.Id, Error "Nicht entfernt"))
+                let refused = step ports removing (Removed (child.Income.Id, Error (Client.CallRefused "Nicht entfernt")))
                 Expect.equal refused.RemoveFailure (Some (Client.CallRefused "Nicht entfernt")) "rot"
                 Expect.equal calls.Loads 0 "kein Neulesen"
-                let lost = step ports removing (RemoveAnswerLost (child.Income.Id, "weg"))
+                let lost = step ports removing (Removed (child.Income.Id, Error (Client.CallBroken "weg")))
                 Expect.equal lost.RemoveFailure (Some (Client.CallBroken "weg")) "gelb"
                 Expect.isNone lost.Removing "frei"
                 Expect.equal calls.Loads 1 "neu gelesen"
@@ -346,6 +418,18 @@ let tests =
                 let ports = portsWith (newCalls ()) views
                 Expect.equal (step ports loaded Load).Incomes (Success views) "bleibt"
                 Expect.equal (step ports init Load).Incomes Loading "lädt"
+
+            testCase "ein gescheitertes Lesen zeigt den Grund, eine gelesene Liste bleibt mit Hinweis stehen" <| fun () ->
+                let ports = portsWith (newCalls ()) views
+                let failedRead model =
+                    let reading = step ports model Load
+                    step ports reading (Loaded (reading.ReadVersion, Error "weg"))
+                let first = failedRead init
+                Expect.equal (first.Incomes, first.StaleRead) (Failure "weg", None) "nie gelesen"
+                let later = failedRead loaded
+                Expect.equal (later.Incomes, later.StaleRead) (Success views, Some "weg") "die Liste bleibt"
+                let reading = step ports later Load
+                Expect.isNone (step ports reading (Loaded (reading.ReadVersion, Ok views))).StaleRead "gelesen: kein Hinweis"
         ]
     ]
 
@@ -358,6 +442,7 @@ let private ledgerWith (onBudget: bool) : LedgerTypes.Model =
         { Id = accountId; Name = "Girokonto"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false; OnBudget = onBudget }
     { fst (LedgerState.init ()) with
         Accounts = Success { Accounts = [ account ]; DefaultAccountId = Some accountId }
+        ExpectedPayees = Some { Keys = Set.empty; Flashing = None }
         DetailFor = Some booking }
 
 /// Die Nachrichten, die ein Cmd sofort abschickt.
@@ -381,6 +466,8 @@ let entryTests =
                   "Übertrag", { booking with IsTransfer = true }
                   "gelöscht", { booking with Removal = Some RemovedDeleted } ] do
                 Expect.isNone (label true entry) why
+            let unread = { ledgerWith true with ExpectedPayees = None }
+            Expect.isNone (LedgerState.expectedRowFor unread booking) "solange unbekannt ist, was hinterlegt ist"
 
         testCase "ist der Payee hinterlegt, heißt sie „Wird jeden Monat erwartet“, nach dem Speichern leuchtet sie" <| fun () ->
             let known = { child with Income = { child.Income with Payee = "FAMILIENKASSE SÜD" } }
@@ -403,6 +490,24 @@ let entryTests =
             let closed, _ = State.update (State.LedgerMsg LedgerTypes.CloseDetail) opened
             Expect.isNone closed.Settings.ExpectedIncomes.Form "Detail zu"
 
+        testCase "ein Seitenwechsel und „Regel anlegen“ an derselben Buchung schließen das Formular" <| fun () ->
+            let root = { RootModelFixture.rootModel Page.Ledger with Ledger = ledgerWith true }
+            let opened, _ = State.update (State.SettingsMsg (SettingsTypes.ExpectedIncomesMsg (EntryRequested booking))) root
+            let left, _ = State.update (State.UrlChanged [ "budget" ]) opened
+            Expect.isNone left.Settings.ExpectedIncomes.Form "Seite verlassen"
+            let ruled, cmd = State.update (State.LedgerMsg (LedgerTypes.RuleFromEntryRequested booking.Id)) opened
+            Expect.isNone ruled.Settings.ExpectedIncomes.Form "nur ein Formular an der Buchung"
+            Expect.isNonEmpty (dispatched cmd) "die Regel geht auf"
+
+        testCase "scheitert das Speichern nach dem Schließen, steht es im Meldungsplatz" <| fun () ->
+            let root = { RootModelFixture.rootModel Page.Ledger with Ledger = ledgerWith true }
+            let saving = steps (portsWith (newCalls ()) views) loaded [ EntryRequested booking; SaveRequested ]
+            let closed = { root with Settings = { root.Settings with ExpectedIncomes = followEntry None saving } }
+            let answer = SettingsTypes.ExpectedIncomesMsg (Saved (sent saving, Error [ "Nein" ]))
+            let _, cmd = State.update (State.SettingsMsg answer) closed
+            let shown = dispatched cmd |> List.choose (function State.ShowFeedback message -> Some (message.Tone, message.Detail) | _ -> None)
+            Expect.equal shown [ FeedbackError, Some "Nein" ] "eine rote Meldung"
+
         testCase "an einer Buchung ohne die Zeile öffnet die Nachricht nichts" <| fun () ->
             let outside = ledgerWith false
             let _, cmd, external = LedgerState.update (LedgerTypes.ExpectFromEntryRequested booking.Id) outside
@@ -413,7 +518,8 @@ let entryTests =
             let root = RootModelFixture.rootModel Page.Ledger
             let answer = SettingsTypes.ExpectedIncomesMsg (Loaded (root.Settings.ExpectedIncomes.ReadVersion, Ok [ child ]))
             let after, _ = State.update (State.SettingsMsg answer) root
-            Expect.equal after.Ledger.ExpectedPayees { Keys = set [ "kindergeld zahler" ]; Flashing = None } "übernommen"
+            Expect.equal after.Ledger.ExpectedPayees (Some { Keys = set [ "kindergeld zahler" ]; Flashing = None }) "übernommen"
+            Expect.isNone (expectedPayees init) "vor dem ersten Lesen unbekannt"
 
         testCase "Kassenbuch, Durchgehen, Fragen und Einstellungen lesen die Einnahmen beim Betreten" <| fun () ->
             let load = State.SettingsMsg (SettingsTypes.ExpectedIncomesMsg Load)
@@ -426,6 +532,21 @@ let entryTests =
             Expect.isFalse (State.isInputActive (withIncomes loaded)) "nur die Liste"
             let editing = step (portsWith (newCalls ()) views) loaded (EditRequested child.Income.Id)
             Expect.isTrue (State.isInputActive (withIncomes editing)) "mit Entwurf"
+
+        testCase "kommt die App in den Vordergrund, lesen offene Einstellungen die Einnahmen neu" <| fun () ->
+            let load = State.SettingsMsg (SettingsTypes.ExpectedIncomesMsg Load)
+            let _, cmd = State.update (State.VisibilityChanged (DateTime(2027, 1, 21, 8, 0, 0), DateTime(2027, 1, 21))) (RootModelFixture.rootModel Page.Settings)
+            Expect.contains (dispatched cmd) load "neu gelesen"
+
+        testCase "eine Aktion in der Karte nimmt die Rückmeldung der Einstellungen weg" <| fun () ->
+            let calls = newCalls ()
+            let ports = { SettingsState.livePorts with ExpectedIncomes = portsWith calls views }
+            let withNote =
+                { fst (SettingsState.init ()) with
+                    Feedback = Some (SettingsTypes.CardHead SettingsTypes.SyncSection, SettingsTypes.SettingsNote.Done "Gespeichert") }
+            let feedbackAfter msg = (fst (SettingsState.updateWith ports (SettingsTypes.ExpectedIncomesMsg msg) withNote)).Feedback
+            Expect.isNone (feedbackAfter AddRequested) "Aktion"
+            Expect.equal (feedbackAfter Load) withNote.Feedback "Lesen lässt sie stehen"
 
         testCase "die Karte ruft die Ports aus SettingsPorts" <| fun () ->
             let calls = newCalls ()

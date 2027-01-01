@@ -51,8 +51,6 @@ let noQuestionUsers : QuestionUsers = { Me = None; Others = []; Load = UsersPend
 /// (budgeting-sctz7): ihre Payees als `Shared.Domain.payeeKey` und davon der gerade gespeicherte, dessen Zeile leuchtet.
 type ExpectedPayees = { Keys: Set<string>; Flashing: string option }
 
-let noExpectedPayees : ExpectedPayees = { Keys = Set.empty; Flashing = None }
-
 /// „dich“ für den Nutzer dieses Geräts, sonst der Name; `None`, wenn BB den Nutzer (noch) nicht kennt.
 let askedName (users: QuestionUsers) (asked: Shared.Domain.UserId) : string option =
     if users.Me = Some asked then Some "dich"

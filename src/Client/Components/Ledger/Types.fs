@@ -2401,7 +2401,7 @@ type Model = {
 
     /// Die Payees der erwarteten Einnahmen (budgeting-sctz7). Der Haupt-State hält sie auf dem Stand von
     /// `Settings.ExpectedIncomes`.
-    ExpectedPayees: ExpectedPayees
+    ExpectedPayees: ExpectedPayees option
 
     /// Der Zustand der Rückfrage je Buchung (Aufruf läuft, Befehl scheiterte).
     QuestionRows: Map<Guid, QuestionRowState>
