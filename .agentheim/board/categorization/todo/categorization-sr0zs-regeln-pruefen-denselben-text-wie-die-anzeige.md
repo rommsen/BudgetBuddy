@@ -1,7 +1,7 @@
 ---
 id: categorization-sr0zs
 title: "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“"
-status: backlog
+status: todo
 type: bug
 context: categorization
 created: 2027-01-01

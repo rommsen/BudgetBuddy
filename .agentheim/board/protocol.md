@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 22:52 -- Modeling / Promoted: categorization-sr0zs - "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“"
+
+**Type:** Modeling / Promote
+**BC:** categorization
+**From → To:** backlog → todo
+
+---
+
 ## 2027-01-01 22:52 -- Modeling / Refined: categorization-sr0zs - Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt
 
 **Type:** Modeling / Refine
