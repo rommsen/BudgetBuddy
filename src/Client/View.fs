@@ -248,10 +248,15 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
           FetchOpen = model.Fetch.IsOpen
           OverviewReviewCount = Components.Overview.Types.reviewCount model.Overview
           StartReview = fun () -> dispatch (NavigateTo Review) }
-    // Das Regel-Formular aus einer Buchung (ledger-hg5m5): es gehört zur Seite „Regeln“, das Kassenbuch zeigt es dort,
-    // wo die Buchung steht.
-    let entryRuleForm : Components.Ledger.View.EntryRuleFormSlot =
-        Components.Rules.View.entryForm model.Rules (RulesMsg >> dispatch)
+    // Das Formular aus einer Buchung, höchstens eines: „Regel anlegen“ gehört zur Seite „Regeln“ (ledger-hg5m5), „Jeden
+    // Monat erwarten“ zu den Einstellungen (budgeting-sctz7). Das Kassenbuch zeigt es dort, wo die Buchung steht.
+    let entryForm : Components.Ledger.View.EntryFormSlot =
+        fun inSheet ->
+            Components.Settings.ExpectedIncomesView.entryForm
+                model.Settings.ExpectedIncomes
+                (Components.Settings.Types.ExpectedIncomesMsg >> SettingsMsg >> dispatch)
+                inSheet
+            |> Option.orElseWith (fun () -> Components.Rules.View.entryForm model.Rules (RulesMsg >> dispatch) inSheet)
     // Dieselbe Meldung wie in der Leiste, für das offene Sheet der Buchung: es deckt die Leiste (ledger-qbt3r).
     let sheetNotice =
         shownFeedback model |> Option.filter FeedbackSlot.belongsInEntrySheet |> Option.map (toFeedbackMessage dispatch)
@@ -323,7 +328,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                     model.Ledger
                                     (LedgerMsg >> dispatch)
                                     (fun () -> dispatch (NavigateTo Overview))
-                                    entryRuleForm
+                                    entryForm
                                     sheetNotice
                             | Ledger
                             | LedgerEntry _ ->
@@ -331,7 +336,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
                                     model.Ledger
                                     (LedgerMsg >> dispatch)
                                     ledgerHead
-                                    entryRuleForm
+                                    entryForm
                                     sheetNotice
                             | LedgerRules -> Components.Rules.View.view (back ()) model.Rules (RulesMsg >> dispatch)
                             | Budget ->

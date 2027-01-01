@@ -650,18 +650,20 @@ let private entryHint () =
     ]
 
 /// Das Formular aus einer Buchung, falls es offen ist. `inSheet`: am Handy im Sheet, sonst im Panel oder Dialog am PC.
-let entryForm (model: Model) (dispatch: Msg -> unit) (inSheet: bool) : EntryRuleForm option =
+let entryForm (model: Model) (dispatch: Msg -> unit) (inSheet: bool) : EntryForm option =
     match model.Panel with
     | Some ({ Origin = FromEntry _ } as panel) ->
         if inSheet && panel.PickerOpen then
             Some
                 { Title = CategoryPicker.sheetTitle []
+                  Head = BackAndTitle
                   OnBack = fun () -> dispatch CategoryPickerClosed
                   Body = [ CategoryPicker.sheetContent (pickerPropsFor model panel dispatch) ]
                   Footer = None }
         elif inSheet then
             Some
                 { Title = entryFormTitle
+                  Head = BackAndTitle
                   OnBack = fun () -> dispatch PanelClosed
                   Body =
                     [ Html.div [
@@ -672,6 +674,7 @@ let entryForm (model: Model) (dispatch: Msg -> unit) (inSheet: bool) : EntryRule
         else
             Some
                 { Title = entryFormTitle
+                  Head = BackAndTitle
                   OnBack = fun () -> dispatch PanelClosed
                   Body =
                     [ Html.div [ prop.className "px-4 py-3"; prop.children [ formFields model panel InPanel dispatch ] ]

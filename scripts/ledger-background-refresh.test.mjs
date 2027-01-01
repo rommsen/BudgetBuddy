@@ -16,6 +16,7 @@ import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./scr
 import { buildAccountsFixture, buildBalancesFixture, buildEntryFixture } from "./ledger-status-column.mjs";
 import { buildSettingsFixture } from "./ledger-filter-bar.mjs";
 import { syncSession } from "./layout-states.mjs";
+import { mockExpectedIncomes } from "./expected-income-fixture.mjs";
 
 const TOTAL = 150;
 const payeeOf = (n) => `Scrollzeile ${String(n).padStart(3, "0")}`;
@@ -51,6 +52,7 @@ async function openLedger(viewport, hasTouch) {
   await page.route("**/api/SettingsApi/getSettings", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(buildSettingsFixture()) })
   );
+  await mockExpectedIncomes(page);
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(accounts) })
   );

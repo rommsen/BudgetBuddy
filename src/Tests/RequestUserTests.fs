@@ -185,6 +185,10 @@ let private writes : Write list = [
         [ box (month ()); box ({ CategoryId = rent; Shown = Some target; Wanted = None; CommandId = None }: TargetChangeRequest) ])
     stateOnly "BudgetApi.hideMonthStart" (fun () -> [ box (month ()) ])
     stateOnly "BudgetApi.setPinnedCategories" (fun () -> [ box ([]: Guid list) ])
+    stateOnly "BudgetApi.saveExpectedIncome" (fun () ->
+        [ box ({ Target = NewExpectedIncome (Guid.NewGuid (), $"Kindergeldstelle {Guid.NewGuid ():N}"); Name = "Kindergeld"; Amount = eur 500m; LatestDay = 20 }
+               : ExpectedIncomeSave) ])
+    stateOnly "BudgetApi.removeExpectedIncome" (fun () -> [ box (Guid.NewGuid ()) ])
 
     // Kategorien
     stateOnly "CategoryApi.saveCategoryGroup" (fun () -> [ box ({ GroupId = None; Name = $"G {Guid.NewGuid():N}" }: CategoryGroupSave) ])
@@ -241,6 +245,8 @@ let private reads : (string * obj list) list = [
     "BudgetApi.getIncomeExpenseReport", [ box ({ FirstMonth = "2026-01-01"; LastMonth = "2026-02-01" }: IncomeExpenseQuery) ]
     "BudgetApi.getSpendingTrendReport", [ box ({ FirstMonth = "2026-01-01"; LastMonth = "2026-02-01" }: SpendingTrendQuery) ]
     "BudgetApi.getPinnedCategories", []
+    "BudgetApi.getExpectedIncomes", []
+    "BudgetApi.getIncomeCandidates", []
     "CategoryApi.getCategoryGroups", []
 ]
 
@@ -259,7 +265,8 @@ let private onHost (body: HttpClient -> unit) =
                 {| month = month () |}
             )
             |> ignore
-            conn.Execute "DELETE FROM budget_month_start_hidden" |> ignore)
+            conn.Execute "DELETE FROM budget_month_start_hidden" |> ignore
+            conn.Execute "DELETE FROM budget_expected_incomes" |> ignore)
 
 [<Tests>]
 let requestUserTests =

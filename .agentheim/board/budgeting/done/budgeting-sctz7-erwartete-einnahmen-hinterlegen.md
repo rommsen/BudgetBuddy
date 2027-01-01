@@ -1,7 +1,7 @@
 ---
 id: budgeting-sctz7
 title: "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2027-01-01
@@ -74,3 +74,45 @@ Freigegeben von Roman am 2027-01-01. `design/skizzen/budgeting-wht0m/`, hier die
 - `vergleich.mjs` legt diese Task mit ihren sechs Ansichten an, budgeting-wht0m ergänzt die übrigen.
 - Bild je Ansicht für die Prüfliste: Handy 412 px und PC.
 - Das Repo ist öffentlich: keine echten Beträge, Namen oder Payees in Tests und Doku.
+
+## Outcome
+
+Erwartete Einnahmen lassen sich hinterlegen, und BB erkennt am Payee, ob das Geld im laufenden Monat da ist. Die gelbe Anzeige ist nicht gebaut, sie kommt mit budgeting-wht0m (gelbe Anzeige).
+
+**Server**
+- Typen und Sätze: `src/Shared/Budgeting.fs` (`ExpectedIncome`, `ExpectedIncomeState`, `ExpectedIncomeView`, `IncomeCandidate`, `ExpectedIncomeSave`). Vier neue Endpoints in `BudgetApi`: `getExpectedIncomes`, `getIncomeCandidates`, `saveExpectedIncome`, `removeExpectedIncome`.
+- Stand und Auswahl rein in `src/Server/Budgeting/Domain.fs` (`expectedIncomeViews`, `incomeCandidates`), Tabelle `budget_expected_incomes` in `src/Server/Budgeting/Persistence.fs`, Handler in `src/Server/Budgeting/ExpectedIncomes.fs`, Grenze in `src/Server/Validation.fs` (`validateExpectedIncome`).
+- „Gekommen, ohne Kategorie“ trägt der Stand als Summe der passenden Buchungen (`ArrivedIncome.Uncategorized`), für budgeting-wht0m. Gibt es mehrere passende, nennt die Marke den Tag der ersten.
+
+**Client**
+- `src/Client/Components/Settings/ExpectedIncomes.fs` und `ExpectedIncomesView.fs`: Karte und das eine Formular. An der Buchung zeigt es das Kassenbuch im selben Platz wie „Regel anlegen“. Der Typ dafür heißt jetzt `EntryForm` statt `EntryRuleForm`, weil er zwei Formulare trägt.
+- Die Id einer neuen Einnahme vergibt der Client beim Öffnen. Ein zweites Speichern nach fehlender Antwort legt deshalb keine zweite an (Muster factsheets-grmc9).
+- Das Knopfpaar „Abbrechen“ und Speichern ist aus `Settings/View.fs` nach `Form.buttonPair` gezogen, im Styleguide und in der Galerie eingetragen.
+- Anker der Karte für budgeting-wht0m: `expectedIncomesCardAnchor` in `src/Client/Components/Settings/View.fs`.
+
+**Belege**
+- Gate: `VERIFY: PASS`, Protokoll `/private/tmp/claude-501/s/804876810799/scratchpad/work/budgeting-sctz7.verify.log`. Danach ist keine Datei geändert.
+- `npm run skizze:vergleich -- budgeting-wht0m <ansicht>` endet für alle sechs Ansichten mit Exit 0 (`design/skizzen/budgeting-wht0m/vergleich.mjs`).
+- Bilder je Ansicht bei 412 und 1440 px aus BB mit gemockter API: `/private/tmp/claude-501/s/804876810799/scratchpad/work/bilder-budgeting-sctz7/`.
+- Einmal von Hand gegen den echten Server mit leerer Datenbank durchgespielt (anlegen in der Karte und an der Buchung, Ablehnung, ändern, entfernen): `events` blieb leer.
+- Sweeps hat diese Task nicht laufen lassen. Die erweiterten Zustände `einstellungen`, `einstellungen-fehler` und `kassenbuch-detail` (neu bei 413 und 1439 px) liefen einzeln ohne Verletzung, die Zahl der Zustände bleibt 66.
+
+**Abweichungen von Skizze und Task**
+- Auswahl „jüngste zuerst“ wie in der Task. Die Skizze zeigt den 12., 21. und 23. Dezember aufsteigend.
+- Schließen rechts neben „‹ Buchung“ heißt für den Screenreader „Formular schließen“. In der Skizze steht noch „Detail schließen“, es führt aber zur Buchung zurück.
+- Am PC steht der Fokus beim Öffnen in „Name“ (Rand im Akzent), die Skizze zeigt den Ruhezustand. Der Vergleich nimmt den Fokus vor dem Messen weg.
+- Höhe des Formulars im Panel bei 1024 und 1280 px: Das Panel ist dort in BB schmaler als in der Skizze, der Satz zu Payee und Gehalt bricht einmal mehr um. Im Vergleich als Ausnahme der Höhe eingetragen.
+- Enter im Betrag speichert nur am PC. Am Handy schließt „Fertig“ die Tastatur, weil der Tag noch darunter steht.
+- Ergänzt nach Styleguide §7.13: Die Zeile leuchtet nach dem Speichern kurz, sonst bliebe ein Ändern an der Buchung ohne Bestätigung.
+- Zusätzliche Grenzen beim Betrag: EUR, auf den Cent, höchstens 1.000.000,00 € (wie bei den übrigen Budget-Befehlen, sonst liefe die Umrechnung in Milliunits über).
+
+**Für den Conductor**
+- Die Einleitung der Karte steht wie in der Skizze: „Deckt es ein Minus in „Zu verteilen“, ist Buddy gelb statt rot.“ Das stimmt erst mit budgeting-wht0m. Ein Deploy dazwischen zeigt den Satz zu früh.
+- `context-map.md` nennt erwartete Einnahmen noch als Zukunft und sagt, der Abruf (`banking-import`) löse sie ein. Das widerspricht ADR 0127 (erwartete Einnahmen als Zustand). Ein Worker darf dort nur anhängen, deshalb nur der Hinweis.
+- README ledger: eigenes Delta `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/budgeting-sctz7.delta-ledger.iter-1.json`, geprüft mit Exit 0. „Ganz nachlesen“: `EntryDetailsChangeObservedInYnab` passt (nur mit dem Buchungs-Detail im selben Bullet genannt, Verhalten unverändert).
+
+Handänderungen in der README von budgeting (kein eindeutiger Anker für `replace`):
+- ALT: Später auch das, was YNAB nicht kann: erwartete Einnahmen, Leihen zwischen
+  NEU: Seit budgeting-sctz7 lassen sich erwartete Einnahmen hinterlegen, die YNAB nicht kennt. Später auch: Leihen zwischen
+- ALT: - **Customer of:** `banking-import` (künftig: Einlösen erwarteter Einnahmen beim Import).
+  NEU: - **Lese-Naht zu `ledger` für erwartete Einnahmen** (budgeting-sctz7, ADR 0127): ob das Geld da ist, leitet das Budget aus den Buchungen des laufenden Monats ab (`Ledger.Persistence.loadEntriesBetween`, nur Konten im Budget). Der Abruf (`banking-import`) löst nichts ein.

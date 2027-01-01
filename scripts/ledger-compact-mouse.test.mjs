@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildEntryFixture } from "./ledger-status-column.mjs";
+import { mockExpectedIncomes } from "./expected-income-fixture.mjs";
 
 const TOTAL = 20;
 const label = (n) => `Kompaktzeile m6zpd ${String(n).padStart(2, "0")}`;
@@ -45,6 +46,7 @@ async function openLedger(contextOptions) {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
   );
+  await mockExpectedIncomes(page);
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(accounts) })
   );

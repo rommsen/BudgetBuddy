@@ -268,6 +268,9 @@ let initialLoadsOverviewCount (initialPage: Page) : bool =
 let rec pageLoadCmd (page: Page) : Cmd<Msg> =
     // Für die Rückfragen: scheiterte das Lesen beim Start der App, holt der nächste Besuch die Nutzer nach (ledger-p2hd0).
     let ensureUsers = Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.UsersMsg Components.Settings.Users.EnsureLoaded))
+    // Für die Karte in den Einstellungen und die Zeile „Jeden Monat erwarten“ im Detail einer Buchung (budgeting-sctz7).
+    let loadExpectedIncomes =
+        Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.ExpectedIncomesMsg Components.Settings.ExpectedIncomes.Load))
     match page with
     | Overview ->
         // Monat, neueste Buchungen, Konten und Stände; „heute“ geht als Parameter in die reine Rechnung. Dazu der
@@ -291,6 +294,7 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.UsersMsg Components.Settings.Users.Load))
             // Die Karte „Nachrichten an <Name>“ liest nur mit offenen Einstellungen (ledger-g47hp).
             Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.NotificationsMsg Components.Settings.Notifications.Load))
+            loadExpectedIncomes
         ]
     | Styleguide ->
         // Presentational gallery — no data to load.
@@ -306,6 +310,7 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             // Haupt-`State.fs` abgefangen, nicht hinter dem Ledger-Proxy.
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
             ensureUsers
+            loadExpectedIncomes
         ]
     | LedgerEntry entryId ->
         Cmd.batch [
@@ -347,8 +352,9 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
         Cmd.map FactsheetsMsg (Cmd.ofMsg (Components.Factsheets.Types.Entered (Client.BerlinDate.today ())))
     | Review ->
         // Die Schlange wird bei jedem Betreten neu gelesen (ledger-v6s7c).
-        Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened); ensureUsers ]
-    | Questions -> Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.QuestionsOpened); ensureUsers ]
+        Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened); ensureUsers; loadExpectedIncomes ]
+    | Questions ->
+        Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.QuestionsOpened); ensureUsers; loadExpectedIncomes ]
 
 // ============================================
 // Route einer Buchung (budgeting-m1bce)
@@ -496,6 +502,7 @@ let isPageReady (model: Model) : bool =
         notLoading model.Settings.Settings
         && notLoading model.Settings.Users.Users
         && notLoading model.Settings.Notifications.Device
+        && notLoading model.Settings.ExpectedIncomes.Incomes
     | Ledger -> ledgerReady ()
     | LedgerEntry _ -> ledgerReady () && model.Ledger.PendingRouteEntry.IsNone
     | Budget -> notLoading model.Budget.Month
@@ -563,6 +570,8 @@ let isInputActive (model: Model) : bool =
     let settings = model.Settings
     let settingsActive =
         settings.EditingSection.IsSome || settings.ConsorsTanInput <> "" || settings.ConsorsPick.IsSome || settings.ConsorsCall.IsSome
+        // Das Formular „Jeden Monat erwarten“ (budgeting-sctz7).
+        || settings.ExpectedIncomes.Form.IsSome
     // Eine angefangene "Neue Buchung" (ledger-ea70s, vorher der Schutz von Quick Add).
     let captureActive = ledger.Capture |> Option.exists Components.Ledger.Capture.inputStarted
     // Ein offenes Sheet „Abrufen“ oder ein laufender Abruf: ein Neuladen verlöre Push-TAN oder Ergebnis.
@@ -1127,7 +1136,11 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
         let model' =
             { model with
                 Settings = settingsModel'
-                Ledger = { ledgerAfterSettings with Users = users }
+                Ledger =
+                    { ledgerAfterSettings with
+                        Users = users
+                        // Die Zeile „Jeden Monat erwarten“ im Detail liest die Payees der Einstellungen (budgeting-sctz7).
+                        ExpectedPayees = Components.Settings.ExpectedIncomes.expectedPayees settingsModel'.ExpectedIncomes }
                 Overview = { model.Overview with Me = users.Me; UsersLoad = users.Load } }
 
         // Eine Antwort der Karten ING und Consors ändert auch, was außerhalb der Einstellungen steht (banking-import-nqgt0):
@@ -1297,6 +1310,9 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                     Cmd.ofMsg (RulesMsg (Components.Rules.Types.EntryRuleRequested (entryId, payee, memo, categoryId)))
                     Cmd.ofMsg (RulesMsg Components.Rules.Types.LoadCategories)
                 ]
+            // „Jeden Monat erwarten“ an einer Buchung (budgeting-sctz7): das Formular der Einstellungen, an der Buchung gezeigt.
+            | Components.Ledger.Types.OpenExpectedIncomeForEntry entry ->
+                Cmd.ofMsg (SettingsMsg (Components.Settings.Types.ExpectedIncomesMsg (Components.Settings.ExpectedIncomes.EntryRequested entry)))
             // „Zur Buchung ›“ am Hinweis „Kauf oder Verkauf nicht zugeordnet“ (ledger-qj7tk): die Route der Buchung.
             | Components.Ledger.Types.OpenEntry entryId -> Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
 
@@ -1359,8 +1375,11 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
 
         { model with
             Ledger = ledgerModel'
-            // Das Regel-Formular aus einer Buchung schließt, wenn das Kassenbuch sie nicht mehr zeigt (ledger-hg5m5).
+            // Ein Formular aus einer Buchung schließt, wenn das Kassenbuch sie nicht mehr zeigt (ledger-hg5m5, budgeting-sctz7).
             Rules = Components.Rules.State.followEntry (detailId ledgerModel') model.Rules
+            Settings =
+                { model.Settings with
+                    ExpectedIncomes = Components.Settings.ExpectedIncomes.followEntry (detailId ledgerModel') model.Settings.ExpectedIncomes }
             Overview = syncNavAccounts model.Ledger ledgerMsg model.Overview },
         Cmd.batch [ Cmd.map LedgerMsg ledgerCmd; externalCmd; routeCmd; lateCmd ]
 

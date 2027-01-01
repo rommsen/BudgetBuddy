@@ -72,7 +72,7 @@ type CaptureState = {
 
 /// Der Satz zu einem Betrag, der nicht leer und nicht lesbar ist. Neue Buchung, Filter (Betrag von und bis) und die
 /// Zeile im Split-Editor nennen denselben Satz.
-let amountInvalidText = "Betrag nicht lesbar, etwa 12,50"
+let amountInvalidText = amountUnreadableText
 /// Das Betragsfeld ist leer (oder nur Leerzeichen).
 let amountEmptyText = "Betrag fehlt"
 let amountZeroText = "Der Betrag muss größer als 0 sein"

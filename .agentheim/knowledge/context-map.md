@@ -47,8 +47,8 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 ### budgeting *(neu, 2026-10-25)*
 - **Purpose:** Das **Budget**: Geld auf Kategorien zuweisen, zwischen Kategorien
   verschieben, Targets anwenden, Monat für Monat mit Vortrag. BB führt allein, seit
-  budgeting-tehy1 ohne YNAB (ADR 0119). Später erwartete Einnahmen, Leihen zwischen Kategorien, Entwürfe, Targets
-  mit Deckel.
+  budgeting-tehy1 ohne YNAB (ADR 0119). Erwartete Einnahmen lassen sich seit budgeting-sctz7
+  hinterlegen (ADR 0127). Später Leihen zwischen Kategorien, Entwürfe, Targets mit Deckel.
 - **Core language:** Budget (das Ganze), Kategorie (der Topf), Kategoriegruppe, Monat,
   Zu verteilen, Zuweisen, Verschieben, Aktivität, Verfügbar, Vortrag, Target, Targets
   anwenden, Budget-Bewegung, Budget-Historie, erwartete Einnahme, Leihe, Entwurf.
@@ -129,8 +129,8 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **budgeting ↔ ynab-sync:** bis budgeting-tehy1 Partnership (Targets und Budget-Zustand aus
   YNAB, Zuweisungen und Targets zurück); seitdem keine Beziehung, das Budget liest nur den
   gespeicherten YNAB-Stand bis zum Anker.
-- **banking-import → budgeting** (künftig): eine erwartete Einnahme wird beim Import der
-  echten Buchung eingelöst.
+- **ledger → budgeting, erwartete Einnahmen** (budgeting-sctz7, ADR 0127): ob das Geld da ist, leitet das Budget bei jedem Lesen aus den
+  Buchungen des laufenden Monats ab, am Payee. `banking-import` löst nichts ein.
 - **budgeting → factsheets:** Customer-supplier, `factsheets` liest nur. Aus `budgeting` kommen die
   Kategorienliste (ADR 0111) und das Target mit Betrag und Rhythmus. Die Kategorie-Id ist der Anker des
   Steckbriefs. `budgeting` kennt Steckbriefe nicht. Der Sprung von der Kategorie zum Steckbrief ist ein Link der

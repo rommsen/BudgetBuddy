@@ -9,11 +9,21 @@ type RemoteData<'T> =
     | Success of 'T
     | Failure of string
 
-/// Das Regel-Formular aus einer Buchung (ledger-hg5m5) in Teilen. Es gehört zur Seite „Regeln“
-/// (`Components.Rules.View.entryForm` baut es), das Kassenbuch setzt es dorthin, wo die Buchung steht: Panel, Sheet
-/// oder Dialog. Der Typ steht hier, damit die Geschwister Regeln und Kassenbuch einander nicht importieren.
-type EntryRuleForm = {
+/// Der Kopf eines Formulars aus einer Buchung.
+type EntryFormHead =
+    /// „Zurück“ und der Titel in einer Zeile („Regel anlegen“).
+    | BackAndTitle
+    /// Wie der Kopf des Details: „‹ Buchung“, darunter Titel und Unterzeile („Jeden Monat erwarten“, budgeting-sctz7). Im
+    /// Sheet steht die Unterzeile unter dem Titel.
+    | LikeDetail of subtitle: string
+
+/// Ein Formular aus einer Buchung in Teilen: „Regel anlegen“ (ledger-hg5m5, `Components.Rules.View.entryForm`) oder
+/// „Jeden Monat erwarten“ (budgeting-sctz7, `Components.Settings.ExpectedIncomesView.entryForm`). Das Kassenbuch setzt es
+/// dorthin, wo die Buchung steht: Panel, Sheet oder Dialog. Der Typ steht hier, damit die Geschwister einander nicht
+/// importieren.
+type EntryForm = {
     Title: string
+    Head: EntryFormHead
     /// Zurück zur Buchung (am Handy der Schließen-Knopf des Sheets; ist die Auswahl der Kategorie offen, zurück ins
     /// Formular).
     OnBack: unit -> unit
@@ -36,6 +46,12 @@ type UsersLoad =
 type QuestionUsers = { Me: Shared.Domain.UserId option; Others: Shared.Domain.User list; Load: UsersLoad }
 
 let noQuestionUsers : QuestionUsers = { Me = None; Others = []; Load = UsersPending }
+
+/// Die hinterlegten erwarteten Einnahmen, so weit die Zeile „Jeden Monat erwarten“ im Detail einer Buchung sie braucht
+/// (budgeting-sctz7): ihre Payees als `Shared.Domain.payeeKey` und davon der gerade gespeicherte, dessen Zeile leuchtet.
+type ExpectedPayees = { Keys: Set<string>; Flashing: string option }
+
+let noExpectedPayees : ExpectedPayees = { Keys = Set.empty; Flashing = None }
 
 /// „dich“ für den Nutzer dieses Geräts, sonst der Name; `None`, wenn BB den Nutzer (noch) nicht kennt.
 let askedName (users: QuestionUsers) (asked: Shared.Domain.UserId) : string option =
@@ -715,6 +731,9 @@ let parseAmountInput (text: string) : decimal option =
         let fracPadded = frac.PadRight(2, '0')
         Some (decimal (int whole) + decimal (int fracPadded) / 100m)
     | _ -> None
+
+/// Der Satz zu einem Betrag, den `parseAmountInput` nicht liest. Alle Betragsfelder nennen denselben.
+let amountUnreadableText = "Betrag nicht lesbar, etwa 12,50"
 
 /// Formats a decimal amount as a 2-decimal, comma-separated string ("4,50").
 /// Hand-rolled to be culture-independent (identical under .NET and Fable) and to

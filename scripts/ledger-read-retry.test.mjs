@@ -24,6 +24,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
+import { mockExpectedIncomes } from "./expected-income-fixture.mjs";
 import {
   buildAccountsFixture,
   buildBalancesFixture,
@@ -52,6 +53,7 @@ async function openLedger(abortEntries) {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
   );
+  await mockExpectedIncomes(page);
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) => json(route, accounts));
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (route) =>
     json(route, buildBalancesFixture(accounts.Accounts))

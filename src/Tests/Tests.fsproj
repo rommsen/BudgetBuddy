@@ -143,6 +143,7 @@
     <Compile Include="CategoryGroupLayoutTests.fs" />
     <Compile Include="CategoryPickerListTests.fs" />
     <Compile Include="PinnedCategoriesTests.fs" />
+    <Compile Include="ExpectedIncomeTests.fs" />
     <Compile Include="RemotingPipelineTests.fs" />
     <Compile Include="RemotingEndpointNegativeTests.fs" />
     <Compile Include="NetworkCallGuardTests.fs" />
@@ -189,6 +190,7 @@
     <Compile Include="SettingsIngCardTests.fs" />
     <Compile Include="SettingsConsorsCardTests.fs" />
     <Compile Include="SettingsPersonsTests.fs" />
+    <Compile Include="SettingsExpectedIncomesTests.fs" />
     <Compile Include="SettingsUsersTests.fs" />
     <Compile Include="PushDeviceTests.fs" />
     <Compile Include="SettingsNotificationsTests.fs" />

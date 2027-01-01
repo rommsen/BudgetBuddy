@@ -290,8 +290,8 @@ let keyBindingTests =
             for k in [ "ArrowDown"; "ArrowUp"; "j"; "k"; "g"; "G"; "Enter"; " " ] do
                 Expect.isNone (ledgerKeyFor true "BODY" false false false false false k) $"{k} bei offenem Formular"
                 Expect.isNone (ledgerKeyFor true "DIV" false false false false false k) $"{k} auf dem Segment"
-            Expect.equal (ledgerKeyFor true "BUTTON" false false false false false "Escape") (Some RuleFormBack) "Esc auf einem Segment"
-            Expect.equal (ledgerKeyFor true "INPUT" false false false false false "Escape") (Some RuleFormBack) "Esc im Feld des Formulars"
+            Expect.equal (ledgerKeyFor true "BUTTON" false false false false false "Escape") (Some EntryFormBack) "Esc auf einem Segment"
+            Expect.equal (ledgerKeyFor true "INPUT" false false false false false "Escape") (Some EntryFormBack) "Esc im Feld des Formulars"
             Expect.isNone (ledgerKeyFor true "BODY" false false true false false "Escape") "Esc mit Strg oder Meta"
 
         testCase "ohne Regel-Formular gelten die Tasten der Liste unverändert" <| fun () ->

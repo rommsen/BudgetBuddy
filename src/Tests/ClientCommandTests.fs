@@ -336,6 +336,7 @@ let autoFetchSaveWalkTests =
           SaveConsorsDepot = fun _ -> failtest "kein Consors-Depot"
           FocusConsorsTan = ignore
           Persons = Components.Settings.Persons.livePorts
+          ExpectedIncomes = Components.Settings.ExpectedIncomes.livePorts
           Users = Components.Settings.Users.livePorts
           Notifications = Components.Settings.Notifications.livePorts }
     let update msg model = Components.Settings.State.updateWith ports msg model

@@ -125,6 +125,7 @@ export const FLOWS = {
   "abrufen": "Über Abrufen mit Push-TAN abrufen und das Ergebnis lesen.",
   "consors-tan": "Am Handy im Sheet Abrufen an der Zeile Consors „TAN eingeben“ antippen, in der Karte Consors nach einem Neuladen die TAN eingeben, das Depot speichern.",
   "regel-aus-buchung": "Am Handy aus einer Buchung im Kassenbuch eine Regel anlegen, vorbelegt mit Payee und Kategorie, danach steht wieder die Buchung da.",
+  "erwartete-einnahme": "Am Handy an einem Eingang im Kassenbuch „Jeden Monat erwarten“ wählen, Name und Tag anpassen, speichern und zurück an der Buchung „Wird jeden Monat erwartet“ lesen.",
   "zugangsdaten-speichern": "In den Einstellungen Zugangsdaten speichern.",
   "nach-ohne-ynab": "Übersicht, Abruf-Karte, Kassenbuch, Budget und Einstellungen öffnen, nirgends steht YNAB außer in der Herkunft alter Ereignisse, und das Konto für Neue Buchung ändern.",
   "buddy-runde": "Am PC den Zeiger eine Sekunde auf Buddys Kopf in der Seitenleiste ruhen lassen, Buddy fliegt eine Runde, die Seite bleibt bedienbar, danach steht der Kopf wieder in der Kachel.",

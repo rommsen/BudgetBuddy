@@ -757,6 +757,10 @@ let monthLabel (month: string) : string =
 let monthNameLabel (month: string) : string =
     monthNameOf month |> Option.defaultValue month
 
+/// Ein Kalendertag als "12. Dezember", ohne Jahr (erwartete Einnahmen, budgeting-sctz7).
+let dayMonthLabel (day: DateTime) : string =
+    $"{day.Day}. {monthNames.[day.Month - 1]}"
+
 let private shortMonthNames =
     [| "Jan"; "Feb"; "Mär"; "Apr"; "Mai"; "Jun"; "Jul"; "Aug"; "Sep"; "Okt"; "Nov"; "Dez" |]
 
@@ -2072,3 +2076,92 @@ type SpendingTrendReport = {
     Rows: SpendingTrendRow list
     LedgerStartsIn: string option
 }
+
+// ============================================
+// Erwartete Einnahmen (budgeting-sctz7, ADR 0127)
+// ============================================
+
+/// Eine Einnahme, die jeden Monat kommt. Zustand, kein Ereignis (ADR 0083): sie bewegt kein Geld und ändert keine Zahl.
+/// Je Payee höchstens eine.
+type ExpectedIncome = {
+    Id: Guid
+    Name: string
+    Amount: Money
+    /// Der späteste Tag im Monat, 1 bis 31. In einem kürzeren Monat ist es der letzte.
+    LatestDay: int
+    /// Aus einer Buchung und danach fest. An ihm erkennt BB, dass das Geld da ist.
+    Payee: string
+}
+
+/// Die passenden Buchungen des laufenden Monats.
+type ArrivedIncome = {
+    /// Der Tag der ersten.
+    Day: DateTime
+    /// Ihre Summe, solange keine eine Kategorie oder Aufteilung trägt: dann steht das Geld noch nicht in Zu verteilen
+    /// (ADR 0127 Punkt 4).
+    Uncategorized: Money option
+}
+
+/// Der Stand einer erwarteten Einnahme im laufenden Monat, bei jedem Lesen aus dem Kassenbuch abgeleitet.
+type ExpectedIncomeState =
+    /// Noch nicht da, bis einschließlich ihres Tags.
+    | IncomeOpen
+    | IncomeArrived of ArrivedIncome
+    /// Ihr Tag ist vorbei, und das Geld ist nicht da.
+    | IncomeMissed
+
+type ExpectedIncomeView = {
+    Income: ExpectedIncome
+    State: ExpectedIncomeState
+    /// Der Tag der jüngsten passenden Buchung aus diesem und dem vorigen Monat, für „Zuletzt am 12.“ beim Bearbeiten.
+    LastArrival: DateTime option
+}
+
+/// Ein Eingang, aus dem eine erwartete Einnahme werden kann: je Payee die jüngste Buchung.
+type IncomeCandidate = {
+    Payee: string
+    Amount: Money
+    Date: DateTime
+    AccountName: string
+}
+
+/// Welche Einnahme gespeichert wird. Die Id einer neuen vergibt der Client beim Öffnen des Formulars: ein zweites
+/// Speichern nach einer verlorenen Antwort legt keine zweite an. Nur das Anlegen trägt den Payee.
+type ExpectedIncomeTarget =
+    | NewExpectedIncome of id: Guid * payee: string
+    | StoredExpectedIncome of id: Guid
+
+let expectedIncomeIdOf (target: ExpectedIncomeTarget) : Guid =
+    match target with
+    | NewExpectedIncome (id, _)
+    | StoredExpectedIncome id -> id
+
+type ExpectedIncomeSave = {
+    Target: ExpectedIncomeTarget
+    Name: string
+    Amount: Money
+    LatestDay: int
+}
+
+// Die Sätze der Ablehnung stehen hier, damit das Formular jeden seinem Feld zuordnet.
+
+[<Literal>]
+let ExpectedIncomeNameMissingText = "Der Name fehlt."
+
+[<Literal>]
+let ExpectedIncomeAmountText = "Der Betrag muss größer als 0 sein."
+
+[<Literal>]
+let ExpectedIncomeAmountTooLargeText = "Der Betrag ist zu groß, höchstens 1.000.000,00 € gehen."
+
+[<Literal>]
+let ExpectedIncomeAmountCentText = "Der Betrag muss auf den Cent genau sein."
+
+[<Literal>]
+let ExpectedIncomeDayText = "Der Tag liegt zwischen 1 und 31."
+
+[<Literal>]
+let ExpectedIncomePayeeMissingText = "Der Payee fehlt."
+
+[<Literal>]
+let ExpectedIncomePayeeTakenText = "Zu diesem Payee ist schon eine Einnahme hinterlegt."

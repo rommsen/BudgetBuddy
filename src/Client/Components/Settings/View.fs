@@ -433,42 +433,9 @@ let private comdirectTestButton (model: Model) (dispatch: Msg -> unit) =
             IsDisabled = comdirectTestLocked model && not testing
     }
 
-/// Der linke Knopf in `buttonPair`.
-type private PairSecondary = { Label: string; Locked: bool; OnClick: unit -> unit }
-
-/// Zwei Knöpfe nebeneinander am Ende eines Formulars in einer Karte: links der zweite Knopf ohne Füllung (`Outline`, §5),
-/// rechts die Hauptaktion. Am PC gleich breit wie in der Skizze ING; am Handy wächst jeder von seinem Text aus
-/// (`flex-auto`), damit „Zugangsdaten speichern“ bei 412 px auf einer Zeile steht (in der halben Breite passt es nicht).
-let private buttonPair (secondary: PairSecondary) (primaryText: string) (busy: bool) (disabled: bool) (onPrimary: unit -> unit) =
-    Html.div [
-        prop.className "flex gap-3"
-        prop.custom ("data-form-pair", "true")
-        prop.children [
-            Button.view {
-                Button.defaultProps with
-                    Text = secondary.Label
-                    Variant = Button.Outline
-                    Size = Button.Pair
-                    ClassName = Some "flex-auto md:flex-1"
-                    IsDisabled = secondary.Locked
-                    OnClick = secondary.OnClick
-            }
-            Button.view {
-                Button.defaultProps with
-                    Text = primaryText
-                    Variant = Button.Primary
-                    Size = Button.Pair
-                    ClassName = Some "flex-auto md:flex-1"
-                    IsBusy = busy
-                    IsDisabled = disabled
-                    OnClick = onPrimary
-            }
-        ]
-    ]
-
-/// `buttonPair` mit „Abbrechen“ links (Comdirect, ING, Consors, Sync-Einstellungen).
+/// `Form.buttonPair` mit „Abbrechen“ links (Comdirect, ING, Consors, Sync-Einstellungen).
 let private formButtonPair (saveText: string) (busy: bool) (disabled: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
-    buttonPair { Label = "Abbrechen"; Locked = false; OnClick = fun () -> dispatch CancelEditing } saveText busy disabled onSave
+    Form.buttonPair { Label = "Abbrechen"; Locked = false; OnClick = fun () -> dispatch CancelEditing } saveText busy disabled onSave
 
 let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let isConfigured =
@@ -1191,7 +1158,7 @@ let private consorsTanForm (model: Model) (dispatch: Msg -> unit) =
             Input.groupForWithHelp consorsTanFieldId "TAN aus der Consorsbank-App" "Bis dahin ruft BB das Depot nicht ab." error (
                 Input.text (withFieldError consorsTanFieldId error (consorsTanInput model dispatch)))
             problemBelow ConsorsTestBlock model
-            buttonPair
+            Form.buttonPair
                 { Label = "Bearbeiten"; Locked = model.ConsorsCall.IsSome; OnClick = consorsEdit dispatch }
                 "Mit TAN anmelden"
                 sending
@@ -1414,6 +1381,23 @@ let private pageHeader (back: ReactElement) (dispatch: Msg -> unit) =
 // Main View
 // ============================================
 
+/// Die Id der Karte „Erwartete Einnahmen“, Ziel eines Sprungs von außen (angeschlossen mit budgeting-wht0m).
+let expectedIncomesCardAnchor = "erwartete-einnahmen"
+
+let private expectedIncomesCard (model: Model) (dispatch: Msg -> unit) =
+    Html.section [
+        prop.id expectedIncomesCardAnchor
+        prop.custom ("data-testid", "settings-expected-card")
+        prop.ariaLabel "Erwartete Einnahmen"
+        prop.className "scroll-mt-20"
+        prop.children [
+            Card.standard [
+                cardHeadWith CardTitleBody None "Erwartete Einnahmen" None
+                ExpectedIncomesView.body model.ExpectedIncomes (ExpectedIncomesMsg >> dispatch)
+            ]
+        ]
+    ]
+
 /// `back`: „Zurück“ zur Seite, die vor den Einstellungen offen war (design-system-k6kfw).
 let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
     Html.div [
@@ -1460,6 +1444,11 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                             prop.children [
                                 accountsCard model dispatch
                             ]
+                        ]
+                        Html.div [
+                            prop.className "animate-slide-up"
+                            prop.style [ style.custom ("animationDelay", "85ms") ]
+                            prop.children [ expectedIncomesCard model dispatch ]
                         ]
                         Html.div [
                             prop.className "animate-slide-up"

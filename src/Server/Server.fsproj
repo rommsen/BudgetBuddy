@@ -76,6 +76,7 @@
     <Compile Include="Budgeting/ReadTiming.fs" />
     <Compile Include="Budgeting/QueryHandlers.fs" />
     <Compile Include="Budgeting/Categories.fs" />
+    <Compile Include="Budgeting/ExpectedIncomes.fs" />
     <Compile Include="Factsheets/Persistence.fs" />
     <Compile Include="Factsheets/QueryHandlers.fs" />
     <Compile Include="Factsheets/CommandHandlers.fs" />

@@ -1310,6 +1310,9 @@ let ruleCategoryOf (entry: LedgerEntryView) : YnabCategoryId option =
     if not (List.isEmpty entry.Splits) || entry.IsTransfer then None
     else entry.CategoryId |> Option.map YnabCategoryId
 
+/// Die Zeile zur erwarteten Einnahme im Detail einer Buchung (budgeting-sctz7). `Flashing`: gerade gespeichert.
+type ExpectedRow = { Label: string; Flashing: bool }
+
 /// Payee und Kategorie, mit denen das Regel-Formular aus dieser Buchung vorbelegt wird. Ohne Payee gibt es keinen
 /// Eintrag „Regel anlegen“.
 let ruleSeedFor (entry: LedgerEntryView) : (string * YnabCategoryId option) option =
@@ -2395,6 +2398,10 @@ type Model = {
 
     /// Der Nutzer dieses Geräts und die anderen. Der Haupt-State hält sie auf dem Stand von `Settings.Users`.
     Users: QuestionUsers
+
+    /// Die Payees der erwarteten Einnahmen (budgeting-sctz7). Der Haupt-State hält sie auf dem Stand von
+    /// `Settings.ExpectedIncomes`.
+    ExpectedPayees: ExpectedPayees
 
     /// Der Zustand der Rückfrage je Buchung (Aufruf läuft, Befehl scheiterte).
     QuestionRows: Map<Guid, QuestionRowState>
@@ -3659,6 +3666,8 @@ type Msg =
     // Regel aus der Buchung (ledger-hg5m5)
     /// „Regel anlegen“ im Detail, auf der Karte beim Durchgehen oder „Anlegen“ im Angebot.
     | RuleFromEntryRequested of Guid
+    /// „Jeden Monat erwarten“ an einer Buchung (budgeting-sctz7).
+    | ExpectFromEntryRequested of Guid
     /// Fragt den Server, ob die Regeln Payee und Memo schon diese Kategorie geben.
     | RunCheckRuleOffer of Guid * payee: string * memo: string * YnabCategoryId
     | RuleOfferChecked of Guid * YnabCategoryId * Result<YnabCategoryId option, string>
@@ -3920,20 +3929,20 @@ let keyCommandFor
 type PageKeyTarget<'action> =
     /// Die Seite darunter behandelt die Taste.
     | PageAction of 'action
-    /// Esc über dem offenen Regel-Formular: eine Stufe zurück zur Buchung.
-    | RuleFormBack
+    /// Esc über dem offenen Formular aus der Buchung: eine Stufe zurück zur Buchung.
+    | EntryFormBack
 
-/// Ein offenes Regel-Formular aus einer Buchung liegt über Liste und Karte und bekommt die Tasten zuerst (§7.8
+/// Ein offenes Formular aus einer Buchung liegt über Liste und Karte und bekommt die Tasten zuerst (§7.8
 /// Punkt 6): ↑↓, J/K, G, Enter und Leertaste wirken nicht auf die verdeckte Seite, Esc führt genau eine Stufe zurück
 /// zur Buchung. Ohne Formular gilt `pageAction`, die Taste der Seite. Rein.
-let routePageKey (ruleFormOpen: bool) (modifier: bool) (key: string) (pageAction: 'action option) : PageKeyTarget<'action> option =
-    if not ruleFormOpen then pageAction |> Option.map PageAction
-    elif key = "Escape" && not modifier then Some RuleFormBack
+let routePageKey (entryFormOpen: bool) (modifier: bool) (key: string) (pageAction: 'action option) : PageKeyTarget<'action> option =
+    if not entryFormOpen then pageAction |> Option.map PageAction
+    elif key = "Escape" && not modifier then Some EntryFormBack
     else None
 
-/// Die Tasten der Kassenbuch-Liste mit Blick auf ein offenes Regel-Formular (`keyCommandFor`, `routePageKey`).
+/// Die Tasten der Kassenbuch-Liste mit Blick auf ein offenes Formular aus der Buchung (`keyCommandFor`, `routePageKey`).
 let ledgerKeyFor
-    (ruleFormOpen: bool)
+    (entryFormOpen: bool)
     (tagName: string)
     (isContentEditable: bool)
     (inSearch: bool)
@@ -3942,7 +3951,7 @@ let ledgerKeyFor
     (shift: bool)
     (key: string)
     : PageKeyTarget<Msg> option =
-    routePageKey ruleFormOpen (ctrlOrMeta || alt) key (keyCommandFor tagName isContentEditable inSearch ctrlOrMeta alt shift key)
+    routePageKey entryFormOpen (ctrlOrMeta || alt) key (keyCommandFor tagName isContentEditable inSearch ctrlOrMeta alt shift key)
 
 /// Was die Seite nach oben meldet.
 /// Scheiterte mit dieser Nachricht die laufende Abfrage der Route `#/ledger/entry/<id>`?
@@ -3967,6 +3976,8 @@ type ExternalMsg =
     /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Das Memo braucht
     /// die Zeile „Greift auf diese Buchung“ (categorization-enp54).
     | OpenRuleForEntry of entryId: Guid * payee: string * memo: string * categoryId: YnabCategoryId option
+    /// Das Formular „Jeden Monat erwarten“ für diese Buchung öffnen, vorbelegt aus ihr (budgeting-sctz7).
+    | OpenExpectedIncomeForEntry of LedgerEntryView
     /// Eine Buchung im Kassenbuch öffnen (Route der Buchung): „Zur Buchung ›“ am Hinweis „Kauf oder Verkauf nicht
     /// zugeordnet“ (ledger-qj7tk). Die Route wählt das Konto der Buchung und öffnet ihr Detail.
     | OpenEntry of entryId: Guid

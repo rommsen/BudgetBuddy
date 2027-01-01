@@ -83,6 +83,9 @@ let private render (extra: IReactProperty list) (props: BadgeProps) =
 /// Ein Badge mit den Props `props`.
 let view (props: BadgeProps) = render [] props
 
+/// `view` mit `data-testid` an der Marke selbst.
+let viewWithTestId (testId: string) (props: BadgeProps) = render [ prop.custom ("data-testid", testId) ] props
+
 /// Success badge (green)
 let success text =
     view { defaultProps with Text = text; Variant = Success }
@@ -112,7 +115,7 @@ let warningSmall text =
 
 /// `warningSmall` mit `data-testid` an der Marke selbst: die Marke „neu“ einer Position im Depot (ledger-qj7tk).
 let warningSmallWithTestId (testId: string) text =
-    render [ prop.custom ("data-testid", testId) ] { defaultProps with Text = text; Variant = Warning; Size = Small }
+    viewWithTestId testId { defaultProps with Text = text; Variant = Warning; Size = Small }
 
 let errorSmall text =
     view { defaultProps with Text = text; Variant = Error; Size = Small }

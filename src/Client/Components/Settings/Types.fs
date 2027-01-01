@@ -241,6 +241,9 @@ type Model = {
     /// Karte „Personen“ für „läuft auf“ im Steckbrief (factsheets-pqk6h).
     Persons: Components.Settings.Persons.Model
 
+    /// Karte „Erwartete Einnahmen“ und das Formular „Jeden Monat erwarten“ an einer Buchung (budgeting-sctz7).
+    ExpectedIncomes: Components.Settings.ExpectedIncomes.Model
+
     /// Die Nutzer und wer dieses Gerät ist: Karte „Nutzer“, „Wer bist du?“ und der Name in der Seitenleiste
     /// (infrastructure-hndrc).
     Users: Components.Settings.Users.Model
@@ -358,6 +361,8 @@ type Msg =
     | ConsorsDepotSaved of DepotDraft list * DepotChoice option * Result<unit, SaveFailure>
     // Karte „Personen“ (factsheets-pqk6h)
     | PersonsMsg of Components.Settings.Persons.Msg
+    // Karte „Erwartete Einnahmen“ (budgeting-sctz7)
+    | ExpectedIncomesMsg of Components.Settings.ExpectedIncomes.Msg
     // Karte „Nutzer“ und „Wer bist du?“ (infrastructure-hndrc)
     | UsersMsg of Components.Settings.Users.Msg
     // Karte „Nachrichten an <Name>“ (ledger-g47hp)
@@ -410,6 +415,7 @@ let isNextAction (msg: Msg) : bool =
     | SetConsorsDepotName _
     | SaveConsorsDepot -> true
     | PersonsMsg personsMsg -> Components.Settings.Persons.isUserAction personsMsg
+    | ExpectedIncomesMsg incomesMsg -> Components.Settings.ExpectedIncomes.isUserAction incomesMsg
     | UsersMsg usersMsg -> Components.Settings.Users.isUserAction usersMsg
     | NotificationsMsg notificationsMsg -> Components.Settings.Notifications.isUserAction notificationsMsg
     // Rollen ist keine Aktion: eine Rückmeldung bleibt stehen.

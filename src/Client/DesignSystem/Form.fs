@@ -110,3 +110,40 @@ let submitButtonWithIcon (text: string) (icon: ReactElement) (onClick: unit -> u
 /// Secondary submit button with validation message
 let submitButtonSecondary (text: string) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
     submitWith false Button.Secondary None text onClick (BusyCall (isBusy, false)) requiredFields
+
+// ============================================
+// Zwei Knöpfe am Ende eines Formulars
+// ============================================
+
+/// Der linke Knopf in `buttonPair`.
+type PairSecondary = { Label: string; Locked: bool; OnClick: unit -> unit }
+
+/// Zwei Knöpfe nebeneinander am Ende eines Formulars in einer Karte oder einem Panel: links der zweite Knopf ohne Füllung
+/// (`Outline`, §5), rechts die Hauptaktion. Am PC gleich breit wie in der Skizze ING; am Handy wächst jeder von seinem Text
+/// aus (`flex-auto`), damit „Zugangsdaten speichern“ bei 412 px auf einer Zeile steht (in der halben Breite passt es nicht).
+let buttonPair (secondary: PairSecondary) (primaryText: string) (busy: bool) (disabled: bool) (onPrimary: unit -> unit) =
+    Html.div [
+        prop.className "flex gap-3"
+        prop.custom ("data-form-pair", "true")
+        prop.children [
+            Button.view {
+                Button.defaultProps with
+                    Text = secondary.Label
+                    Variant = Button.Outline
+                    Size = Button.Pair
+                    ClassName = Some "flex-auto md:flex-1"
+                    IsDisabled = secondary.Locked
+                    OnClick = secondary.OnClick
+            }
+            Button.view {
+                Button.defaultProps with
+                    Text = primaryText
+                    Variant = Button.Primary
+                    Size = Button.Pair
+                    ClassName = Some "flex-auto md:flex-1"
+                    IsBusy = busy
+                    IsDisabled = disabled
+                    OnClick = onPrimary
+            }
+        ]
+    ]

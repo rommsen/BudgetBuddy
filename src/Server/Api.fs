@@ -1438,7 +1438,19 @@ let budgetApiWith
                         let! names = Ledger.Persistence.loadCategoryNames ()
                         return names |> Map.keys |> Set.ofSeq })
                     by.At
-                    categoryIds) }
+                    categoryIds)
+
+      getExpectedIncomes = fun () -> Server.Budgeting.ExpectedIncomes.expectedIncomesWith Persistence.getConnection (today ())
+
+      getIncomeCandidates = fun () -> Server.Budgeting.ExpectedIncomes.incomeCandidatesWith Persistence.getConnection (today ())
+
+      saveExpectedIncome =
+        fun save ->
+            asUserOr [ unknownUserText ] user utcNow (fun by ->
+                Server.Budgeting.ExpectedIncomes.saveExpectedIncomeWith Persistence.getConnection by.At save)
+
+      removeExpectedIncome =
+        fun id -> decide (fun _ -> Server.Budgeting.ExpectedIncomes.removeExpectedIncomeWith Persistence.getConnection id) }
 
 /// Die Budget-Seite der laufenden App für eine Anfrage von `user`. `berlinZone` wie in `webApp`.
 let budgetApi (user: RequestUser) (berlinZone: TimeZoneInfo) : BudgetApi =

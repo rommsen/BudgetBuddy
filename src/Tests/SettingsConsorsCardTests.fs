@@ -73,6 +73,7 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       SaveConsorsDepot = fun sent -> calls.Depots <- calls.Depots @ [ sent ]; never
       FocusConsorsTan = fun () -> calls.Focused <- calls.Focused + 1
       Persons = Components.Settings.Persons.livePorts
+      ExpectedIncomes = Components.Settings.ExpectedIncomes.livePorts
       Users = Components.Settings.Users.livePorts
       Notifications = Components.Settings.Notifications.livePorts }
 

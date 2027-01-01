@@ -9,6 +9,7 @@
 // Muster übernommen aus `scripts/ledger-status-column.mjs`.
 
 import { questionCounts } from "./user-fixture.mjs";
+import { mockExpectedIncomes } from "./expected-income-fixture.mjs";
 
 /// Eine feste, wiederholbare GUID je laufender Nummer.
 export function fixtureGuid(n) {
@@ -158,6 +159,7 @@ export async function mockFilterBarApi(page, { accountsFixture, balancesFixture,
   const accountId = accountsFixture.DefaultAccountId;
   const resolve = resolveEntries || ((query) => entriesForCategoryIds(accountId, query && query.CategoryIds));
 
+  await mockExpectedIncomes(page);
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(accountsFixture) })
   );

@@ -1,0 +1,92 @@
+/// Erwartete Einnahmen hinterlegen, ändern, entfernen und mit ihrem Stand lesen (Context `budgeting`, budgeting-sctz7,
+/// ADR 0127). Zustand, kein Ereignis (ADR 0083): die Befehle schreiben nur `budget_expected_incomes`, nie `events` und
+/// nichts im Kassenbuch. Ob das Geld da ist, leitet jedes Lesen aus dem Kassenbuch ab (`Domain.expectedIncomeViews`).
+module Server.Budgeting.ExpectedIncomes
+
+open System
+open Microsoft.Data.Sqlite
+open Shared.Domain
+open Shared.Budgeting
+open Server.Budgeting.Domain
+
+[<Literal>]
+let ExpectedIncomesUnreadableText = "Erwartete Einnahmen nicht lesbar"
+
+[<Literal>]
+let IncomeCandidatesUnreadableText = "Eingänge aus dem Kassenbuch nicht lesbar"
+
+[<Literal>]
+let ExpectedIncomeNotSavedText = "Einnahme nicht gespeichert, bitte noch einmal versuchen."
+
+[<Literal>]
+let ExpectedIncomeNotRemovedText = "Einnahme nicht entfernt, bitte noch einmal versuchen."
+
+/// Die Buchungen des laufenden und des vorigen Monats auf Konten im Budget, ohne gelöschte.
+let private recentEntries (today: DateOnly) : Async<Ledger.Domain.Entry list> =
+    let thisMonth = DateTime(today.Year, today.Month, 1)
+    Ledger.Persistence.loadEntriesBetween OnlyBudgetAccounts None (thisMonth.AddMonths -1) (thisMonth.AddMonths(1).AddDays -1.0)
+
+/// Die erwarteten Einnahmen mit ihrem Stand am Berliner Tag `today`. Ohne hinterlegte liest BB das Kassenbuch nicht.
+let expectedIncomesWith (connect: unit -> SqliteConnection) (today: DateOnly) : Async<Result<ExpectedIncomeView list, string>> =
+    async {
+        try
+            use conn = connect ()
+            match Budgeting.Persistence.loadExpectedIncomesOn conn with
+            | [] -> return Ok []
+            | incomes ->
+                let! entries = recentEntries today
+                return Ok (expectedIncomeViews today entries incomes)
+        with ex ->
+            Budgeting.Persistence.logReadFailure "Erwartete Einnahmen lesen" ex.Message
+            return Error ExpectedIncomesUnreadableText
+    }
+
+/// Die Eingänge, aus denen eine erwartete Einnahme werden kann (`Domain.incomeCandidates`).
+let incomeCandidatesWith (connect: unit -> SqliteConnection) (today: DateOnly) : Async<Result<IncomeCandidate list, string>> =
+    async {
+        try
+            use conn = connect ()
+            let stored = Budgeting.Persistence.loadExpectedIncomesOn conn
+            let! entries = recentEntries today
+            let! accounts = Ledger.Persistence.loadAccounts ()
+            let names = accounts |> List.map (fun a -> a.Id, a.Name) |> Map.ofList
+            return Ok (incomeCandidates names stored entries)
+        with ex ->
+            Budgeting.Persistence.logReadFailure "Eingänge für erwartete Einnahmen lesen" ex.Message
+            return Error IncomeCandidatesUnreadableText
+    }
+
+/// Legt eine erwartete Einnahme an oder ändert sie (`Validation.validateExpectedIncome`). Prüfen und Schreiben laufen in
+/// einer Transaktion: zwei Geräte legen zum selben Payee keine zwei an. Eine Ablehnung schreibt nichts.
+let saveExpectedIncomeWith
+    (connect: unit -> SqliteConnection)
+    (now: DateTime)
+    (save: ExpectedIncomeSave)
+    : Async<Result<unit, string list>> =
+    async {
+        try
+            use conn = connect ()
+            if conn.State <> Data.ConnectionState.Open then conn.Open()
+            use tx = conn.BeginTransaction()
+            match Server.Validation.validateExpectedIncome (Budgeting.Persistence.loadExpectedIncomesIn conn tx) save with
+            | Error errors -> return Error errors
+            | Ok income ->
+                Budgeting.Persistence.saveExpectedIncomeIn conn tx income now
+                tx.Commit()
+                return Ok ()
+        with ex ->
+            eprintfn "Erwartete Einnahme speichern gescheitert: %s" ex.Message
+            return Error [ ExpectedIncomeNotSavedText ]
+    }
+
+/// Entfernt eine erwartete Einnahme. Eine unbekannte ist Ok: sie ist schon weg.
+let removeExpectedIncomeWith (connect: unit -> SqliteConnection) (id: Guid) : Async<Result<unit, string>> =
+    async {
+        try
+            use conn = connect ()
+            Budgeting.Persistence.deleteExpectedIncomeOn conn id
+            return Ok ()
+        with ex ->
+            eprintfn "Erwartete Einnahme entfernen gescheitert: %s" ex.Message
+            return Error ExpectedIncomeNotRemovedText
+    }

@@ -25,6 +25,7 @@ module RemotingEndpointNegativeTests
 open System
 open Expecto
 open Shared.Domain
+open Shared.Budgeting
 open Shared.Api
 open Server.Api
 
@@ -718,6 +719,26 @@ let private rows : Row list = [
     // Meldung“); hier geht der Aufruf durch den Endpoint.
     { Endpoint = "BudgetApi.getPinnedCategories"; Case = "nur BBs Datenbank: eine Liste, keine Ausnahme, kein YNAB"
       Run = fun () -> Expect.isOk (budget.getPinnedCategories () |> run) "liest nur die Datenbank" }
+    // budgeting-sctz7: erwartete Einnahmen, nur BBs Datenbank. Lesefehler der Tabelle prüft der Handler (`ExpectedIncomeTests`).
+    { Endpoint = "BudgetApi.getExpectedIncomes"; Case = "nur BBs Datenbank: eine Liste, keine Ausnahme"
+      Run = fun () -> Expect.isOk (budget.getExpectedIncomes () |> run) "liest nur die Datenbank" }
+    { Endpoint = "BudgetApi.getIncomeCandidates"; Case = "nur BBs Datenbank: eine Liste, keine Ausnahme"
+      Run = fun () -> Expect.isOk (budget.getIncomeCandidates () |> run) "liest nur die Datenbank" }
+    { Endpoint = "BudgetApi.saveExpectedIncome"; Case = "unbekannte Einnahme, leerer Name, Betrag am Rand von decimal und Tag 0: alle Gründe, nichts gespeichert"
+      Run = fun () ->
+          let save =
+              { Target = StoredExpectedIncome (Guid.NewGuid()); Name = ""; LatestDay = 0
+                Amount = { Amount = Decimal.MaxValue; Currency = "EUR" } }
+          Expect.equal
+              (budget.saveExpectedIncome save |> run)
+              (Error
+                  [ ExpectedIncomeNameMissingText
+                    ExpectedIncomeAmountTooLargeText
+                    ExpectedIncomeDayText
+                    Server.Validation.ExpectedIncomeUnknownText ])
+              "alle Gründe" }
+    { Endpoint = "BudgetApi.removeExpectedIncome"; Case = "unbekannte Id: Ok, sie ist schon weg"
+      Run = fun () -> Expect.equal (budget.removeExpectedIncome (Guid.NewGuid()) |> run) (Ok ()) "nichts zu tun" }
     // ---------------- CategoryApi (budgeting-pscgb) ----------------
     // budgeting-h5n8x: die Seite liest BBs Kategorienliste ohne Einrichtung; eine nicht lesbare Liste ist ein Satz.
     { Endpoint = "CategoryApi.getCategoryGroups"; Case = "ohne Einrichtung kein Absturz, nicht lesbare Liste: Fehler statt Ausnahme"

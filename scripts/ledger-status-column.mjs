@@ -21,6 +21,7 @@
 
 import { randomUUID } from "node:crypto";
 import { openQuestion, USERS } from "./user-fixture.mjs";
+import { mockExpectedIncomes } from "./expected-income-fixture.mjs";
 
 /// Eine feste, wiederholbare GUID je laufender Nummer, lesbarer als `randomUUID()`
 /// bei jedem Lauf, und stabil genug, um sie in Testerwartungen wiederzuerkennen.
@@ -151,6 +152,7 @@ export function buildEntriesFixture(accountId, fillerCount = 40) {
 /// Netzwerk erreicht (die App spricht sonst über den Vite-Proxy mit einem echten
 /// `dotnet`-Prozess, hier bewusst nicht gestartet).
 export async function mockLedgerApi(page, { accountsFixture, balancesFixture, entriesFixture }) {
+  await mockExpectedIncomes(page);
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(accountsFixture) })
   );

@@ -4559,23 +4559,12 @@ let private reviewCardSection =
                         Glow = false }
             ]
         ]
-        subTitle "Button.Pair"
+        subTitle "Form.buttonPair (Button.Pair)"
         note "„Abbrechen“ (Outline) und die Hauptaktion im Fuß eines Formulars in einer Karte: wie Medium, seitlich px-3 wie Choice. Am Handy wächst jeder Knopf von seinem Text aus (flex-auto), am PC gleich breit (md:flex-1). Karte ING."
         Html.div [
-            prop.className "max-w-sm flex gap-3"
+            prop.className "max-w-sm"
             prop.children [
-                Button.view
-                    { Button.defaultProps with
-                        Text = "Abbrechen"
-                        Variant = Button.Outline
-                        Size = Button.Pair
-                        ClassName = Some "flex-auto md:flex-1" }
-                Button.view
-                    { Button.defaultProps with
-                        Text = "Zugangsdaten speichern"
-                        Variant = Button.Primary
-                        Size = Button.Pair
-                        ClassName = Some "flex-auto md:flex-1" }
+                Form.buttonPair { Label = "Abbrechen"; Locked = false; OnClick = ignore } "Zugangsdaten speichern" false false ignore
             ]
         ]
         subTitle "ReviewCard.keyBar"

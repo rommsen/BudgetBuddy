@@ -21,7 +21,8 @@ import { mockWealth } from "./wealth-fixture.mjs";
 import { LONG_TREND_CATEGORY, mockTrend } from "./trend-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
-import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
+import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, entriesPage, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
+import { expectedIncome, mockExpectedIncomes } from "./expected-income-fixture.mjs";
 import { LENA_ID, MAX_ID, mockPush, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
@@ -31,6 +32,9 @@ const DEPOT_SHEET_WIDTH = 390;
 /// Die Breiten, bei denen `kassenbuch-detail` das Sheet „Konto“ zeigt (ledger-t0na2): 320 px und knapp unter 412 px, die
 /// dort das Detail zeigen; was bei 411 px passt, passt auch bei 412.
 const ACCOUNT_SHEET_WIDTHS = [NARROW_WIDTH, 411];
+/// Die Breiten, bei denen `kassenbuch-detail` das Formular „Jeden Monat erwarten“ zeigt (budgeting-sctz7): am Handy im
+/// Sheet, am PC im Panel.
+const EXPECTED_FORM_WIDTHS = [413, 1439];
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -74,6 +78,9 @@ async function mockApp(page) {
   await page.route("**/api/RulesApi/testRuleOnEntry", (r) => json(r, { Ok: true }));
   // budgeting-w9yt4: ohne Pins; der Pin-Knopf im Kategorie-Detail steht damit in jedem Zustand des Budgets.
   await page.route("**/api/BudgetApi/getPinnedCategories", (r) => json(r, { Ok: [] }));
+  // budgeting-sctz7: Kassenbuch, Durchgehen und Einstellungen lesen die erwarteten Einnahmen. Ohne hinterlegte heißt die
+  // Zeile im Detail eines Eingangs „Jeden Monat erwarten“.
+  await mockExpectedIncomes(page);
   // factsheets-zpdet: das Budget liest beim Betreten die Steckbriefe für die Zeile im Kategorie-Detail. Ohne Steckbrief
   // und ohne Eingangskorb fehlt die Zeile; `budget-buchungen` zeigt sie.
   await page.route("**/api/FactsheetApi/getFactsheetOverview", (r) =>
@@ -553,6 +560,18 @@ const LEDGER_SYNC_HISTORY = (() => {
   ];
 })();
 
+/// Ein Eingang mit langem Payee für das Formular „Jeden Monat erwarten“ (budgeting-sctz7).
+const LONG_INCOME_PAYEE = "Kindergeldstelle der Beispielstadt mit einem sehr langen Namen";
+
+/// Speichern ohne Namen und mit unlesbarem Betrag: beide Fehler stehen an ihrem Feld, der Server wird nicht gefragt.
+const refuseExpectedIncome = async (form) => {
+  await form.getByLabel("Name", { exact: true }).fill("");
+  await form.getByLabel("Betrag", { exact: true }).fill("12,345");
+  await form.getByRole("button", { name: "Speichern", exact: true }).click();
+  await form.getByText("Der Name fehlt.").waitFor();
+  await form.getByText("Betrag nicht lesbar, etwa 12,50").waitFor();
+};
+
 export async function mockLedger(page, { accounts = 3, bank = "abweichung", question } = {}) {
   await mockApp(page);
   const accountsFixture = buildAccountsFixture(accounts);
@@ -883,6 +902,15 @@ async function mockSettings(page) {
       ],
     })
   );
+  // budgeting-sctz7: die Karte „Erwartete Einnahmen“ mit allen drei Marken, einem langen Namen und einem langen Payee.
+  await mockExpectedIncomes(page, {
+    incomes: [
+      expectedIncome(1, "Untermiete", 180, 5, "Max Beispiel", { State: { IncomeArrived: { Day: "2026-11-04T00:00:00", Uncategorized: null } } }),
+      expectedIncome(2, "Kindergeld für beide Kinder der ganzen Familie", 12345.67, 6, LONG_INCOME_PAYEE, { State: "IncomeMissed" }),
+      expectedIncome(3, "Garagenmiete", 60, 25, "Familie Beispiel"),
+    ],
+    candidates: [{ Payee: LONG_INCOME_PAYEE, Amount: eur(12345.67), Date: "2026-11-02T00:00:00", AccountName: "Girokonto für den Alltag der ganzen Familie" }],
+  });
   // factsheets-pqk6h: die Karte „Personen“ mit einem langen Namen (Invariante 4), einer Person mit Steckbriefen
   // (Löschen gesperrt) und einer ohne. Die Zahl kommt aus dem Lesemodell der Steckbriefe.
   await page.route("**/api/FactsheetApi/getPersons", (r) =>
@@ -2169,11 +2197,20 @@ export const STATES = [
   // Handy) ist dieselbe wie beim Detail.
   // ledger-t0na2: bei 320 und 411 px das Sheet „Konto“ mit Hinweisen unter den Namen und der Summe am Kopf „Vermögen“,
   // aus demselben Grund kein eigener Zustand: Betrag und Hinweis bleiben im Bild, der lange Name kürzt.
+  // budgeting-sctz7: bei 413 und 1439 px das Formular „Jeden Monat erwarten“ an einem Eingang, mit langem Payee und den
+  // Fehlern an Name und Betrag, aus demselben Grund kein eigener Zustand (Sheet und Panel wie beim Detail).
   {
     name: "kassenbuch-detail",
     route: "/ledger",
-    widths: [...ACCOUNT_SHEET_WIDTHS, DEPOT_SHEET_WIDTH, HANDY_WIDTH, 1288, PC_WIDTH],
+    widths: [...ACCOUNT_SHEET_WIDTHS, DEPOT_SHEET_WIDTH, HANDY_WIDTH, EXPECTED_FORM_WIDTHS[0], 1288, EXPECTED_FORM_WIDTHS[1], PC_WIDTH],
     mock: async (page) => {
+      if (EXPECTED_FORM_WIDTHS.includes(page.viewportSize().width)) {
+        await mockLedger(page);
+        await mockExpectedIncomes(page, { incomes: [expectedIncome(1, "Kindergeld", 500, 20, LONG_INCOME_PAYEE)] });
+        const entry = buildEntryFixture(buildAccountsFixture(3).DefaultAccountId, 1, { Amount: eur(500), Payee: LONG_INCOME_PAYEE });
+        await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) => json(r, entriesPage([entry])));
+        return;
+      }
       if (ACCOUNT_SHEET_WIDTHS.includes(page.viewportSize().width)) {
         await mockLedger(page);
         await mockAccountHints(page);
@@ -2188,6 +2225,12 @@ export const STATES = [
       await page.route("**/api/LedgerApi/getEntryHistory", (r) => json(r, DETAIL_HISTORY));
     },
     open: async (page, { mobile }) => {
+      if (EXPECTED_FORM_WIDTHS.includes(page.viewportSize().width)) {
+        await page.getByText(LONG_INCOME_PAYEE, { exact: true }).filter({ visible: true }).first().click();
+        await page.getByText("Wird jeden Monat erwartet", { exact: true }).filter({ visible: true }).click();
+        await refuseExpectedIncome(page.getByTestId("settings-expected-form").filter({ visible: true }));
+        return;
+      }
       if (ACCOUNT_SHEET_WIDTHS.includes(page.viewportSize().width)) {
         await openLedger(page);
         await page.getByTestId("ledger-account-field").click();
@@ -2679,6 +2722,11 @@ export const STATES = [
     mock: mockSettingsFeedback,
     open: async (page) => {
       await openSettings(page);
+      // budgeting-sctz7: in der Karte „Erwartete Einnahmen“ das Formular mit Fehlern an Name und Betrag. Vor dem Konto unten:
+      // eine Aktion in der Karte nimmt die Rückmeldung der Einstellungen weg.
+      const expected = page.getByTestId("settings-expected-card");
+      await expected.getByRole("button", { name: "Garagenmiete bearbeiten" }).click();
+      await refuseExpectedIncome(expected.getByTestId("settings-expected-form"));
       const quickAdd = page.getByText("Konto für Neue Buchung", { exact: true }).locator("xpath=..").locator("select");
       await quickAdd.selectOption(SETTINGS_GIRO);
       const fault = page.getByText("Nicht gespeichert: Datenbankfehler, der Grund steht im Server-Log.");

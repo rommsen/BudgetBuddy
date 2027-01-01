@@ -73,6 +73,8 @@
     <Compile Include="Components/Settings/Persons.fs" />
     <Compile Include="Components/Settings/NameFields.fs" />
     <Compile Include="Components/Settings/PersonsView.fs" />
+    <Compile Include="Components/Settings/ExpectedIncomes.fs" />
+    <Compile Include="Components/Settings/ExpectedIncomesView.fs" />
     <Compile Include="Components/Settings/Users.fs" />
     <Compile Include="Components/Settings/UsersView.fs" />
     <Compile Include="Components/Settings/Notifications.fs" />

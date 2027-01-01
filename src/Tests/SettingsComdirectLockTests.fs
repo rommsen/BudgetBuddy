@@ -60,6 +60,7 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       SaveConsorsDepot = fun _ -> failtest "kein Consors-Depot"
       FocusConsorsTan = ignore
       Persons = Components.Settings.Persons.livePorts
+      ExpectedIncomes = Components.Settings.ExpectedIncomes.livePorts
       Users = Components.Settings.Users.livePorts
       Notifications = Components.Settings.Notifications.livePorts }
 
@@ -84,6 +85,7 @@ let private lostPorts : SettingsState.SettingsPorts =
       SaveConsorsDepot = lost
       FocusConsorsTan = ignore
       Persons = Components.Settings.Persons.livePorts
+      ExpectedIncomes = Components.Settings.ExpectedIncomes.livePorts
       Users = Components.Settings.Users.livePorts
       Notifications = Components.Settings.Notifications.livePorts }
 

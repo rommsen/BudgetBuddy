@@ -286,6 +286,63 @@ let loadPinnedCategoriesOn (conn: SqliteConnection) : Guid list =
     |> List.ofSeq
 
 // ============================================
+// Erwartete Einnahmen (budgeting-sctz7, ADR 0127)
+// ============================================
+
+/// Die erwarteten Einnahmen. Zustand, kein Ereignis (ADR 0083): sie bewegen kein Geld. Ob das Geld da ist, steht nicht
+/// hier, BB leitet es aus dem Kassenbuch ab. Betrag in Milliunits. Wiederholbar.
+let createExpectedIncomesSchemaOn (conn: SqliteConnection) : unit =
+    conn.Execute(
+        """CREATE TABLE IF NOT EXISTS budget_expected_incomes (
+               id         TEXT    NOT NULL PRIMARY KEY,
+               name       TEXT    NOT NULL,
+               amount     INTEGER NOT NULL,
+               latest_day INTEGER NOT NULL,
+               payee      TEXT    NOT NULL,
+               updated_at TEXT    NOT NULL
+           )"""
+    )
+    |> ignore
+
+[<CLIMutable>]
+type private ExpectedIncomeRow = { id: string; name: string; amount: int64; latest_day: int64; payee: string }
+
+/// Die erwarteten Einnahmen ohne feste Folge, `tx` `null` ohne Transaktion. Sortiert wird beim Anzeigen
+/// (`Domain.expectedIncomeViews`).
+let loadExpectedIncomesIn (conn: SqliteConnection) (tx: SqliteTransaction) : ExpectedIncome list =
+    conn.Query<ExpectedIncomeRow>("SELECT id, name, amount, latest_day, payee FROM budget_expected_incomes", transaction = tx)
+    |> Seq.map (fun row ->
+        { Id = Guid.Parse row.id
+          Name = row.name
+          Amount = euroOfMilliunits row.amount
+          LatestDay = int row.latest_day
+          Payee = row.payee })
+    |> List.ofSeq
+
+let loadExpectedIncomesOn (conn: SqliteConnection) : ExpectedIncome list = loadExpectedIncomesIn conn null
+
+/// Legt die Einnahme an oder ersetzt die mit dieser Id.
+let saveExpectedIncomeIn (conn: SqliteConnection) (tx: SqliteTransaction) (income: ExpectedIncome) (at: DateTime) : unit =
+    conn.Execute(
+        """INSERT INTO budget_expected_incomes (id, name, amount, latest_day, payee, updated_at)
+           VALUES (@id, @name, @amount, @latest_day, @payee, @at)
+           ON CONFLICT (id) DO UPDATE SET
+               name = excluded.name, amount = excluded.amount, latest_day = excluded.latest_day,
+               payee = excluded.payee, updated_at = excluded.updated_at""",
+        {| id = string income.Id
+           name = income.Name
+           amount = toMilliunits income.Amount
+           latest_day = int64 income.LatestDay
+           payee = income.Payee
+           at = at.ToString("o", CultureInfo.InvariantCulture) |},
+        tx
+    )
+    |> ignore
+
+let deleteExpectedIncomeOn (conn: SqliteConnection) (id: Guid) : unit =
+    conn.Execute("DELETE FROM budget_expected_incomes WHERE id = @id", {| id = string id |}) |> ignore
+
+// ============================================
 // YNAB-Stand je Monat (budgeting-m5pqn, ADR 0101 Punkt 3)
 // ============================================
 
@@ -349,13 +406,15 @@ let createYnabFrameSchemaOn (conn: SqliteConnection) : unit =
 /// `category_month_activity` (budgeting-k5q2w: die Ausgaben der Periode kommen aus dem Kassenbuch) und
 /// `underfunded_comparisons` (budgeting-hbhzf: BB rechnet den Fehlbetrag selbst, die Parallelrechnung entfällt),
 /// beides abgeleiteter Zustand ohne Geldentscheidung. Legt `budget_month_start_hidden` an (budgeting-m3x7f) und
-/// `budget_category_layout` (budgeting-sn2sn) und `budget_pinned_categories` (budgeting-w9yt4).
+/// `budget_category_layout` (budgeting-sn2sn), `budget_pinned_categories` (budgeting-w9yt4) und
+/// `budget_expected_incomes` (budgeting-sctz7).
 /// Wiederholbar. Läuft beim Start hinter `Ledger.Persistence.initializeLedgerSchema`. Bricht die Migration ab, wirft der Aufruf und BB startet nicht.
 let initializeBudgetingSchemaOn (conn: SqliteConnection) =
     EventStore.createSchemaOn conn
     createMonthStartHiddenSchemaOn conn
     createCategoryLayoutSchemaOn conn
     createPinnedCategoriesSchemaOn conn
+    createExpectedIncomesSchemaOn conn
     createYnabMonthSnapshotSchemaOn conn
     createYnabFrameSchemaOn conn
     // budgeting-c4t7k (ADR 0111): die Kategorienliste. Die einmalige Befüllung beim Start ist mit budgeting-tehy1

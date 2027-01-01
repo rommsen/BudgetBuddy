@@ -26,6 +26,7 @@ import {
   buildEntryFixture,
 } from "./ledger-status-column.mjs";
 import { buildCategoriesFixture, buildSettingsFixture } from "./ledger-filter-bar.mjs";
+import { mockExpectedIncomes } from "./expected-income-fixture.mjs";
 
 const TOTAL = 34;
 const PAGE = 12;
@@ -58,6 +59,7 @@ async function openLedger(viewport, hasTouch, setup) {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
   );
+  await mockExpectedIncomes(page);
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(accounts) })
   );

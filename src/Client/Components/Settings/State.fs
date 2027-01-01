@@ -8,6 +8,7 @@ open Types
 open Shared.Domain
 
 module Persons = Components.Settings.Persons
+module ExpectedIncomes = Components.Settings.ExpectedIncomes
 module Users = Components.Settings.Users
 module Notifications = Components.Settings.Notifications
 
@@ -81,6 +82,7 @@ let init () : Model * Cmd<Msg> =
         BankViewsOutdated = false
         EditingSection = None
         Persons = Persons.init
+        ExpectedIncomes = ExpectedIncomes.init
         Users = Users.initFor (DeviceUser.read ())
         Notifications = Notifications.init
     }
@@ -135,6 +137,8 @@ type SettingsPorts = {
     FocusConsorsTan: unit -> unit
     /// Karte „Personen“ (factsheets-pqk6h): Lesen, Anlegen, Umbenennen, Löschen und Fokus.
     Persons: Persons.PersonsPorts
+    /// Erwartete Einnahmen (budgeting-sctz7): Lesen, Auswahl, Speichern, Entfernen und Fokus.
+    ExpectedIncomes: ExpectedIncomes.ExpectedIncomesPorts
     /// Nutzer (infrastructure-hndrc): Lesen, Anlegen, Umbenennen, Merken und Fokus.
     Users: Users.UsersPorts
     /// Nachrichten auf diesem Gerät (ledger-fkbqw): Lesen, Schalten und Testnachricht.
@@ -158,6 +162,7 @@ let livePorts : SettingsPorts = {
     SaveConsorsDepot = fun choice -> async { return! Api.settings.saveConsorsDepot choice }
     FocusConsorsTan = focusConsorsTan
     Persons = Persons.livePorts
+    ExpectedIncomes = ExpectedIncomes.livePorts
     Users = Users.livePorts
     Notifications = Notifications.livePorts
 }
@@ -1141,6 +1146,10 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | PersonsMsg personsMsg ->
         let persons, cmd = Persons.updateWith ports.Persons personsMsg model.Persons
         { model with Persons = persons }, Cmd.map PersonsMsg cmd
+
+    | ExpectedIncomesMsg incomesMsg ->
+        let incomes, cmd = ExpectedIncomes.updateWith ports.ExpectedIncomes incomesMsg model.ExpectedIncomes
+        { model with ExpectedIncomes = incomes }, Cmd.map ExpectedIncomesMsg cmd
 
     | UsersMsg usersMsg ->
         let users, cmd = Users.updateWith ports.Users usersMsg model.Users

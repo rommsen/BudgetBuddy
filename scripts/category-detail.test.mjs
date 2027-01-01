@@ -12,6 +12,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
+import { mockExpectedIncomes } from "./expected-income-fixture.mjs";
 import {
   buildAccountsFixture,
   buildBalancesFixture,
@@ -67,6 +68,7 @@ async function openPage(width, height, { lines = detailLines, entry = () => jump
     balancesFixture: buildBalancesFixture(accounts.Accounts),
     resolveEntries: () => [buildEntryFixture(accounts.DefaultAccountId, 1)],
   });
+  await mockExpectedIncomes(page);
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) => {
     calls.accounts += 1;
     return route.fallback();

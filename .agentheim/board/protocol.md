@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 16:39 -- Task verified and completed: budgeting-sctz7 - "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
+
+**Type:** Work / Task completion
+**Task:** budgeting-sctz7 - "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
+**Summary:** Erwartete Einnahmen lassen sich an einer Buchung oder in den Einstellungen hinterlegen, BB erkennt am Payee, ob sie im laufenden Monat offen, gekommen oder ausgeblieben sind
+**Duration:** 55m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 50
+**Tests added:** 63
+**ADRs written:** none
+
+---
+
 ## 2027-01-01 15:43 -- Batch started: [budgeting-sctz7]
 
 **Type:** Work / Batch start

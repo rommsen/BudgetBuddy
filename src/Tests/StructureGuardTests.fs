@@ -1510,7 +1510,7 @@ let findUnwiredSettingsPorts (settingsState: string) : string list =
     if fields.IsEmpty then [ "livePorts" ]
     else
         fields
-        |> List.filter (fun field -> not (List.contains field.Groups["name"].Value [ "Persons"; "Users"; "Notifications"; "FocusConsorsTan" ]))
+        |> List.filter (fun field -> not (List.contains field.Groups["name"].Value [ "Persons"; "ExpectedIncomes"; "Users"; "Notifications"; "FocusConsorsTan" ]))
         |> List.filter (fun field ->
             let name = field.Groups["name"].Value
             let endpoint = string (System.Char.ToLowerInvariant name[0]) + name.Substring 1

@@ -1111,6 +1111,61 @@ let validatePinnedCategories (known: Set<Guid>) (categoryIds: Guid list) : Resul
     if errors.IsEmpty then Ok () else Error errors
 
 // ============================================
+// Erwartete Einnahmen (budgeting-sctz7, ADR 0127)
+// ============================================
+
+[<Literal>]
+let ExpectedIncomeIdMissingText = "Die Einnahme nennt keine Id."
+
+/// Die Meldung, wenn ein anderes Gerät die Einnahme inzwischen entfernt hat.
+[<Literal>]
+let ExpectedIncomeUnknownText = "Die Einnahme ist nicht mehr hinterlegt."
+
+let expectedIncomeCurrencyText (currency: string) : string =
+    $"Eine erwartete Einnahme gilt nur in EUR, nicht in '{currency}'."
+
+/// Prüft das Anlegen oder Ändern einer erwarteten Einnahme gegen die hinterlegten (`stored`) und sammelt alle Gründe. Ok
+/// trägt die Einnahme mit getrimmtem Namen und Payee. Eine hinterlegte behält ihren Payee, auch wenn eine „neue“ mit
+/// ihrer Id kommt: dann ging die Antwort auf das erste Speichern verloren.
+let validateExpectedIncome
+    (stored: Shared.Budgeting.ExpectedIncome list)
+    (save: Shared.Budgeting.ExpectedIncomeSave)
+    : Result<Shared.Budgeting.ExpectedIncome, string list> =
+    let id = Shared.Budgeting.expectedIncomeIdOf save.Target
+    let name = (save.Name |> Option.ofObj |> Option.defaultValue "").Trim()
+    let payee, payeeErrors =
+        match stored |> List.tryFind (fun income -> income.Id = id), save.Target with
+        | Some known, _ -> known.Payee, []
+        | None, Shared.Budgeting.StoredExpectedIncome _ -> "", [ ExpectedIncomeUnknownText ]
+        | None, Shared.Budgeting.NewExpectedIncome (_, raw) ->
+            let key = payeeKey (Option.ofObj raw)
+            (raw |> Option.ofObj |> Option.defaultValue "").Trim(),
+            [ if key.IsNone then
+                  Shared.Budgeting.ExpectedIncomePayeeMissingText
+              elif stored |> List.exists (fun income -> payeeKey (Some income.Payee) = key) then
+                  Shared.Budgeting.ExpectedIncomePayeeTakenText ]
+    let errors =
+        [ if id = Guid.Empty then
+              ExpectedIncomeIdMissingText
+          if name = "" then
+              Shared.Budgeting.ExpectedIncomeNameMissingText
+          if save.Amount.Currency <> "EUR" then
+              expectedIncomeCurrencyText save.Amount.Currency
+          if save.Amount.Amount <= 0m then
+              Shared.Budgeting.ExpectedIncomeAmountText
+          elif save.Amount.Amount > MaxBudgetAmount then
+              Shared.Budgeting.ExpectedIncomeAmountTooLargeText
+          elif not (Shared.Budgeting.isOnTenMilliunits save.Amount) then
+              Shared.Budgeting.ExpectedIncomeAmountCentText
+          if save.LatestDay < 1 || save.LatestDay > 31 then
+              Shared.Budgeting.ExpectedIncomeDayText
+          yield! payeeErrors ]
+    if errors.IsEmpty then
+        Ok { Id = id; Name = name; Amount = save.Amount; LatestDay = save.LatestDay; Payee = payee }
+    else
+        Error errors
+
+// ============================================
 // Steckbriefe (factsheets-bzan0, ADR 0116)
 // ============================================
 

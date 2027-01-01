@@ -681,6 +681,21 @@ type BudgetApi = {
     /// Setzt die angepinnten Kategorien als ganze Liste in dieser Folge. Doppelte und unbekannte Ids lehnt BB mit
     /// konkreter Meldung ab, dann ist nichts geschrieben. Kein YNAB.
     setPinnedCategories: System.Guid list -> Async<Result<unit, string>>
+
+    /// Die erwarteten Einnahmen (budgeting-sctz7, ADR 0127) nach Tag, dann Name, je mit ihrem Stand im laufenden Monat
+    /// (Europe/Berlin) aus dem Kassenbuch. Error mit lesbarer Meldung bei Lesefehlern der Datenbank.
+    getExpectedIncomes: unit -> Async<Result<Shared.Budgeting.ExpectedIncomeView list, string>>
+
+    /// Die Eingänge des laufenden und des vorigen Monats, aus denen eine erwartete Einnahme werden kann: je Payee die
+    /// jüngste Buchung, ohne schon hinterlegte, jüngste zuerst. Nur Konten im Budget, kein Übertrag, nichts Gelöschtes.
+    getIncomeCandidates: unit -> Async<Result<Shared.Budgeting.IncomeCandidate list, string>>
+
+    /// Legt eine erwartete Einnahme an oder ändert Name, Betrag und Tag. Zustand, kein Ereignis. Gibt es die Id einer
+    /// neuen schon (die erste Antwort ging verloren), ändert BB sie. Error trägt alle Gründe, dann ist nichts geschrieben.
+    saveExpectedIncome: Shared.Budgeting.ExpectedIncomeSave -> Async<Result<unit, string list>>
+
+    /// Entfernt eine erwartete Einnahme. Ist sie schon weg, ist das Ok.
+    removeExpectedIncome: System.Guid -> Async<Result<unit, string>>
 }
 
 /// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1): die Seite Kategorien unter Budget. Anlegen,

@@ -266,7 +266,7 @@ let pureTests =
             let route = Components.Ledger.View.reviewKeyRoute
             for k in [ "Enter"; "ArrowRight"; "s"; "l"; "k" ] do
                 Expect.isNone (route model true "BUTTON" false false k) $"{k} bei offenem Formular"
-            Expect.equal (route model true "BUTTON" false false "Escape") (Some RuleFormBack) "Esc"
+            Expect.equal (route model true "BUTTON" false false "Escape") (Some EntryFormBack) "Esc"
             Expect.equal (route model false "BODY" false false "Enter") (Some (PageAction KeyConfirm)) "ohne Formular"
             Expect.equal (route model false "BODY" false false "Escape") (Some (PageAction KeyLeave)) "Esc ohne Formular"
 

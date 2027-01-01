@@ -1912,8 +1912,9 @@ let externalLinksField (entry: LedgerEntryView) : ReactElement list =
 // Regel aus der Buchung (ledger-hg5m5)
 // ============================================
 
-/// Das offene Regel-Formular für die gezeigte Buchung, `true` am Handy (Sheet), `false` am PC (Panel, Dialog).
-type EntryRuleFormSlot = bool -> EntryRuleForm option
+/// Das offene Formular aus der gezeigten Buchung (Regel oder erwartete Einnahme), `true` am Handy (Sheet), `false` am PC
+/// (Panel, Dialog).
+type EntryFormSlot = bool -> EntryForm option
 
 let ruleFromEntryLabel = "Regel anlegen"
 
@@ -1937,13 +1938,45 @@ let private ruleOfferRow (dispatch: Msg -> unit) (entry: LedgerEntryView) (payee
         "Angebot ausblenden"
         (fun () -> dispatch RuleOfferDismissed)
 
-/// Der Kopf des Formulars im Panel: „Zurück“ zur Buchung und der Titel (§7.15).
-let private ruleFormHead (form: EntryRuleForm) : ReactElement =
+/// Der Kopf des Formulars im Panel, der Weg zurück zur Buchung und der Titel (§7.15).
+let private entryFormHead (form: EntryForm) : ReactElement =
+    match form.Head with
+    | BackAndTitle ->
+        Html.div [
+            prop.className $"flex items-center gap-2 px-4 py-2 border-b {Tokens.Borders.subtle}"
+            prop.children [
+                PageHeader.backButtonFor (Some "Zurück zur Buchung") form.OnBack
+                Html.h2 [ prop.className $"min-w-0 truncate {Tokens.FontSizes.lg} font-semibold {Tokens.Colors.textPrimary}"; prop.text form.Title ]
+            ]
+        ]
+    | LikeDetail subtitle ->
+        React.Fragment [
+            Detail.backRow "Buchung" "Formular schließen" form.OnBack
+            Detail.titleHead form.Title false subtitle None
+        ]
+
+/// Die Unterzeile des Formulars im Kopf eines Sheets.
+let private entryFormSubtitle (head: EntryFormHead) : string option =
+    match head with
+    | BackAndTitle -> None
+    | LikeDetail subtitle -> Some subtitle
+
+// ============================================
+// Erwartete Einnahme aus der Buchung (budgeting-sctz7)
+// ============================================
+
+/// Die Zeile „Jeden Monat erwarten“ unter „Regel anlegen“ (`Components.Ledger.State.expectedRowFor`).
+let private expectFromEntryRow (dispatch: Msg -> unit) (entry: LedgerEntryView) (row: ExpectedRow) : ReactElement =
+    let openForm = fun () -> dispatch (ExpectFromEntryRequested entry.Id)
     Html.div [
-        prop.className $"flex items-center gap-2 px-4 py-2 border-b {Tokens.Borders.subtle}"
+        prop.className (if row.Flashing then Feedback.flash else "")
         prop.children [
-            PageHeader.backButtonFor (Some "Zurück zur Buchung") form.OnBack
-            Html.h2 [ prop.className $"min-w-0 truncate {Tokens.FontSizes.lg} font-semibold {Tokens.Colors.textPrimary}"; prop.text form.Title ]
+            Detail.fieldRowWith
+                (Some openForm)
+                "detail-expected"
+                row.Label
+                Html.none
+                (Some (Detail.forwardArrow "detail-expected-arrow" row.Label None openForm))
         ]
     ]
 
@@ -2035,6 +2068,10 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
               yield! externalLinksField entry
 
               if (Components.Ledger.State.ruleSeedIn model entry).IsSome then ruleFromEntryRow dispatch entry
+
+              match Components.Ledger.State.expectedRowFor model entry with
+              | Some row -> expectFromEntryRow dispatch entry row
+              | None -> ()
           ]
       ]
 
@@ -2402,18 +2439,19 @@ let private footerWithNotice (notice: Feedback.Message option) (footer: ReactEle
 /// Das Sheet bringt den Kopf mit: der Payee als Titel, „<Tag> · <Konto>“ darunter und Schließen
 /// (ledger-zfj78); der Betrag steht als erste Zeile im Inhalt. Mit offenem Editor heißt es "Aufteilen" mit Payee und Datum als Unterzeile, der
 /// Schließen-Knopf kehrt zum Detail zurück, und "Speichern" klebt unten (kein "Abbrechen").
-/// Payee, Betrag, Memo, Kategorie, Aufteilen und das Regel-Formular ersetzen den Inhalt desselben Sheets (§7.15): kein
+/// Payee, Betrag, Memo, Kategorie, Aufteilen und ein Formular aus der Buchung ersetzen den Inhalt desselben Sheets (§7.15): kein
 /// zweites Sheet, nichts fährt beim Wechsel ein oder aus, die Abdunklung bleibt (ledger-hme9k). Beim Wechsel weg vom
 /// Detail merkt sich das Sheet die Scrollposition und setzt sie bei der Rückkehr wieder (§7.10).
 [<ReactComponent>]
-let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Model, ruleForm: EntryRuleFormSlot, notice: Feedback.Message option, open': bool) : ReactElement =
+let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Model, entryForm: EntryFormSlot, notice: Feedback.Message option, open': bool) : ReactElement =
     let body = React.useRef<Browser.Types.HTMLElement option> None
     // Die Stelle im Detail, mit der Buchung, zu der sie gehört.
     let saved = React.useRef<(Guid * float) option> None
     let entry = detailEntryOf model
     let editor = entry |> Option.bind (splitEditorFor model)
-    // Das Regel-Formular aus der Buchung (ledger-hg5m5) ersetzt den Inhalt wie die Auswahlen darunter.
-    let rule = if open' && entry.IsSome then ruleForm true else None
+    // Ein Formular aus der Buchung (Regel ledger-hg5m5, erwartete Einnahme budgeting-sctz7) ersetzt den Inhalt wie die
+    // Auswahlen darunter.
+    let form = if open' && entry.IsSome then entryForm true else None
     // Das Sheet "Betrag" ersetzt den Inhalt des Detail-Sheets (kein zweites Sheet darüber, §7.15);
     // Schließen kehrt ins Detail zurück, wie beim Split-Editor.
     let amountEdit = entry |> Option.bind (amountEditOf model)
@@ -2436,8 +2474,8 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
                 Some (detailPickerProps dispatch model e)
             | None -> None)
     let showsDetail =
-        open' && entry.IsSome && rule.IsNone && categoryPicker.IsNone && payeeEdit.IsNone && amountEdit.IsNone && memoEdit.IsNone && editor.IsNone
-    let noticeInFooter = rule.IsNone && categoryPicker.IsNone && (amountEdit.IsSome || editor.IsSome)
+        open' && entry.IsSome && form.IsNone && categoryPicker.IsNone && payeeEdit.IsNone && amountEdit.IsNone && memoEdit.IsNone && editor.IsNone
+    let noticeInFooter = form.IsNone && categoryPicker.IsNone && (amountEdit.IsSome || editor.IsSome)
     let entryId = entry |> Option.map (fun e -> e.Id)
     React.useLayoutEffect (
         (fun () ->
@@ -2463,14 +2501,14 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
         { IsOpen = open' && entry.IsSome
           OnClose =
             (fun () ->
-                match rule, categoryPicker, entry with
-                | Some form, _, _ -> form.OnBack ()
+                match form, categoryPicker, entry with
+                | Some shown, _, _ -> shown.OnBack ()
                 | None, Some picker, _ -> picker.OnClose ()
                 | None, None, Some e -> dispatch (Components.Ledger.State.detailCloseStep model e)
                 | None, None, None -> ())
           Title =
-            (match rule, categoryPicker with
-             | Some form, _ -> form.Title
+            (match form, categoryPicker with
+             | Some shown, _ -> shown.Title
              | None, Some picker -> CategoryPicker.sheetTitle picker.Accounts
              | None, None ->
                  if payeeEdit.IsSome then "Payee"
@@ -2481,7 +2519,7 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
                  else entry |> Option.map payeeLabel |> Option.defaultValue "Buchung")
           Subtitle =
             (match entry, editor with
-             | _ when rule.IsSome -> None
+             | _ when form.IsSome -> form |> Option.bind (fun shown -> entryFormSubtitle shown.Head)
              | Some e, _ when categoryPicker.IsSome ->
                  Some $"{payeeLabel e} · {Money.formatAmountText false true e.Amount.Amount e.Amount.Currency}"
              | Some e, _ when payeeEdit.IsSome -> Some (payeeLabel e)
@@ -2491,8 +2529,8 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
              | Some e, None -> Some (detailSubtitleFor today (accountNameOf model e) e)
              | _ -> None)
           Footer =
-            (match rule, entry, amountEdit, editor with
-             | Some form, _, _, _ -> form.Footer
+            (match form, entry, amountEdit, editor with
+             | Some shown, _, _, _ -> shown.Footer
              | _ when categoryPicker.IsSome -> None
              | _ when payeeEdit.IsSome -> None
              | _ when memoEdit.IsSome -> None
@@ -2503,8 +2541,8 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
              | _ -> None) }
         // Der Inhalt steht nur im DOM, solange das Sheet offen ist: ein geschlossenes Sheet bliebe
         // sonst als verstecktes Doppel neben dem Panel stehen.
-        [ match rule, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit with
-          | Some form, Some _, _, _, _, _, _ -> yield! form.Body
+        [ match form, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit with
+          | Some shown, Some _, _, _, _, _, _ -> yield! shown.Body
           | _, Some _, _, _, Some picker, _, _ when open' -> CategoryPicker.sheetContent picker
           | _, Some entry, _, _, _, Some edit, _ when open' ->
               PayeePicker.view (payeePickerProps dispatch model entry edit (Viewport.isFinePointer ()))
@@ -2520,31 +2558,31 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
           | _, Some entry, None, None, _, _, _ when open' -> yield! detailContent dispatch model entry
           | _ -> () ]
 
-/// Das Detail-Sheet am Handy; `ruleForm` füllt es mit dem Regel-Formular, solange es offen ist (ledger-hg5m5).
-let private detailSheetView (today: DateTime) (dispatch: Msg -> unit) (model: Model) (ruleForm: EntryRuleFormSlot) (notice: Feedback.Message option) (open': bool) : ReactElement =
-    DetailBottomSheet (today, dispatch, model, ruleForm, notice, open')
+/// Das Detail-Sheet am Handy; `entryForm` füllt es mit dem Formular aus der Buchung, solange eines offen ist.
+let private detailSheetView (today: DateTime) (dispatch: Msg -> unit) (model: Model) (entryForm: EntryFormSlot) (notice: Feedback.Message option) (open': bool) : ReactElement =
+    DetailBottomSheet (today, dispatch, model, entryForm, notice, open')
 
-/// Die Hülle des Regel-Formulars am Handy: ein Sheet, Schließen führt zur Buchung zurück (§7.15). Immer gerendert
+/// Die Hülle des Formulars aus der Buchung am Handy: ein Sheet, Schließen führt zur Buchung zurück (§7.15). Immer gerendert
 /// (`viewHeld`): mit `None` fährt es aus und hält dabei Titel, Inhalt und Fuß (§6, §7.10).
-let private ruleFormSheet (form: EntryRuleForm option) : ReactElement =
+let private entryFormSheet (form: EntryForm option) : ReactElement =
     match form with
     | Some f ->
         BottomSheet.viewHeld
-            { IsOpen = true; OnClose = f.OnBack; Title = f.Title; Subtitle = None; Footer = f.Footer }
+            { IsOpen = true; OnClose = f.OnBack; Title = f.Title; Subtitle = entryFormSubtitle f.Head; Footer = f.Footer }
             f.Body
     | None -> BottomSheet.viewHeld { IsOpen = false; OnClose = ignore; Title = ""; Subtitle = None; Footer = None } []
 
-/// Die Hülle des Regel-Formulars am PC über einer Seite ohne Liste (Durchgehen, §7.6): ein Dialog.
-let private ruleFormDialog (form: EntryRuleForm) : ReactElement =
+/// Die Hülle des Formulars aus der Buchung am PC über einer Seite ohne Liste (Durchgehen, §7.6): ein Dialog.
+let private entryFormDialog (form: EntryForm) : ReactElement =
     Modal.view
         { Modal.defaultProps with IsOpen = true; OnClose = form.OnBack; Title = Some form.Title }
         [ Modal.bodyNoPadding form.Body ]
 
-/// Das Panel am PC, mit offenem Regel-Formular dieses statt des Details: es ersetzt den Inhalt und führt mit „Zurück“
-/// zur Buchung (ledger-hg5m5).
-let private detailPanelOrRuleForm (today: DateTime) (dispatch: Msg -> unit) (model: Model) (ruleForm: EntryRuleFormSlot) (backToOverview: bool) (entry: LedgerEntryView) : ReactElement =
-    match ruleForm false with
-    | Some form -> Detail.panel form.Title [ ruleFormHead form; Detail.scrollBody form.Body ]
+/// Das Panel am PC, mit offenem Formular aus der Buchung dieses statt des Details: es ersetzt den Inhalt und führt mit
+/// „Zurück“ zur Buchung (ledger-hg5m5).
+let private detailPanelOrEntryForm (today: DateTime) (dispatch: Msg -> unit) (model: Model) (entryForm: EntryFormSlot) (backToOverview: bool) (entry: LedgerEntryView) : ReactElement =
+    match entryForm false with
+    | Some form -> Detail.panel form.Title [ entryFormHead form; Detail.scrollBody form.Body ]
     | None -> detailPanelView today dispatch model backToOverview entry
 
 // ============================================
@@ -2592,16 +2630,16 @@ let private scrollIntoViewNearest (element: Browser.Types.Element) : unit = jsNa
 /// Die Tastenbelegung am Dokument (PC): übersetzt Tastenereignisse über `keyCommandFor` in
 /// Nachrichten. Ein Ereignis aus einem Eingabefeld oder mit Strg/Meta/Alt bleibt unberührt,
 /// ebenso eines, das schon jemand behandelt hat. Folgt der Fokus einer anderen Zeile, rollt
-/// die Liste sie ins Bild. Über einem offenen Regel-Formular gilt nur Esc, eine Stufe zurück (ledger-hg5m5).
+/// die Liste sie ins Bild. Über einem offenen Formular aus der Buchung gilt nur Esc, eine Stufe zurück (ledger-hg5m5).
 /// `leavesEscape`: Esc bleibt liegen, weil ein Sheet es braucht (`sheetOwnsEscape`), je nach Breite beim Tastendruck.
 [<ReactComponent>]
-let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit) (ruleForm: EntryRuleForm option) (leavesEscape: bool -> bool) =
+let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit) (entryForm: EntryForm option) (leavesEscape: bool -> bool) =
     let leavesEscapeRef = React.useRef leavesEscape
     leavesEscapeRef.current <- leavesEscape
     let dispatchRef = React.useRef dispatch
     dispatchRef.current <- dispatch
-    let ruleFormRef = React.useRef ruleForm
-    ruleFormRef.current <- ruleForm
+    let entryFormRef = React.useRef entryForm
+    entryFormRef.current <- entryForm
 
     React.useEffect (
         (fun () ->
@@ -2614,12 +2652,12 @@ let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit)
                 let inSearch =
                     not (isNull (box target)) && (target.closest ($"[data-testid='{ledgerSearchTestId}']")).IsSome
                 if not ke.defaultPrevented && not (ke.key = "Escape" && leavesEscapeRef.current (Viewport.isInspectorPanelViewport ())) then
-                    let form = ruleFormRef.current
+                    let form = entryFormRef.current
                     match ledgerKeyFor form.IsSome tagName editable inSearch (ke.ctrlKey || ke.metaKey) ke.altKey ke.shiftKey ke.key with
                     | Some (PageAction msg) ->
                         ke.preventDefault ()
                         dispatchRef.current msg
-                    | Some RuleFormBack ->
+                    | Some EntryFormBack ->
                         ke.preventDefault ()
                         form |> Option.iter (fun f -> f.OnBack ())
                     | None -> ()
@@ -5639,7 +5677,7 @@ let private FilterBarColumn
     (accounts: LedgerAccountView list)
     (balances: RemoteData<LedgerAccountBalanceView list>)
     (isAllAccounts: bool)
-    (ruleForm: EntryRuleFormSlot)
+    (entryForm: EntryFormSlot)
     (sheetNotice: Feedback.Message option)
     (fetch: unit -> unit)
     =
@@ -5708,13 +5746,13 @@ let private FilterBarColumn
         prop.style [ style.custom ("--ledger-filter-bar-height", sprintf "%.0fpx" barHeight) ]
         prop.children [
             // Das Sheet portalt nach `document.body`; es steht hier, weil die Form hier bekannt ist.
-            detailSheetView today dispatch model ruleForm sheetNotice (model.DetailFor.IsSome && detailForm = DetailSheet)
+            detailSheetView today dispatch model entryForm sheetNotice (model.DetailFor.IsSome && detailForm = DetailSheet)
             captureSheetView dispatch model model.Capture (detailForm = DetailSheet)
             if panelShown then
                 match panelContentFor model, model.Capture, detailEntryOf model with
                 | PanelCapture, Some capture, _ -> capturePanelView dispatch model capture
                 | PanelSelectionSummary, _, _ -> selectionSummaryPanel dispatch model
-                | PanelDetail, _, Some entry -> detailPanelOrRuleForm today dispatch model ruleForm true entry
+                | PanelDetail, _, Some entry -> detailPanelOrEntryForm today dispatch model entryForm true entry
                 | _ -> overviewPanelView dispatch (panelOverview today accounts balances model)
             Html.div [
                 // Neben dem Panel macht die Spalte Platz; die Mindesthöhe hält das haftende
@@ -6489,7 +6527,7 @@ let private tabsBar (model: Model) (dispatch: Msg -> unit) =
         ]
     ]
 
-let view (model: Model) (dispatch: Msg -> unit) (head: LedgerHead) (ruleForm: EntryRuleFormSlot) (sheetNotice: Feedback.Message option) =
+let view (model: Model) (dispatch: Msg -> unit) (head: LedgerHead) (entryForm: EntryFormSlot) (sheetNotice: Feedback.Message option) =
     // Der Berliner Kalendertag einmal je Rendern der Seite, für die Unterzeile des Details (`detailSubtitleFor`).
     let today = Client.BerlinDate.today ()
     let accounts = model.Accounts |> RemoteData.toOption |> Option.map (fun a -> a.Accounts) |> Option.defaultValue []
@@ -6615,7 +6653,7 @@ let view (model: Model) (dispatch: Msg -> unit) (head: LedgerHead) (ruleForm: En
             else
                 Html.div [
                     prop.className "flex flex-col"
-                    prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm sheetNotice head.Fetch ]
+                    prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts entryForm sheetNotice head.Fetch ]
                 ]
                 BookingsScrollRestore model.BookingsScroll dispatch
 
@@ -6627,7 +6665,7 @@ let view (model: Model) (dispatch: Msg -> unit) (head: LedgerHead) (ruleForm: En
             KeyboardNavigation
                 model.FocusedRow
                 dispatch
-                (ruleForm (not (Viewport.isInspectorPanelViewport ())))
+                (entryForm (not (Viewport.isInspectorPanelViewport ())))
                 (fun panelViewport -> Components.Ledger.State.sheetOwnsEscape panelViewport head.FetchOpen model)
        ]
       ]
@@ -6832,25 +6870,25 @@ let reviewKeyFor (model: Model) (tagName: string) (isContentEditable: bool) (mod
         | Some r -> reviewKeyAction card (reviewUndoTarget r).IsSome key
         | None -> reviewKeyAction card false key
 
-/// Die Tasten des Durchgehens mit Blick auf ein offenes Regel-Formular (`reviewKeyFor`, `routePageKey`). Rein.
+/// Die Tasten des Durchgehens mit Blick auf ein offenes Formular aus der Buchung (`reviewKeyFor`, `routePageKey`). Rein.
 let reviewKeyRoute
     (model: Model)
-    (ruleFormOpen: bool)
+    (entryFormOpen: bool)
     (tagName: string)
     (isContentEditable: bool)
     (modifier: bool)
     (key: string)
     : PageKeyTarget<ReviewKeyAction> option =
-    routePageKey ruleFormOpen modifier key (reviewKeyFor model tagName isContentEditable modifier key)
+    routePageKey entryFormOpen modifier key (reviewKeyFor model tagName isContentEditable modifier key)
 
 [<ReactComponent>]
-let private ReviewKeyboard (model: Model) (dispatch: Msg -> unit) (ruleForm: EntryRuleForm option) (leave: ReviewLeaveSlot) =
+let private ReviewKeyboard (model: Model) (dispatch: Msg -> unit) (entryForm: EntryForm option) (leave: ReviewLeaveSlot) =
     let modelRef = React.useRef model
     modelRef.current <- model
     let dispatchRef = React.useRef dispatch
     dispatchRef.current <- dispatch
-    let ruleFormRef = React.useRef ruleForm
-    ruleFormRef.current <- ruleForm
+    let entryFormRef = React.useRef entryForm
+    entryFormRef.current <- entryForm
     React.useEffect (
         (fun () ->
             let handler (e: Browser.Types.Event) =
@@ -6859,12 +6897,12 @@ let private ReviewKeyboard (model: Model) (dispatch: Msg -> unit) (ruleForm: Ent
                 let tagName = if isNull (box target) then "" else target.tagName
                 let editable = not (isNull (box target)) && target.isContentEditable
                 if not ke.defaultPrevented then
-                    let form = ruleFormRef.current
+                    let form = entryFormRef.current
                     match reviewKeyRoute modelRef.current form.IsSome tagName editable (ke.ctrlKey || ke.metaKey || ke.altKey) ke.key with
                     | Some (PageAction action) ->
                         ke.preventDefault ()
                         leaveThen leave (reviewLeaveOf modelRef.current action) (fun () -> dispatchRef.current (ReviewKey action))
-                    | Some RuleFormBack ->
+                    | Some EntryFormBack ->
                         ke.preventDefault ()
                         form |> Option.iter (fun f -> f.OnBack ())
                     | None -> ()
@@ -7276,12 +7314,12 @@ let private reviewEnd (review: ReviewSession) (count: int) (onBack: unit -> unit
 /// Karte und Knöpfe; am PC als Spalte von höchstens 620 px mit Tastenleiste. „Fragen an dich“ (ledger-g6jy5) ist dieselbe
 /// Seite mit eigener Schlange (`ReviewSession.Kind`), dort füllt die Karte auch am PC den Platz.
 [<ReactComponent>]
-let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ruleForm: EntryRuleFormSlot) (sheetNotice: Feedback.Message option) =
+let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (entryForm: EntryFormSlot) (sheetNotice: Feedback.Message option) =
     let desk = Viewport.isInspectorPanelViewport ()
     let today = Client.BerlinDate.today ()
-    // Das Regel-Formular aus der Buchung (ledger-hg5m5): mit Detail ersetzt es dessen Inhalt, sonst steht es über der
+    // Das Formular aus der Buchung (ledger-hg5m5, budgeting-sctz7): mit Detail ersetzt es dessen Inhalt, sonst steht es über der
     // Karte, am PC als Dialog, am Handy als Sheet. Nach Anlegen oder Abbrechen steht dieselbe Karte da.
-    let openRuleForm = ruleForm (not desk)
+    let openEntryForm = entryForm (not desk)
     let leave : ReviewLeaveSlot = React.useRef None
     let form = if desk then DetailPanel else DetailSheet
     React.useEffect ((fun () -> if model.DetailForm <> form then dispatch (DetailFormChanged form)), [| box form; box model.DetailForm |])
@@ -7321,19 +7359,19 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                   | None -> if questions then questionEnd model review count onBack else reviewEnd review count onBack ]
         let detail =
             match card with
-            | Some entry when desk && review.DetailShown -> detailPanelOrRuleForm today dispatch model ruleForm false entry
+            | Some entry when desk && review.DetailShown -> detailPanelOrEntryForm today dispatch model entryForm false entry
             | Some _ when desk ->
-                match openRuleForm with
-                | Some f -> ruleFormDialog f
+                match openEntryForm with
+                | Some f -> entryFormDialog f
                 | None -> Html.none
             | _ when desk -> Html.none
             // Am Handy steht das Detail-Sheet immer im DOM und fährt über `IsOpen` ein und aus (§6, §7.10).
-            | _ -> detailSheetView today dispatch model ruleForm sheetNotice (reviewDetailSheetOpen card review)
-        // Am Handy steht das Regel-Sheet über der Karte immer im DOM und fährt über `IsOpen` ein und aus; mit offenem
+            | _ -> detailSheetView today dispatch model entryForm sheetNotice (reviewDetailSheetOpen card review)
+        // Am Handy steht das Sheet des Formulars über der Karte immer im DOM und fährt über `IsOpen` ein und aus; mit offenem
         // Detail ersetzt das Formular dessen Inhalt (`detailSheetView`).
-        let ruleSheetOverCard =
+        let entryFormOverCard =
             if desk then Html.none
-            else ruleFormSheet (if card.IsSome && not review.DetailShown then openRuleForm else None)
+            else entryFormSheet (if card.IsSome && not review.DetailShown then openEntryForm else None)
         Html.div [
             prop.custom ("data-testid", $"{ids}-page")
             // Am Handy genau so hoch wie der sichtbare Bereich (`review-page-fit`): die Seite scrollt nicht, die Karte nimmt
@@ -7361,8 +7399,8 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                     ]
                 | _ -> ()
                 detail
-                ruleSheetOverCard
-                // Über dem Regel-Formular gelten die Tasten des Durchgehens nicht, Esc führt zur Karte zurück (`reviewKeyRoute`).
-                ReviewKeyboard model dispatch openRuleForm leave
+                entryFormOverCard
+                // Über dem Formular gelten die Tasten des Durchgehens nicht, Esc führt zur Karte zurück (`reviewKeyRoute`).
+                ReviewKeyboard model dispatch openEntryForm leave
             ]
         ]

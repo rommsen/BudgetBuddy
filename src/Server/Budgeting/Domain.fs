@@ -1656,6 +1656,79 @@ let spendingTrendReport (inputs: SpendingTrendInputs) : SpendingTrendReport =
         |> Option.filter (fun month -> month > monthKeyOf firstBefore) }
 
 // ============================================
+// Erwartete Einnahmen (budgeting-sctz7, ADR 0127)
+// ============================================
+
+/// Der Payee zum Vergleich: getrimmt, ohne Groß- und Kleinschreibung, auch bei Umlauten (ADR 0037). Der `payeeKey` der
+/// Reports oben faltet nicht.
+let private foldedPayee (payee: string option) : string option = Shared.Domain.payeeKey payee
+
+/// Ein Eingang mit Payee, kein Übertrag. Gelöschte Buchungen und Konten außerhalb des Budgets lädt der Aufrufer nicht
+/// (`Ledger.Persistence.loadEntriesBetween` mit `OnlyBudgetAccounts`).
+let private isIncomingPayment (entry: Ledger.Domain.Entry) : bool =
+    entry.Amount.Amount > 0m
+    && entry.TransferAccountId.IsNone
+    && entry.TransferEntryId.IsNone
+    && (foldedPayee entry.Payee).IsSome
+
+/// Der Stand am Tag `today` aus den passenden Buchungen `matching`, älteste zuerst. Der Betrag darf abweichen, der Payee
+/// entscheidet (ADR 0127 Punkt 3).
+let private expectedIncomeState (today: DateOnly) (matching: Ledger.Domain.Entry list) (income: ExpectedIncome) : ExpectedIncomeState =
+    let thisMonth =
+        matching |> List.filter (fun e -> e.Date.Year = today.Year && e.Date.Month = today.Month)
+    match thisMonth with
+    | first :: _ ->
+        let categorized = thisMonth |> List.exists (fun e -> e.Category.IsSome || not e.Splits.IsEmpty)
+        IncomeArrived
+            { Day = first.Date.Date
+              Uncategorized =
+                if categorized then None
+                else Some { first.Amount with Amount = thisMonth |> List.sumBy (fun e -> e.Amount.Amount) } }
+    | [] ->
+        let lastDay = min income.LatestDay (DateTime.DaysInMonth(today.Year, today.Month))
+        if today.Day <= lastDay then IncomeOpen else IncomeMissed
+
+/// Die erwarteten Einnahmen nach Tag, dann Name, je mit ihrem Stand am Tag `today`. `entries` sind die Buchungen des
+/// laufenden und des vorigen Monats; der Vormonat zählt nur für `LastArrival`.
+let expectedIncomeViews
+    (today: DateOnly)
+    (entries: Ledger.Domain.Entry list)
+    (incomes: ExpectedIncome list)
+    : ExpectedIncomeView list =
+    let byPayee =
+        entries
+        |> List.filter isIncomingPayment
+        |> List.groupBy (fun e -> foldedPayee e.Payee)
+        |> List.map (fun (key, group) -> key, group |> List.sortBy (fun e -> e.Date))
+        |> Map.ofList
+    incomes
+    |> List.sortBy (fun income -> income.LatestDay, income.Name.ToLowerInvariant())
+    |> List.map (fun income ->
+        let matching = byPayee |> Map.tryFind (foldedPayee (Some income.Payee)) |> Option.defaultValue []
+        { Income = income
+          State = expectedIncomeState today matching income
+          LastArrival = List.tryLast matching |> Option.map (fun e -> e.Date.Date) })
+
+/// Die Eingänge aus `entries`, aus denen eine erwartete Einnahme werden kann: jeder Payee einmal mit der jüngsten
+/// Buchung, jüngste zuerst, ohne die Payees aus `stored`.
+let incomeCandidates
+    (accountNames: Map<LedgerAccountId, string>)
+    (stored: ExpectedIncome list)
+    (entries: Ledger.Domain.Entry list)
+    : IncomeCandidate list =
+    let taken = stored |> List.map (fun income -> foldedPayee (Some income.Payee)) |> Set.ofList
+    entries
+    |> List.filter (fun e -> isIncomingPayment e && not (taken.Contains (foldedPayee e.Payee)))
+    |> List.groupBy (fun e -> foldedPayee e.Payee)
+    |> List.map (fun (_, group) -> group |> List.maxBy (fun e -> e.Date, e.Id))
+    |> List.sortBy (fun e -> -e.Date.Date.Ticks, foldedPayee e.Payee)
+    |> List.map (fun e ->
+        { Payee = (e.Payee |> Option.defaultValue "").Trim()
+          Amount = e.Amount
+          Date = e.Date.Date
+          AccountName = accountNames |> Map.tryFind e.AccountId |> Option.defaultValue "" })
+
+// ============================================
 // Historie ohne Ergebnis-Ereignis (budgeting-h4r7n)
 // ============================================
 
