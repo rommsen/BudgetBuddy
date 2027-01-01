@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 1
+- **Backlog:** 2
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 51
@@ -67,6 +67,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **banking-import-k8j3r** — "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot" (bug) — `backlog/banking-import-k8j3r-ing-depotabruf-ohne-dokument-ist-ein-fehler.md`
 - **banking-import-w5k8r** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-w5k8r-kann-sammlung-banking-import.md`
 <!-- backlog-list:end -->
 

@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 11:06 -- Modeling / Captured: banking-import-k8j3r - "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Antwort Romans aus der Prüfliste (B): Eine Antwort der ING ohne MT535-Dokument gilt wie bei Consors als nicht geliefert. Verfeinert, noch nicht promotet.
+
+---
+
 ## 2026-12-31 22:10 -- Work session ended
 
 **Type:** Work / Session end
