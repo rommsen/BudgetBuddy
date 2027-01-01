@@ -24,8 +24,9 @@ Abruf und wäre dann doppelt da.
 Seit budgeting-sctz7 kennt BB die erwarteten Einnahmen und ihren Stand. Decken die noch offenen ein Minus in Zu verteilen, wird es gelb statt rot.
 Regeln: ADR 0127.
 
-- **Offene Summe** des laufenden Monats: die Beträge aller offenen Einnahmen, dazu die gekommenen ohne Kategorie mit dem Betrag ihrer Buchung
-  (sie stehen noch nicht in Zu verteilen). Gekommene mit Kategorie und ausgebliebene zählen nicht.
+- **Offene Summe** des laufenden Monats: die Beträge aller offenen Einnahmen (`IncomeOpen`), dazu bei den gekommenen, was noch ohne
+  Kategorie ist (`ArrivedIncome.Uncategorized`, es steht noch nicht in Zu verteilen). Gekommene mit Kategorie, ausgebliebene und Buchungen,
+  die als mögliches Duplikat warten, zählen nicht.
 - **Zu verteilen bleibt, wie es ist.** Nur Farbe und Text ändern sich.
 - **Jede Anzeige urteilt über ihren eigenen Betrag** und nennt nur die Summe, bei einer Einnahme gleich wie bei fünf (Roman, 2027-01-01).
 
@@ -60,7 +61,10 @@ Freigegeben von Roman am 2027-01-01. `design/skizzen/budgeting-wht0m/`, hier die
 - [ ] „Zu verteilen danach“ beim Zuweisen und die Zeile „Zu verteilen“ in der Kategorie-Auswahl sind gelb, soweit sie heute rot sind. Das zeigt
       die Skizze nicht, Grund: dasselbe Minus hat sonst zwei Farben.
 - [ ] Andere Monate als der laufende sind unverändert, die offene Summe fehlt dort.
-- [ ] Der Styleguide nennt Gelb für ein gedecktes Minus und `Button.waitingFigure`, `/styleguide` zeigt den Baustein.
+- [ ] Nach dem Anlegen, Ändern oder Entfernen einer Einnahme zeigen Buddy, Übersicht und Budget den neuen Stand, ohne dass Roman neu lädt.
+- [ ] Ist die Liste der Einnahmen oder das Kassenbuch nicht lesbar, liest sich der Monat trotzdem, ohne offene Summe und damit rot.
+- [ ] Der Styleguide nennt Gelb für ein gedecktes Minus, die drei Marken „offen“, „am <Tag>. gekommen“ und „ausgeblieben“ der Karte aus
+      budgeting-sctz7 (Design-Review) und `Button.waitingFigure`, `/styleguide` zeigt den Baustein.
 - [ ] `npm run skizze:vergleich -- budgeting-wht0m` endet für alle dreizehn Ansichten mit Exit 0, Abweichungen nur die genannten.
 - [ ] README budgeting beschreibt das heutige Verhalten.
 - [ ] Der gelbe Block wirkt ruhiger als der rote und fällt trotzdem auf. [human-eye]
@@ -75,6 +79,8 @@ Freigegeben von Roman am 2027-01-01. `design/skizzen/budgeting-wht0m/`, hier die
   `src/Client/DesignSystem/Button.fs`.
 - „Minus ausgleichen“: `editingStatus` in `Balance.fs`, `statusBox` in `BalanceView.fs`. „Targets anwenden“: `toBeBudgetedAfterTone` in
   `Targets.fs`, `afterAmount` in `TargetsView.fs`. Zuweisen: `AssignAfter` in `MovesView.fs`.
+- Der Test „Über die BudgetApi hinterlegt ändert sie weder den Monat noch die Historie“ (`src/Tests/ExpectedIncomeTests.fs`) vergleicht den ganzen
+  `BudgetMonth`. Das neue Feld dort ausnehmen, Zu verteilen und alle übrigen Zahlen weiter vergleichen.
 - Lesen des Monats: `budgetMonthWithoutYnab` in `src/Server/Budgeting/QueryHandlers.fs`, Ladezeit im Blick behalten (`ReadTiming.fs`).
 - `scripts/layout-states.mjs` hat 66 von 66 erlaubten Zuständen: bestehende erweitern (`uebersicht-zu-tun-minus`, `budget-kopf-minus`,
   `budget-ausgleichen`, `budget-targets-anwenden`), ohne dass der rote Fall aus der Messung fällt.
