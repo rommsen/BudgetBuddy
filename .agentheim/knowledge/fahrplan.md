@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2027-01-01 (Consors-Depot deployt). Zuletzt deployt am 2027-01-01 11:03 auf Romans Auftrag (Stand 6215d65d, Code wie 152b5598, über `scripts/deploy.sh`, Sweeps
+Zuletzt aktualisiert: 2027-01-01 mittags (zwei kleine Tasks nach dem Consors-Deploy auf `main`, noch nicht deployt). Zuletzt deployt am 2027-01-01 11:03 auf Romans Auftrag (Stand 6215d65d, Code wie 152b5598, über `scripts/deploy.sh`, Sweeps
 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): banking-import-x8aj9, banking-import-khyrs und banking-import-nqgt0 samt Review-Fixes. Messzeilen gesichert
 (75 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1059.log`), alle Container healthy, Egress des Sidecars genau fints.ing.de:443 und
 brokerage-hbci.consorsbank.de:443 (beide erreicht, example.org abgelehnt), BB über Tailscale erreichbar, `getServerVersion` liefert die Version (von Hand nur mit Content-Type,
@@ -88,18 +88,26 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2027-01-01 mittags (ING ohne Dokument, gelbe Karten, nicht deployt):** Auftrag Roman nach seinen Antworten aus Gruppe 96, zwei Tasks parallel in einer Welle, beide PASS
+  im ersten Anlauf: banking-import-k8j3r (ein ING-Depotabruf ohne Dokument ist ein Fehler, f1e88e18) und banking-import-ckk0h (Karten ING und Consors gelb „Nichts
+  gewählt“ ohne Auswahl, 91d4dc2e). Der Review-Lauf fand zwei echte Fehler, beide mit Test behoben: Ein halb gelieferter Depotbestand galt im Sidecar als ganzer (älter,
+  nie beobachtet, 4ae03582), und die Karte ING las nach einem Speichern ohne Antwort nicht nach (04785c61). Endstand d1543515: VERIFY: PASS, Sweeps 64/64, Sidecar 123 Tests
+  im Docker-Image. Prüfliste: Gruppe 97 mit zwei Punkten, darunter eine Frage (Wort im Kopf bei offener Wahl).
+  **Consors in der Produktion:** Roman hat die Verbindung am 2027-01-01 um 11:27 eingerichtet, Kontenliste und Bestand kamen ohne TAN (am Tag nach der ersten TAN). Ob eine vor
+  dem Login erzeugte TAN gilt, zeigt sich, sobald die Bank wieder eine verlangt.
+  **Nächster Schritt:** Deploy auf Romans Auftrag (App und Sidecar zusammen). Romans Antwort zu Gruppe 97. Am 1. Januar der Monatswechsel wie unten. Vorgeschlagen:
+  `/architecture-review banking-import` (16 Tasks seit dem letzten).
 - **2026-12-31 abends (Consors-Depot in BB, deployt am 2027-01-01 um 11:03):** Auftrag Roman, drei Tasks nacheinander, 17:32 bis 22:10: banking-import-x8aj9 (Sidecar und
   Egress kennen die Consorsbank, f7f89622), banking-import-khyrs (Zugang, „TAN nötig“, Bestand im Abruflauf, f6f3ee7a) und banking-import-nqgt0 (Karte
   „Consors-Verbindung“ mit TAN-Eingabe, Zeile im Sheet „Abrufen“, „Zu tun“, dfbdc95f). khyrs PASS im ersten Anlauf, die anderen in Iteration 2 (bei nqgt0
   nur README-Sätze). Die Review-Läufe fanden echte Fehler, alle mit Test behoben, darunter: Eine Antwort ohne Dokument galt als leeres Depot, BB hätte den
   ganzen Depotwert abbuchen können. Endstand 152b5598: VERIFY: PASS (dotnet 8176, node 607), Sweeps 64/64, danach nur Protokoll und Fahrplan. Unterwegs ein
   rotes Gate durch einen Browser-Test zu Buddys Gesicht, Ursache im Test behoben (64ab0061). Prüfliste: Gruppe 96 mit zehn Punkten, darunter drei Fragen.
-  **Offen:** Gegen die echte Consorsbank lief der Code noch nie. Ob eine TAN gilt, die vor dem Login erzeugt wurde, ist nicht belegt; scheitert es, gilt die
+  **Offen:** Ob eine TAN gilt, die vor dem Login erzeugt wurde, ist nicht belegt; scheitert es, gilt die
   Alternative aus ADR 0126 (Dialog kurz offen halten). Wie lange es ohne TAN geht, zeigt `consors.sh --tan-vorab` um den 7. Januar und Ende Januar.
   **Antworten Romans (Prüfliste, 2027-01-01):** „Abrufen“ hebt eine Consors-Sperre nicht auf (ADR 0126 bestätigt). Ein ING-Depotabruf ohne Dokument wird ein
-  Fehler (banking-import-k8j3r), die Karten ING und Consors werden gelb, solange nichts gewählt ist (banking-import-ckk0h). Beide verfeinert im Backlog.
-  **Nächster Schritt:** Roman lädt BB neu und trägt Kontonummer und Passwort in der Karte „Consors-Verbindung“ ein. Scheitert die TAN, gilt die Alternative aus
-  ADR 0126. Danach die zwei kleinen Tasks auf Romans Auftrag. Am 1. Januar der Monatswechsel wie unten. Vorgeschlagen: `/architecture-review banking-import`.
+  Fehler (banking-import-k8j3r), die Karten ING und Consors werden gelb, solange nichts gewählt ist (banking-import-ckk0h). Beide gebaut, Eintrag darüber.
+  **Nächster Schritt:** siehe Eintrag darüber. Scheitert später eine TAN, gilt die Alternative aus ADR 0126.
 - **2026-12-31 nachmittags (Buddy am Handy, deployt um 17:24):** Auftrag Roman, eine Task: design-system-jynde (Buddys Kopf statt des Hauses in
   der Leiste unten und in der Rail, mit Budgetstatus, Wechsel, „Runde“ beim Halten und Flug nach einem Deploy, 86f53019). PASS im ersten
   Anlauf. Der Review-Lauf fand drei echte Fehler (Kopf hob sich in der Rail aus dem Bild, großer Kopf blitzte auf, Flug aus einem nicht
