@@ -48,6 +48,15 @@ let comdirectSetUp (settings: ComdirectSettingsView) : bool =
     settings.HasClientId && settings.HasClientSecret && settings.HasUsername && settings.HasPassword
     && (settings.AccountId |> Option.exists (fun id -> id.Trim() <> ""))
 
+/// Kennung, PIN und mindestens ein Importkonto oder Depot: nur dann ruft BB bei der ING etwas ab. Der Kopf der Karte ING und
+/// der Untertitel des Sheets „Abrufen“ fragen hier; den FinTS-Dienst des Servers prüfen beide selbst. Rein.
+let ingSetUp (ing: IngSettingsView) : bool =
+    ing.HasUser && ing.HasPin && not (ing.Accounts.IsEmpty && ing.Depots.IsEmpty)
+
+/// Wie `ingSetUp` für Consors: Kennung, PIN und das Depot. Rein.
+let consorsSetUp (consors: ConsorsSettingsView) : bool =
+    consors.HasUser && consors.HasPin && consors.Depot.IsSome
+
 /// Die Farbe der Plakette: verbunden grün, TAN offen gelb. „Nicht verbunden“ ist gelb, wenn Comdirect eingerichtet ist
 /// (der nächste Abruf braucht dich), ohne Einrichtung grau, ein Stand ohne Wertung (ADR 0087). Rein.
 let tone (status: BankConnectionStatus) (setUp: bool) : Badge.BadgeVariant =

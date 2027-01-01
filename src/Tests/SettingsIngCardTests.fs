@@ -60,6 +60,10 @@ let private accountsOnly (choices: IngImportAccountChoice list) : IngImportSelec
 let private wrongPassword : BankLoginBlock = { Kind = WrongPassword; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
 let private refused : BankLoginBlock = { Kind = LoginRefused; Codes = [ "9800"; "9931" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
 
+let private importAccount : IngImportAccount =
+    { Iban = "DE00000000000000004711"; Label = "Girokonto"; Kind = IngGiro; YnabAccountId = YnabAccountId ynabA; StartDate = today }
+let private chosenDepot : ChosenDepot = { DepotLabel = "Direkt-Depot"; DepotKey = "5678"; DepotAccountName = "Depot Kinder" }
+
 /// Gesendete Zugangsdaten ohne Eingabe (Kennung und PIN leer).
 let private noInput : IngCredentials = { UserId = ""; Pin = "" }
 
@@ -75,6 +79,23 @@ let private picked () : Model =
 let ingCardTests =
     testList "Einstellungen: Karte ING" [
 
+        // banking-import-ckk0h: ohne Importkonto und ohne Depot ruft BB nichts ab, der Kopf sagte trotzdem „Eingerichtet“.
+        test "Der Kopf nennt Eingerichtet erst mit Importkonto oder Depot, sonst Nichts gewählt, Nicht eingerichtet oder Gesperrt; eine Sperre geht vor" {
+            let withAccount = { ingView with Accounts = [ importAccount ] }
+            for name, view, status, text in
+                [ "nur ein Importkonto", withAccount, IngReady, "Eingerichtet"
+                  "nur ein Depot", { ingView with Depots = [ chosenDepot ] }, IngReady, "Eingerichtet"
+                  "Importkonto und Depot", { withAccount with Depots = [ chosenDepot ] }, IngReady, "Eingerichtet"
+                  "ohne Auswahl", ingView, IngNothingChosen, "Nichts gewählt"
+                  "ohne PIN", { withAccount with HasPin = false }, IngNotSetUp, "Nicht eingerichtet"
+                  "ohne Kennung", { withAccount with HasUser = false }, IngNotSetUp, "Nicht eingerichtet"
+                  "ohne alles", { ingView with HasUser = false; HasPin = false }, IngNotSetUp, "Nicht eingerichtet"
+                  "gesperrt", { withAccount with LoginBlock = Some refused }, IngBlocked, "Gesperrt"
+                  "gesperrt ohne Auswahl", { ingView with LoginBlock = Some refused }, IngBlocked, "Gesperrt" ] do
+                Expect.equal (ingStatus view) status name
+                Expect.equal (ingStatusText status) text $"{name}: Wort im Kopf"
+        }
+
         testList "Zugangsdaten speichern" [
             test "Gelungen: das Formular schließt, „✓ Zugangsdaten gespeichert“ über den Knöpfen, Passwort-Feld geleert" {
                 let editing = loadedWith { ingView with HasUser = false; HasPin = false } |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; UpdateIngPinInput "geheim1" ]
@@ -86,8 +107,8 @@ let ingCardTests =
                 Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "Zugangsdaten gespeichert")) "Zeile über den Knöpfen"
                 Expect.equal saved.IngPinInput "" "das Passwort steht nach dem Speichern nirgends mehr im Modell"
                 Expect.equal saved.IngUserIdInput "" "die Kennung auch nicht"
-                Expect.isTrue ((ingOf saved).HasUser && (ingOf saved).HasPin) "Kopf zeigt „Eingerichtet“"
-                Expect.equal (ingStatus (ingOf saved)) IngReady "Eingerichtet"
+                Expect.isTrue ((ingOf saved).HasUser && (ingOf saved).HasPin) "Benutzername und Passwort gesetzt"
+                Expect.equal (ingStatus (ingOf saved)) IngNothingChosen "noch kein Konto oder Depot gewählt"
                 Expect.isNonEmpty reload "die ING-Einstellungen werden neu gelesen (Sperre)"
                 Expect.isNone saved.IngCall "kein Aufruf mehr"
             }
@@ -178,7 +199,7 @@ let ingCardTests =
 
             test "Erfolg hebt eine Sperre der anderen Ablehnung auf" {
                 let tested = loadedWith { ingView with LoginBlock = Some refused } |> runAll [ TestIngConnection; IngConnectionTested (today, Ok connected) ]
-                Expect.isNone (ingOf tested).LoginBlock "Eingerichtet"
+                Expect.isNone (ingOf tested).LoginBlock "keine Sperre mehr"
             }
 
             test "Abgelehnt: die Sperre ist ein Zustand der Karte, keine Meldung" {
@@ -224,6 +245,29 @@ let ingCardTests =
                 Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "2 Konten gespeichert")) "Zeile über den Knöpfen"
                 Expect.equal ((ingOf saved).Accounts |> List.map (fun a -> a.Label, a.Kind, a.Iban))
                     [ "Girokonto", IngGiro, "DE00000000000000004711"; "Extra-Konto", IngExtra, ibanExtra ] "gespeichert"
+            }
+
+            // banking-import-ckk0h
+            test "Der Kopf wechselt nach „Konten speichern“ ohne Neuladen: mit Konto oder Depot grün, ohne Auswahl wieder gelb" {
+                let saveChosen (ing: IngSettingsView) (accounts: string list) (depots: string list) =
+                    let answer : IngConnectionTest =
+                        { connected with OfferedDepots = [ { Key = "5678"; Product = "Direkt-Depot"; LedgerAccountName = Some "Depot Kinder" } ] }
+                    let opened =
+                        loadedWith ing
+                        |> runAll [ TestIngConnection; IngConnectionTested (today, Ok answer)
+                                    SetIngAccountYnab (ibanGiro, string ynabA); SetIngAccountYnab (ibanExtra, string ynabB) ]
+                    let accountToggles = opened.IngPick.Value |> List.filter (fun d -> d.Chosen <> List.contains d.Iban accounts) |> List.map (fun d -> ToggleIngAccount d.Iban)
+                    let depotToggles = opened.IngDepotPick |> List.filter (fun d -> d.Chosen <> List.contains d.Key depots) |> List.map (fun d -> ToggleIngDepot d.Key)
+                    let saving = opened |> runAll (accountToggles @ depotToggles @ [ SaveIngAccounts ])
+                    Expect.equal saving.IngCall (Some IngSavingAccounts) "der Aufruf läuft"
+                    let selection = ingSelectionOf saving.IngPick.Value saving.IngDepotPick
+                    let saved = saving |> runAll [ IngAccountsSaved (saving.IngPick.Value, saving.IngDepotPick, selection, Ok ()) ]
+                    ingStatus (ingOf saving), ingStatus (ingOf saved)
+                let allChosen = { ingView with Accounts = [ importAccount ]; Depots = [ chosenDepot ] }
+                Expect.equal (saveChosen ingView [ ibanGiro ] []) (IngNothingChosen, IngReady) "ein Konto gewählt"
+                Expect.equal (saveChosen ingView [] [ "5678" ]) (IngNothingChosen, IngReady) "ein Depot gewählt"
+                Expect.equal (saveChosen allChosen [] [ "5678" ]) (IngReady, IngReady) "das Konto abgewählt, das Depot bleibt"
+                Expect.equal (saveChosen allChosen [] []) (IngReady, IngNothingChosen) "alles abgewählt"
             }
 
             // Bug (Review zu banking-import-n4z2a): die gespeicherten Konten kamen aus `model.IngPick`. War die Liste beim

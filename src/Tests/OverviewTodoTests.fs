@@ -31,9 +31,11 @@ let private quietMonth = monthOf 0m [ category clothesId "Kleidung" 143m None ]
 let private inputs : TodoInputs =
     { Month = Some quietMonth; NeedsReview = 0; Questions = []; Me = withLena.Me; Today = DateTime(2026, 12, 20); ImportStand = Some "vor 2 Std."; IngLoginBlock = None; Consors = None }
 
-/// Consors eingerichtet, ohne Sperre und ohne „TAN nötig“ (banking-import-nqgt0).
+/// Consors eingerichtet samt Depot, ohne Sperre und ohne „TAN nötig“ (banking-import-nqgt0).
 let private consorsReady : ConsorsSettingsView =
-    { HasUser = true; HasPin = true; Depot = None; LoginBlock = None; TanNeeded = false; SidecarConfigured = true }
+    { HasUser = true; HasPin = true
+      Depot = Some { DepotLabel = "Depot"; DepotKey = "4321"; DepotAccountName = "Consors-Depot" }
+      LoginBlock = None; TanNeeded = false; SidecarConfigured = true }
 
 /// `count` offene Fragen von `by` an `asked`.
 let private asking (by: User) (asked: User) (count: int) : OpenQuestionView list =
@@ -290,6 +292,8 @@ let todoTests =
                   "beides nach einem Schreibfehler", { consorsReady with TanNeeded = true; LoginBlock = block LoginRefused },
                   Some { Target = TodoConsorsBlocked LoginRefused; Title = "Consors-Abruf gesperrt"; Detail = "Zugang im Online-Banking prüfen · danach Verbindung testen" }
                   "nichts offen", consorsReady, None
+                  // banking-import-ckk0h: nur die Karte sagt gelb „Nichts gewählt“.
+                  "kein Depot gewählt", { consorsReady with Depot = None }, None
                   "nicht eingerichtet", { consorsReady with HasUser = false; HasPin = false }, None
                   // Die Karte sagt dann nur, dass Consors auf dem Server fehlt: der Eintrag führte ins Leere.
                   "ohne FinTS-Dienst", { consorsReady with TanNeeded = true; SidecarConfigured = false }, None ] do

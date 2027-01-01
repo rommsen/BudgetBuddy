@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 11:52 -- Task verified and completed: banking-import-ckk0h - "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
+
+**Type:** Work / Task completion
+**Task:** banking-import-ckk0h - "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
+**Summary:** Karten ING und Consors sagen gelb „Nichts gewählt“, solange kein Importkonto oder Depot gewählt ist; Kopf und Untertitel von „Abrufen“ teilen sich die Bedingung
+**Duration:** 31m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 10
+**Tests added:** 2
+**ADRs written:** none
+
+---
+
 ## 2027-01-01 11:35 -- Task verified and completed: banking-import-k8j3r - "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot"
 
 **Type:** Work / Task completion

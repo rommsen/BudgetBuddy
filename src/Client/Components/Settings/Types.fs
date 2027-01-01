@@ -503,6 +503,10 @@ let syncDaysOptions (current: int) : (int * string) list =
 /// sagen dasselbe Wort (banking-import-kqj13).
 let notSetUpText = "Nicht eingerichtet"
 
+/// Der Kopf der Karten ING und Consors mit Kennung und PIN, aber ohne Auswahl, gelb: BB ruft dann nichts ab
+/// (Wort von Roman, banking-import-ckk0h).
+let nothingChosenText = "Nichts gewählt"
+
 /// Der Satz an einem offenen Formular, wenn die Antwort auf sein Speichern fehlt: es kann gespeichert sein. BB liest
 /// den Stand nicht neu, das verwürfe die Eingaben; ein zweites Speichern schreibt dieselben Werte.
 let saveAnswerMissingText =
@@ -731,8 +735,10 @@ let ingSettingsView (model: Model) : IngSettingsView option =
 
 /// Der Status im Kopf der Karte ING.
 type IngStatus =
-    /// Kennung und PIN gesetzt, keine Sperre: „Eingerichtet“ (grün).
+    /// Kennung und PIN gesetzt, ein Importkonto oder Depot gewählt, keine Sperre: „Eingerichtet“ (grün).
     | IngReady
+    /// Kennung und PIN gesetzt, weder Importkonto noch Depot gewählt: „Nichts gewählt“ (gelb).
+    | IngNothingChosen
     /// Kennung oder PIN fehlt: „Nicht eingerichtet“ (gelb, braucht dich, wie die Karte Comdirect).
     | IngNotSetUp
     /// Eine Anmeldeablehnung sperrt den Aufruf: „Gesperrt“ (gelb, braucht dich).
@@ -741,12 +747,14 @@ type IngStatus =
 let ingStatus (view: IngSettingsView) : IngStatus =
     match view.LoginBlock with
     | Some _ -> IngBlocked
-    | None when view.HasUser && view.HasPin -> IngReady
+    | None when Components.BankConnectionBadge.ingSetUp view -> IngReady
+    | None when view.HasUser && view.HasPin -> IngNothingChosen
     | None -> IngNotSetUp
 
 let ingStatusText (status: IngStatus) : string =
     match status with
     | IngReady -> "Eingerichtet"
+    | IngNothingChosen -> nothingChosenText
     | IngNotSetUp -> notSetUpText
     | IngBlocked -> "Gesperrt"
 
@@ -926,8 +934,10 @@ let consorsSettingsView (model: Model) : ConsorsSettingsView option =
 
 /// Der Status im Kopf der Karte Consors und der Grund eines Eintrags in „Zu tun“.
 type ConsorsStatus =
-    /// Kennung und PIN gesetzt, nichts hält den Abruf auf: „Eingerichtet“ (grün).
+    /// Kennung und PIN gesetzt, ein Depot gewählt, nichts hält den Abruf auf: „Eingerichtet“ (grün).
     | ConsorsReady
+    /// Kennung und PIN gesetzt, kein Depot gewählt: „Nichts gewählt“ (gelb).
+    | ConsorsNothingChosen
     | ConsorsNotSetUp
     /// Eine Anmeldeablehnung sperrt den Abruf: „Gesperrt“ (gelb).
     | ConsorsBlocked of BankLoginBlock
@@ -939,12 +949,14 @@ let consorsStatus (view: ConsorsSettingsView) : ConsorsStatus =
     match view.LoginBlock with
     | Some block -> ConsorsBlocked block
     | None when view.TanNeeded -> ConsorsTanOpen
-    | None when view.HasUser && view.HasPin -> ConsorsReady
+    | None when Components.BankConnectionBadge.consorsSetUp view -> ConsorsReady
+    | None when view.HasUser && view.HasPin -> ConsorsNothingChosen
     | None -> ConsorsNotSetUp
 
 let consorsStatusText (status: ConsorsStatus) : string =
     match status with
     | ConsorsReady -> "Eingerichtet"
+    | ConsorsNothingChosen -> nothingChosenText
     | ConsorsNotSetUp -> notSetUpText
     | ConsorsBlocked _ -> "Gesperrt"
     | ConsorsTanOpen -> "TAN nötig"

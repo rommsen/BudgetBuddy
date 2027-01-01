@@ -244,13 +244,11 @@ let fetchSubtitle (settings: AppSettingsView option) : string option =
     match settings with
     | None -> None
     | Some settings ->
-        let ingSetUp (ing: IngSettingsView) =
-            ing.HasUser && ing.HasPin && ing.SidecarConfigured && not (ing.Accounts.IsEmpty && ing.Depots.IsEmpty)
-        let consorsSetUp (consors: ConsorsSettingsView) =
-            consors.HasUser && consors.HasPin && consors.SidecarConfigured && consors.Depot.IsSome
         let names =
-            [ if settings.Ing |> Option.exists ingSetUp then importBankName ImportBank.Ing
-              if settings.Consors |> Option.exists consorsSetUp then importBankName ImportBank.Consors
+            [ if settings.Ing |> Option.exists (fun ing -> ing.SidecarConfigured && Components.BankConnectionBadge.ingSetUp ing) then
+                  importBankName ImportBank.Ing
+              if settings.Consors |> Option.exists (fun consors -> consors.SidecarConfigured && Components.BankConnectionBadge.consorsSetUp consors) then
+                  importBankName ImportBank.Consors
               if settings.Comdirect |> Option.exists Components.BankConnectionBadge.comdirectSetUp then
                   importBankName ImportBank.Comdirect ]
         if names.IsEmpty then None else Some (joinNames names)

@@ -376,7 +376,7 @@ let private consorsBlockDetail (kind: LoginRejectionKind) : string =
     | LoginRefused -> "Zugang im Online-Banking prüfen · danach Verbindung testen"
 
 /// Was Consors von Roman braucht: eine Sperre oder die TAN, nie beides (`consorsStatus` der Karte). Ohne FinTS-Dienst auf dem
-/// Server nichts, die Karte hätte dann kein Feld.
+/// Server nichts, die Karte hätte dann kein Feld. Ohne gewähltes Depot ebenfalls nichts, das sagt nur die Karte.
 let private consorsTodo (consors: ConsorsSettingsView option) : Todo list =
     match consors |> Option.filter (fun view -> view.SidecarConfigured) |> Option.map Components.Settings.Types.consorsStatus with
     | Some (Components.Settings.Types.ConsorsBlocked block) ->
@@ -385,7 +385,7 @@ let private consorsTodo (consors: ConsorsSettingsView option) : Todo list =
         [ { Target = TodoConsorsTan
             Title = "Consors braucht eine TAN"
             Detail = "In der Consorsbank-App erzeugen · in den Einstellungen eingeben" } ]
-    | Some (Components.Settings.Types.ConsorsReady | Components.Settings.Types.ConsorsNotSetUp)
+    | Some (Components.Settings.Types.ConsorsReady | Components.Settings.Types.ConsorsNothingChosen | Components.Settings.Types.ConsorsNotSetUp)
     | None -> []
 
 let private questionCountText (count: int) : string = if count = 1 then "1 Frage" else $"{count} Fragen"

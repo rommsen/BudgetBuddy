@@ -656,9 +656,9 @@ let ingCardAnchor = "ing-verbindung"
 /// Id des Kopfs der Karte ING, den das Ziel von „Zu tun“ fokussiert.
 let private ingCardHeadId = "ing-verbindung-kopf"
 
-/// Kopf der Karte ING: Titel und Status „Eingerichtet“ (grün), „Nicht eingerichtet“ (gelb, braucht dich, wie die Karte
-/// Comdirect; Abweichung von der Skizze ING, die Rot zeigt, Roman 2026-12-03) oder „Gesperrt“ (gelb).
-/// Ohne FinTS-Dienst steht nur der Titel.
+/// Kopf der Karte ING: Titel und Status „Eingerichtet“ (grün), „Nichts gewählt“ (gelb, banking-import-ckk0h),
+/// „Nicht eingerichtet“ (gelb, braucht dich, wie die Karte Comdirect; Abweichung von der Skizze ING, die Rot zeigt,
+/// Roman 2026-12-03) oder „Gesperrt“ (gelb). Ohne FinTS-Dienst steht nur der Titel.
 let private ingCardHeader (status: IngStatus option) =
     // Fokusziel mit `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`BankCardSection`).
     cardHeadWith CardTitleSmall (Some ingCardHeadId) "ING-Verbindung" (

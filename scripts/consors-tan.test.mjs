@@ -164,7 +164,7 @@ test("[scroll] „TAN eingeben“ bei offenen Einstellungen: nach dem Schließen
     server.tanNeeded = false;
     await sheet(page).getByRole("button", { name: "Schließen" }).tap();
     await page.evaluate(() => (location.hash = "#/settings"));
-    await consorsCard(page).getByText("Eingerichtet").waitFor();
+    await consorsCard(page).getByText("Nichts gewählt").waitFor();
     // Der Abruf endet mit „TAN nötig“, während die Einstellungen offen sind.
     server.tanNeeded = true;
     server.finishFetch();

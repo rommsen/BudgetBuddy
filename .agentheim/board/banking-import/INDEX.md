@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 52
+- **Doing:** 0
+- **Done:** 53
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-ckk0h** — "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist" (feature) — `doing/banking-import-ckk0h-karten-ing-und-consors-gelb-ohne-auswahl.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **banking-import-ckk0h** — "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist" (feature) — `done/banking-import-ckk0h-karten-ing-und-consors-gelb-ohne-auswahl.md`
 - **banking-import-k8j3r** — "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot" (bug) — `done/banking-import-k8j3r-ing-depotabruf-ohne-dokument-ist-ein-fehler.md`
 - **banking-import-nqgt0** — "Consors-Depot in BB abrufen: Bestand per FinTS, TAN-Eingabe nur, wenn die Bank eine verlangt" (feature) — `done/banking-import-nqgt0-consors-depot-in-bb-abrufen.md`
 - **banking-import-khyrs** — "Consors im Server: Zugang verschlüsselt, Zustand „TAN nötig“, Depotbestand im Abruflauf" (feature) — `done/banking-import-khyrs-consors-im-server.md`

@@ -106,13 +106,19 @@ let private draftsOf (model: Model) = model.ConsorsPick |> Option.defaultValue [
 [<Tests>]
 let consorsStatusTests =
     testList "Einstellungen: Karte Consors, Status und was sie zeigt" [
-        test "Der Kopf nennt Eingerichtet, Nicht eingerichtet, TAN nötig oder Gesperrt; eine Sperre geht vor" {
+        test "Der Kopf nennt Eingerichtet erst mit Depot, sonst Nichts gewählt, Nicht eingerichtet, TAN nötig oder Gesperrt; eine Sperre geht vor" {
+            let chosen = { consorsView with Depot = Some savedDepot }
             for name, view, status, text, body in
-                [ "eingerichtet", consorsView, ConsorsReady, "Eingerichtet", ConsorsReadBody
-                  "ohne PIN", { consorsView with HasPin = false }, ConsorsNotSetUp, "Nicht eingerichtet", ConsorsReadBody
-                  "ohne Kennung", { consorsView with HasUser = false }, ConsorsNotSetUp, "Nicht eingerichtet", ConsorsReadBody
-                  "TAN nötig", tanNeeded, ConsorsTanOpen, "TAN nötig", ConsorsTanBody
-                  "gesperrt", { consorsView with LoginBlock = Some refused }, ConsorsBlocked refused, "Gesperrt", ConsorsReadBody
+                [ "eingerichtet", chosen, ConsorsReady, "Eingerichtet", ConsorsReadBody
+                  // banking-import-ckk0h: ohne Depot ruft BB nichts ab, der Kopf sagte trotzdem „Eingerichtet“.
+                  "ohne Depot", consorsView, ConsorsNothingChosen, "Nichts gewählt", ConsorsReadBody
+                  "ohne PIN", { chosen with HasPin = false }, ConsorsNotSetUp, "Nicht eingerichtet", ConsorsReadBody
+                  "ohne Kennung", { chosen with HasUser = false }, ConsorsNotSetUp, "Nicht eingerichtet", ConsorsReadBody
+                  "ohne alles", { consorsView with HasUser = false; HasPin = false }, ConsorsNotSetUp, "Nicht eingerichtet", ConsorsReadBody
+                  "TAN nötig", { chosen with TanNeeded = true }, ConsorsTanOpen, "TAN nötig", ConsorsTanBody
+                  "TAN nötig ohne Depot", tanNeeded, ConsorsTanOpen, "TAN nötig", ConsorsTanBody
+                  "gesperrt", { chosen with LoginBlock = Some refused }, ConsorsBlocked refused, "Gesperrt", ConsorsReadBody
+                  "gesperrt ohne Depot", { consorsView with LoginBlock = Some refused }, ConsorsBlocked refused, "Gesperrt", ConsorsReadBody
                   // Nur nach einem Schreibfehler auf dem Server.
                   "beides", { tanNeeded with LoginBlock = Some wrongPassword }, ConsorsBlocked wrongPassword, "Gesperrt", ConsorsReadBody ] do
                 Expect.equal (consorsStatus view) status name
@@ -169,7 +175,7 @@ let consorsCredentialTests =
             Expect.isNone saved.EditingSection "das Formular ist zu"
             Expect.equal saved.Feedback (Some (ConsorsLine, SettingsNote.Done "Zugangsdaten gespeichert")) "Zeile über den Knöpfen"
             Expect.equal (saved.ConsorsUserIdInput, saved.ConsorsPinInput) ("", "") "Felder geleert"
-            Expect.equal (consorsStatus (viewOf saved)) ConsorsReady "Eingerichtet"
+            Expect.equal (consorsStatus (viewOf saved)) ConsorsNothingChosen "noch kein Depot gewählt"
             Expect.equal calls.Reads 1 "die Sicht wird neu gelesen (Sperre und „TAN nötig“)"
             Expect.isNone saved.ConsorsCall "kein Aufruf mehr"
         }
@@ -180,7 +186,7 @@ let consorsCredentialTests =
                 let changed =
                     loadedWith view
                     |> steps [ StartEditing ConsorsSection; UpdateConsorsPinInput withPin.Pin; SaveConsorsCredentials; ConsorsCredentialsSaved (withPin, Ok ()) ]
-                Expect.equal (consorsStatus (viewOf changed)) ConsorsReady $"{label}: neue PIN"
+                Expect.equal (consorsStatus (viewOf changed)) ConsorsNothingChosen $"{label}: neue PIN"
                 let withUser : ConsorsCredentials = { UserId = "123456789002"; Pin = "" }
                 let waiting =
                     loadedWith view
@@ -343,7 +349,7 @@ let consorsTanTests =
         test "Angenommen ohne gewähltes Depot: die Depotwahl öffnet" {
             let model = loadedWith tanNeeded |> steps [ UpdateConsorsTanInput tan; ConnectConsorsWithTan; connected [ offer "4321" ] ]
             Expect.equal (draftsOf model |> List.map (fun d -> d.Key)) [ "4321" ] "Depotwahl"
-            Expect.equal (consorsStatus (viewOf model)) ConsorsReady "Eingerichtet"
+            Expect.equal (consorsStatus (viewOf model)) ConsorsNothingChosen "angemeldet, noch kein Depot gewählt"
         }
 
         test "Angenommen mit gewähltem Depot: Lesen mit „✓ …“ zum Bestand, die Sicht wird nachgelesen; scheitert der Bestand, steht der Grund rot" {
@@ -402,7 +408,7 @@ let consorsConnectionTests =
         test "Gelungen: die Depotwahl öffnet und eine Sperre fällt" {
             let model = loadedWith { consorsView with LoginBlock = Some refused } |> steps [ TestConsorsConnection; connected [ offer "4321" ] ]
             Expect.isSome model.ConsorsPick "Depotwahl"
-            Expect.equal (consorsStatus (viewOf model)) ConsorsReady "Eingerichtet"
+            Expect.equal (consorsStatus (viewOf model)) ConsorsNothingChosen "keine Sperre, noch kein Depot gewählt"
         }
 
         test "„TAN nötig“ ist eine Antwort: das TAN-Feld steht da, ohne Fehler" {
@@ -488,10 +494,12 @@ let consorsDepotTests =
                 let saved = saving |> steps (meanwhile @ [ ConsorsDepotSaved (drafts, consorsChoiceOf drafts, Ok ()) ])
                 Expect.isNone saved.ConsorsPick $"{label}: Wahl zu"
                 Expect.equal (viewOf saved).Depot (Some { savedDepot with DepotAccountName = account }) $"{label}: im Lesen"
+                Expect.equal (consorsStatus (viewOf saving), consorsStatus (viewOf saved)) (ConsorsNothingChosen, ConsorsReady) $"{label}: der Kopf wechselt ohne Neuladen"
                 Expect.equal saved.Feedback (Some (ConsorsLine, SettingsNote.Done "Depot gespeichert")) $"{label}: Zeile"
             let cleared = picking (Some savedDepot) [ offer "4321" ] |> steps [ ToggleConsorsDepot "4321" ]
             let saved = cleared |> steps [ SaveConsorsDepot; ConsorsDepotSaved (draftsOf cleared, None, Ok ()) ]
             Expect.isNone (viewOf saved).Depot "abgewählt"
+            Expect.equal (consorsStatus (viewOf cleared), consorsStatus (viewOf saved)) (ConsorsReady, ConsorsNothingChosen) "der Kopf wird ohne Neuladen wieder gelb"
             Expect.equal saved.Feedback (Some (ConsorsLine, SettingsNote.Done "Gespeichert: kein Depot")) "Zeile ohne Depot"
         }
 

@@ -295,6 +295,8 @@ let resultTests =
                   "nur Consors", { settings with Comdirect = None; Ing = None }, "Consors"
                   "Consors und Comdirect", { settings with Ing = None }, "Consors und Comdirect"
                   "TAN nötig: weiter eingerichtet", withConsors { consors with TanNeeded = true }, "ING, Consors und Comdirect"
+                  // Der Kopf der Karte ING sagt dann „Gesperrt“, der Abruf von Hand fragt die ING trotzdem.
+                  "ING gesperrt: weiter eingerichtet", { settings with Ing = Some { ing with LoginBlock = Some { Kind = LoginRefused; Codes = [ "9800" ]; RejectedAt = System.DateTime(2026, 12, 2) } } }, "ING, Consors und Comdirect"
                   "Consors ohne Kennung", withConsors { consors with HasUser = false }, "ING und Comdirect"
                   "Consors ohne PIN", withConsors { consors with HasPin = false }, "ING und Comdirect"
                   "Consors ohne Depot", withConsors { consors with Depot = None }, "ING und Comdirect"
