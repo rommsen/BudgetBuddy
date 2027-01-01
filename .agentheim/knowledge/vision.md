@@ -161,7 +161,7 @@ gezeigt, dass eine reine Lese-Sicht nicht benutzt wird. Sehen und Handeln kommen
 - **Stufe 2:** **Budget-Historie** (wer hat wann wie viel zugewiesen, verschoben,
   per Targets verteilt), allgemein und pro Kategorie, nach Art filterbar.
 - **Stufe 3, besser als YNAB:**
-  - **Erwartete Einnahme** (`budgeting-wht0m`): Gelb statt Rot, wird beim Abruf eingelöst.
+  - ✓ **Erwartete Einnahme** (`budgeting-sctz7`, `budgeting-wht0m`, 2027-01-01): Gelb statt Rot. Ob das Geld da ist, erkennt BB am Payee der Buchung.
   - **„Zählt ab“** (`ledger-j9a13`): das früh gekommene Gehalt ist geprüft und zählt ab dem Ersten.
   - **Offene Auslagen**: sehen, welche Auslage schon erstattet ist und welche nicht.
   - **Leihen und zurückzahlen** zwischen Kategorien.

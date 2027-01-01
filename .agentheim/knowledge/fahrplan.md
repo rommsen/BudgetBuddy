@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2027-01-01 mittags (ING ohne Dokument und gelbe Karten deployt). Zuletzt deployt am 2027-01-01 12:26 auf Romans Auftrag (Stand 4e972748, Code wie d1543515, über
+Zuletzt aktualisiert: 2027-01-01 abends (erwartete Einnahmen gebaut, nicht deployt). Zuletzt deployt am 2027-01-01 12:26 auf Romans Auftrag (Stand 4e972748, Code wie d1543515, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): banking-import-k8j3r und banking-import-ckk0h samt Review-Fixes. Messzeilen gesichert
 (19 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1222.log`), alle Container healthy, Egress des Sidecars genau die zwei Banken, BB über Tailscale erreichbar,
 `getServerVersion` liefert die Version, danach auf Romans Auftrag nach GitHub gepusht. Davor am 2027-01-01 11:03 auf Romans Auftrag (Stand 6215d65d, Code wie 152b5598, über `scripts/deploy.sh`, Sweeps
@@ -91,6 +91,16 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2027-01-01 abends (Erwartete Einnahmen, nicht deployt):** Auftrag Roman nach Brainstorm und freigegebener Skizze, zwei Tasks nacheinander:
+  budgeting-sctz7 (erwartete Einnahmen hinterlegen und erkennen, cf456070, PASS im ersten Anlauf) und budgeting-wht0m (ein von ihnen gedecktes Minus
+  in Zu verteilen gelb statt rot, f5a3d853, PASS in Iteration 2, das FAIL davor betraf einen wackeligen Skizzenvergleich und fehlende Tests). Regeln in
+  ADR 0127. Nach jeder Task ein Review-Lauf mit fünf Agents, 19 und 17 Funde behoben, nichts Kritisches. Zwei Gate-Läufe auf dem Endstand waren rot:
+  einmal durch einen Review-Fix, einmal durch einen echten Fehler (Fokus auf „Abbrechen“ statt auf dem ersten Eingang, auf langsamen Geräten), beide
+  behoben. Endstand 4dabfb7d: VERIFY: PASS (dotnet 8277, node 611), Sweeps 64/64, danach nur Protokoll und Fahrplan. Prüfliste: Gruppe 98 mit
+  sieben Punkten, darunter eine Frage (Teildeckung in „Minus ausgleichen“).
+  **Nächster Schritt:** Deploy auf Romans Auftrag, beide Tasks zusammen (neue Tabelle `budget_expected_incomes`, vorher sichern). Danach das Kindergeld
+  aus einer früheren Buchung hinterlegen und Gruppe 98 durchsehen. Offen bleibt Gruppe 97. Vorgeschlagen: `/architecture-review budgeting`
+  (zwölf Tasks seit dem letzten) und `/architecture-review banking-import`.
 - **2027-01-01 mittags (ING ohne Dokument, gelbe Karten, deployt um 12:26):** Auftrag Roman nach seinen Antworten aus Gruppe 96, zwei Tasks parallel in einer Welle, beide PASS
   im ersten Anlauf: banking-import-k8j3r (ein ING-Depotabruf ohne Dokument ist ein Fehler, f1e88e18) und banking-import-ckk0h (Karten ING und Consors gelb „Nichts
   gewählt“ ohne Auswahl, 91d4dc2e). Der Review-Lauf fand zwei echte Fehler, beide mit Test behoben: Ein halb gelieferter Depotbestand galt im Sidecar als ganzer (älter,
@@ -2463,8 +2473,8 @@ jede Arbeit bremst.
   - Das Jahr als Muster: Kategorie × Kalendermonat über alle Jahre, welche Monate immer teuer sind. Nur Rückblick, Prognosen
     bleiben Nicht-Ziel der Vision.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
-  Die erwartete Einnahme (Kindergeld, gelb statt rot) ist verfeinert, Skizze von Roman am 2027-01-01
-  freigegeben, ADR 0127: `budgeting-sctz7` (hinterlegen und erkennen) liegt in `todo/`, `budgeting-wht0m` (gelbe Anzeige) wartet darauf im Backlog. YNABs „Expected Income“ ist nach den Quellen nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen
+  ✓ Die erwartete Einnahme (Kindergeld, gelb statt rot) ist gebaut, ADR 0127, 2027-01-01, noch nicht deployt:
+  `budgeting-sctz7` (hinterlegen und erkennen) und `budgeting-wht0m` (gelbe Anzeige). YNABs „Expected Income“ ist nach den Quellen nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen
   vermutlich nicht.
 - „Zählt ab“ (Roman, 2027-01-01, `ledger-j9a13` im Backlog): das früh gekommene Gehalt prüfen und erst ab dem Ersten im Budget zählen
   lassen. Nach der erwarteten Einnahme.
