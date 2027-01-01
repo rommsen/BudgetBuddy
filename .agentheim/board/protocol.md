@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 11:20 -- Modeling / Promoted: banking-import-k8j3r - "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2027-01-01 11:06 -- Modeling / Captured: banking-import-ckk0h - "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
 
 **Type:** Modeling / Capture
