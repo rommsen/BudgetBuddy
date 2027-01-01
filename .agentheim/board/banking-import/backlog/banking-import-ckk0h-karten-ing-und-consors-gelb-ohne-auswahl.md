@@ -21,10 +21,10 @@ Karten gelb, bis etwas gewählt ist.
 
 ## What
 Ein weiterer Fall in `IngStatus` und `ConsorsStatus` (`src/Client/Components/Settings/Types.fs`) zwischen „Nicht eingerichtet“ und „Eingerichtet“, in
-beiden Karten mit demselben Wort. Vorschlag „Nichts gewählt“, Roman bestätigt ihn vor dem Bau.
+beiden Karten mit demselben Wort „Nichts gewählt“ (Roman, 2027-01-01).
 
 ## Acceptance criteria
-- [ ] ING mit Kennung und Passwort, ohne Importkonto und ohne Depot: gelb (Wort und Punkt) mit dem neuen Wort. Ein Importkonto oder ein Depot reicht
+- [ ] ING mit Kennung und Passwort, ohne Importkonto und ohne Depot: gelb (Wort und Punkt) „Nichts gewählt“. Ein Importkonto oder ein Depot reicht
       für „Eingerichtet“.
 - [ ] Consors mit Kennung und Passwort, ohne Depot: gelb mit demselben Wort. Mit Depot „Eingerichtet“.
 - [ ] „Gesperrt“ und bei Consors „TAN nötig“ gehen weiter vor, ohne Kennung oder Passwort bleibt „Nicht eingerichtet“.
