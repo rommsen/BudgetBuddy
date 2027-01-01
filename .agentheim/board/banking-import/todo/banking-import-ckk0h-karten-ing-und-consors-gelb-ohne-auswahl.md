@@ -1,7 +1,7 @@
 ---
 id: banking-import-ckk0h
 title: "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2027-01-01
