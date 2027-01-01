@@ -49,10 +49,8 @@ let private tanDemanded = HttpStatusCode.OK, contract "consors-tan-noetig.json"
 let private tanRejected = HttpStatusCode.OK, contract "consors-tan-abgelehnt.json"
 let private pinRejected = HttpStatusCode.OK, contract "login-rejected-9942.json"
 let private otherRejection = HttpStatusCode.OK, contract "login-rejected-9xxx.json"
-/// Das Depot ist bekannt, die Bank schickt aber kein Dokument, nur einen Hinweis.
-let private noDocument =
-    HttpStatusCode.OK,
-    """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[{"code":"3955","text":"Hinweis."}],"depotFound":true,"parts":[]}"""
+/// Das Depot ist bekannt, die Bank schickt aber kein Dokument.
+let private noDocument = HttpStatusCode.OK, contract "holdings-ohne-dokument.json"
 /// Ein Dokument ohne eine Position (`FIN`).
 let private noPosition =
     let document = [ ""; ":16R:GENL"; ":28E:1/ONLY"; ":13A::STAT//535"; ":98C::STAT//20261218120000"; ":16S:GENL"; "-" ]
@@ -600,6 +598,13 @@ let runTests =
             Expect.equal (probe.Run Scheduled) (BankRan (emptyFetchCounts, Some noDocumentText)) "nicht geliefert"
             Expect.isEmpty probe.Recorded "kein Bestand"
 
+        // Den Weg eines leeren Bestands ins Kassenbuch prüft `IngImportTests`, er ist für beide Banken derselbe.
+        testCase "Ein Dokument ohne Position ist ein leeres Depot und geht als leerer Bestand weiter" <| fun () ->
+            let probe = always noPosition
+            probe.ChooseDepot() |> ignore
+            Expect.equal (probe.Run Scheduled) (BankRan (emptyFetchCounts, None)) "kein Problem"
+            Expect.isEmpty (Seq.exactlyOne probe.Recorded).Positions "ein Bestand ohne Position"
+
         testCase "Ein unlesbares Dokument nennt die Consorsbank, nicht die ING" <| fun () ->
             let broken = """{"dialog":[],"order":[],"depotFound":true,"parts":["a2VpbiBNVDUzNQ=="]}"""
             let probe = always (HttpStatusCode.OK, broken)
@@ -953,16 +958,4 @@ let ledgerTests =
             probe.Run Manual |> ignore
             Expect.equal (valuations ()) 1 "eine Bewertung im Monat"
             Expect.equal (Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.length) 1 "ein Bestand je Tag"
-
-        testCase "Ein Dokument ohne Position ist ein leeres Depot: kein Papier, Bankstand 0" <| fun () ->
-            let answer = ref holdingsOk
-            let probe = Probe(fun _ -> answer.Value)
-            probe.RealLedger <- true
-            let depot = probe.ChooseDepot(depotNumber "4321")
-            probe.Run Scheduled |> ignore
-            answer.Value <- noPosition
-            Expect.equal (probe.Run Scheduled) (BankRan (emptyFetchCounts, None)) "kein Problem"
-            Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.exactlyOne).Observation.Positions "keine Position"
-            let balance = Expect.wantSome (Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind depot.CatchAllAccountId) "Bankstand"
-            Expect.equal balance.Amount { Amount = 0m; Currency = "EUR" } "Bankstand 0"
     ]

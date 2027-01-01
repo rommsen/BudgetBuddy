@@ -138,6 +138,7 @@ vergleichen die erzeugten Antworten damit; BB prüft seine Decoder an denselben 
 | `statements-mit-saldo.json` | `/v1/statements` | 200 (mit `balance`) |
 | `holdings-ok.json` | `/v1/holdings` | 200 (zwei Teile) |
 | `holdings-depot-unbekannt.json` | `/v1/holdings` | 200 (`depotFound` `false`) |
+| `holdings-ohne-dokument.json` | `/v1/holdings` | 200 (`depotFound` `true`, `parts` leer) |
 | `holdings-abgelehnt.json` | `/v1/holdings` | 200 (9210 in `order`, `depotFound` `false`) |
 | `holdings-login-rejected.json` | `/v1/holdings` | 200 (Ablehnung bei `sync`) |
 | `holdings-timeout.json` | `/v1/holdings` | 502 `bank-timeout` |

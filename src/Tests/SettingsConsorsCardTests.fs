@@ -499,7 +499,7 @@ let consorsDepotTests =
             let cleared = picking (Some savedDepot) [ offer "4321" ] |> steps [ ToggleConsorsDepot "4321" ]
             let saved = cleared |> steps [ SaveConsorsDepot; ConsorsDepotSaved (draftsOf cleared, None, Ok ()) ]
             Expect.isNone (viewOf saved).Depot "abgewählt"
-            Expect.equal (consorsStatus (viewOf cleared), consorsStatus (viewOf saved)) (ConsorsReady, ConsorsNothingChosen) "der Kopf wird ohne Neuladen wieder gelb"
+            Expect.equal (consorsStatus (viewOf cleared), consorsStatus (viewOf saved)) (ConsorsReady, ConsorsNothingChosen) "der Kopf sagt ohne Neuladen wieder „Nichts gewählt“"
             Expect.equal saved.Feedback (Some (ConsorsLine, SettingsNote.Done "Gespeichert: kein Depot")) "Zeile ohne Depot"
         }
 

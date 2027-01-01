@@ -917,10 +917,6 @@ let private holdingsWithOtherTotal () =
     let changed = Text.Encoding.Latin1.GetBytes(lastPart.Replace("HOLP//EUR1545,96", "HOLP//EUR1545,97"))
     ok.Replace(Convert.ToBase64String(List.last parts), Convert.ToBase64String changed)
 
-/// Das Depot ist bekannt, die ING schickt aber kein Dokument, nur einen Hinweis.
-let private holdingsWithoutDocument =
-    """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[{"code":"3955","text":"Hinweis."}],"depotFound":true,"parts":[]}"""
-
 /// Ein Dokument ohne eine Position (`FIN`).
 let private holdingsWithoutPosition =
     let document = [ ""; ":16R:GENL"; ":28E:1/ONLY"; ":13A::STAT//535"; ":98C::STAT//20261218120000"; ":16S:GENL"; "-" ]
@@ -1092,7 +1088,7 @@ let depotFetchTests =
             let calls = ref 0
             let probe =
                 Probe([], fun _ _ ->
-                    HttpStatusCode.OK, (if Interlocked.Increment calls = 3 then holdingsWithoutDocument else contract "holdings-ok.json"))
+                    HttpStatusCode.OK, (if Interlocked.Increment calls = 3 then contract "holdings-ohne-dokument.json" else contract "holdings-ok.json"))
             let first = chooseDepots probe 2 |> List.head
             let stored () =
                 (Ledger.Persistence.loadDepotSnapshots first.Id |> run |> List.exactlyOne).Observation,

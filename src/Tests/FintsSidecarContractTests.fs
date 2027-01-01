@@ -48,6 +48,7 @@ let private judgedByAccounts : (string * int * Result<IngListedAccount list, Sid
 /// Urteil. `holdings-ok.json` liest der MT535-Leser (banking-import-g8j9q) im eigenen Test unten.
 let private judgedByHoldings : (string * int * Result<byte[] list, SidecarError>) list =
     [ "holdings-depot-unbekannt.json", 200, Error DepotNotFound
+      "holdings-ohne-dokument.json", 200, Error HoldingsNotDelivered
       "holdings-abgelehnt.json", 200, Error (OrderRejected [ "9210" ])
       "holdings-login-rejected.json", 200, Error (LoginRejectedAtDialog [ "9800"; "9942" ])
       "holdings-timeout.json", 502, Error BankTimeout ]

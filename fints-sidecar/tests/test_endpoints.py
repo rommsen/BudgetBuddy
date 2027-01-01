@@ -89,6 +89,14 @@ class HoldingsTests(unittest.TestCase):
         self.assertEqual(body, load_contract("holdings-depot-unbekannt.json"))
         self.assertEqual(fake.calls, [("holdings", TEST_USER, TEST_PIN, OTHER_DEPOT, None)])
 
+    def test_an_answer_without_a_document_matches_contract(self):
+        # Das Depot ist bekannt, die Bank schickt aber kein MT535. BB liest das als nicht geliefert, nie als leeres Depot.
+        empty = HoldingsResult(dialog=DIALOG_OK, order=(Feedback("0020", "Auftrag ausgeführt."),), depot_found=True)
+        with RunningSidecar(FakeFactory(FakeBank(holdings_result=empty))) as sidecar:
+            status, body, _ = sidecar.post("/v1/holdings", holdings_body())
+        self.assertEqual(status, 200)
+        self.assertEqual(body, load_contract("holdings-ohne-dokument.json"))
+
     def test_rejected_hkwpd_matches_contract_as_rejection_not_unknown_depot(self):
         # `depotFound` ist `false` wie beim unbekannten Depot; die 9210 in `order` macht es zur Ablehnung.
         rejected = HoldingsResult(dialog=DIALOG_OK, order=(Feedback("9210", "Auftrag abgelehnt, erfundener Testtext."),))
