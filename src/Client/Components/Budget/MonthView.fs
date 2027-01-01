@@ -34,8 +34,8 @@ let plainAmount (m: Money) =
 
 let availableAmount (m: Money) = Money.available m.Amount m.Currency
 
-/// Zu verteilen wie `availableAmount`, ein von den erwarteten Einnahmen gedecktes Minus gelb (budgeting-wht0m).
-let toBeBudgetedAmount (verdict: MinusVerdict) (m: Money) =
+/// Wie `availableAmount`, ein von den erwarteten Einnahmen gedecktes Minus gelb (budgeting-wht0m).
+let amountWithVerdict (verdict: MinusVerdict) (m: Money) =
     Money.toBeBudgeted (isCovered verdict) m.Amount m.Currency
 
 /// Der Inhalt, solange ein Monatswechsel läuft: gedimmt, ohne Spinner und ohne Sprung. Liste, Suche,

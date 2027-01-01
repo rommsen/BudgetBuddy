@@ -73,7 +73,11 @@ let private actionView (compact: bool) (month: BudgetMonth) (ready: bool) (state
                         ]
                     ]
                     let after = coverAfter month.OpenExpectedIncome plan
-                    Explanation.afterNote after.Text after.Amount (Components.Budget.Month.minusColor "" after.Verdict)
+                    Explanation.afterNote
+                        after.Text
+                        after.Amount
+                        (Components.Budget.Month.minusColor "" after.Verdict)
+                        (Components.Budget.Month.isCovered after.Verdict)
                 | None -> ()
             ]
         ]

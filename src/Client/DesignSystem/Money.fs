@@ -116,6 +116,11 @@ let formatAmountText (showSign: bool) (showCurrency: bool) (amount: decimal) (cu
     let currencyPart = if showCurrency then $" {currencySymbol currency}" else ""
     $"{signPrefix}{formattedAmount}{currencyPart}"
 
+/// Das Wort zu Gelb für Vorleser, wo sichtbar nur die Farbe „gedeckt“ sagt (budgeting-wht0m, Styleguide §2). Der Träger
+/// braucht `relative`, sonst liegt es außerhalb seines scrollenden Bereichs.
+let coveredWord () =
+    Html.span [ prop.className "sr-only"; prop.text " von erwarteten Einnahmen gedeckt" ]
+
 /// Create a money display with the specified props
 let view (props: MoneyProps) =
     let sizeClass = sizeToClass props.Size
@@ -124,8 +129,14 @@ let view (props: MoneyProps) =
     let formatted = formatAmountText props.ShowSign props.ShowCurrency props.Amount props.Currency
 
     Html.span [
-        prop.className $"font-mono font-semibold tabular-nums whitespace-nowrap {sizeClass} {colorClass} {extraClass}"
-        prop.text formatted
+        prop.className [
+            $"font-mono font-semibold tabular-nums whitespace-nowrap {sizeClass} {colorClass} {extraClass}"
+            if props.Covered then "relative"
+        ]
+        prop.children [
+            Html.text formatted
+            if props.Covered then coveredWord ()
+        ]
     ]
 
 /// Create from Money domain type
@@ -219,8 +230,11 @@ let private toBeBudgetedClass (covered: bool) (amount: decimal) : string =
 /// (budgeting-wht0m).
 let toBeBudgeted (covered: bool) (amount: decimal) (currency: string) =
     Html.span [
-        prop.className (toBeBudgetedClass covered amount)
-        prop.text (formatAmountText false true amount currency)
+        prop.className [ toBeBudgetedClass covered amount; if covered then "relative" ]
+        prop.children [
+            Html.text (formatAmountText false true amount currency)
+            if covered then coveredWord ()
+        ]
     ]
 
 /// Ton der Pille Verfügbar (design-system-y63wj): Geld da über 0, gedämpft bei genau 0, Minus unter 0.

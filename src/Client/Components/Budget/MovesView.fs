@@ -97,7 +97,7 @@ let private previewSlot (month: BudgetMonth) (category: BudgetCategory) (tab: Mo
                             prop.className ListRoles.muted
                             prop.text $"Ergebnis {moneyText assigned} · Zu verteilen danach"
                         ]
-                        toBeBudgetedAmount verdict toBeBudgeted
+                        amountWithVerdict verdict toBeBudgeted
                     ]
                 ]
         ]
@@ -227,8 +227,7 @@ let private sideContent (label: string) (side: TransferEnd option) (placeholder:
           ]
       ]
       match side with
-      | Some { After = after; Verdict = Some verdict } -> toBeBudgetedAmount verdict after
-      | Some { After = after; Verdict = None } -> availableAmount after
+      | Some side -> amountWithVerdict side.Verdict side.After
       | None -> () ]
 
 let private fixedSide (testId: string) (label: string) (side: TransferEnd option) =

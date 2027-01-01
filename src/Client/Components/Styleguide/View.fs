@@ -4320,7 +4320,7 @@ let private explanationParts (compact: bool) (suffix: string) =
           prop.className "flex flex-col gap-1.5"
           prop.children [
               Button.viewBlock { Button.defaultProps with Text = "63,00 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
-              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "1.587,00 €" ""
+              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "1.587,00 €" "" false
           ]
       ]
       Explanation.sectionTitle "20,00 € aus Oktober abgezogen"
@@ -4362,8 +4362,8 @@ let private ExplanationDemo () =
             prop.className "flex max-w-sm flex-col gap-1.5"
             prop.children [
                 Button.viewBlock { Button.defaultProps with Text = "22,54 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
-                Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" Tokens.Colors.error
-                Explanation.afterNote "von erwarteten Einnahmen gedeckt, Zu verteilen danach" "-12,54 €" Tokens.Colors.attention
+                Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" Tokens.Colors.error false
+                Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach" "-12,54 €" Tokens.Colors.attention true
             ]
         ]
     ]

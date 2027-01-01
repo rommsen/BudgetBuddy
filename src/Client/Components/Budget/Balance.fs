@@ -244,20 +244,12 @@ let status (month: BudgetMonth) (sheet: BalanceSheet) : BalanceStatus =
     | Some run -> runStatus month.OpenExpectedIncome run
     | None -> editingStatus month.OpenExpectedIncome month.ToBeBudgeted (total (shownCandidates month sheet) sheet.Texts)
 
-/// Was unter dem Status zu den erwarteten Einnahmen steht (budgeting-wht0m).
-type ExpectedHint =
-    /// Sie decken das Minus: der gelbe Satz und der Link zur Liste in den Einstellungen.
-    | IncomeCovers of openExpectedIncome: Money
-    /// Sie decken es nicht, oder es gibt keine: nur der Link zum Hinterlegen.
-    | IncomeMissing
-
-/// Nur im laufenden Monat (`isCurrent`), sonst zählen keine erwarteten Einnahmen. Gerechnet wird mit Zu verteilen des Monats
-/// und nicht mit der Eingabe: sonst sprängen die Felder unter dem Satz beim Tippen.
-let expectedHint (isCurrent: bool) (month: BudgetMonth) : ExpectedHint option =
-    match minusVerdict month.OpenExpectedIncome month.ToBeBudgeted.Amount with
-    | CoveredMinus expected when isCurrent -> Some (IncomeCovers expected)
-    | UncoveredMinus when isCurrent -> Some IncomeMissing
-    | _ -> None
+/// Wonach sich der Hinweis unter dem Status richtet (budgeting-wht0m): gedeckt der gelbe Satz und der Link zur Liste in den
+/// Einstellungen, sonst der Link zum Hinterlegen, ohne Minus nichts. Nur im laufenden Monat (`isCurrent`), sonst zählen keine
+/// erwarteten Einnahmen. Gerechnet wird mit Zu verteilen des Monats und nicht mit der Eingabe: sonst sprängen die Felder
+/// unter dem Satz beim Tippen.
+let expectedHint (isCurrent: bool) (month: BudgetMonth) : MinusVerdict =
+    if isCurrent then minusVerdict month.OpenExpectedIncome month.ToBeBudgeted.Amount else NoMinus
 
 let expectedCoversText (openExpectedIncome: Money) : string =
     $"Es kommen noch erwartete Einnahmen von {moneyText openExpectedIncome}. Sie decken das Minus, du musst nichts ausgleichen."

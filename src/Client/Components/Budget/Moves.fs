@@ -645,9 +645,8 @@ let private sides (tab: MoneyTabState) : MoveSide option * MoveSide option =
     | AssignMode
     | TakeMode -> tab.Transfer.Counterpart, x
 
-/// Eine Zeile `von` oder `nach` mit dem Stand danach. Zu verteilen trägt das Urteil über diesen Betrag (budgeting-wht0m),
-/// eine Kategorie keines: ihr Minus decken erwartete Einnahmen nicht.
-type TransferEnd = { Label: string; After: Money; Verdict: MinusVerdict option }
+/// Eine Zeile `von` oder `nach` mit dem Stand danach und dem Urteil über diesen Betrag (budgeting-wht0m).
+type TransferEnd = { Label: string; After: Money; Verdict: MinusVerdict }
 
 let private standOf (month: BudgetMonth) (side: MoveSide) : Money option =
     match side with
@@ -664,12 +663,14 @@ let transferEnds (month: BudgetMonth) (tab: MoneyTabState) : TransferEnd option 
             standOf month s
             |> Option.map (fun stand ->
                 let after = stand.Amount + delta
+                // Das Minus einer Kategorie decken erwartete Einnahmen nicht.
+                let covering =
+                    match s with
+                    | ToBeBudgetedSide -> month.OpenExpectedIncome
+                    | CategorySide _ -> None
                 { Label = counterpartName month s
                   After = { stand with Amount = after }
-                  Verdict =
-                    match s with
-                    | ToBeBudgetedSide -> Some (minusVerdict month.OpenExpectedIncome after)
-                    | CategorySide _ -> None }))
+                  Verdict = minusVerdict covering after }))
     let source, target = sides tab
     endOf -amount source, endOf amount target
 

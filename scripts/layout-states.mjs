@@ -1724,6 +1724,7 @@ export const STATES = [
       await openBudget(page);
       await page.locator('[data-testid="month-start-apply"]:visible').click();
       await page.locator(deferred ? '[data-testid="targets-placeholder"]' : '[data-testid="targets-total"]:visible').waitFor();
+      if (!deferred && isCovered(page)) await page.locator('[data-testid="targets-expected"]:visible').waitFor();
     },
     deferred: {
       api: "**/api/BudgetApi/previewTargets",
@@ -1732,7 +1733,7 @@ export const STATES = [
       holds: (page) => page.locator('[data-testid="targets-dialog"]'),
     },
     primary: (page) => page.getByRole("button", { name: "Anwenden", exact: true }).locator("visible=true"),
-    reach: (page) => page.locator('[data-testid="targets-total"]:visible, [data-testid="targets-after"]:visible'),
+    reach: (page) => page.locator('[data-testid="targets-total"]:visible, [data-testid="targets-after"]:visible, [data-testid="targets-expected"]:visible'),
   },
   // budgeting-c6vn4, budgeting-a3k7m: die allgemeine Historie, Kopf einer Verschiebung bricht um statt abzuschneiden.
   {

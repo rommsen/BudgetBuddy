@@ -332,11 +332,11 @@ let todoTests =
                 | Some todo -> Expect.contains list todo $"{name}: Text"
                 | None -> ()
 
-        testCase "Zeile 2 bricht nur bei den Einträgen zu einer Bank um, sie sagt dort, was zu tun ist" <| fun () ->
+        testCase "Zeile 2 bricht nur bei den Einträgen zu einer Bank und bei den erwarteten Einnahmen um" <| fun () ->
             for target, wraps in
                 [ TodoMyQuestions, false; TodoBalance (eur -5m, None), false; TodoReview, false; TodoIngBlocked WrongPassword, true
                   TodoConsorsBlocked WrongPassword, true; TodoConsorsTan, true; TodoCoverAll, false; TodoCover foodId, false
-                  TodoApplyTargets, false; TodoDistribute, false; TodoQuestions lenaUser.Id, false; TodoExpected, false ] do
+                  TodoApplyTargets, false; TodoDistribute, false; TodoQuestions lenaUser.Id, false; TodoExpected, true ] do
                 Expect.equal (todoDetailWraps target) wraps $"{target}"
 
         testCase "Consors kommt aus den gelesenen Einstellungen in Zu tun, verschwindet nach der Anmeldung, ein Lesefehler lässt ihn stehen" <| fun () ->

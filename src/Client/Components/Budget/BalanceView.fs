@@ -45,8 +45,11 @@ let private statusBox (status: BalanceStatus) =
         prop.children [
             Html.span [ prop.className $"{FontSizes.compact} {Colors.textSecondary}"; prop.text status.Label ]
             Html.span [
-                prop.className $"{Fonts.mono} {FontSizes.emphasis} {FontWeights.semibold} tabular-nums whitespace-nowrap {statusClass status.Tone}"
-                prop.text (moneyText status.Amount)
+                prop.className $"relative {Fonts.mono} {FontSizes.emphasis} {FontWeights.semibold} tabular-nums whitespace-nowrap {statusClass status.Tone}"
+                prop.children [
+                    Html.text (moneyText status.Amount)
+                    if status.Tone = StatusExpected then Money.coveredWord ()
+                ]
             ]
         ]
     ]
@@ -57,15 +60,16 @@ let private statusBox (status: BalanceStatus) =
 let private expectedArea (model: Model) (month: BudgetMonth) (dispatch: Msg -> unit) =
     let link text add =
         Html.div [
-            prop.className "flex pt-4 pb-3 md:pt-3.5 md:pb-3"
+            // Am Handy ist der Link 48 px hoch: mit weniger Abstand läge seine Trefferfläche auf dem Suchfeld (§7.15).
+            prop.className "flex pt-4 pb-6 md:pt-3.5 md:pb-3"
             prop.children [ Button.quietAccentTextStart "balance-expected-link" text (fun () -> dispatch (OpenExpectedIncomes add)) ]
         ]
     [ match expectedHint (Components.Budget.Month.displayedMonthKind model = Some CurrentMonth) month with
-      | Some (IncomeCovers expected) ->
+      | CoveredMinus expected ->
           ErrorDisplay.attentionNote "balance-expected" "mt-2 mb-2 lg:mb-0" (expectedCoversText expected)
           link "Erwartete Einnahmen ansehen" false
-      | Some IncomeMissing -> link "Kommt noch Geld? Erwartete Einnahme hinterlegen" true
-      | None -> () ]
+      | UncoveredMinus -> link "Kommt noch Geld? Erwartete Einnahme hinterlegen" true
+      | NoMinus -> () ]
 
 /// Die Schritt-Knöpfe am Handy unter der Zeile mit dem zuletzt fokussierten Feld (wie `assignSteps`). Sie nehmen dem Feld
 /// den Fokus nicht.

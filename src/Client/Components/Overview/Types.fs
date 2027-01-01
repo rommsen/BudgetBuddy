@@ -536,13 +536,14 @@ let todoMark (target: TodoTarget) : TodoMark =
     | TodoDistribute
     | TodoExpected -> MarkAttention
 
-/// Bricht Zeile 2 eines Eintrags als Zeile um, statt mit „…“ gekürzt zu werden? Nur bei den Einträgen zu einer Bank: dort
-/// steht, was Roman tun muss (Skizze ING `Uebersicht`).
+/// Bricht Zeile 2 eines Eintrags als Zeile um, statt mit „…“ gekürzt zu werden? Bei den Einträgen zu einer Bank, dort
+/// steht, was Roman tun muss (Skizze ING `Uebersicht`), und bei den erwarteten Einnahmen, dort steht am Ende die Summe.
 let todoDetailWraps (target: TodoTarget) : bool =
     match target with
     | TodoIngBlocked _
     | TodoConsorsBlocked _
-    | TodoConsorsTan -> true
+    | TodoConsorsTan
+    | TodoExpected -> true
     | TodoMyQuestions
     | TodoBalance _
     | TodoReview
@@ -550,8 +551,7 @@ let todoDetailWraps (target: TodoTarget) : bool =
     | TodoCover _
     | TodoApplyTargets
     | TodoDistribute
-    | TodoQuestions _
-    | TodoExpected -> false
+    | TodoQuestions _ -> false
 
 /// Die Beschriftung des Hauptknopfs, wenn der Eintrag oben steht.
 let todoActionLabel (target: TodoTarget) : string =

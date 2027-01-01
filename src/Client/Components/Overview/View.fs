@@ -792,9 +792,12 @@ let private todoRow (actions: Actions) (todo: Todo) =
             Html.div [
                 prop.className "flex-1 min-w-0"
                 prop.children [
-                    Truncate.text $"block {ListRoles.primary}" todo.Title
+                    // Der längste Titel: unter 400 px fehlte ihm sonst das letzte Wort, „Minus“.
+                    match todo.Target with
+                    | TodoExpected -> Html.span [ prop.className $"block {ListRoles.primary} break-words"; prop.text todo.Title ]
+                    | _ -> Truncate.text $"block {ListRoles.primary}" todo.Title
                     // Die Einträge zu einer Bank sagen in Zeile 2, was zu tun ist: sie brechen um wie in der Skizze ING
-                    // `Uebersicht`, die übrigen Einträge kürzen mit „…“.
+                    // `Uebersicht`, ebenso die erwarteten Einnahmen. Die übrigen Einträge kürzen mit „…“.
                     if todoDetailWraps todo.Target then
                         Html.div [ prop.className $"{todoDetailClass} break-words"; prop.text todo.Detail ]
                     else

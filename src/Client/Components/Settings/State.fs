@@ -732,7 +732,8 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         { model with
             RevealExpectedIncomes = true
             ExpectedIncomes = { model.ExpectedIncomes with Choice = None } },
-        (if add then Cmd.ofMsg (ExpectedIncomesMsg ExpectedIncomes.AddRequested) else Cmd.none)
+        // Hinter einem angefangenen Formular lüde die Auswahl mit und stünde nach dem Speichern statt der Liste da.
+        (if add && model.ExpectedIncomes.Form.IsNone then Cmd.ofMsg (ExpectedIncomesMsg ExpectedIncomes.AddRequested) else Cmd.none)
 
     | ExpectedIncomesRevealed -> { model with RevealExpectedIncomes = false }, Cmd.none
 

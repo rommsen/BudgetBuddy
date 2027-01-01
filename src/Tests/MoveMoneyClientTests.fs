@@ -1015,12 +1015,12 @@ let private transferTests =
         }
         test "von und nach zeigen je den Stand danach" {
             let source, target = endsOf takeReady
-            Expect.equal source (Some { Label = "Urlaub"; After = eur -50.5m; Verdict = None }) "von, negativ ist gültig"
-            Expect.equal target (Some { Label = "Lebensmittel"; After = eur 100m; Verdict = None }) "nach"
+            Expect.equal source (Some { Label = "Urlaub"; After = eur -50.5m; Verdict = UncoveredMinus }) "von, negativ ist gültig"
+            Expect.equal target (Some { Label = "Lebensmittel"; After = eur 100m; Verdict = NoMinus }) "nach"
         }
         test "Die Gegenseite Zu verteilen zeigt Zu verteilen danach" {
             let model = run [ PickCounterpart ToBeBudgetedSide ] takeReady
-            Expect.equal (fst (endsOf model)) (Some { Label = "Zu verteilen"; After = eur 80m; Verdict = Some NoMinus }) "danach"
+            Expect.equal (fst (endsOf model)) (Some { Label = "Zu verteilen"; After = eur 80m; Verdict = NoMinus }) "danach"
         }
         test "Ohne gültigen Betrag stehen die heutigen Stände" {
             let model = run [ TransferAmountChanged "abc" ] takeReady

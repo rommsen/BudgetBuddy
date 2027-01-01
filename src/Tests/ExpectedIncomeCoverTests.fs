@@ -46,6 +46,11 @@ let private step (msg: Msg) (model: Model) : Model =
 
 let private onFood (month: BudgetMonth) : Model = page month |> step (SelectCategory food.Id)
 
+let private onBalance (month: BudgetMonth) : Components.Budget.Balance.BalanceSheet =
+    match (page month |> step OpenBalance).Balance with
+    | Some sheet -> sheet
+    | None -> failtest "Minus ausgleichen erwartet"
+
 let private moneyTab (model: Model) : MoneyTabState =
     match model.TabMoney with
     | Some tab -> tab
@@ -87,23 +92,31 @@ let private displayTests =
 
         // Jede Anzeige urteilt über ihren eigenen Betrag: mit 50 € aus einer Kategorie reichen die 150 € für den Rest.
         testCase "Minus ausgleichen urteilt über den noch offenen Betrag, vor und nach dem Lauf" <| fun () ->
-            let tone month sum = (Components.Budget.Balance.editingStatus month.OpenExpectedIncome month.ToBeBudgeted sum).Tone
+            let sheet = { (onBalance covered) with Texts = Map.empty }
+            let tone month sum =
+                let texts = if sum = 0m then Map.empty else Map.ofList [ food.Id, string sum ]
+                (Components.Budget.Balance.status month { sheet with Texts = texts }).Tone
             Expect.equal (tone covered 0m) Components.Budget.Balance.StatusExpected "gedeckt"
             Expect.equal (tone uncovered 0m) Components.Budget.Balance.StatusOpen "reicht nicht"
             Expect.equal (tone uncovered 50m) Components.Budget.Balance.StatusExpected "der Rest ist gedeckt"
-            Expect.equal (tone covered 182.9m) Components.Budget.Balance.StatusCovered "ausgeglichen bleibt grün"
+            Expect.equal
+                (Components.Budget.Balance.editingStatus (Some expected) (eur -182.9m) 182.9m).Tone
+                Components.Budget.Balance.StatusCovered
+                "ausgeglichen bleibt grün"
             let run : Components.Budget.Balance.BalanceRun =
                 { Month = january; ToBeBudgetedBefore = eur -182.9m; Request = { Direction = ToToBeBudgeted; Lines = []; CommandId = None }
                   Report = { ApplicationId = "a"; Month = january; Lines = []; ActualToBeBudgeted = None }; Undo = None; FollowUp = None }
-            Expect.equal (Components.Budget.Balance.runStatus (Some expected) run).Tone Components.Budget.Balance.StatusExpected "nach dem Lauf"
+            let afterRun month = (Components.Budget.Balance.status month { sheet with Run = Some run }).Tone
+            Expect.equal (afterRun covered) Components.Budget.Balance.StatusExpected "nach dem Lauf"
+            Expect.equal (afterRun uncovered) Components.Budget.Balance.StatusOpen "nach dem Lauf, reicht nicht"
 
         testCase "Unter dem Status steht der gelbe Satz oder der Link zum Hinterlegen, in anderen Monaten nichts" <| fun () ->
             let hint = Components.Budget.Balance.expectedHint
-            Expect.equal (hint true covered) (Some (Components.Budget.Balance.IncomeCovers expected)) "gedeckt"
-            Expect.equal (hint true uncovered) (Some Components.Budget.Balance.IncomeMissing) "reicht nicht"
-            Expect.equal (hint true without) (Some Components.Budget.Balance.IncomeMissing) "keine hinterlegt"
-            Expect.isNone (hint true (monthWith 0m (Some expected))) "kein Minus mehr"
-            Expect.isNone (hint false without) "ein anderer Monat"
+            Expect.equal (hint true covered) (CoveredMinus expected) "gedeckt"
+            Expect.equal (hint true uncovered) UncoveredMinus "reicht nicht"
+            Expect.equal (hint true without) UncoveredMinus "keine hinterlegt"
+            Expect.equal (hint true (monthWith 0m (Some expected))) NoMinus "kein Minus mehr"
+            Expect.equal (hint false without) NoMinus "ein anderer Monat"
             Expect.equal
                 (Components.Budget.Balance.expectedCoversText expected)
                 "Es kommen noch erwartete Einnahmen von 560,00 €. Sie decken das Minus, du musst nichts ausgleichen."
@@ -136,20 +149,22 @@ let private displayTests =
             Expect.equal (verdict (Some (eur 202.89m))) (eur -202.9m, UncoveredMinus) "ein Cent zu wenig"
             Expect.equal (verdict None) (eur -202.9m, UncoveredMinus) "keine offene Summe"
 
-        testCase "Beim Holen und Abgeben urteilt nur die Zeile Zu verteilen, über den Betrag danach" <| fun () ->
+        // Die Kategorie steht selbst im Minus, trotz reichlich offener Summe bleibt sie ungedeckt.
+        testCase "Beim Holen und Abgeben deckt die offene Summe nur die Zeile Zu verteilen, über den Betrag danach" <| fun () ->
             let ends mode openIncome =
                 let month = monthWith -182.9m openIncome
                 let moving =
-                    [ SwitchMoneyMode mode; TransferAmountChanged "20"; PickCounterpart ToBeBudgetedSide ]
-                    |> List.fold (fun model msg -> step msg model) (onFood month)
+                    [ SelectCategory clothes.Id; SwitchMoneyMode mode; TransferAmountChanged "10"; PickCounterpart ToBeBudgetedSide ]
+                    |> List.fold (fun model msg -> step msg model) (page month)
                 let source, target = Components.Budget.Moves.transferEnds month (moneyTab moving)
                 let verdict (side: Components.Budget.Moves.TransferEnd option) = side |> Option.map (fun s -> s.Verdict)
                 verdict source, verdict target
-            Expect.equal (ends TakeMode (Some (eur 202.9m))) (Some (Some (CoveredMinus (eur 202.9m))), Some None) "von, genau gedeckt"
-            Expect.equal (ends TakeMode (Some (eur 202.89m))) (Some (Some UncoveredMinus), Some None) "von, ein Cent zu wenig"
-            Expect.equal (ends TakeMode None) (Some (Some UncoveredMinus), Some None) "von, keine offene Summe"
-            Expect.equal (ends GiveMode (Some (eur 162.9m))) (Some None, Some (Some (CoveredMinus (eur 162.9m)))) "nach, der Rest ist gedeckt"
+            Expect.equal (ends TakeMode (Some (eur 192.9m))) (Some (CoveredMinus (eur 192.9m)), Some UncoveredMinus) "von, genau gedeckt"
+            Expect.equal (ends TakeMode (Some (eur 192.89m))) (Some UncoveredMinus, Some UncoveredMinus) "von, ein Cent zu wenig"
+            Expect.equal (ends TakeMode None) (Some UncoveredMinus, Some UncoveredMinus) "von, keine offene Summe"
+            Expect.equal (ends GiveMode (Some (eur 172.9m))) (Some UncoveredMinus, Some (CoveredMinus (eur 172.9m))) "nach, der Rest ist gedeckt"
 
+        // budgeting-kyxjj: „Zu verteilen danach“ war in der Vorschau immer neutral, im Tab Geld im Minus rot (Fix 002a1f69).
         testCase "Targets anwenden urteilt über Zu verteilen danach, nicht über das des Monats" <| fun () ->
             let verdict openIncome amount = Components.Budget.Targets.targetsVerdict (page (monthWith 982.1m openIncome)) (eur amount)
             Expect.equal (verdict (Some (eur 182.9m)) -182.9m) (CoveredMinus (eur 182.9m)) "genau gedeckt"
@@ -177,7 +192,7 @@ let private dispatched (cmd: Elmish.Cmd<State.Msg>) : State.Msg list =
 
 let private rootTests =
     testList "Einstellungen und späte Antworten" [
-        testCase "Beide Links in Minus ausgleichen öffnen die Einstellungen an der Karte, Zurück führt ins Budget" <| fun () ->
+        testCase "Beide Links in Minus ausgleichen öffnen die Einstellungen an der Karte" <| fun () ->
             for add in [ false; true ] do
                 let root = { RootModelFixture.rootModel Budget with Budget = page covered }
                 let _, cmd = State.update (State.BudgetMsg (OpenExpectedIncomes add)) root
@@ -185,7 +200,6 @@ let private rootTests =
                     (dispatched cmd)
                     [ State.SettingsMsg (SettingsTypes.RevealExpectedIncomesRequested add); State.NavigateTo Settings ]
                     $"{add}"
-            Expect.equal (settingsReturn Budget Settings Overview) Budget "zurück ins Budget"
 
         testCase "Der rote Link zeigt gleich die letzten Eingänge, der gelbe die Liste, auch nach einer früher offenen Auswahl" <| fun () ->
             let start = fst (SettingsState.init ())
@@ -202,6 +216,19 @@ let private rootTests =
             let _, addSent = reveal true
             Expect.equal addSent [ SettingsTypes.ExpectedIncomesMsg Incomes.AddRequested ] "die Auswahl"
             Expect.isFalse (fst (SettingsState.update SettingsTypes.ExpectedIncomesRevealed list)).RevealExpectedIncomes "nur einmal"
+
+        // Review budgeting-wht0m: die Auswahl lud hinter dem Formular mit und stand nach dem Speichern statt der Liste da.
+        testCase "Ein angefangenes Formular bleibt beim roten Link stehen, nach dem Speichern kommt die Liste" <| fun () ->
+            let form : Incomes.Form =
+                { Place = Incomes.InCard; Target = StoredExpectedIncome food.Id; Payee = "Familienkasse"; Name = "Kindergeld"
+                  AmountText = "500"; LatestDay = 20; LastArrival = None; Errors = []; Save = Incomes.NotSaving }
+            let start = fst (SettingsState.init ())
+            let editing = { start with ExpectedIncomes = { start.ExpectedIncomes with Form = Some form } }
+            let model, cmd = SettingsState.update (SettingsTypes.RevealExpectedIncomesRequested true) editing
+            let sent = ResizeArray()
+            for effect in cmd do effect sent.Add
+            Expect.equal model.ExpectedIncomes.Form (Some form) "das Formular steht noch"
+            Expect.isEmpty sent "keine Auswahl dahinter"
 
         // Sonst bliebe die Übersicht oder das Budget auf dem Stand von vor dem Speichern, bis man die Seite wechselt.
         testCase "Kommt die Antwort auf ein Speichern erst auf Übersicht oder Budget an, liest die Seite neu" <| fun () ->

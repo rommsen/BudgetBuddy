@@ -38,7 +38,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 14. Am Handy ist die Zeile im Sheet verdeckt, solange „Target entfernen?“ oder die Auswahl der Gegenseite offen ist, und beide Antworten beenden sie ungesehen. In der Leiste steht die Meldung zu einer anderen Kategorie weiter, die eigene Zeile nicht (`lineOnTop` in `InspectorView.fs`, Review budgeting-v7e3k).
 15. Der Platzhalter von Targets prüfen hat niedrigere Zeilen als die Liste, wenn dort Texte umbrechen, die Liste springt dann beim Laden (Worker budgeting-wnkgj).
 16. Beim Laden der Budget-Seite am PC bleibt das Panel rechts leer (`emptyPanel` in `InspectorView.fs`), und der Block „Zu verteilen“ hat keinen Platzhalter (`MonthView.fs`). Beides war schon so, fällt aber neben dem neuen Platzhalter der Liste auf (Review budgeting-wnkgj).
-17. Bei 390 px bricht die Leiste Monatserster mit „<Betrag> anwenden ›“ in zwei Reihen um, der Platzhalter hält eine, die Liste rutscht beim Laden 48 px. Ausnahme zu Invariante 9 im Layout-Zustand `budget-kopf-minus` (Review budgeting-wnkgj).
+17. Bei 390 px bricht die Leiste Monatserster mit „<Betrag> anwenden ›“ in zwei Reihen um, der Platzhalter hält eine, die Liste rutscht beim Laden 48 px. Ausnahme zu Invariante 9 im Layout-Zustand `budget-kopf-minus` (Review budgeting-wnkgj). Bei 768 und 769 px dasselbe mit großen Beträgen, dort 24 px, auch mit rotem Block (budgeting-wht0m).
 18. Der Knopf im Panelkopf heißt für Screenreader bei Targets prüfen „Panel schließen“, bei Kategorien und „Minus ausgleichen“ „Schließen“ (Review budgeting-wnkgj).
 
 **Aus dem Review von budgeting-sctz7 (erwartete Einnahmen)**
@@ -49,6 +49,13 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 22. Ein Tipp auf eine Nachricht verwirft den Entwurf von „Jeden Monat erwarten“ und „Regel anlegen“ ohne „Seite nicht gewechselt“ (`entryInputShown`).
 23. Das Formular „Jeden Monat erwarten“ hat am Handy „Speichern“ im scrollenden Inhalt statt im Fuß des Sheets, bei offener Tastatur liegt der Knopf außer Bild (so in der Skizze).
 24. Ohne Test: `isPageReady` wartet auf die erwarteten Einnahmen, `Errors = []` beim erneuten Speichern, Enter im Betrag speichert nur am PC.
+
+**Aus dem Review von budgeting-wht0m (gedecktes Minus gelb statt rot)**
+
+25. Kommt eine erwartete Einnahme zusammen mit Ausgaben an, und beides hat noch keine Kategorie, zählt sie für den Budgetstatus doppelt: in der offenen Summe und als Ausgleich der Ausgaben ohne Kategorie (`MonthOverspent` zählt dort das Netto). Buddy kann dann gelb statt rot sein, bis der Eingang kategorisiert ist. Kein Betrag ist falsch. Genau ginge es nur mit einem weiteren Wert vom Server (`budgetStatus`, `openExpectedIncome`).
+26. Ändert man den Payee einer Buchung, kann BB sie danach als erwartete Einnahme erkennen. Buddy zeigt das erst beim nächsten Lesen, `Ledger.State.changesBudgetStand` lässt Payee-Änderungen aus.
+27. Der Link zu den erwarteten Einnahmen in „Minus ausgleichen“ verwirft schon eingetippte Beträge ohne Hinweis, wie ✕ auch.
+28. `QuietReloadRequested` tut nichts, solange der Monat zum ersten Mal lädt. Kommt die Antwort auf ein Speichern in den Einstellungen genau dann, zeigt das Budget bis zum nächsten Lesen den alten Stand. Gilt auch für späte Antworten aus dem Kassenbuch.
 
 ## Zu prüfen
 - **Kann Geld betreffen:** Ein Target „Zurücklegen“ mit Fälligkeit rechnet BB nicht, wenn seine Periode einen Monat bis November 2026 ohne Ereignis enthält (`NotComputed`). „Targets anwenden“ lässt es dann still weg. Ob es solche Targets gibt, zeigt nur eine Abfrage in einer Sicherung der Produktion. Bei Treffern wird es eine eigene Bug-Task, sonst streichen.

@@ -92,6 +92,10 @@ const mockMonth = (page, open) =>
 
 const overview = (open, review, todos) => ({
   ...stateNamed("uebersicht"),
+  // Abweichung aus dem Review: unter 400 px bricht der Titel der gelben Zeile um, sonst fehlte ihm das letzte Wort.
+  ausnahmen: todos.includes("overview-todo-waiting")
+    ? Object.fromEntries(["overview-todos", "overview-todo-waiting"].map((id) => [id, { hoehe: "Titel der gelben Zeile bricht unter 400 px um" }]))
+    : {},
   mock: async (page) => {
     await stateNamed("uebersicht").mock(page);
     await mockMonth(page, open);

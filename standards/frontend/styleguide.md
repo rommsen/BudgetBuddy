@@ -77,7 +77,9 @@ reicht nicht, auch nicht mit den erwarteten Einnahmen). Dort dürfen Gelb und Ro
 „offen“ in Gelb, „am <Tag>. gekommen“ in Grün und „ausgeblieben“ in Rot, immer als Wort. Deckt die offene Summe ein Minus in
 Zu verteilen, steht jeder Betrag, der sonst rot wäre, gelb: Block im Budget-Kopf (`Button.waitingFigure`), Karte Monat und
 die Zeile „Erwartete Einnahmen decken das Minus“ in „Zu tun“, „Noch offen“ in „Minus ausgleichen“, „Zu verteilen danach“ und
-„Zu verteilen jetzt“ sowie die Zeile „Zu verteilen“ beim Verschieben. Die Regel ist überall `minusVerdict`.
+„Zu verteilen jetzt“ sowie die Zeile „Zu verteilen“ beim Verschieben. Die Regel ist überall `minusVerdict`. Wo neben dem
+Betrag kein sichtbares Wort steht, sagt es der Vorleser (`Money.coveredWord`): das Minuszeichen bleibt, nur das Urteil ist
+die Farbe. Den Satz dazu zeigen Übersicht, Budget-Kopf und „Minus ausgleichen“.
 
 Flächen (`bg-*`), Textstufen (`text-*`), `border` und `border-subtle` bleiben neutral. Neutral sind auch die drei Tönungen
 der Report-Tabelle (`ReportTones`): `surface-report-running` (Zelle im laufenden Monat), `surface-report-total`

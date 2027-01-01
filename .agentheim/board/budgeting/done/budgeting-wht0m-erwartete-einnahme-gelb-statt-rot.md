@@ -163,3 +163,13 @@ Handänderungen in der README von budgeting:
   NEU: Sie geht in die **Offene Summe** ein.
 - ALT: Die Einleitung der Karte sagt schon, dass Buddy bei einem gedeckten Minus gelb statt rot ist; das gilt erst mit budgeting-wht0m.
   NEU: Die Links in „Minus ausgleichen“ rollen die Karte ins Bild, der Fokus geht auf ihren Kopf (`RevealExpectedIncomesRequested`, budgeting-wht0m); der rote zeigt gleich die Auswahl der letzten Eingänge, der gelbe die Liste. Kommt die Antwort auf ein Speichern oder Entfernen erst an, wenn die Übersicht oder das Budget offen ist, liest diese Seite neu.
+
+### Nachtrag aus dem Review (2027-01-01)
+- Fehler behoben: Stand in der Karte noch ein angefangenes Formular, lud der rote Link die Auswahl dahinter mit, und nach dem Speichern stand sie statt der Liste da.
+- Unter 400 px bricht die gelbe Zeile in „Zu tun“ um. Vorher fehlte dem Titel das letzte Wort und bei großen Beträgen Zeile 2 die Summe. Im Skizzenvergleich als Ausnahme der Höhe eingetragen, ab 412 px unverändert.
+- In „Minus ausgleichen“ liegt am Handy 12 px mehr Platz unter dem Link als in der Skizze. Seine Trefferfläche lag 4 px auf dem Suchfeld.
+- Wo sichtbar nur die Farbe „gedeckt“ sagt, nennt es der Vorleser (`Money.coveredWord`).
+- Für die offene Summe liest BB nur noch den laufenden Monat. Die Zeit steht als `einnahmen_ms` in der Zeile „Budget-Ladezeit“, ein Lesefehler als „Offene Summe für <Monat> lesen gescheitert, es geht ohne weiter“.
+- Vereinfacht: `expectedHint` und `TransferEnd.Verdict` tragen das Urteil (`MinusVerdict`) selbst, ohne eigenen Typ und ohne Option.
+- Bekannte Grenze von Buddy, solange Eingang und Ausgaben beide ohne Kategorie sind: Kann-Sammlung `budgeting-h9c3w`, Punkt 25.
+- Fehler aus budgeting-sctz7 behoben, aufgefallen im Gate: Auf einem langsamen Gerät stand der Fokus nach „Einnahme hinzufügen“ manchmal auf „Abbrechen“ statt auf dem ersten Eingang, nach dem letzten Entfernen nirgends. `Persons.focusWhenLost` wartet jetzt, bis das alte Element weg und das Ziel da ist (auch für die Karten Personen und Nutzer). Der `[fokus]`-Test erzeugt das zu frühe Bild selbst und war vorher rot.

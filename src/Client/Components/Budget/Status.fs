@@ -18,7 +18,9 @@ let private overspent (month: BudgetMonth) : decimal =
     | Some sum -> sum.Amount
     | None -> month.Groups |> List.collect (fun g -> g.Categories) |> List.sumBy (fun c -> min 0m c.Available.Amount)
 
-/// Zu verteilen enthält die offene Überziehung des laufenden Monats noch nicht (ADR 0107), die Summe zählt nichts doppelt.
+/// Zu verteilen enthält die offene Überziehung des laufenden Monats noch nicht (ADR 0107), beides zählt nicht doppelt.
+/// Grenze: eine gekommene Einnahme ohne Kategorie steht in `OpenExpectedIncome` und verdeckt zugleich Ausgaben ohne Kategorie
+/// in der Überziehung (dort zählt nur das Netto). Bis sie kategorisiert ist, kann der Status gelb statt rot sein (`budgeting-h9c3w`).
 let budgetStatus (month: BudgetMonth) : BudgetStatus =
     let overspent = overspent month
     let targetOpen (c: BudgetCategory) = Month.targetUnderfunded c |> Option.exists (fun missing -> missing.Amount > 0m)
