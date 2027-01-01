@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 22:52 -- Modeling / Refined: categorization-sr0zs - Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt
+
+**Type:** Modeling / Refine
+**BC:** categorization
+**Status after:** todo
+**Summary:** Zeilennummern der Comdirect werden an ihrer festen Position erkannt (37 Zeichen je Zeile, an 324 Memos belegt), Leerraum wird vor der Regelprüfung zusammengezogen, das Formular prüft ohne den Zusatz Ref. Muster mit Komma bleiben außerhalb der Task und werden von Hand bereinigt.
+
+---
+
 ## 2027-01-01 22:48 -- Brainstorm: Regeln sichtbar machen
 
 **Type:** Brainstorm

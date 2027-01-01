@@ -25,34 +25,54 @@ gespeicherten Texte, gewinnt in 291 Fällen dieselbe Regel. In den 6 anderen hä
 Der Rohtext wird nicht gespeichert, der doppelte Leerraum ist deshalb aus Code und Treffern erschlossen und nicht direkt gesehen.
 
 ## What
-Abruf, „Greift auf diese Buchung“, Muster-Test und Regel-Angebot prüfen denselben bereinigten Text. Drei Ursachen, aus Code und Daten:
+Abruf, „Greift auf diese Buchung“, Muster-Test und Regel-Angebot prüfen denselben bereinigten Text, und der ist frei von Zeilennummern.
 
-1. **Leerraum:** `classifyTransactions` läuft in `src/Server/BankImport.fs` (`bookFetchedInto`) über `BankTransaction.Memo`.
-   `compressWhitespace` (`src/Server/MemoFormatting.fs`) kommt erst in `ImportPreparation.buildMemoWithReference`. Betroffen: 5 Regeln.
-2. **Zeilennummern der Comdirect:** `removeLineNumberPrefixes` (`src/Server/ComdirectClient.fs`) entfernt sie nur am Textanfang und nach einem
-   Zeilenumbruch. Im gespeicherten Memo stehen sie mitten im Text, auch mitten im Wort („Beispiel Z02ahlung“). Ein Muster in normaler
-   Schreibweise passt dort nie.
-3. **Muster mit Komma:** Bis Ende 2025 stand der Payee im Memo („Name, Zweck“), seitdem kommen Payee und Memo getrennt an und werden für
-   `Combined` mit einem Leerzeichen verbunden. Muster der Form „Name, Zweck“ passen nicht mehr. Betroffen: 10 Regeln.
+1. **Zeilennummern der Comdirect an ihrer Position entfernen** (`src/Server/ComdirectClient.fs`, heute `removeLineNumberPrefixes`). Der
+   Banktext besteht aus Zeilen fester Breite: zwei Ziffern Zeilennummer, dann 35 Zeichen, mit Leerzeichen aufgefüllt, ohne Umbruch
+   dazwischen. Heute entfernt BB nur die erste Nummer und solche nach einem Umbruch, und die erste nur vor Buchstabe oder Ziffer. Neu: Die
+   Nummer fällt weg, wenn sie am Anfang einer 37er-Zeile steht und die erwartete laufende Nummer ist. Alles andere bleibt Text. Das gilt für
+   `BankTransaction.Memo`, also auch für das gespeicherte Memo neuer Buchungen.
+2. **Leerraum zusammenziehen, bevor eine Regel prüft**: in `RulesEngine.getMatchText` mit `MemoFormatting.compressWhitespace`, für Payee und
+   Memo, damit es für Comdirect, ING und die Prüfungen im Formular gilt. Das Muster bei „Enthält“ und „Exakt“ ebenso, ein Regex-Muster
+   bleibt, wie es ist.
+3. **Der Zusatz `, Ref: …`** steht nur im gespeicherten Memo. „Greift auf diese Buchung“ und `ruleCategoryFor` prüfen ohne ihn, sonst urteilen
+   „Exakt“ und der Abruf verschieden.
+
+Nicht Teil der Task: Muster der Form „Name, Zweck“ (10 Regeln, seit Payee und Memo getrennt ankommen, ohne Treffer). „Enthält“ behält
+seine Bedeutung, das Komma wird nicht weggerechnet. Die Regeln werden einmalig von Hand bereinigt (Notes).
 
 ## Acceptance criteria
-- [ ] Kaputt: GIVEN ein Umsatz mit dem Memo „Beispiel   4711“ (mehrere Leerzeichen) und eine Regel „Beispiel 4711“ auf das Memo WHEN der Abruf
+- [ ] Kaputt, Leerraum: GIVEN ein Umsatz mit dem Memo „Beispiel   4711“ und eine Regel „Enthält Beispiel 4711“ auf das Memo WHEN der Abruf
       läuft THEN greift die Regel. Regressionstest, vor dem Fix rot.
-- [ ] Intakt: Ein Muster ohne Leerzeichen und ein Regex-Muster treffen dieselben Umsätze wie vorher.
-- [ ] Für denselben Umsatz ergeben Abruf und „Greift auf diese Buchung“ dasselbe Urteil, belegt durch einen Test über beide Wege.
-- [ ] Gespeicherte Memos, Bestellnummern und die Duplikatprüfung sind für dieselben Umsätze unverändert, oder die Änderung steht mit Grund in
-      der Task.
+- [ ] Kaputt, Nummer im Wort: GIVEN ein Banktext aus zwei vollen Zeilen, in dem „Zahlung“ über die Zeilengrenze geht („…Z“, „02ahlung…“)
+      WHEN BB ihn liest THEN steht im Memo „Zahlung“, und eine Regel darauf greift. Vor dem Fix rot.
+- [ ] Kaputt, erste Nummer vor einem Sonderzeichen: „01/Beispiel“ wird „/Beispiel“. Vor dem Fix rot.
+- [ ] Intakt: Ziffern, die keine Zeilennummer sind, bleiben, auch „02“ mitten in einer Zeile und eine falsche Nummer an der Zeilengrenze.
+      Ein Text mit Umbrüchen und die vorhandenen Fälle in `ComdirectDecoderTests` verhalten sich wie vorher.
+- [ ] Intakt: Eine Amazon-Bestellnummer wird wie bisher erkannt, zusätzlich auch, wenn sie über die Zeilengrenze geht.
+- [ ] Intakt: Die Duplikatprüfung über Reference und `import_id` erkennt eine vor dem Fix gebuchte Buchung beim nächsten Abruf weiter wieder.
+      Es entsteht keine zweite.
+- [ ] Ein Test fährt denselben Umsatz über beide Wege, Abruf (`classifyTransactions`) und Formular (`patternMatchesEntry` mit dem gespeicherten
+      Memo samt `, Ref: …`), und erwartet dasselbe Urteil, für „Enthält“, „Exakt“ und Regex.
+- [ ] Ein ING-Umsatz mit mehrfachem Leerraum im Memo wird von derselben Regel getroffen wie im Formular.
+- [ ] Gespeicherte Ereignisse werden nicht geändert. Das README von `categorization` beschreibt, welchen Text die Regeln prüfen.
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-**Beim Verfeinern klären**
-- Zeilennummern mitten im Text entfernen: Woran erkennt BB sie sicher, ohne echte Ziffern zu löschen (feste Zeilenlänge im Rohtext)? Braucht
-  ein Beispiel der Rohantwort, anonymisiert. Nur für das Prüfen oder auch im gespeicherten Memo? Bestehende Muster, die eine solche Nummer
-  enthalten, dürfen dabei nicht still ausfallen.
-- Die 10 Muster mit Komma: beim Prüfen das Komma wie ein Leerzeichen behandeln, oder die Muster einmalig anpassen? Die erste Variante ändert,
-  was „Enthält“ bedeutet, die zweite ändert Romans Regeln und braucht sein Ja.
-- Mit dem Fix greifen ältere, weiter oben stehende Regeln wieder, darunter mindestens eine mit inzwischen falscher Kategorie. Vor dem Deploy
-  die Regeln gegen die Buchungen seit Oktober durchspielen und Roman jede geänderte Zuordnung zeigen.
+**Beleg für die feste Breite** (lokale Datenbank, Memos ab 2026): In 324 Memos steht die „02“ mitten im Wort, 292-mal genau an Stelle 35, 29-mal
+an Stelle 37 (dort steht die „01“ noch davor) und 3-mal an Stelle 34 (führendes Leerzeichen abgeschnitten). Eine Rohantwort der Bank liegt
+nicht vor. Weicht ein echter Text ab, bleibt er unverändert stehen, das ist der sichere Fall.
 
-Erfasst aus dem Brainstorm vom 2027-01-01. Der Rest des Themas steht in der Vision („Regeln · Sehen, was sie tun“) und im Fahrplan. Das Repo
-ist öffentlich: Beispiele in Code, Tests und Doku bleiben erfunden.
+**Bekannte Grenzen**
+- Endet ein Wort genau am Zeilenende, hängt das nächste ohne Leerzeichen an. Das lässt sich aus dem Text nicht erkennen.
+- Ältere Buchungen behalten ihr Memo mit Nummern. Ein neues Muster in normaler Schreibweise meldet an ihnen „Greift nicht“, obwohl es
+  künftige trifft. Wichtig für „Regeln prüfen“ und die Konfliktfrage (Vision), die gegen alte Buchungen rechnen.
+- Bei einer Kartenzahlung ohne Payee kommt der Händler aus dem Memo (`extractCardMerchant`), er kann sich dadurch verbessern.
+
+**Regeln bereinigen, zusammen mit dem Deploy.** Mit dem Fix greifen Regeln, die bisher stumm waren, und Muster, die eine Zeilennummer
+enthalten, greifen nicht mehr. Das betrifft auch mindestens eine Regel, die heute funktioniert. Die konkrete Liste steht nicht im Repo, weil
+sie echte Vertragsdaten enthält. Vor dem Deploy spielt der Conductor die Regeln gegen die Buchungen seit Oktober durch, zeigt Roman jede
+geänderte Zuordnung und ändert Regeln nur auf seinen Auftrag.
+
+Erfasst aus dem Brainstorm vom 2027-01-01, verfeinert am selben Tag. Der Rest des Themas steht in der Vision („Regeln · Sehen, was sie tun“)
+und im Fahrplan. Das Repo ist öffentlich: Beispiele in Code, Tests und Doku bleiben erfunden.

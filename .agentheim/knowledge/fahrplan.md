@@ -2439,7 +2439,7 @@ Unabhängig von den Etappen, weil es im Alltag stört, eine Sicherheitsgrenze be
 jede Arbeit bremst.
 
 - `infrastructure-g4wy8` Verbindungsabbrüche
-- `categorization-sr0zs` Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt (2027-01-01, im Backlog, noch zu verfeinern)
+- `categorization-sr0zs` Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt (2027-01-01, verfeinert, bereit)
 - ✓ `ledger-mj3a9` Bob-Betragsdeckel (2026-11-10)
 - `ledger-t4rk8` Betrag eines Übertrags in BB ändern
 - ✓ `design-system-ak97z` Umschalter im Sheet Betrag hält die Tastatur offen (2026-11-10)
