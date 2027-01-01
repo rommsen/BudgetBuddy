@@ -4,7 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2027-01-01 mittags (zwei kleine Tasks nach dem Consors-Deploy auf `main`, noch nicht deployt). Zuletzt deployt am 2027-01-01 11:03 auf Romans Auftrag (Stand 6215d65d, Code wie 152b5598, über `scripts/deploy.sh`, Sweeps
+Zuletzt aktualisiert: 2027-01-01 mittags (ING ohne Dokument und gelbe Karten deployt). Zuletzt deployt am 2027-01-01 12:26 auf Romans Auftrag (Stand 4e972748, Code wie d1543515, über
+`scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): banking-import-k8j3r und banking-import-ckk0h samt Review-Fixes. Messzeilen gesichert
+(19 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1222.log`), alle Container healthy, Egress des Sidecars genau die zwei Banken, BB über Tailscale erreichbar,
+`getServerVersion` liefert die Version, danach auf Romans Auftrag nach GitHub gepusht. Davor am 2027-01-01 11:03 auf Romans Auftrag (Stand 6215d65d, Code wie 152b5598, über `scripts/deploy.sh`, Sweeps
 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): banking-import-x8aj9, banking-import-khyrs und banking-import-nqgt0 samt Review-Fixes. Messzeilen gesichert
 (75 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1059.log`), alle Container healthy, Egress des Sidecars genau fints.ing.de:443 und
 brokerage-hbci.consorsbank.de:443 (beide erreicht, example.org abgelehnt), BB über Tailscale erreichbar, `getServerVersion` liefert die Version (von Hand nur mit Content-Type,
@@ -88,14 +91,14 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
-- **2027-01-01 mittags (ING ohne Dokument, gelbe Karten, nicht deployt):** Auftrag Roman nach seinen Antworten aus Gruppe 96, zwei Tasks parallel in einer Welle, beide PASS
+- **2027-01-01 mittags (ING ohne Dokument, gelbe Karten, deployt um 12:26):** Auftrag Roman nach seinen Antworten aus Gruppe 96, zwei Tasks parallel in einer Welle, beide PASS
   im ersten Anlauf: banking-import-k8j3r (ein ING-Depotabruf ohne Dokument ist ein Fehler, f1e88e18) und banking-import-ckk0h (Karten ING und Consors gelb „Nichts
   gewählt“ ohne Auswahl, 91d4dc2e). Der Review-Lauf fand zwei echte Fehler, beide mit Test behoben: Ein halb gelieferter Depotbestand galt im Sidecar als ganzer (älter,
   nie beobachtet, 4ae03582), und die Karte ING las nach einem Speichern ohne Antwort nicht nach (04785c61). Endstand d1543515: VERIFY: PASS, Sweeps 64/64, Sidecar 123 Tests
   im Docker-Image. Prüfliste: Gruppe 97 mit zwei Punkten, darunter eine Frage (Wort im Kopf bei offener Wahl).
   **Consors in der Produktion:** Roman hat die Verbindung am 2027-01-01 um 11:27 eingerichtet, Kontenliste und Bestand kamen ohne TAN (am Tag nach der ersten TAN). Ob eine vor
   dem Login erzeugte TAN gilt, zeigt sich, sobald die Bank wieder eine verlangt.
-  **Nächster Schritt:** Deploy auf Romans Auftrag (App und Sidecar zusammen). Romans Antwort zu Gruppe 97. Am 1. Januar der Monatswechsel wie unten. Vorgeschlagen:
+  **Nächster Schritt:** Romans Antwort zu Gruppe 97. Am 1. Januar der Monatswechsel wie unten. Vorgeschlagen:
   `/architecture-review banking-import` (16 Tasks seit dem letzten).
 - **2026-12-31 abends (Consors-Depot in BB, deployt am 2027-01-01 um 11:03):** Auftrag Roman, drei Tasks nacheinander, 17:32 bis 22:10: banking-import-x8aj9 (Sidecar und
   Egress kennen die Consorsbank, f7f89622), banking-import-khyrs (Zugang, „TAN nötig“, Bestand im Abruflauf, f6f3ee7a) und banking-import-nqgt0 (Karte
