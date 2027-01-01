@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 11:20 -- Batch started: [banking-import-k8j3r, banking-import-ckk0h]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-k8j3r - "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot", banking-import-ckk0h - "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
+**Parallel:** scoped, Roman nannte beide Tasks; 2 Worker parallel (Server und Client, getrennter Code)
+
+---
+
 ## 2027-01-01 11:20 -- Modeling / Promoted: banking-import-ckk0h - "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
 
 **Type:** Modeling / Promote

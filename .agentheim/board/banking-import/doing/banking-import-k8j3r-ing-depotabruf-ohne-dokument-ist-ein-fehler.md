@@ -1,7 +1,7 @@
 ---
 id: banking-import-k8j3r
 title: "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2027-01-01
