@@ -248,7 +248,7 @@ let ingCardTests =
             }
 
             // banking-import-ckk0h
-            test "Der Kopf wechselt nach „Konten speichern“ ohne Neuladen: mit Konto oder Depot grün, ohne Auswahl wieder gelb" {
+            test "Der Kopf wechselt nach „Konten speichern“ ohne Neuladen: mit Konto oder Depot „Eingerichtet“, ohne Auswahl wieder „Nichts gewählt“" {
                 let saveChosen (ing: IngSettingsView) (accounts: string list) (depots: string list) =
                     let answer : IngConnectionTest =
                         { connected with OfferedDepots = [ { Key = "5678"; Product = "Direkt-Depot"; LedgerAccountName = Some "Depot Kinder" } ] }
@@ -736,8 +736,9 @@ let ingLostAnswerTests =
             Expect.equal reloaded.Feedback model.Feedback "das Lesen ist keine Aktion"
         }
 
-        test "fehlt die Antwort auf „Zugangsdaten speichern“, steht gelb der Satz zum Speichern, Formular und Eingaben bleiben" {
-            let ports = lostIngPorts { Tests = 0; Reloads = 0 }
+        test "fehlt die Antwort auf „Zugangsdaten speichern“, steht gelb der Satz zum Speichern, Formular und Eingaben bleiben, die ING-Sicht wird neu gelesen" {
+            let calls = { Tests = 0; Reloads = 0 }
+            let ports = lostIngPorts calls
             let editing = loadedWith ingView |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; UpdateIngPinInput "geheim1" ]
             let saving, cmd = SettingsState.updateWith ports SaveIngCredentials editing
             let answer = firstDispatched cmd
@@ -748,10 +749,13 @@ let ingLostAnswerTests =
             Expect.equal model.EditingSection (Some IngSection) "das Formular bleibt offen"
             Expect.equal (model.IngUserIdInput, model.IngPinInput) ("1234567890", "geheim1") "die Eingaben bleiben"
             Expect.isNone model.IngCall "kein Aufruf läuft mehr"
+            Expect.equal calls.Reloads 1 "die ING-Sicht wird neu gelesen"
         }
 
-        test "fehlt die Antwort auf „Konten speichern“, steht gelb der Satz zum Speichern, die Liste bleibt" {
-            let ports = lostIngPorts { Tests = 0; Reloads = 0 }
+        // Bug (Review zu banking-import-ckk0h): die Karte las nicht nach und sagte weiter „Nichts gewählt“, obwohl gespeichert war.
+        test "fehlt die Antwort auf „Konten speichern“, steht gelb der Satz zum Speichern, die Liste bleibt, der Kopf zeigt nach dem Neulesen den Stand des Servers" {
+            let calls = { Tests = 0; Reloads = 0 }
+            let ports = lostIngPorts calls
             let start = picked ()
             let saving, cmd = SettingsState.updateWith ports SaveIngAccounts start
             let answer = firstDispatched cmd
@@ -763,6 +767,11 @@ let ingLostAnswerTests =
             Expect.isEmpty model.IngFaults "kein roter Fehler"
             Expect.equal model.IngPick start.IngPick "die Liste mit der Wahl bleibt"
             Expect.isNone model.IngCall "kein Aufruf läuft mehr"
+            Expect.equal calls.Reloads 1 "die ING-Sicht wird neu gelesen"
+            let stored = { ingView with Accounts = [ importAccount ] }
+            let reloaded, _ = SettingsState.updateWith ports (BankViewsReloaded (model.BankViewsRead, Ok (settingsWith stored))) model
+            Expect.equal (ingStatus (ingOf model), ingStatus (ingOf reloaded)) (IngNothingChosen, IngReady) "der Kopf vor und nach dem Lesen"
+            Expect.equal (reloaded.IngPick, reloaded.Feedback) (model.IngPick, model.Feedback) "Wahl und Satz bleiben"
         }
 
         test "lehnt der Server ab, bleibt es rot wie bisher (Zugangsdaten und Konten)" {

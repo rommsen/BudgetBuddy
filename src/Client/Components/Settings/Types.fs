@@ -499,16 +499,17 @@ let syncDaysOptions (current: int) : (int * string) list =
     if steps |> List.exists (fun (days, _) -> days = current) then steps
     else (current, label current) :: steps |> List.sortBy fst
 
-/// Der Kopf einer Karte ohne Einrichtung, gelb (braucht dich, kein Fehler, Styleguide §2): Comdirect und ING
-/// sagen dasselbe Wort (banking-import-kqj13).
+/// Der Kopf einer Karte ohne Einrichtung, gelb (braucht dich, kein Fehler, Styleguide §2): Comdirect, ING und
+/// Consors sagen dasselbe Wort (banking-import-kqj13).
 let notSetUpText = "Nicht eingerichtet"
 
 /// Der Kopf der Karten ING und Consors mit Kennung und PIN, aber ohne Auswahl, gelb: BB ruft dann nichts ab
 /// (Wort von Roman, banking-import-ckk0h).
 let nothingChosenText = "Nichts gewählt"
 
-/// Der Satz an einem offenen Formular, wenn die Antwort auf sein Speichern fehlt: es kann gespeichert sein. BB liest
-/// den Stand nicht neu, das verwürfe die Eingaben; ein zweites Speichern schreibt dieselben Werte.
+/// Der Satz an einem offenen Formular, wenn die Antwort auf sein Speichern fehlt: es kann gespeichert sein. Die
+/// Karten ING und Consors lesen nur ihre Sicht nach, alle Einstellungen neu zu lesen verwürfe die Eingaben; ein zweites
+/// Speichern schreibt dieselben Werte.
 let saveAnswerMissingText =
     "Antwort auf das Speichern fehlt. Es kann trotzdem gespeichert sein. Speichere noch einmal, um sicherzugehen."
 

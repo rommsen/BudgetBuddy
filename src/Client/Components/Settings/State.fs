@@ -314,8 +314,10 @@ let private clearIfSent (sent: string) (current: string) : string =
     if current = sent then "" else current
 
 /// Eine fehlende Antwort auf ein Speichern der Karte ING: gelb am offenen Formular, Formular und Eingaben bleiben.
-let private ingSaveAnswerMissing (model: Model) : Model =
+/// Gespeichert sein kann es trotzdem, BB liest die Sicht nach.
+let private ingSaveAnswerMissing (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> =
     { model with IngCall = None; Feedback = Some (FormField IngSection, SettingsNote.Uncertain saveAnswerMissingText) }
+    |> rereadBankViews ports
 
 /// Die YNAB-Konten mit Saldo laden, einmal je Seite (erneut nur nach einem Fehler).
 let private loadIngYnabAccounts (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> =
@@ -382,7 +384,7 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
     | IngCredentialsSaved (_, Error (SaveFailure.Refused error)) ->
         { model with IngCall = None; IngFaults = ingCredentialFaults error }, Cmd.none
 
-    | IngCredentialsSaved (_, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing model, Cmd.none
+    | IngCredentialsSaved (_, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing ports model
 
     | TestIngConnection when ingTestLocked model || model.EditingSection = Some IngSection -> model, Cmd.none
     | TestIngConnection ->
@@ -465,7 +467,7 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
     | IngAccountsSaved (_, _, sent, Error (SaveFailure.Refused error)) ->
         { model with IngCall = None; IngFaults = ingAccountFaults sent error }, Cmd.none
 
-    | IngAccountsSaved (_, _, _, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing model, Cmd.none
+    | IngAccountsSaved (_, _, _, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing ports model
 
     | _ -> model, Cmd.none
 
