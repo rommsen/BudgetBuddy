@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 11:06 -- Modeling / Captured: banking-import-ckk0h - "Karten ING und Consors: gelb statt „Eingerichtet“, solange nichts zum Abrufen gewählt ist"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Antwort Romans aus der Prüfliste (C): Karten ING und Consors gelb, solange kein Konto oder Depot gewählt ist. Verfeinert, noch nicht promotet, das Wort bestätigt Roman.
+
+---
+
 ## 2027-01-01 11:06 -- Modeling / Captured: banking-import-k8j3r - "ING: ein Depotabruf ohne Dokument ist ein Fehler, kein leeres Depot"
 
 **Type:** Modeling / Capture
