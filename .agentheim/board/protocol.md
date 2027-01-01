@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 15:16 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahmen, freigegeben und geteilt
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Roman hat die Skizze freigegeben. Geteilt in Hinterlegen und Erkennen (budgeting-sctz7) und die gelbe Anzeige (budgeting-wht0m), die darauf aufbaut. Entscheidungen in ADR 0127.
+**Split into:** budgeting-sctz7, budgeting-wht0m
+**ADRs written:** 0127
+
+---
+
 ## 2027-01-01 15:10 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahmen, überall nur die Summe
 
 **Type:** Modeling / Refine

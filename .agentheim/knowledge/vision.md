@@ -1,7 +1,7 @@
 # Vision: BudgetBuddy
 
 > **Revision 2027-01-01.** Geld zählt für das Budget manchmal zu einer anderen Zeit, als es auf dem Konto steht (Roman). Drei Fälle, die
-> einzeln gebaut werden: die **erwartete Einnahme** (Kindergeld, zählt schon, bevor es da ist, `budgeting-wht0m`), **„Zählt ab“** (Gehalt, ist da und
+> einzeln gebaut werden: die **erwartete Einnahme** (Kindergeld, zählt schon, bevor es da ist, `budgeting-sctz7` und `budgeting-wht0m`, ADR 0127), **„Zählt ab“** (Gehalt, ist da und
 > zählt erst ab dem Ersten, `ledger-j9a13`) und die **offene Auslage** (ist weg und kommt zurück, eine Zeile im Fahrplan).
 >
 > **Revision 2026-12-22.** Mehrere Nutzer sind jetzt Ziel (Roman). Nutzer werden in den Einstellungen angelegt, jedes Gerät
@@ -320,8 +320,8 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
   Code ist „Vertrag“ für JSON-Verträge belegt.
 
 ## Open questions
-- **Erwartete Einnahme:** Wo wird sie gepflegt, und was zeigt der Block Zu verteilen im Kopf der Budget-Seite? Klärt die Skizze zu
-  `budgeting-wht0m`. (open since 2027-01-01)
+- ~~**Erwartete Einnahme:** Wo wird sie gepflegt, und was zeigt der Block Zu verteilen im Kopf der Budget-Seite?~~ Gelöst 2027-01-01
+  (ADR 0127): angelegt aus einer Buchung, Liste in den Einstellungen, der Block wird gelb und nennt die Summe.
 - **„Zählt ab“ im Report:** Zählt das Gehalt in „Einnahmen und Ausgaben“ im Monat des Buchungsdatums oder in dem, ab dem es im Budget
   zählt? (open since 2027-01-01)
 - **Offene Auslagen:** Reicht eine Kategorie „Auslagen“ mit festem Puffer, auf die auch die Erstattung gebucht wird, oder braucht es den

@@ -10,6 +10,7 @@ Catalog of ADRs, research, and concept synthesis pages scoped to this bounded co
 ## ADRs scoped to this BC
 
 <!-- adr-local:start -->
+- **0127**: Erwartete Einnahmen sind Zustand und ändern nur das Urteil über ein Minus (gelb statt rot), angelegt aus einer Buchung, erkannt am Payee, überall nur als Summe gezeigt · 2027-01-01 · `../../decisions/0127-erwartete-einnahmen-zustand-und-nur-das-urteil.md`
 - **ADR 0107**: BB rechnet Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker aus YNABs Vormonat (Ereignis `BudgetAnchoredFromYnab`). Rücktest an nachgelesenen Monaten, Kontrollsumme über die Budget-Konten, laufender Vergleich beim Nachziehen. `decisions/0107-vortrag-und-zu-verteilen-parallel-zu-ynab-ab-einem-anker.md`
 - **ADR 0104**: Ausgleichen als ein Sammelbefehl assignMany. Mehrere Zuweisungen nach Zu verteilen mit einer Befehls-Id und einem Lesen, AssignmentChangedInBb Version 2 mit Lines, Rückgängig für den ganzen Lauf.
 - **0090**: Targets nach YNAB schreiben: geplant gegen YNABs heutiges Goal, gesendet nur, was abweicht (goal_frequency nur bei anderer Art oder anderem Rhythmus); Erfolg und Fehlschlag als Ereignisse im Target-Stream, die letzte Entscheidung gewinnt · 2026-11-08 · `../../decisions/0090-targets-nach-ynab-schreiben-gegen-ynabs-goal.md`
