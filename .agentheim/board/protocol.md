@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 13:40 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahme, Kindergeld gelb statt rot
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog
+**Summary:** Skizze mit neun Ansichten unter design/skizzen/budgeting-wht0m/, Freigabe durch Roman steht aus. Geklärt: höchstens eine Einnahme, Erkennen am Payee, Hinterlegung als Zustand, offen und eingelöst aus dem Kassenbuch abgeleitet, jede Stelle urteilt über ihren eigenen Betrag. Vor dem Promoten in Server mit Karte und Anzeige teilen.
+**ADRs written:** none, die ADR folgt nach der Freigabe
+
+---
+
 ## 2027-01-01 12:52 -- Brainstorm: Geld, das zu einer anderen Zeit zählt (Kindergeld, Gehalt, Auslagen)
 
 **Type:** Brainstorm

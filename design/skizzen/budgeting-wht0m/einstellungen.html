@@ -1,0 +1,41 @@
+<!doctype html>
+<!--
+  Skizze budgeting-wht0m (Erwartete Einnahme), Ansicht „Einstellungen, hinterlegt“. Die dritte Zeile zeigt, ob BB die Buchung erkennt: offen (gelb), gekommen (grün) oder ausgeblieben (rot).
+  Rahmen, Zeilen, Felder und Knöpfe sind aus BB übernommen. Eine Kennung (data-testid) tragen nur die Stellen der Task.
+  Alle Daten sind erfunden.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze budgeting-wht0m: Einstellungen, hinterlegt</title>
+  <link rel="stylesheet" href="../skizze.css">
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+<main class="p-4 max-w-3xl mx-auto">
+<section data-testid="settings-expected-card" data-ds="frei" aria-label="Erwartete Einnahme" class="scroll-mt-20">
+<div class="rounded-xl bg-surface-card border border-border-default p-4 md:p-6 hover:border-border-default hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
+
+<div class="flex items-center justify-between gap-3 p-4 border-b border-border-subtle">
+<h2 class="text-[15px] md:text-base font-semibold font-display">Erwartete Einnahme</h2></div>
+
+<div data-testid="settings-expected" data-ds="frei" class="p-4"><p class="text-xs leading-normal text-text-secondary">Geld, das sicher jeden Monat kommt und das du schon verplanst, bevor es da ist. Deckt es ein Minus in „Zu verteilen“, ist Buddy gelb statt rot. BB legt dafür keine Buchung an.</p>
+<div class="pt-2">
+<div class="setting-row">
+<div class="setting-info">
+<div class="setting-label">Kindergeld</div>
+<div class="setting-description">Jeden Monat bis zum 20.</div></div><span class="setting-value tabular-nums">500,00 €</span></div>
+<div class="setting-row">
+<div class="setting-info">
+<div class="setting-label">Kommt von</div>
+<div class="setting-description">Daran erkennt BB die Buchung</div></div><span class="text-sm text-text-primary">Familienkasse</span></div>
+<div class="setting-row">
+<div class="setting-info">
+<div class="setting-label">Januar</div>
+<div class="setting-description">Zuletzt gekommen am 12. Dezember</div></div><span data-testid="settings-expected-status" data-ds="frei" class="inline-flex items-center gap-1 rounded-full border font-medium whitespace-nowrap bg-attention/10 text-attention border-attention/30 text-xs px-2 py-0.5"><span>offen</span></span></div></div>
+<div class="flex flex-wrap gap-2 pt-4 mt-2 border-t border-border-subtle">
+<button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0"><span>Bearbeiten</span></button>
+<button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-transparent border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0"><span>Beenden</span></button></div></div>
+</div></section></main>
+</body>
+</html>

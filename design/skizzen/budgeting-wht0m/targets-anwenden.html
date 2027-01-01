@@ -1,0 +1,42 @@
+<!doctype html>
+<!--
+  Skizze budgeting-wht0m (Erwartete Einnahme), Ansicht „Targets anwenden, gedeckt“. Am Ersten entsteht das Minus hier. Der Betrag danach ist gelb, darunter steht, was ihn deckt.
+  Rahmen, Zeilen, Felder und Knöpfe sind aus BB übernommen. Eine Kennung (data-testid) tragen nur die Stellen der Task.
+  Alle Daten sind erfunden.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze budgeting-wht0m: Targets anwenden, gedeckt</title>
+  <link rel="stylesheet" href="../skizze.css">
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+<main class="p-4 max-w-lg mx-auto">
+<div data-testid="targets-dialog" data-ds="frei" class="flex flex-col gap-2.5 p-[18px] min-h-0 flex-1 bg-surface-elevated rounded-xl">
+<div role="heading" aria-level="2" class="text-base font-semibold text-text-primary shrink-0">Targets anwenden</div>
+<div class="flex flex-col min-h-0">
+<div class="flex flex-col shrink-0 text-sm text-text-primary border-b border-border-default">
+<div class="flex items-center gap-2 min-h-12 md:min-h-10">
+<label class="flex flex-1 min-w-0 items-center gap-2.5 min-h-12 md:min-h-10 cursor-pointer">
+<input class="shrink-0" type="checkbox" checked><span class="flex-1 truncate min-w-0" title="Essen">Essen</span></label><span class="font-mono tabular-nums">620,00</span></div></div>
+<div class="flex flex-col shrink-0 text-sm text-text-primary border-b border-border-default">
+<div class="flex items-center gap-2 min-h-12 md:min-h-10">
+<label class="flex flex-1 min-w-0 items-center gap-2.5 min-h-12 md:min-h-10 cursor-pointer">
+<input class="shrink-0" type="checkbox" checked><span class="flex-1 truncate min-w-0" title="Auto und Versicherung">Auto und Versicherung</span></label><span class="font-mono tabular-nums">140,00</span></div></div>
+<div class="flex flex-col shrink-0 text-sm text-text-primary border-b border-border-default">
+<div class="flex items-center gap-2 min-h-12 md:min-h-10">
+<label class="flex flex-1 min-w-0 items-center gap-2.5 min-h-12 md:min-h-10 cursor-pointer">
+<input class="shrink-0" type="checkbox" checked><span class="flex-1 truncate min-w-0" title="Kita">Kita</span></label><span class="font-mono tabular-nums">310,00</span></div></div>
+<div class="flex flex-col shrink-0 text-sm text-text-primary border-b border-border-default">
+<div class="flex items-center gap-2 min-h-12 md:min-h-10">
+<label class="flex flex-1 min-w-0 items-center gap-2.5 min-h-12 md:min-h-10 cursor-pointer">
+<input class="shrink-0" type="checkbox" checked><span class="flex-1 truncate min-w-0" title="Strom">Strom</span></label><span class="font-mono tabular-nums">95,00</span></div></div></div>
+<div data-testid="targets-summary" data-ds="frei" class="flex flex-col shrink-0">
+<div class="flex items-center justify-between gap-3 min-h-7 text-[13px] font-semibold text-text-primary"><span>Summe</span><span class="font-mono tabular-nums">1.165,00</span></div>
+<div class="flex items-center justify-between gap-3 min-h-7 text-[13px] text-text-secondary"><span>Zu verteilen danach</span><span data-testid="targets-after" data-ds="frei" class="font-mono tabular-nums text-attention">-182,90</span></div><p data-testid="targets-expected" data-ds="frei" class="text-xs text-text-secondary">Kindergeld (500,00 €) kommt bis zum 20. und deckt das Minus.</p></div>
+<div class="grid grid-cols-2 gap-2 pt-2 shrink-0">
+<button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0 w-full"><span>Abbrechen</span></button>
+<button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0 w-full"><span>Anwenden</span></button></div></div></main>
+</body>
+</html>
