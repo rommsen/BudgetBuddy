@@ -17,7 +17,7 @@ Newest entries on top.
 
 **Type:** Modeling / Refine
 **BC:** budgeting
-**Status after:** todo
+**Status after:** budgeting-sctz7 todo, budgeting-wht0m backlog (wartet auf budgeting-sctz7)
 **Summary:** Roman hat die Skizze freigegeben. Geteilt in Hinterlegen und Erkennen (budgeting-sctz7) und die gelbe Anzeige (budgeting-wht0m), die darauf aufbaut. Entscheidungen in ADR 0127.
 **Split into:** budgeting-sctz7, budgeting-wht0m
 **ADRs written:** 0127

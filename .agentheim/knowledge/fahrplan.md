@@ -2463,8 +2463,8 @@ jede Arbeit bremst.
   - Das Jahr als Muster: Kategorie × Kalendermonat über alle Jahre, welche Monate immer teuer sind. Nur Rückblick, Prognosen
     bleiben Nicht-Ziel der Vision.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
-  Die erwartete Einnahme (Kindergeld, gelb statt rot) liegt seit 2027-01-01 in `todo/`, Skizze von Roman
-  freigegeben, ADR 0127: erst `budgeting-sctz7` (hinterlegen und erkennen), dann `budgeting-wht0m` (gelbe Anzeige). YNABs „Expected Income“ ist nach den Quellen nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen
+  Die erwartete Einnahme (Kindergeld, gelb statt rot) ist verfeinert, Skizze von Roman am 2027-01-01
+  freigegeben, ADR 0127: `budgeting-sctz7` (hinterlegen und erkennen) liegt in `todo/`, `budgeting-wht0m` (gelbe Anzeige) wartet darauf im Backlog. YNABs „Expected Income“ ist nach den Quellen nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen
   vermutlich nicht.
 - „Zählt ab“ (Roman, 2027-01-01, `ledger-j9a13` im Backlog): das früh gekommene Gehalt prüfen und erst ab dem Ersten im Budget zählen
   lassen. Nach der erwarteten Einnahme.
