@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 15:16 -- Modeling / Promoted: budgeting-sctz7 - "Erwartete Einnahmen hinterlegen: „Jeden Monat erwarten“ an einer Buchung, Liste in den Einstellungen, BB erkennt am Payee, ob das Geld da ist"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2027-01-01 15:16 -- Modeling / Refined: budgeting-wht0m - Erwartete Einnahmen, freigegeben und geteilt
 
 **Type:** Modeling / Refine
