@@ -2439,6 +2439,7 @@ Unabhängig von den Etappen, weil es im Alltag stört, eine Sicherheitsgrenze be
 jede Arbeit bremst.
 
 - `infrastructure-g4wy8` Verbindungsabbrüche
+- `categorization-sr0zs` Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt (2027-01-01, im Backlog, noch zu verfeinern)
 - ✓ `ledger-mj3a9` Bob-Betragsdeckel (2026-11-10)
 - `ledger-t4rk8` Betrag eines Übertrags in BB ändern
 - ✓ `design-system-ak97z` Umschalter im Sheet Betrag hält die Tastatur offen (2026-11-10)
@@ -2453,6 +2454,11 @@ jede Arbeit bremst.
   (Sidecar nur zur ING).
 
 ## Danach, bei Bedarf
+- Regeln (Roman, 2027-01-01, Vision „Regeln · Sehen, was sie tun“), nur festgehalten, kein Ticket, nach `categorization-sr0zs` in dieser Reihenfolge:
+  - Übersicht nach Kategorie mit letztem Treffer und Anzahl, dazu Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen. Braucht eine Skizze.
+  - Betrag als Zusatzbedingung (genauer Betrag), mit dem Angebot, ihn nach einer Preisänderung anzupassen.
+  - „Regeln prüfen“ wie „Targets prüfen“: neue Regeln vorschlagen, kaputte und oft korrigierte anpassen, doppelte und lange stille löschen.
+    Gerechnet, kein LLM.
 - Steckbriefe (Roman, 2026-12-14, ADR 0116, Kontext `factsheets`): Übersicht aller Verträge und Finanzdinge an der
   Kategorie, fünfter Ort. Erste Version in Wochenendgröße, Umfang in der Vision. Ob vor, neben oder nach Etappe 4, ist
   offen (Vision, Open questions). Server factsheets-bzan0 erledigt (15.12.), Skizze factsheets-mww7f wartet auf Freigabe,

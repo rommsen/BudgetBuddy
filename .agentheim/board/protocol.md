@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2027-01-01 22:48 -- Brainstorm: Regeln sichtbar machen
+
+**Type:** Brainstorm
+**Outcome:** vision extended
+**BCs identified:** none (categorization besteht)
+**Summary:** Die Regeln bekommen einen eigenen Abschnitt in der Vision: Übersicht nach Kategorie, Vorrang je Paar statt Prioritätenliste, Betrag als Zusatzbedingung, „Regeln prüfen“ mit gerechneten Vorschlägen ohne LLM. Eine Auswertung der Sicherung vom selben Tag zeigte, dass ein Teil der Regeln nie greift, weil BB beim Abruf einen anderen Text prüft, als es anzeigt; das ist als Bug erfasst.
+**ADRs written:** none
+**Foundation tasks emitted:** skipped, Grundlagen bestehen; erfasst: categorization-sr0zs (Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt), Backlog
+
+---
+
 ## 2027-01-01 19:18 -- Work session ended
 
 **Type:** Work / Session end

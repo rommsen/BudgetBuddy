@@ -1,5 +1,9 @@
 # Vision: BudgetBuddy
 
+> **Revision 2027-01-01, Regeln.** Die Regeln bekommen eine eigene Zielbeschreibung (Roman): Man sieht je Kategorie, was auf ihr landet, BB
+> sagt, welche Regel nicht mehr wirkt, und schlägt neue vor. Die Prioritätenliste entfällt, ein Betrag wird Teil einer Regel. Abschnitt
+> „Regeln · Sehen, was sie tun“. Bis das gebaut ist, beschreibt das README von `categorization` das heutige Verhalten.
+>
 > **Revision 2027-01-01.** Geld zählt für das Budget manchmal zu einer anderen Zeit, als es auf dem Konto steht (Roman). Drei Fälle, die
 > einzeln gebaut werden: die **erwartete Einnahme** (Kindergeld, zählt schon, bevor es da ist, `budgeting-sctz7` und `budgeting-wht0m`, ADR 0127), **„Zählt ab“** (Gehalt, ist da und
 > zählt erst ab dem Ersten, `ledger-j9a13`) und die **offene Auslage** (ist weg und kommt zurück, eine Zeile im Fahrplan).
@@ -194,6 +198,33 @@ Target. Die Einordnung in den Fahrplan ist offen.
 Woran man merkt, dass es gelungen ist: Auf „Wann kann ich kündigen?“ und „Bei wem war das nochmal?“ antwortet BB, ohne
 dass Roman ein Portal oder Check24 öffnet.
 
+**Regeln · Sehen, was sie tun** (neu 2027-01-01, Kontext `categorization`).
+Die Regeln ordnen gut die Hälfte der importierten Buchungen zu, aber niemand sieht, welche es gibt, welche noch wirken und welche nicht.
+Eine Auswertung am 2027-01-01 ergab: 49 von 108 Regeln haben seit Ende Oktober nie gegriffen. Ein Teil ist selten oder überholt, ein
+Teil kann nicht greifen, weil das Muster nicht zu dem Text passt, den BB beim Abruf prüft. Gebaut wird in dieser Reihenfolge:
+
+1. **Ein Text für alles** (`categorization-sr0zs`): Abruf, Formular und Anzeige prüfen denselben bereinigten Text. Ohne das führt jede
+   Auswertung in die Irre.
+2. **Übersicht nach Kategorie**: eine Zeile je Kategorie mit ihren Mustern, aufgeklappt die Regeln mit letztem Treffer, Anzahl und den
+   letzten Buchungen. Die Suche findet Händler und Kategorie. Treffer und Korrekturen kommen aus den Ereignissen des Kassenbuchs, BB
+   zählt nichts extra mit.
+3. **Vorrang statt Prioritätenliste**: Die Pfeile entfallen. Treffen zwei Regeln mit verschiedenen Kategorien dieselben Buchungen, fragt BB
+   beim Anlegen, welche gewinnt, und merkt sich das für dieses Paar. Fällt ein Konflikt erst bei einer neuen Buchung auf, rät BB
+   nicht, das Durchgehen zeigt beide zur Wahl.
+4. **Betrag als Zusatzbedingung**: optional, immer der genaue Betrag. Eine Regel mit Betrag geht demselben Muster ohne Betrag vor. Ändert
+   sich der Preis und Roman ordnet die Buchung zu, bietet BB an, den Betrag der Regel anzupassen.
+5. **Regeln prüfen**: wie „Targets prüfen“, gerechnet und ohne LLM. BB macht Vorschläge, Roman übernimmt oder lässt es.
+   - **Neue Regel?** Derselbe Händler ging mindestens dreimal in dieselbe Kategorie und in keine andere. Amazon und PayPal nur zusammen mit dem
+     Betrag. Nachgerechnet an den Bankbuchungen 2026 ohne Regel: 22 Vorschläge, danach 48 Buchungen richtig und 3 falsch. Mit Amazon und
+     PayPal nach Händler allein wäre die Hälfte falsch.
+   - **Anpassen?** Die Regel wird oft korrigiert, ihr Muster passt nicht mehr, oder ihr Betrag hat sich geändert.
+   - **Löschen?** Die Regel ist doppelt, oder sie hat seit mehr als 13 Monaten nicht gegriffen (so sieht ein Jahresbeitrag nicht tot aus).
+
+Dazu an der Buchung: Korrigiert Roman eine Kategorie, die eine Regel vergeben hat, nennt BB die Regel und bietet an, sie zu ändern.
+
+Woran man merkt, dass es gelungen ist: „Was landet alles auf Essen?“ ist in ein paar Sekunden beantwortet, und keine Regel ist kaputt, ohne
+dass BB es sagt.
+
 ## Non-goals
 - ~~**YNAB abschalten an einem Datum.** Es ist die Richtung, kein Termin. Abgeschaltet wird
   erst, wenn BB alles führt, was Roman braucht.~~ Seit 2026-12-04 Termin: Ab dem 2. Februar
@@ -235,6 +266,8 @@ dass Roman ein Portal oder Check24 öffnet.
      zu den gemeinsamen Konten. Der größte Schritt mit dem geringsten Druck.
   Ein Konfliktmodell und Rollen bleiben Nicht-Ziel: Beide sehen und dürfen dasselbe.
 - **Companion-Funktionen wegwerfen.** Import, Regeln, Dedup, Push, Quick Add bleiben.
+- **Regeln** (2027-01-01): BB legt keine Regel an, ändert und löscht keine ohne Romans Ja. Kein LLM, keine lernende Automatik, keine
+  verschachtelten Bedingungen mit Und/Oder, keine eigene Statistikseite.
 - **Steckbriefe** (2026-12-14): kein Vergleichsportal und keine Tarifempfehlung, keine automatische Kündigung, keine
   zweite Pflege von Kosten und Rhythmus neben dem Target, keine Erkennung wiederkehrender Abbuchungen.
 
@@ -319,7 +352,17 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - **Vertrag**: immer die Fachseite (der Handyvertrag). Für Absprachen zwischen Diensten heißt es „Schnittstelle“, im
   Code ist „Vertrag“ für JSON-Verträge belegt.
 
+**Regeln** (`categorization`, neu 2027-01-01, noch nicht gebaut):
+- **Vorrang**: welche von zwei Regeln gewinnt, wenn beide auf dieselbe Buchung passen und verschiedene Kategorien vergeben. Gilt für genau
+  dieses Paar und ersetzt die **Priority**.
+- **Betragsbedingung**: der genaue Betrag, den eine Buchung zusätzlich zum Muster haben muss.
+- **Stille Regel**: eine Regel ohne aktuelle Treffer. Sie bleibt, gedämpft, mit dem Datum des letzten Treffers.
+- **Regeln prüfen**: die gerechnete Antwort auf „Passen meine Regeln noch?“ mit den Gruppen „Neue Regel?“, „Anpassen?“ und „Löschen?“.
+
 ## Open questions
+- **Regeln prüfen, Ort:** eigene Seite wie „Targets prüfen“ oder ein Bereich oben auf der Seite „Regeln“? Klärt die Skizze. (open since 2027-01-01)
+- **Regeln prüfen, Gedächtnis:** „Targets prüfen“ merkt sich nichts (ADR 0082). Soll ein abgelehnter Vorschlag für eine neue Regel
+  wegbleiben? (open since 2027-01-01)
 - ~~**Erwartete Einnahme:** Wo wird sie gepflegt, und was zeigt der Block Zu verteilen im Kopf der Budget-Seite?~~ Gelöst 2027-01-01
   (ADR 0127): angelegt aus einer Buchung, Liste in den Einstellungen, der Block wird gelb und nennt die Summe.
 - **„Zählt ab“ im Report:** Zählt das Gehalt in „Einnahmen und Ausgaben“ im Monat des Buchungsdatums oder in dem, ab dem es im Budget
