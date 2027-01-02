@@ -360,9 +360,10 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - **Regeln prüfen**: die gerechnete Antwort auf „Passen meine Regeln noch?“ mit den Gruppen „Neue Regel?“, „Anpassen?“ und „Löschen?“.
 
 ## Open questions
-- **Regeln prüfen, Ort:** eigene Seite wie „Targets prüfen“ oder ein Bereich oben auf der Seite „Regeln“? Klärt die Skizze. (open since 2027-01-01)
-- **Regeln prüfen, Gedächtnis:** „Targets prüfen“ merkt sich nichts (ADR 0082). Soll ein abgelehnter Vorschlag für eine neue Regel
-  wegbleiben? (open since 2027-01-01)
+- ~~**Regeln prüfen, Ort:** eigene Seite wie „Targets prüfen“ oder ein Bereich oben auf der Seite „Regeln“?~~ Gelöst 2027-01-02
+  (`categorization-xy7vk`): eigene Seite, erreichbar über eine Zeile über der Liste.
+- ~~**Regeln prüfen, Gedächtnis:** „Targets prüfen“ merkt sich nichts (ADR 0082). Soll ein abgelehnter Vorschlag für eine neue Regel
+  wegbleiben?~~ Gelöst 2027-01-02 (`categorization-xy7vk`): ja, bis sich am Grund etwas ändert.
 - ~~**Erwartete Einnahme:** Wo wird sie gepflegt, und was zeigt der Block Zu verteilen im Kopf der Budget-Seite?~~ Gelöst 2027-01-01
   (ADR 0127): angelegt aus einer Buchung, Liste in den Einstellungen, der Block wird gelb und nennt die Summe.
 - **„Zählt ab“ im Report:** Zählt das Gehalt in „Einnahmen und Ausgaben“ im Monat des Buchungsdatums oder in dem, ab dem es im Budget

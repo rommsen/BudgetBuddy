@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 11:34 -- Modeling / Refined: categorization-k57rh - Regeln nach Kategorie mit Vorrang und Betrag
+
+**Type:** Modeling / Refine
+**BC:** categorization
+**Status after:** backlog
+**Summary:** Skizze zweite Fassung: der Betrag gehört jetzt in diese Task (Liste, Formular, aus einer Buchung, neuer Preis). Roman hat Übersicht und Vorrang freigegeben und die offenen Fragen zu „Regeln prüfen“ entschieden, die Ansichten dazu liegen in einer eigenen Task.
+**Split into:** categorization-xy7vk
+
+---
+
+## 2027-01-02 11:34 -- Modeling / Captured: categorization-xy7vk - "Regeln prüfen: eigene Seite mit gerechneten Vorschlägen „Neue Regel?“, „Anpassen?“ und „Löschen?“, erreichbar über eine Zeile auf der Seite „Regeln“"
+
+**Type:** Modeling / Capture
+**BC:** categorization
+**Filed to:** backlog
+**Summary:** Eigene Seite mit gerechneten Vorschlägen, aus der Skizze zu categorization-k57rh herausgelöst. Ort und Gedächtnis hat Roman entschieden.
+
+---
+
 ## 2027-01-02 11:24 -- Modeling / Captured: categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen"
 
 **Type:** Modeling / Capture

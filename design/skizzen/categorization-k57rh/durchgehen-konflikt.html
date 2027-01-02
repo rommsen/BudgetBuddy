@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Skizze categorization-k57rh (Regeln nach Kategorie, Vorrang statt Prioritätenliste), Ansicht „Konflikt im Durchgehen“. Zwei Regeln passen auf eine neue Buchung, BB rät nicht.
+  Skizze categorization-k57rh (Regeln nach Kategorie, mit Vorrang und Betrag), Ansicht „Konflikt im Durchgehen“. Zwei Regeln passen auf eine neue Buchung, BB rät nicht.
   Rahmen, Felder und Knöpfe sind aus BB übernommen. Eine Kennung (data-testid) tragen nur die Stellen der Task.
   Alle Daten sind erfunden.
 -->
@@ -409,6 +409,14 @@
   const frage = document.querySelector('[data-testid="rule-conflict"]');
   if (frage) { const s = frage.closest("[data-scroll]"); s.scrollTop = s.scrollHeight; }
   document.querySelector("[data-umkehren]")?.addEventListener("click", () => { const v = document.querySelector("[data-vorrang]"); v.textContent = v.textContent === "Gewinnt gegen" ? "Verliert gegen" : "Gewinnt gegen"; });
+  const feld = document.querySelector('[data-testid="rule-amount"] input');
+  const satz = () => { document.querySelector("[data-betragssatz]").classList.toggle("hidden", !feld.value.trim()); document.querySelector("[data-angebot]")?.classList.toggle("hidden", !!feld.value.trim()); };
+  feld?.addEventListener("input", satz);
+  document.querySelector("[data-betrag]")?.addEventListener("click", (e) => { feld.value = e.currentTarget.dataset.betrag; satz(); });
+  const preis = (offen, fertig) => { const p = document.querySelector("[data-preis]"); p.hidden = !offen; p.classList.toggle("flex", offen); document.querySelector("[data-geaendert]").hidden = !fertig; };
+  document.querySelector("[data-aendern]")?.addEventListener("click", () => preis(false, true));
+  document.querySelector("[data-weg]")?.addEventListener("click", () => preis(false, false));
+  document.querySelector("[data-preis-zurueck]")?.addEventListener("click", () => preis(true, false));
   const wert = document.querySelector('[data-testid="review-category"] [data-wert]');
   const antwort = (kat, regel) => {
     wert.textContent = kat || "Zwei Regeln passen"; wert.classList.toggle("text-attention", !kat); wert.classList.toggle("text-text-primary", !!kat);

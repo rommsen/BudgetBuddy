@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Skizze categorization-k57rh (Regeln nach Kategorie, Vorrang statt Prioritätenliste), Ansicht „Vorrang beim Anlegen“. Eine neue Regel trifft Buchungen einer anderen mit anderer Kategorie. BB fragt, bevor es speichert.
+  Skizze categorization-k57rh (Regeln nach Kategorie, mit Vorrang und Betrag), Ansicht „Vorrang beim Anlegen“. Eine neue Regel trifft Buchungen einer anderen mit anderer Kategorie. BB fragt, bevor es speichert.
   Rahmen, Felder und Knöpfe sind aus BB übernommen. Eine Kennung (data-testid) tragen nur die Stellen der Task.
   Alle Daten sind erfunden.
 -->
@@ -202,7 +202,7 @@
 </button>
 <div class="flex-1 min-w-0">
 <h1 class="text-xl font-semibold font-display text-text-primary truncate">Regeln</h1>
-<p class="text-xs text-text-muted">23 Regeln, 22 aktiv</p>
+<p class="text-xs text-text-muted">25 Regeln, 24 aktiv</p>
 </div>
 <div class="flex shrink-0 items-center gap-2">
 <button type="button"  class="items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-accent text-on-accent [&_svg]:text-on-accent border-none shadow-glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 hidden md:inline-flex">
@@ -249,10 +249,21 @@
 <button type="button" data-testid="rule-target-field" data-ds="Segmented.view" aria-pressed="false" class="inline-flex items-center justify-center min-h-[48px] px-2 rounded-md text-sm font-semibold touch-manipulation transition-colors text-text-secondary hover:text-text-primary cursor-pointer">Memo</button>
 </div>
 </div>
+<div data-testid="rule-condition" data-ds="frei" class="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_8rem] lg:items-start">
+<div>
 <label class="block">
 <span class="mb-1 block text-xs text-text-secondary">Muster</span>
 <input class="input-field text-base px-4 py-3 min-h-[48px] md:min-h-[44px] input-mono" placeholder="rewe" aria-label="Muster" type="text" value="baumarkt">
 </label>
+</div>
+<div data-testid="rule-amount" data-ds="frei">
+<label class="block">
+<span class="mb-1 block text-xs text-text-secondary">Betrag in €</span>
+<input class="input-field text-base px-4 py-3 min-h-[48px] md:min-h-[44px] w-full input-amount tabular-nums" placeholder="jeder" aria-label="Betrag in €" type="text" inputmode="decimal" value="">
+</label>
+<p data-testid="rule-amount-hint" data-ds="frei" data-betragssatz class="mt-1.5 px-0.5 text-xs text-text-muted hidden">Genau dieser Betrag</p>
+</div>
+</div>
 <button type="button" data-testid="rule-category" data-ds="Input.pickerField" aria-haspopup="dialog" aria-expanded="false" class="input-field w-full flex items-center gap-3 px-4 py-2 min-h-[52px] text-left touch-manipulation">
 <span class="flex min-w-0 flex-1 flex-col">
 <span class="text-xs text-text-muted">Dann Kategorie</span>
@@ -710,6 +721,56 @@
 </div>
 <div data-testid="rules-category" data-ds="frei" class="border-t border-border-subtle">
 <button type="button" data-testid="rules-category-toggle" data-ds="neu: Button.disclosureTableRow" aria-expanded="false" class="grid w-full grid-cols-[minmax(0,1fr)_auto_20px] gap-x-3 gap-y-0.5 items-center @min-[560px]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_92px_56px_20px] px-4 py-[11px] @min-[560px]:h-11 @min-[560px]:py-0 text-left cursor-pointer touch-manipulation hover:bg-surface-hover">
+<span class="col-start-1 row-start-1 truncate min-w-0 text-[15px] md:text-sm font-medium text-text-primary" title="Spiele">Spiele</span>
+<span class="col-start-1 row-start-2 @min-[560px]:col-start-2 @min-[560px]:row-start-1 min-w-0 truncate text-xs font-mono text-text-secondary">appshop zahlung</span>
+<span class="col-start-2 row-start-2 @min-[560px]:col-start-3 @min-[560px]:row-start-1 font-mono text-xs text-text-muted text-right whitespace-nowrap">14.12.</span>
+<span class="col-start-2 row-start-1 @min-[560px]:col-start-4 font-mono text-xs tabular-nums text-text-secondary text-right">2</span>
+<span class="col-start-3 row-start-1 row-span-2 @min-[560px]:col-start-5 @min-[560px]:row-span-1 inline-flex transition-all duration-150 ease-out motion-reduce:transition-none " data-pfeil>
+<svg class="w-5 h-5 text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.5 8.25l-7.5 7.5-7.5-7.5"></path>
+</svg>
+</span>
+</button>
+<div data-inhalt class="bg-surface-app" hidden>
+<button type="button" data-testid="rule-row" data-ds="frei" aria-label="Regel bearbeiten: Appshop"  class="grid w-full grid-cols-[minmax(0,1fr)_auto_20px] gap-x-3 gap-y-0.5 items-center @min-[560px]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_92px_56px_20px] px-4 py-[11px] @min-[560px]:h-11 @min-[560px]:py-0 text-left cursor-pointer touch-manipulation border-t border-border-subtle hover:bg-surface-hover">
+<span class="col-start-1 row-start-1 truncate min-w-0 text-[15px] md:text-sm font-medium pl-3 text-text-primary" title="Appshop">Appshop</span>
+<span class="col-start-1 row-start-2 @min-[560px]:col-start-2 @min-[560px]:row-start-1 min-w-0 truncate text-xs pl-3 @min-[560px]:pl-0 text-text-secondary">
+<span class="font-mono">appshop zahlung</span> <span class="text-text-muted">· nach „Videoabo“</span>
+</span>
+<span class="col-start-2 row-start-2 @min-[560px]:col-start-3 @min-[560px]:row-start-1 font-mono text-xs text-text-muted text-right whitespace-nowrap">14.12.</span>
+<span class="col-start-2 row-start-1 @min-[560px]:col-start-4 font-mono text-xs tabular-nums text-text-secondary text-right">2</span>
+<span class="col-start-3 row-start-1 row-span-2 @min-[560px]:col-start-5 @min-[560px]:row-span-1 inline-flex">
+</span>
+</button>
+</div>
+</div>
+<div data-testid="rules-category" data-ds="frei" class="border-t border-border-subtle">
+<button type="button" data-testid="rules-category-toggle" data-ds="neu: Button.disclosureTableRow" aria-expanded="false" class="grid w-full grid-cols-[minmax(0,1fr)_auto_20px] gap-x-3 gap-y-0.5 items-center @min-[560px]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_92px_56px_20px] px-4 py-[11px] @min-[560px]:h-11 @min-[560px]:py-0 text-left cursor-pointer touch-manipulation hover:bg-surface-hover">
+<span class="col-start-1 row-start-1 truncate min-w-0 text-[15px] md:text-sm font-medium text-text-primary" title="Streaming">Streaming</span>
+<span class="col-start-1 row-start-2 @min-[560px]:col-start-2 @min-[560px]:row-start-1 min-w-0 truncate text-xs font-mono text-text-secondary">appshop zahlung 8,99 €</span>
+<span class="col-start-2 row-start-2 @min-[560px]:col-start-3 @min-[560px]:row-start-1 font-mono text-xs text-text-muted text-right whitespace-nowrap">05.11.</span>
+<span class="col-start-2 row-start-1 @min-[560px]:col-start-4 font-mono text-xs tabular-nums text-text-secondary text-right">1</span>
+<span class="col-start-3 row-start-1 row-span-2 @min-[560px]:col-start-5 @min-[560px]:row-span-1 inline-flex transition-all duration-150 ease-out motion-reduce:transition-none " data-pfeil>
+<svg class="w-5 h-5 text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.5 8.25l-7.5 7.5-7.5-7.5"></path>
+</svg>
+</span>
+</button>
+<div data-inhalt class="bg-surface-app" hidden>
+<button type="button" data-testid="rule-row" data-ds="frei" aria-label="Regel bearbeiten: Videoabo"  class="grid w-full grid-cols-[minmax(0,1fr)_auto_20px] gap-x-3 gap-y-0.5 items-center @min-[560px]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_92px_56px_20px] px-4 py-[11px] @min-[560px]:h-11 @min-[560px]:py-0 text-left cursor-pointer touch-manipulation border-t border-border-subtle hover:bg-surface-hover">
+<span class="col-start-1 row-start-1 truncate min-w-0 text-[15px] md:text-sm font-medium pl-3 text-text-primary" title="Videoabo">Videoabo</span>
+<span class="col-start-1 row-start-2 @min-[560px]:col-start-2 @min-[560px]:row-start-1 min-w-0 truncate text-xs pl-3 @min-[560px]:pl-0 text-text-secondary">
+<span class="font-mono">appshop zahlung</span> <span class="text-text-muted">· nur 8,99 €</span>
+</span>
+<span class="col-start-2 row-start-2 @min-[560px]:col-start-3 @min-[560px]:row-start-1 font-mono text-xs text-text-muted text-right whitespace-nowrap">05.11.</span>
+<span class="col-start-2 row-start-1 @min-[560px]:col-start-4 font-mono text-xs tabular-nums text-text-secondary text-right">1</span>
+<span class="col-start-3 row-start-1 row-span-2 @min-[560px]:col-start-5 @min-[560px]:row-span-1 inline-flex">
+</span>
+</button>
+</div>
+</div>
+<div data-testid="rules-category" data-ds="frei" class="border-t border-border-subtle">
+<button type="button" data-testid="rules-category-toggle" data-ds="neu: Button.disclosureTableRow" aria-expanded="false" class="grid w-full grid-cols-[minmax(0,1fr)_auto_20px] gap-x-3 gap-y-0.5 items-center @min-[560px]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_92px_56px_20px] px-4 py-[11px] @min-[560px]:h-11 @min-[560px]:py-0 text-left cursor-pointer touch-manipulation hover:bg-surface-hover">
 <span class="col-start-1 row-start-1 truncate min-w-0 text-[15px] md:text-sm font-medium text-text-primary" title="Sport">Sport</span>
 <span class="col-start-1 row-start-2 @min-[560px]:col-start-2 @min-[560px]:row-start-1 min-w-0 truncate text-xs font-mono text-text-secondary">kletterhalle</span>
 <span class="col-start-2 row-start-2 @min-[560px]:col-start-3 @min-[560px]:row-start-1 font-mono text-xs text-text-muted text-right whitespace-nowrap">28.12.</span>
@@ -863,10 +924,21 @@
 <button type="button" data-testid="rule-target-field" data-ds="Segmented.view" aria-pressed="false" class="inline-flex items-center justify-center min-h-[48px] px-2 rounded-md text-sm font-semibold touch-manipulation transition-colors text-text-secondary hover:text-text-primary cursor-pointer">Memo</button>
 </div>
 </div>
+<div data-testid="rule-condition" data-ds="frei" class="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_8rem] lg:items-start">
+<div>
 <label class="block">
 <span class="mb-1 block text-xs text-text-secondary">Muster</span>
 <input class="input-field text-base px-4 py-3 min-h-[48px] md:min-h-[44px] input-mono" placeholder="rewe" aria-label="Muster" type="text" value="baumarkt">
 </label>
+</div>
+<div data-testid="rule-amount" data-ds="frei">
+<label class="block">
+<span class="mb-1 block text-xs text-text-secondary">Betrag in €</span>
+<input class="input-field text-base px-4 py-3 min-h-[48px] md:min-h-[44px] w-full input-amount tabular-nums" placeholder="jeder" aria-label="Betrag in €" type="text" inputmode="decimal" value="">
+</label>
+<p data-testid="rule-amount-hint" data-ds="frei" data-betragssatz class="mt-1.5 px-0.5 text-xs text-text-muted hidden">Genau dieser Betrag</p>
+</div>
+</div>
 <button type="button" data-testid="rule-category" data-ds="Input.pickerField" aria-haspopup="dialog" aria-expanded="false" class="input-field w-full flex items-center gap-3 px-4 py-2 min-h-[52px] text-left touch-manipulation">
 <span class="flex min-w-0 flex-1 flex-col">
 <span class="text-xs text-text-muted">Dann Kategorie</span>
@@ -955,6 +1027,14 @@
   const frage = document.querySelector('[data-testid="rule-conflict"]');
   if (frage) { const s = frage.closest("[data-scroll]"); s.scrollTop = s.scrollHeight; }
   document.querySelector("[data-umkehren]")?.addEventListener("click", () => { const v = document.querySelector("[data-vorrang]"); v.textContent = v.textContent === "Gewinnt gegen" ? "Verliert gegen" : "Gewinnt gegen"; });
+  const feld = document.querySelector('[data-testid="rule-amount"] input');
+  const satz = () => { document.querySelector("[data-betragssatz]").classList.toggle("hidden", !feld.value.trim()); document.querySelector("[data-angebot]")?.classList.toggle("hidden", !!feld.value.trim()); };
+  feld?.addEventListener("input", satz);
+  document.querySelector("[data-betrag]")?.addEventListener("click", (e) => { feld.value = e.currentTarget.dataset.betrag; satz(); });
+  const preis = (offen, fertig) => { const p = document.querySelector("[data-preis]"); p.hidden = !offen; p.classList.toggle("flex", offen); document.querySelector("[data-geaendert]").hidden = !fertig; };
+  document.querySelector("[data-aendern]")?.addEventListener("click", () => preis(false, true));
+  document.querySelector("[data-weg]")?.addEventListener("click", () => preis(false, false));
+  document.querySelector("[data-preis-zurueck]")?.addEventListener("click", () => preis(true, false));
   const wert = document.querySelector('[data-testid="review-category"] [data-wert]');
   const antwort = (kat, regel) => {
     wert.textContent = kat || "Zwei Regeln passen"; wert.classList.toggle("text-attention", !kat); wert.classList.toggle("text-text-primary", !!kat);

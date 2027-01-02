@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
+- **Backlog:** 3
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 14
@@ -44,7 +44,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **categorization-k57rh** — "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen" (feature) — `backlog/categorization-k57rh-regeln-nach-kategorie-mit-vorrang.md`
+- **categorization-xy7vk** — "Regeln prüfen: eigene Seite mit gerechneten Vorschlägen „Neue Regel?“, „Anpassen?“ und „Löschen?“, erreichbar über eine Zeile auf der Seite „Regeln“" (feature) — `backlog/categorization-xy7vk-regeln-pruefen.md`
+- **categorization-k57rh** — "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung" (feature) — `backlog/categorization-k57rh-regeln-nach-kategorie-mit-vorrang.md`
 - **categorization-fh9yx** — "Kann-Sammlung categorization" (chore) — `backlog/categorization-fh9yx-kann-sammlung-categorization.md`
 <!-- backlog-list:end -->
 

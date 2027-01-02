@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Skizze categorization-k57rh (Regeln nach Kategorie, Vorrang statt Prioritätenliste), Ansicht „Übersicht, Suche“. Die Suche findet Händler und Kategorie, Treffer stehen offen.
+  Skizze categorization-k57rh (Regeln nach Kategorie, mit Vorrang und Betrag), Ansicht „Übersicht, Suche“. Die Suche findet Händler und Kategorie, Treffer stehen offen.
   Rahmen, Felder und Knöpfe sind aus BB übernommen. Eine Kennung (data-testid) tragen nur die Stellen der Task.
   Alle Daten sind erfunden.
 -->
@@ -202,7 +202,7 @@
 </button>
 <div class="flex-1 min-w-0">
 <h1 class="text-xl font-semibold font-display text-text-primary truncate">Regeln</h1>
-<p class="text-xs text-text-muted">24 Regeln, 23 aktiv</p>
+<p class="text-xs text-text-muted">26 Regeln, 25 aktiv</p>
 </div>
 <div class="flex shrink-0 items-center gap-2">
 <button type="button"  class="items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-accent text-on-accent [&_svg]:text-on-accent border-none shadow-glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 hidden md:inline-flex">
@@ -366,6 +366,14 @@
   const frage = document.querySelector('[data-testid="rule-conflict"]');
   if (frage) { const s = frage.closest("[data-scroll]"); s.scrollTop = s.scrollHeight; }
   document.querySelector("[data-umkehren]")?.addEventListener("click", () => { const v = document.querySelector("[data-vorrang]"); v.textContent = v.textContent === "Gewinnt gegen" ? "Verliert gegen" : "Gewinnt gegen"; });
+  const feld = document.querySelector('[data-testid="rule-amount"] input');
+  const satz = () => { document.querySelector("[data-betragssatz]").classList.toggle("hidden", !feld.value.trim()); document.querySelector("[data-angebot]")?.classList.toggle("hidden", !!feld.value.trim()); };
+  feld?.addEventListener("input", satz);
+  document.querySelector("[data-betrag]")?.addEventListener("click", (e) => { feld.value = e.currentTarget.dataset.betrag; satz(); });
+  const preis = (offen, fertig) => { const p = document.querySelector("[data-preis]"); p.hidden = !offen; p.classList.toggle("flex", offen); document.querySelector("[data-geaendert]").hidden = !fertig; };
+  document.querySelector("[data-aendern]")?.addEventListener("click", () => preis(false, true));
+  document.querySelector("[data-weg]")?.addEventListener("click", () => preis(false, false));
+  document.querySelector("[data-preis-zurueck]")?.addEventListener("click", () => preis(true, false));
   const wert = document.querySelector('[data-testid="review-category"] [data-wert]');
   const antwort = (kat, regel) => {
     wert.textContent = kat || "Zwei Regeln passen"; wert.classList.toggle("text-attention", !kat); wert.classList.toggle("text-text-primary", !!kat);

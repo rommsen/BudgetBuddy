@@ -1,0 +1,419 @@
+<!doctype html>
+<!--
+  Skizze categorization-k57rh (Regeln nach Kategorie, mit Vorrang und Betrag), Ansicht „Neuer Preis im Durchgehen“. Die Buchung passt auf Muster und Kategorie einer Regel mit anderem Betrag. BB bietet an, ihn anzupassen.
+  Rahmen, Felder und Knöpfe sind aus BB übernommen. Eine Kennung (data-testid) tragen nur die Stellen der Task.
+  Alle Daten sind erfunden.
+-->
+<html lang="de" style="--panel-w: clamp(380px, 30vw, 520px);">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze categorization-k57rh: Neuer Preis im Durchgehen</title>
+  <link rel="stylesheet" href="../skizze.css">
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+
+    <div id="root">
+<div class="min-h-screen bg-surface-app">
+<div id="app-ready" data-app-ready="true" style="display: none;">
+</div>
+<aside class="hidden lg:flex fixed top-0 bottom-0 left-0 z-50 w-[232px] flex-col gap-0.5 px-3 py-4 overflow-y-auto border-r border-border-default bg-surface-card">
+<button type="button" aria-label="Zur Übersicht" class="flex items-center gap-2.5 px-2 pt-1 pb-[18px] text-left font-display font-semibold text-[17px]">
+<span aria-hidden="true" class="w-[30px] h-[30px] shrink-0 overflow-hidden rounded-sm bg-surface-app flex">
+<img sizes="30px" alt="" class="block w-full h-full" src="../../../src/Client/public/brand/buddy-kopf-64.png">
+</span>
+<span class="text-text-primary">Budget<span class="text-accent">Buddy</span>
+</span>
+</button>
+<nav aria-label="Orte" class="flex flex-col gap-0.5">
+<button type="button" aria-current="page" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors bg-surface-elevated text-accent">
+<svg class="w-[19px] h-[19px] text-accent inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 11l9-7 9 7"></path>
+<path d="M5 10v10h14V10"></path>
+</svg>
+<span class="shrink-0">Übersicht</span>
+</button>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"></rect>
+<path d="M8 8h8M8 12h8M8 16h5"></path>
+</svg>
+<span class="shrink-0">Kassenbuch</span>
+</button>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3v9h9"></path>
+<circle cx="12" cy="12" r="9"></circle>
+</svg>
+<span class="shrink-0">Budget</span>
+</button>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20h16"></path>
+<path d="M7 16v-5M12 16V6M17 16v-8"></path>
+</svg>
+<span class="shrink-0">Reports</span>
+</button>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="5" width="18" height="14" rx="2"></rect>
+<circle cx="8.5" cy="11" r="2"></circle>
+<path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"></path>
+</svg>
+<span class="shrink-0">Steckbriefe</span>
+</button>
+</nav>
+<div class="px-2.5 pt-[18px] pb-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-text-muted">Budget</div>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Alle im Budget">Alle im Budget</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap ">215.673,16 €</span>
+</button>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Girokonto">Girokonto</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap ">123.456,78 €</span>
+</button>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Kreditkarte mit einem sehr langen Namen für die Seitenleiste">Kreditkarte mit einem sehr langen Namen für die Seitenleiste</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap text-error">-31.240,40 €</span>
+</button>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Bar">Bar</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap ">123.456,78 €</span>
+</button>
+<div class="flex-1 min-h-4">
+</div>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="12" r="3"></circle>
+<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path>
+</svg>
+<span class="shrink-0">Einstellungen</span>
+<span class="ml-auto min-w-0 truncate pl-2 text-xs text-text-muted" title="Roman">Roman</span>
+</button>
+</aside>
+<nav aria-label="Orte" class="hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-50 w-[72px] flex-col gap-1 px-1 py-3 border-r border-border-default bg-surface-card">
+<button type="button" aria-current="page" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors select-none touch-manipulation bg-surface-elevated text-accent">
+<span aria-hidden="true" class="w-9 h-9 -my-[7px] shrink-0 overflow-hidden rounded-sm flex" data-frei="">
+<img alt="" draggable="false" class="block w-full h-full" src="../../../src/Client/public/brand/buddy-kopf-frei-gruen.webp">
+</span>
+<span class="max-w-full truncate min-w-0" title="Übersicht">Übersicht</span>
+</button>
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"></rect>
+<path d="M8 8h8M8 12h8M8 16h5"></path>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Kassenbuch">Kassenbuch</span>
+</button>
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3v9h9"></path>
+<circle cx="12" cy="12" r="9"></circle>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Budget">Budget</span>
+</button>
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20h16"></path>
+<path d="M7 16v-5M12 16V6M17 16v-8"></path>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Reports">Reports</span>
+</button>
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="5" width="18" height="14" rx="2"></rect>
+<circle cx="8.5" cy="11" r="2"></circle>
+<path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"></path>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Steckbriefe">Steckbriefe</span>
+</button>
+<div class="flex-1">
+</div>
+<button type="button" aria-current="false" aria-label="Einstellungen" title="Einstellungen" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="12" r="3"></circle>
+<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path>
+</svg>
+</button>
+</nav>
+<div aria-hidden="true" class="fixed inset-0 z-[60] overflow-hidden pointer-events-none invisible">
+<div class="invisible absolute top-0 left-0 w-[120px] h-[120px] will-change-transform">
+<img data-schicht="kopf" alt="" class="absolute inset-0 w-full h-full">
+<img data-schicht="augen-gruen" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="mund-gruen" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="augen-gelb" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="mund-gelb" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="augen-rot" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="mund-rot" alt="" class="absolute inset-0 w-full h-full opacity-0">
+</div>
+<canvas class="absolute inset-0 w-full h-full">
+</canvas>
+<canvas class="absolute top-0 left-0 origin-top-left max-w-none will-change-transform">
+</canvas>
+<img alt="" class="hidden">
+<img alt="" class="hidden">
+</div>
+<div data-nur="sheet" class="contents">
+<main class="overflow-x-clip pb-[var(--feedback-bar-height,0px)] lg:pb-8 md:ml-[72px] lg:ml-[232px] pt-[calc(env(safe-area-inset-top)+0.5rem)] animate-fade-in">
+<div class="container mx-auto px-4">
+<div class="animate-page-enter">
+<div class="review-page-fit relative flex flex-col">
+<div class="mx-auto flex min-h-0 w-full max-w-[620px] flex-1 flex-col gap-3">
+<div class="flex items-center gap-2 mb-3 min-w-0">
+<button type="button" aria-label="Zurück zur Übersicht" class="-ml-1 inline-flex shrink-0 items-center gap-1 pr-2 text-sm text-text-secondary min-h-[48px] md:min-h-11 hover:text-text-primary">
+<svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15 6l-6 6 6 6"></path>
+</svg>
+<span>Zurück</span>
+</button>
+<div class="flex-1 min-w-0">
+<h1 class="text-xl font-semibold font-display text-text-primary truncate" title="Durchgehen">Durchgehen</h1>
+</div>
+<div class="flex shrink-0 items-center gap-2">
+<span class="font-mono text-xs text-text-muted">2 von 7</span>
+</div>
+</div>
+<div aria-label="Fortschritt" class="h-1 w-full overflow-hidden rounded-full bg-border-default" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="2 von 7">
+<div class="h-full bg-accent transition-[width] duration-200" style="width: 14%;">
+</div>
+</div>
+<div class="relative flex min-h-0 flex-1 flex-col">
+<div aria-hidden="true" class="review-swipe-under">
+<span class="review-swipe-side is-left">
+<span class="review-swipe-sym">
+<svg class="w-5 h-5 text-current inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+<path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"></path>
+</svg>
+</span>
+<span class="text-xs">Passt</span>
+</span>
+<span class="review-swipe-side is-right">
+<span class="review-swipe-sym">
+<svg class="w-5 h-5 text-current inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+<path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"></path>
+</svg>
+</span>
+<span class="text-xs">Später</span>
+</span>
+</div>
+<div class="review-swipe-card">
+<div data-review-scroll="" class="relative flex min-h-0 flex-1 flex-col gap-3 *:shrink-0 overflow-y-auto overscroll-contain px-4 py-[18px] rounded-[14px] border border-border-default bg-surface-card touch-pan-y">
+<p class="text-xs text-text-muted">Heute · Girokonto · Comdirect-Import</p>
+<button type="button" aria-label="Payee ändern: Appshop Zahlung" class="text-xl font-semibold text-text-primary min-w-0 break-words -mx-1 px-1 text-left rounded-md min-h-[48px] md:min-h-0 touch-manipulation hover:bg-surface-hover">Appshop Zahlung</button>
+<p class="text-xl font-medium font-mono tabular-nums text-text-primary">-9,99 €</p>
+<div class="relative">
+<button type="button" data-testid="review-category" data-ds="ReviewCard.field" aria-haspopup="dialog" aria-expanded="false" class="input-field w-full flex items-center gap-3 px-4 py-2 min-h-[52px] text-left touch-manipulation">
+<span class="flex min-w-0 flex-1 flex-col">
+<span class="text-xs text-text-muted">Kategorie</span>
+<span data-wert class="text-base md:text-sm text-text-primary truncate min-w-0">Streaming</span>
+</span>
+<svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 5l7 7-7 7"></path>
+</svg>
+</button>
+</div>
+<div class="flex flex-col items-start -my-3 md:my-0">
+<button type="button" data-testid="review-split" data-ds="ReviewCard.fieldLink" class="inline-flex items-center min-h-[48px] min-w-12 md:min-h-0 md:min-w-0 px-1 -mx-1 text-xs text-accent hover:underline touch-manipulation">Aufteilen</button>
+</div>
+<div data-testid="review-rule-amount" data-ds="neu: ReviewCard.offerRow" data-preis class="flex items-center gap-2">
+<p class="min-w-0 flex-1 text-sm text-text-secondary">„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?</p>
+<button type="button" data-aendern class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-xs px-3 py-1.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 ">
+<span>Ändern</span>
+</button>
+<button type="button" data-weg aria-label="Angebot ausblenden" title="Angebot ausblenden" class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 text-text-secondary hover:text-text-primary hover:bg-surface-hover text-xs px-3 py-1.5 min-h-[48px] md:min-h-0 min-w-[48px] md:min-w-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 ">
+<svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 18L18 6M6 6l12 12"></path>
+</svg>
+</button>
+</div>
+<div data-testid="review-rule-amount-done" data-ds="ReviewCard.stateNote" data-geaendert hidden class="text-xs text-text-muted">
+<span>„Videoabo“ gilt jetzt bei 9,99 €.</span> <button type="button" data-testid="review-rule-amount-undo" data-ds="Button.rowTextButton" data-preis-zurueck class="inline-flex items-center min-h-[48px] lg:min-h-0 px-1 text-xs font-semibold text-accent whitespace-nowrap touch-manipulation">Rückgängig</button>
+</div>
+<div class="mt-auto flex items-center justify-between gap-3">
+<button type="button" class="text-xs text-accent hover:underline min-h-[48px] min-w-12 md:min-h-0 md:min-w-0 px-1 touch-manipulation">Regel anlegen</button>
+<button type="button" class="text-xs text-accent hover:underline min-h-[48px] min-w-12 md:min-h-0 md:min-w-0 px-1 touch-manipulation">Details</button>
+</div>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-2">
+<button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-base md:text-sm px-3 py-3 whitespace-normal leading-tight text-center sm:whitespace-nowrap  w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 min-h-[52px] hyphens-auto">
+<svg class="w-5 h-5 text-question inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a48.524 48.524 0 0 1-.005-10.499l-3.11.732a9 9 0 0 1-6.085-.711l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5"></path>
+</svg>
+<span>Lena fragen</span>
+</button>
+<button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-base md:text-sm px-3 py-3 whitespace-normal leading-tight text-center sm:whitespace-nowrap  w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 min-h-[52px]">
+<span>Später</span>
+</button>
+</div>
+<div class="flex shrink-0 flex-col">
+<button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-accent text-on-accent [&_svg]:text-on-accent border-none hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] text-base md:text-sm px-3 py-3 whitespace-normal leading-tight text-center sm:whitespace-nowrap  w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 min-h-[54px]">
+<span>Passt, weiter</span>
+</button>
+<p class="flex h-[54px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap px-4 pt-1.5 pb-3.5 text-center text-xs text-text-secondary">Wischen: rechts „Passt“, links „Später“</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+<div data-nur="panel" class="contents">
+<main class="overflow-x-clip pb-[var(--feedback-bar-height,0px)] lg:pb-8 md:ml-[72px] lg:ml-[232px] pt-[calc(env(safe-area-inset-top)+0.5rem)] animate-fade-in">
+<div class="container mx-auto px-4">
+<div class="animate-page-enter">
+<div class="relative flex min-h-full flex-col">
+<div class="mx-auto flex min-h-0 w-full max-w-[620px] flex-1 flex-col gap-3">
+<div class="flex items-center gap-2 mb-3 min-w-0">
+<button type="button" aria-label="Zurück zur Übersicht" class="-ml-1 inline-flex shrink-0 items-center gap-1 pr-2 text-sm text-text-secondary min-h-[48px] md:min-h-11 hover:text-text-primary">
+<svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15 6l-6 6 6 6"></path>
+</svg>
+<span>Zurück</span>
+</button>
+<div class="flex-1 min-w-0">
+<h1 class="text-xl font-semibold font-display text-text-primary truncate" title="Durchgehen">Durchgehen</h1>
+</div>
+<div class="flex shrink-0 items-center gap-2">
+<span class="font-mono text-xs text-text-muted">2 von 7</span>
+</div>
+</div>
+<div aria-label="Fortschritt" class="h-1 w-full overflow-hidden rounded-full bg-border-default" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="2 von 7">
+<div class="h-full bg-accent transition-[width] duration-200" style="width: 14%;">
+</div>
+</div>
+<div data-review-scroll="" class="flex flex-col gap-3 px-4 py-[18px] rounded-[14px] border border-border-default bg-surface-card touch-pan-y">
+<p class="text-xs text-text-muted">Heute · Girokonto · Comdirect-Import</p>
+<button type="button" aria-label="Payee ändern: Appshop Zahlung" class="text-xl font-semibold text-text-primary min-w-0 break-words -mx-1 px-1 text-left rounded-md min-h-[48px] md:min-h-0 touch-manipulation hover:bg-surface-hover">Appshop Zahlung</button>
+<p class="text-xl font-medium font-mono tabular-nums text-text-primary">-9,99 €</p>
+<div class="relative">
+<button type="button" data-testid="review-category" data-ds="ReviewCard.field" aria-haspopup="dialog" aria-expanded="false" class="input-field w-full flex items-center gap-3 px-4 py-2 min-h-[52px] text-left touch-manipulation">
+<span class="flex min-w-0 flex-1 flex-col">
+<span class="text-xs text-text-muted">Kategorie</span>
+<span data-wert class="text-base md:text-sm text-text-primary truncate min-w-0">Streaming</span>
+</span>
+<svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 5l7 7-7 7"></path>
+</svg>
+</button>
+</div>
+<div class="flex flex-col items-start -my-3 md:my-0">
+<button type="button" data-testid="review-split" data-ds="ReviewCard.fieldLink" class="inline-flex items-center min-h-[48px] min-w-12 md:min-h-0 md:min-w-0 px-1 -mx-1 text-xs text-accent hover:underline touch-manipulation">Aufteilen</button>
+</div>
+<div data-testid="review-rule-amount" data-ds="neu: ReviewCard.offerRow" data-preis class="flex items-center gap-2">
+<p class="min-w-0 flex-1 text-sm text-text-secondary">„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?</p>
+<button type="button" data-aendern class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-xs px-3 py-1.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 ">
+<span>Ändern</span>
+</button>
+<button type="button" data-weg aria-label="Angebot ausblenden" title="Angebot ausblenden" class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 text-text-secondary hover:text-text-primary hover:bg-surface-hover text-xs px-3 py-1.5 min-h-[48px] md:min-h-0 min-w-[48px] md:min-w-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 ">
+<svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 18L18 6M6 6l12 12"></path>
+</svg>
+</button>
+</div>
+<div data-testid="review-rule-amount-done" data-ds="ReviewCard.stateNote" data-geaendert hidden class="text-xs text-text-muted">
+<span>„Videoabo“ gilt jetzt bei 9,99 €.</span> <button type="button" data-testid="review-rule-amount-undo" data-ds="Button.rowTextButton" data-preis-zurueck class="inline-flex items-center min-h-[48px] lg:min-h-0 px-1 text-xs font-semibold text-accent whitespace-nowrap touch-manipulation">Rückgängig</button>
+</div>
+<div class="mt-auto flex items-center justify-between gap-3">
+<button type="button" class="text-xs text-accent hover:underline min-h-[48px] min-w-12 md:min-h-0 md:min-w-0 px-1 touch-manipulation">Regel anlegen</button>
+<button type="button" class="text-xs text-accent hover:underline min-h-[48px] min-w-12 md:min-h-0 md:min-w-0 px-1 touch-manipulation">Details</button>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-2">
+<button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-base md:text-sm px-3 py-3 whitespace-normal leading-tight text-center sm:whitespace-nowrap  w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 min-h-[52px] hyphens-auto">
+<svg class="w-5 h-5 text-question inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a48.524 48.524 0 0 1-.005-10.499l-3.11.732a9 9 0 0 1-6.085-.711l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5"></path>
+</svg>
+<span>Lena fragen</span>
+</button>
+<button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-base md:text-sm px-3 py-3 whitespace-normal leading-tight text-center sm:whitespace-nowrap  w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 min-h-[52px]">
+<span>Später</span>
+</button>
+</div>
+<div class="flex shrink-0 flex-col">
+<button class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-accent text-on-accent [&_svg]:text-on-accent border-none hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] text-base md:text-sm px-3 py-3 whitespace-normal leading-tight text-center sm:whitespace-nowrap  w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 aria-disabled:cursor-wait aria-disabled:active:scale-100 min-h-[54px]">
+<span>Passt, weiter</span>
+</button>
+<p class="flex h-[54px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap px-4 pt-1.5 pb-3.5 text-center text-xs text-text-secondary">
+</p>
+</div>
+</div>
+<div class="mx-auto mt-4 w-full max-w-[620px]">
+<div class="flex flex-wrap justify-center gap-4 border-t border-border-subtle px-6 py-2 text-xs text-text-muted">
+<span class="inline-flex items-center gap-1.5">
+<kbd class="rounded-[5px] border border-border-default px-1.5 font-mono text-xs text-text-secondary">Enter</kbd>
+<span>passt</span>
+</span>
+<span class="inline-flex items-center gap-1.5">
+<kbd class="rounded-[5px] border border-border-default px-1.5 font-mono text-xs text-text-secondary">S</kbd>
+<span>später</span>
+</span>
+<span class="inline-flex items-center gap-1.5">
+<kbd class="rounded-[5px] border border-border-default px-1.5 font-mono text-xs text-text-secondary">K</kbd>
+<span>Kategorie</span>
+</span>
+<span class="inline-flex items-center gap-1.5">
+<kbd class="rounded-[5px] border border-border-default px-1.5 font-mono text-xs text-text-secondary">A</kbd>
+<span>aufteilen</span>
+</span>
+<span class="inline-flex items-center gap-1.5">
+<kbd class="rounded-[5px] border border-border-default px-1.5 font-mono text-xs text-text-secondary">L</kbd>
+<span>Lena</span>
+</span>
+<span class="inline-flex items-center gap-1.5">
+<kbd class="rounded-[5px] border border-border-default px-1.5 font-mono text-xs text-text-secondary">Z</kbd>
+<span>rückgängig</span>
+</span>
+<span class="inline-flex items-center gap-1.5">
+<kbd class="rounded-[5px] border border-border-default px-1.5 font-mono text-xs text-text-secondary">Esc</kbd>
+<span>zurück</span>
+</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+<div class="hidden lg:flex fixed toast-layer flex-col pointer-events-none right-4 w-full max-w-sm toast-above-bar">
+</div>
+</div>
+</div>
+<script>
+  // BB zeigt Regel und Formular ab 1024 px im Panel, darunter im Sheet. Hier steht beides, gezeigt wird eins.
+  const nur = innerWidth < 1024 ? "sheet" : "panel";
+  document.querySelectorAll("[data-nur]").forEach((el) => { if (el.dataset.nur !== nur) el.remove(); });
+  document.querySelectorAll('[data-testid="rules-category-toggle"], [data-klapp]').forEach((b) => b.addEventListener("click", () => {
+    const auf = b.getAttribute("aria-expanded") !== "true";
+    b.setAttribute("aria-expanded", auf); b.nextElementSibling.hidden = !auf; b.querySelector("[data-pfeil]").classList.toggle("rotate-180", auf);
+  }));
+  const optionen = [...document.querySelectorAll("[data-option]")];
+  optionen.forEach((o) => o.addEventListener("click", () => {
+    optionen.forEach((p) => { const an = p === o; p.setAttribute("aria-checked", an); p.classList.toggle("border-accent", an); p.classList.toggle("bg-accent/10", an); p.classList.toggle("border-border-strong", !an);
+      const k = p.querySelector("[data-punkt]"); k.classList.toggle("border-accent", an); k.classList.toggle("border-border-strong", !an); k.innerHTML = an ? '<span class="block size-2 rounded-full bg-accent"></span>' : ""; });
+    document.querySelector("[data-anlegen]").disabled = false;
+  }));
+  const frage = document.querySelector('[data-testid="rule-conflict"]');
+  if (frage) { const s = frage.closest("[data-scroll]"); s.scrollTop = s.scrollHeight; }
+  document.querySelector("[data-umkehren]")?.addEventListener("click", () => { const v = document.querySelector("[data-vorrang]"); v.textContent = v.textContent === "Gewinnt gegen" ? "Verliert gegen" : "Gewinnt gegen"; });
+  const feld = document.querySelector('[data-testid="rule-amount"] input');
+  const satz = () => { document.querySelector("[data-betragssatz]").classList.toggle("hidden", !feld.value.trim()); document.querySelector("[data-angebot]")?.classList.toggle("hidden", !!feld.value.trim()); };
+  feld?.addEventListener("input", satz);
+  document.querySelector("[data-betrag]")?.addEventListener("click", (e) => { feld.value = e.currentTarget.dataset.betrag; satz(); });
+  const preis = (offen, fertig) => { const p = document.querySelector("[data-preis]"); p.hidden = !offen; p.classList.toggle("flex", offen); document.querySelector("[data-geaendert]").hidden = !fertig; };
+  document.querySelector("[data-aendern]")?.addEventListener("click", () => preis(false, true));
+  document.querySelector("[data-weg]")?.addEventListener("click", () => preis(false, false));
+  document.querySelector("[data-preis-zurueck]")?.addEventListener("click", () => preis(true, false));
+  const wert = document.querySelector('[data-testid="review-category"] [data-wert]');
+  const antwort = (kat, regel) => {
+    wert.textContent = kat || "Zwei Regeln passen"; wert.classList.toggle("text-attention", !kat); wert.classList.toggle("text-text-primary", !!kat);
+    document.querySelector("[data-frage]").hidden = !!kat; document.querySelector("[data-frage]").classList.toggle("flex", !kat); document.querySelector("[data-antwort]").hidden = !kat;
+    const haupt = document.querySelector("[data-haupt]"); haupt.disabled = !kat; haupt.querySelector("span").textContent = kat ? "Passt, weiter" : "Erst Kategorie wählen";
+    if (kat) document.querySelector("[data-satz]").textContent = "„" + regel + "“ gewinnt ab jetzt gegen „" + (regel === "Markt" ? "Baumarkt" : "Markt") + "“.";
+  };
+  document.querySelectorAll("[data-wahl]").forEach((b) => b.addEventListener("click", () => antwort(b.dataset.wahl, b.dataset.regel)));
+  document.querySelector("[data-zurueck]")?.addEventListener("click", () => antwort(""));
+</script>
+</body>
+</html>

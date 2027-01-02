@@ -11,8 +11,8 @@ Zuletzt aktualisiert: 2027-01-02 vormittags (Regeln deployt). Zuletzt deployt am
 Banken, BB über Tailscale erreichbar, `testRule` urteilt nach dem neuen Prüftext, danach nach GitHub gepusht. Die Gegenprobe der 98 Regeln gegen 541 Buchungen seit
 Oktober zeigt keine verlorene oder falsche Zuordnung. Die Regeln in der Produktion sind am 2027-01-02 von Hand bereinigt (Sicherung davor
 `20270102-091112-vor-regeln-bereinigen.db`). Alte Commit-Ids stehen mit ihren neuen in `~/my_apps/budgetbuddy-backups/commit-map-20270102.txt`.
-Nächster Schritt: Roman gibt die Skizze zu `categorization-k57rh` (Regeln nach Kategorie mit Vorrang) frei und entscheidet die drei
-offenen Fragen in der Task, danach verfeinern. Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
+Nächster Schritt: Roman gibt die Skizze zu `categorization-k57rh` (Regeln nach Kategorie mit Vorrang und Betrag) frei, offen ist
+nur noch der Betrag (zweite Fassung), danach verfeinern. Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-erwartete-einnahmen` nach
 `/home/roman/budgetbuddy-backups/20270101-192338-vor-erwartete-einnahmen.db`): budgeting-sctz7 und budgeting-wht0m samt Review-Fixes, neue Tabelle
 `budget_expected_incomes`. Messzeilen gesichert (17 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1928.log`), alle Container healthy, Egress des Sidecars genau die zwei
@@ -2462,11 +2462,11 @@ jede Arbeit bremst.
   (Sidecar nur zur ING).
 
 ## Danach, bei Bedarf
-- Regeln (Roman, 2027-01-01, Vision „Regeln · Sehen, was sie tun“), nur festgehalten, kein Ticket, nach `categorization-sr0zs` in dieser Reihenfolge:
-  - Übersicht nach Kategorie mit letztem Treffer und Anzahl, dazu Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen. Braucht eine Skizze.
-  - Betrag als Zusatzbedingung (genauer Betrag), mit dem Angebot, ihn nach einer Preisänderung anzupassen.
+- Regeln (Roman, 2027-01-01, Vision „Regeln · Sehen, was sie tun“), nach `categorization-sr0zs` in dieser Reihenfolge:
+  - Übersicht nach Kategorie mit letztem Treffer und Anzahl, dazu Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen
+    und der Betrag als Zusatzbedingung (genauer Betrag), mit dem Angebot, ihn nach einer Preisänderung anzupassen: `categorization-k57rh`.
   - „Regeln prüfen“ wie „Targets prüfen“: neue Regeln vorschlagen, kaputte und oft korrigierte anpassen, doppelte und lange stille löschen.
-    Gerechnet, kein LLM.
+    Gerechnet, kein LLM: `categorization-xy7vk`.
 - Steckbriefe (Roman, 2026-12-14, ADR 0116, Kontext `factsheets`): Übersicht aller Verträge und Finanzdinge an der
   Kategorie, fünfter Ort. Erste Version in Wochenendgröße, Umfang in der Vision. Ob vor, neben oder nach Etappe 4, ist
   offen (Vision, Open questions). Server factsheets-bzan0 erledigt (15.12.), Skizze factsheets-mww7f wartet auf Freigabe,
