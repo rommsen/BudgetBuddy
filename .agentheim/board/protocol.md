@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 10:07 -- Batch started: [categorization-sr0zs]
+
+**Type:** Work / Batch start
+**Tasks:** categorization-sr0zs - "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“"
+**Parallel:** scoped — builder named categorization-sr0zs; no other ready tasks
+
+---
+
 ## 2027-01-01 22:52 -- Modeling / Promoted: categorization-sr0zs - "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“"
 
 **Type:** Modeling / Promote
