@@ -139,7 +139,8 @@ let tests =
                   // categorization-n3sxw: der Muster-Test liest nur, wie an den anderen lesenden Stellen (Entscheidung aus
                   // categorization-h2w8k).
                   // categorization-enp54: die Zeile „Greift auf diese Buchung“ liest ebenso nur.
-                  "Components/Rules/State.fs", [ "getAllRules"; "testRule"; "testRuleOnEntry" ]
+                  // categorization-k57rh: Vorrang und Treffer liest die Seite mit den Regeln.
+                  "Components/Rules/State.fs", [ "getAllRules"; "getRulePrecedences"; "getRuleHits"; "testRule"; "testRuleOnEntry" ]
                   // ledger-r8h19: beide Kategorien-Abrufe (Regeln, Kassenbuch) laufen über den Port
                   // `GetCategories`, umhüllt einmal in `livePorts`.
                   // ledger-ea70s: mit Quick Add entfielen dessen Vorlagen und Kategorien im Root.

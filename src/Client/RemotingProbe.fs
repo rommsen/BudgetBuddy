@@ -79,6 +79,25 @@ let private toRule (rule: ProbeRule) : Rule = {
     UpdatedAt = utc rule.updatedAtMs
 }
 
+/// Die Antworten zum Vorrang als Paare [andere Regel, „Wins“ oder „Loses“].
+let private answers (pairs: string[][]) : PrecedenceAnswer list =
+    pairs
+    |> List.ofArray
+    |> List.map (fun pair ->
+        { Against = ruleId pair.[0]
+          Outcome =
+            match pair.[1] with
+            | "Wins" -> PrecedenceOutcome.Wins
+            | "Loses" -> PrecedenceOutcome.Loses
+            | other -> failwith $"Unbekannte Antwort: {other}" })
+
+let private amountChange (kind: string) (amount: string) : RuleAmountChange =
+    match kind with
+    | "Keep" -> RuleAmountChange.Keep
+    | "Set" -> RuleAmountChange.Set (euro amount)
+    | "Remove" -> RuleAmountChange.Remove
+    | other -> failwith $"Unbekannte Änderung: {other}"
+
 let private toSplit (line: ProbeSplitLine) : TransactionSplit = {
     Target = ToCategory (YnabCategoryId (Guid.Parse line.categoryId), line.categoryName)
     Amount = euro line.amount
@@ -127,6 +146,32 @@ let private probe () : obj =
     createObj [
         "getAllRules" ==> Func<P>(fun () -> run (Api.rules.getAllRules ()))
         "restoreRule" ==> Func<ProbeRule, P>(fun rule -> run (Api.rules.restoreRule { Rule = toRule rule }))
+        // categorization-k57rh: Record mit einer Liste von Records samt Union, Änderung mit Options-Feldern und einer Union mit
+        // Betrag, Antwort mit einer Liste im Fehlerfall und Listen von Records mit Option und Datum.
+        "createRule" ==> Func<string, string, string, string, string[][], P>(fun name pattern categoryId amount precedence ->
+            run (Api.rules.createRule {
+                Name = name
+                Pattern = pattern
+                PatternType = Contains
+                TargetField = Combined
+                CategoryId = YnabCategoryId (Guid.Parse categoryId)
+                PayeeOverride = None
+                Amount = euroOrNone amount
+                Enabled = true
+                Precedence = answers precedence }))
+        "changeRuleAmount" ==> Func<string, string, string, string[][], P>(fun id kind amount precedence ->
+            run (Api.rules.updateRule {
+                Id = ruleId id
+                Name = None
+                Pattern = None
+                PatternType = None
+                TargetField = None
+                CategoryId = None
+                PayeeOverride = PayeeOverrideChange.Keep
+                Amount = amountChange kind amount
+                Enabled = None
+                Precedence = answers precedence }))
+        "getRuleHits" ==> Func<P>(fun () -> run (Api.rules.getRuleHits ()))
         // categorization-a008q: Tupel mit einer Liste von Einzelfall-Unions, Record mit zwei Listen, eine davon aus Records.
         "getRulePrecedences" ==> Func<P>(fun () -> run (Api.rules.getRulePrecedences ()))
         "setRulePrecedence" ==> Func<string, string[], P>(fun winner losers ->

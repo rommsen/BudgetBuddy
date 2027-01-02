@@ -48,6 +48,10 @@ let parseGermanDate (text: string) : DateTime option =
 let formatGermanDate (d: DateTime) : string =
     sprintf "%02d.%02d.%04d" d.Day d.Month d.Year
 
+/// "07.10.", ohne Jahr
+let formatDayMonth (d: DateTime) : string =
+    sprintf "%02d.%02d." d.Day d.Month
+
 /// "2026-10-07" ergibt ein Datum, alles andere `None`
 let private parseIsoDate (text: string) : DateTime option =
     match text.Trim().Split('-') with

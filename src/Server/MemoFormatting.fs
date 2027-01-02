@@ -9,8 +9,7 @@ module Server.MemoFormatting
 let memoLimit = 300
 
 /// Compresses multiple consecutive whitespace characters into a single space
-let compressWhitespace (text: string) =
-    System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim()
+let compressWhitespace (text: string) : string = Shared.Domain.compressWhitespace text
 
 /// Simple truncation for split memos (no reference needed - parent has it)
 let truncateSplitMemo (memo: string) =

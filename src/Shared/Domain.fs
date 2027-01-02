@@ -289,6 +289,51 @@ type Rule = {
     UpdatedAt: DateTime
 }
 
+/// Mehrfacher Leerraum als ein Leerzeichen, am Rand keiner.
+let compressWhitespace (text: string) : string =
+    System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim()
+
+/// Der Text eines Musters, wie er zählt: bei „Enthält“ und „Exakt“ mit einfachem Leerraum, ein Regex bleibt, wie es ist.
+let rulePatternText (rule: Rule) : string =
+    match rule.PatternType with
+    | Regex -> rule.Pattern
+    | Contains
+    | Exact -> compressWhitespace rule.Pattern
+
+/// Schlägt `winner` die Regel `loser` allein durch den Betrag (ADR 0128 Punkt 3)? Bei gleichem Muster (gleiche Art, gleiches
+/// „Suchen in“, gleicher Text ohne Groß- und Kleinschreibung) gewinnt die Regel mit Betrag gegen die ohne. Engine und
+/// Formular lesen beide diese Regel.
+let ruleWinsByAmount (winner: Rule) (loser: Rule) : bool =
+    winner.Amount.IsSome
+    && loser.Amount.IsNone
+    && winner.PatternType = loser.PatternType
+    && winner.TargetField = loser.TargetField
+    && (rulePatternText winner).ToLowerInvariant() = (rulePatternText loser).ToLowerInvariant()
+
+/// Die Obergrenze für den Betrag einer Regel in Euro, wie bei den Beträgen im Budget.
+let MaxRuleAmount = 1000000m
+
+/// Was am Betrag einer Regel nicht gilt (größer als 0, höchstens `MaxRuleAmount`), oder `None`. Formular und Server lesen
+/// beide diese Grenzen.
+let ruleAmountProblem (amount: decimal) : string option =
+    if amount <= 0m then Some "Der Betrag der Regel muss größer als 0 sein"
+    elif amount > MaxRuleAmount then Some "Der Betrag der Regel geht höchstens bis 1.000.000,00 €"
+    else None
+
+/// Der Sortierschlüssel eines Namens auf Deutsch (DIN 5007-1): ohne Groß- und Kleinschreibung, Umlaute wie ihr
+/// Grundbuchstabe, „ß“ wie „ss“. „Ärzte“ steht damit vor „Zoo“, unter .NET wie im Browser.
+let germanSortKey (text: string) : string =
+    let fold (c: char) =
+        match c with
+        | 'ä' | 'à' | 'á' | 'â' -> "a"
+        | 'ö' | 'ò' | 'ó' | 'ô' -> "o"
+        | 'ü' | 'ù' | 'ú' | 'û' -> "u"
+        | 'é' | 'è' | 'ê' | 'ë' -> "e"
+        | 'ç' -> "c"
+        | 'ß' -> "ss"
+        | other -> string other
+    text.ToLowerInvariant() |> Seq.map fold |> String.concat ""
+
 /// Vorrang eines Paars von Regeln (ADR 0128): passen beide auf eine Buchung, gewinnt `Winner`. Je Paar gibt es höchstens
 /// eine Richtung.
 type RulePrecedence = {
@@ -452,6 +497,9 @@ type RuleHitSummary = {
     LastDate: DateTime
     /// Die letzten fünf nach Buchungsdatum, die jüngste zuerst.
     Latest: RuleHit list
+    /// Von jeder Kategorie, die Treffer heute tragen, die letzten drei, die jüngste zuerst: „Letzte Buchungen“ einer
+    /// Kategorie fände sonst nichts, wenn die letzten fünf alle geändert sind.
+    LatestPerCategory: RuleHit list
 }
 
 /// Eine Regel ohne Treffer fehlt in `Rules`. `CountedSince`: Berliner Kalendertag des ältesten

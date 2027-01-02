@@ -226,6 +226,22 @@ module ListRoles =
     /// Zeilen, die keine `Table.cell` sind, etwa die Zeile einer gelöschten Buchung
     let cellPaddingX = "px-[var(--table-cell-px,0.75rem)]"
 
+/// Spalten und Zellen einer Tabelle mit aufklappbaren Zeilen (Regeln nach Kategorie, categorization-k57rh): ab 560 px Breite
+/// der Liste (`@container`) fünf Spalten in einer Zeile, darunter zweizeilig mit Name und Anzahl oben, Muster und Datum unten.
+/// Kopf, aufklappbare Zeile (`Button.disclosureTableRow`) und Zeilen im Block teilen sie, sonst stünden die Spalten
+/// nicht untereinander.
+module DisclosureTable =
+    let columns = "w-full grid-cols-[minmax(0,1fr)_auto_20px] gap-x-3 gap-y-0.5 items-center @min-[560px]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_92px_56px_20px] px-4"
+    /// Der Spaltenkopf, nur ab 560 px. Dazu `columns`.
+    let head = $"hidden @min-[560px]:grid h-[34px] border-b border-border-subtle {ListRoles.groupHeader}"
+    /// Eine Zeile als Knopf: 44 px ab 560 px, darunter zwei Zeilen mit 11 px Abstand oben und unten. Dazu `columns`.
+    let row = "grid py-[11px] @min-[560px]:h-11 @min-[560px]:py-0 text-left cursor-pointer touch-manipulation"
+    let title = $"col-start-1 row-start-1 truncate min-w-0 {ListRoles.primarySize} font-medium"
+    let detail = "col-start-1 row-start-2 @min-[560px]:col-start-2 @min-[560px]:row-start-1 min-w-0 truncate text-xs"
+    let date = "col-start-2 row-start-2 @min-[560px]:col-start-3 @min-[560px]:row-start-1 font-mono text-xs text-text-muted text-right whitespace-nowrap"
+    let count = "col-start-2 row-start-1 @min-[560px]:col-start-4 font-mono text-xs tabular-nums text-text-secondary text-right"
+    let trailing = "col-start-3 row-start-1 row-span-2 @min-[560px]:col-start-5 @min-[560px]:row-span-1 inline-flex"
+
 /// Font weight tokens
 module FontWeights =
     let regular = "font-normal"   // 400

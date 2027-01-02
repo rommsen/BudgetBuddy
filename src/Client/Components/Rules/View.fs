@@ -1,12 +1,14 @@
 /// Die Seite „Regeln“ `#/ledger/rules`, eine Unterseite des Kassenbuchs (categorization-eap1c, Liste und Formular aus
-/// categorization-n3sxw, Prototyp Version 17 `rulesView()`): Kopf mit „Zurück“, Liste nach Name, am PC Tabelle mit Panel
-/// rechts (ab 1024 px), am Handy Karte mit Sheet.
+/// categorization-n3sxw, nach Kategorie seit categorization-k57rh, Skizze `design/skizzen/categorization-k57rh/`): Kopf mit
+/// „Zurück“, Suche, je Kategorie eine Zeile zum Aufklappen, am PC das Formular im Panel rechts (ab 1024 px), am Handy im
+/// Sheet.
 module Components.Rules.View
 
 open Feliz
 open Fable.Core
 open Fable.Core.JsInterop
 open Components.Rules.Types
+open Components.Rules.ByCategory
 open Components.Rules.State
 open Types
 open Shared.Domain
@@ -18,27 +20,6 @@ open Client.DesignSystem.Tokens
 // Texte (rein, testbar)
 // ============================================
 
-/// „Wenn“ im Formular und in der Liste.
-let patternTypeLabel (patternType: PatternType) =
-    match patternType with
-    | Contains -> "Enthält"
-    | Exact -> "Exakt"
-    | PatternType.Regex -> "Regex"
-
-/// „Suchen in“ im Formular und in der Liste.
-let targetFieldLabel (targetField: TargetField) =
-    match targetField with
-    | Combined -> "Payee & Memo"
-    | Payee -> "Payee"
-    | Memo -> "Memo"
-
-/// Die Spalte Art am PC, etwa „Enthält · Payee“.
-let kindText (rule: Rule) = $"{patternTypeLabel rule.PatternType} · {targetFieldLabel rule.TargetField}"
-
-/// Zeile 2 am Handy, etwa „Enthält „rewe“ in Payee“.
-let conditionText (rule: Rule) =
-    $"{patternTypeLabel rule.PatternType} „{rule.Pattern}“ in {targetFieldLabel rule.TargetField}"
-
 /// Untertitel im Kopf des Kassenbuchs, etwa „5 Regeln, 4 aktiv“; ohne Regeln keiner.
 let summaryText (rules: Rule list) =
     match List.length rules with
@@ -47,6 +28,57 @@ let summaryText (rules: Rule list) =
         let active = rules |> List.filter (fun r -> r.Enabled) |> List.length
         let noun = if total = 1 then "Regel" else "Regeln"
         $"{total} {noun}, {active} aktiv"
+
+/// Der Satz über der Liste: seit wann die Treffer zählen, in der Suche, was sie gefunden hat. `None`: kein Satz.
+let hintText (model: Model) (shown: Overview) : string option =
+    if isSearching model then
+        let rules = if shown.RuleCount = 1 then "1 Regel" else $"{shown.RuleCount} Regeln"
+        let categories = if shown.CategoryCount = 1 then "1 Kategorie" else $"{shown.CategoryCount} Kategorien"
+        // Ganz ohne Zeile steht der leere Zustand da. Steht nur die Zeile „gelöscht“, sagt es der Satz.
+        if shown.Groups.IsEmpty then None
+        elif shown.RuleCount = 0 then Some "Keine Regel passt zur Suche."
+        else Some $"{rules} in {categories}"
+    else
+        match model.Hits with
+        | RemoteData.Success { CountedSince = Some day } -> Some $"Treffer zählen ab dem {DateField.formatGermanDate day}."
+        | RemoteData.Success { CountedSince = None } -> None
+        // Hält den Platz frei, sonst rutschte die Liste, wenn die Treffer kommen.
+        | RemoteData.NotAsked
+        | RemoteData.Loading -> Some "Treffer werden gelesen…"
+        // Der Grund steht als Hinweis über der Liste.
+        | RemoteData.Failure _ -> None
+
+/// „4 Treffer, zuletzt am 12.12. Einer davon geändert.“ oben im Formular einer Regel.
+let hitSummaryText (summary: RuleHitSummary option) : string =
+    match summary with
+    | None -> "Noch kein Treffer."
+    | Some summary ->
+        let last = DateField.formatDayMonth summary.LastDate
+        let changed =
+            match summary.ChangedCount, summary.Count with
+            | 0, _ -> ""
+            | _, 1 -> " Geändert."
+            | 1, _ -> " Einer davon geändert."
+            | n, _ -> $" {n} davon geändert."
+        let when' = if summary.Count = 1 then $"am {last}" else $"zuletzt am {last}"
+        $"{Money.formatCount summary.Count} Treffer, {when'}{changed}"
+
+/// Was unter einem geänderten Treffer steht; ein unveränderter hat nichts.
+let changedText (hit: RuleHit) : string option =
+    match hit.Changed, hit.Category with
+    | false, _ -> None
+    | true, RuleHitCategory.Category (_, name) -> Some $"geändert auf {name}"
+    | true, RuleHitCategory.Split -> Some "geändert, aufgeteilt"
+    | true, RuleHitCategory.NoCategory -> Some "geändert, ohne Kategorie"
+
+/// Die Frage zu einem offenen Konflikt: Titel und Sachverhalt.
+let conflictTexts (collision: RuleCollision) : string * string =
+    let latest =
+        (match collision.LatestPayee with Some payee -> $"{payee} " | None -> "") + $"am {DateField.formatDayMonth collision.LatestDate}"
+    let shared =
+        if collision.SharedEntries = 1 then $"1 Buchung passt auf beide Regeln, {latest}"
+        else $"{Money.formatCount collision.SharedEntries} Buchungen passen auf beide Regeln, zuletzt {latest}"
+    $"„{collision.RuleName}“ passt auch", $"{shared} Welche Regel gewinnt?"
 
 let emptyPanelText = "Regel wählen oder eine neue anlegen."
 let testHintText = "Text eingeben, um das Muster zu prüfen."
@@ -158,7 +190,7 @@ let private removedRowView (removed: RemovedRule) (dispatch: Msg -> unit) =
     Html.div [
         prop.key $"removed-{ruleKey removed.Rule}"
         prop.custom ("data-testid", "rule-deleted-row")
-        prop.className $"border-b {Borders.subtle} last:border-b-0 p-2"
+        prop.className $"border-t {Borders.subtle} p-2"
         prop.children [ Feedback.removedRowIn removed.Rule.Name phase ]
     ]
 
@@ -166,7 +198,7 @@ let private removedRowView (removed: RemovedRule) (dispatch: Msg -> unit) =
 let private faultLine (text: string) =
     Html.div [
         prop.custom ("data-testid", "rule-fault")
-        prop.className "px-3.5 pb-2"
+        prop.className "px-4 pb-2"
         prop.children [ ErrorDisplay.inline' text ]
     ]
 
@@ -175,145 +207,166 @@ let private scrollIntoViewIfFlashed (flashed: bool) : IReactProperty =
     prop.ref (fun (element: Browser.Types.Element) ->
         if flashed && not (isNull element) then element?scrollIntoView (createObj [ "block" ==> "nearest" ]))
 
-/// PC: Tabelle mit Name, Muster, Art, Kategorie und Status (Prototyp `rhead`/`rrow`).
-let private ruleTable (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
+/// Datum und Anzahl einer Zeile; ohne gelesene Treffer bleiben beide leer.
+let private figureTexts (figures: Figures option) : string * string =
+    match figures with
+    | None -> "", ""
+    | Some { Count = count; Last = Some last } -> DateField.formatDayMonth last, Money.formatCount count
+    | Some { Count = count; Last = None } -> "keiner", Money.formatCount count
+
+/// Eine Regel in ihrer aufgeklappten Kategorie.
+let private ruleRow (model: Model) (selected: RuleId option) (line: RuleLine) (dispatch: Msg -> unit) =
+    let rule = line.Rule
+    let isSelected = selected = Some rule.Id
+    let flashed = model.Flashed = Some rule.Id
+    let date, count = figureTexts line.Figures
+    let notes = line.Notes |> List.map (fun note -> $"· {note}") |> String.concat " "
+    Html.div [
+        prop.key (ruleKey rule)
+        prop.children [
+            Html.button [
+                prop.type' "button"
+                prop.custom ("data-testid", "rule-row")
+                prop.ariaLabel $"Regel bearbeiten: {rule.Name}"
+                if isSelected then prop.custom ("aria-current", "true")
+                scrollIntoViewIfFlashed flashed
+                prop.className (
+                    $"{DisclosureTable.row} {DisclosureTable.columns} border-t {Borders.subtle} "
+                    + (if isSelected then ListRoles.selectedRow else "hover:bg-surface-hover")
+                    + (if flashed then " " + Feedback.flash else "")
+                )
+                prop.onClick (fun _ -> dispatch (RuleChosen rule.Id))
+                prop.children [
+                    Html.span [
+                        prop.className (DisclosureTable.title + " pl-3 " + (if line.IsMuted then Colors.textMuted else Colors.textPrimary))
+                        prop.title rule.Name
+                        prop.text rule.Name
+                    ]
+                    Html.span [
+                        prop.className (
+                            DisclosureTable.detail + " pl-3 @min-[560px]:pl-0 " + (if line.IsMuted then Colors.textMuted else Colors.textSecondary)
+                        )
+                        prop.title (if notes = "" then rule.Pattern else $"{rule.Pattern} {notes}")
+                        prop.children [
+                            Html.span [ prop.className Fonts.mono; prop.text rule.Pattern ]
+                            if notes <> "" then
+                                Html.text " "
+                                Html.span [ prop.className Colors.textMuted; prop.text notes ]
+                        ]
+                    ]
+                    Html.span [ prop.className DisclosureTable.date; prop.text date ]
+                    Html.span [ prop.className DisclosureTable.count; prop.text count ]
+                    Html.span [ prop.className DisclosureTable.trailing ]
+                ]
+            ]
+            match faultAt model.Fault rule.Id with
+            | Some text -> faultLine text
+            | None -> Html.none
+        ]
+    ]
+
+/// Ein Treffer als Zeile für `Detail.ruleHits` und `Detail.bookingLine`.
+let private hitRow (note: string option) (hit: RuleHit) : Detail.HitRow =
+    { Date = DateField.formatDayMonth hit.Date
+      Payee = hit.Payee
+      Note = note
+      Amount = hit.Amount.Amount
+      Currency = hit.Amount.Currency }
+
+/// „Letzte Buchungen über diese Regeln“ unter den Regeln einer Kategorie, mit dem Weg ins Kassenbuch.
+let private recentBlock (category: CategoryBlock) (dispatch: Msg -> unit) =
+    Html.div [
+        prop.custom ("data-testid", "rules-recent")
+        prop.className $"border-t {Borders.subtle} pl-7 pr-4 pt-2.5 pb-2"
+        prop.children [
+            Html.p [ prop.className ListRoles.muted; prop.text "Letzte Buchungen über diese Regeln" ]
+            for hit in category.Recent do
+                Detail.bookingLine (string hit.EntryId) (hitRow None hit)
+            Html.div [
+                prop.className "-ml-1"
+                prop.children [
+                    let text = $"Alle in {category.Name} im Kassenbuch"
+                    Button.rowTextButton Button.RowAccent "rules-recent-all" text false text (fun () ->
+                        dispatch (CategoryEntriesRequested category.Id))
+                ]
+            ]
+        ]
+    ]
+
+let private categoryBlock (model: Model) (selected: RuleId option) (category: CategoryBlock) (dispatch: Msg -> unit) =
+    let (YnabCategoryId id) = category.Id
+    let blockId = $"rules-category-{id}"
+    let date, count = figureTexts category.Figures
+    Html.div [
+        prop.key (string id)
+        prop.custom ("data-testid", "rules-category")
+        prop.className $"border-t {Borders.subtle}"
+        prop.children [
+            Button.disclosureTableRow "rules-category-toggle" blockId category.IsOpen
+                { Title = category.Name; Detail = category.Patterns; Date = date; Count = count }
+                (fun () -> dispatch (CategoryToggled category.Id))
+            Html.div [
+                prop.id blockId
+                prop.hidden (not category.IsOpen)
+                prop.className Backgrounds.void'
+                prop.children [
+                    // Zu bleibt der Block leer: rund 100 Regeln stünden sonst unsichtbar im DOM.
+                    if category.IsOpen then
+                        for row in category.Rows do
+                            match row with
+                            | RemovedRow removed -> removedRowView removed dispatch
+                            | RuleRow line -> ruleRow model selected line dispatch
+                        if not category.Recent.IsEmpty then recentBlock category dispatch
+                ]
+            ]
+        ]
+    ]
+
+/// Die Liste: Spaltenkopf ab 560 px, je Gruppe des Budgets ein Kopf und ihre Kategorien. In der Suche ohne Gruppenköpfe.
+let private ruleTable (model: Model) (shown: Overview) (dispatch: Msg -> unit) =
     let selected = selectedId model
-    let headCell (text: string) = Html.span [ prop.className "truncate"; prop.title text; prop.text text ]
-    let grid = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_64px] items-center gap-3 px-3.5"
     Html.div [
         prop.custom ("data-testid", "rules-table")
         prop.className ($"overflow-hidden rounded-xl border {Borders.default'} {Backgrounds.dark} " + Feedback.flashInside)
         prop.children [
             Html.div [
-                prop.className $"{grid} h-[34px] border-b {Borders.subtle} {ListRoles.groupHeader}"
+                prop.custom ("data-testid", "rules-head")
+                prop.className $"{DisclosureTable.head} {DisclosureTable.columns}"
                 prop.children [
-                    headCell "Name"; headCell "Muster"; headCell "Art"; headCell "Kategorie"; headCell "Status"
+                    Html.span [ prop.text "Kategorie" ]
+                    Html.span [ prop.text "Muster" ]
+                    Html.span [ prop.className "text-right"; prop.text "Zuletzt" ]
+                    Html.span [ prop.className "text-right"; prop.text "Treffer" ]
+                    Html.span []
                 ]
             ]
-            for row in listRows rules model.Removed do
-                match row with
-                | RemovedRow removed -> removedRowView removed dispatch
-                | RuleRow rule ->
-                    let isSelected = selected = Some rule.Id
-                    let flashed = model.Flashed = Some rule.Id
-                    let fault = faultAt model.Fault rule.Id
+            for index, group in List.indexed shown.Groups do
+                if not (isSearching model) then
                     Html.div [
-                        prop.key (ruleKey rule)
-                        prop.className $"border-b {Borders.subtle} last:border-b-0"
-                        prop.children [
-                            Html.div [
-                                prop.custom ("data-testid", "rule-row")
-                                if isSelected then prop.custom ("aria-current", "true")
-                                scrollIntoViewIfFlashed flashed
-                                prop.className (
-                                    $"{grid} h-11 border border-transparent cursor-pointer text-sm transition-colors "
-                                    + (if isSelected then ListRoles.selectedRow else "hover:bg-surface-hover")
-                                    + (if flashed then " " + Feedback.flash else "")
-                                )
-                                prop.onClick (fun _ -> dispatch (RuleChosen rule.Id))
-                                prop.children [
-                                    Html.button [
-                                        prop.type' "button"
-                                        prop.className $"truncate text-left font-medium {Colors.textPrimary}"
-                                        prop.title rule.Name
-                                        prop.ariaLabel $"Regel bearbeiten: {rule.Name}"
-                                        prop.text rule.Name
-                                    ]
-                                    Html.span [ prop.className $"truncate {Fonts.mono} {Colors.textPrimary}"; prop.title rule.Pattern; prop.text rule.Pattern ]
-                                    Html.span [ prop.className $"truncate {Colors.textSecondary}"; prop.title (kindText rule); prop.text (kindText rule) ]
-                                    Html.span [ prop.className $"truncate {Colors.textSecondary}"; prop.title rule.CategoryName; prop.text rule.CategoryName ]
-                                    Html.span [
-                                        // Der Status ist kein Erfolg: „aktiv“ in `text-secondary`, „inaktiv“ gedämpft (Entscheidung Roman 2026-11-13).
-                                        prop.className (if rule.Enabled then $"{ListRoles.secondary}" else $"{ListRoles.muted}")
-                                        prop.text (if rule.Enabled then "aktiv" else "inaktiv")
-                                    ]
-                                ]
-                            ]
-                            match fault with
-                            | Some text -> faultLine text
-                            | None -> Html.none
-                        ]
+                        prop.key $"group-{group.Name}"
+                        prop.custom ("data-testid", "rules-group")
+                        prop.className (
+                            "px-4 pt-3.5 pb-1.5 " + (if index > 0 then $"border-t {Borders.subtle} " else "") + ListRoles.groupHeader
+                        )
+                        prop.text group.Name
                     ]
+                for category in group.Categories do
+                    categoryBlock model selected category dispatch
         ]
     ]
 
-/// Handy: Karte mit einer Zeile je Regel (Prototyp `rulesView()`): Name, Bedingung, Kategorie. Die Zeile
-/// „gelöscht“ ist eine Zeile der Karte.
-let private ruleCard (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
-    let selected = selectedId model
-    Html.div [
-        prop.custom ("data-testid", "rules-card")
-        prop.className ($"overflow-hidden rounded-xl border {Borders.default'} {Backgrounds.dark} " + Feedback.flashInside)
-        prop.children [
-            for row in listRows rules model.Removed do
-                match row with
-                | RemovedRow removed -> removedRowView removed dispatch
-                | RuleRow rule ->
-                    let flashed = model.Flashed = Some rule.Id
-                    let fault = faultAt model.Fault rule.Id
-                    Html.div [
-                        prop.key (ruleKey rule)
-                        prop.className $"border-b {Borders.subtle} last:border-b-0"
-                        prop.children [
-                            Html.div [
-                                prop.custom ("data-testid", "rule-row")
-                                if selected = Some rule.Id then prop.custom ("aria-current", "true")
-                                scrollIntoViewIfFlashed flashed
-                                prop.className (
-                                    "flex items-center border border-transparent "
-                                    + (if selected = Some rule.Id then ListRoles.selectedRow else "")
-                                    + (if flashed then " " + Feedback.flash else "")
-                                )
-                                prop.children [
-                                    Html.button [
-                                        prop.type' "button"
-                                        prop.className "flex flex-1 min-w-0 px-4 py-3 text-left touch-manipulation"
-                                        prop.ariaLabel $"Regel bearbeiten: {rule.Name}"
-                                        prop.onClick (fun _ -> dispatch (RuleChosen rule.Id))
-                                        prop.children [
-                                            Html.span [
-                                                prop.className "flex min-w-0 flex-col gap-0.5"
-                                                prop.children [
-                                                    Html.span [
-                                                        prop.className "min-w-0 break-words"
-                                                        prop.children [
-                                                            Html.span [ prop.className ListRoles.primary; prop.text rule.Name ]
-                                                            if not rule.Enabled then
-                                                                Html.span [ prop.className ListRoles.muted; prop.text " · inaktiv" ]
-                                                        ]
-                                                    ]
-                                                    Html.span [ prop.className $"break-words {ListRoles.secondary}"; prop.text (conditionText rule) ]
-                                                    Html.span [ prop.className $"break-words {ListRoles.secondary}"; prop.text $"→ {rule.CategoryName}" ]
-                                                ]
-                                            ]
-                                        ]
-                                    ]
-                                ]
-                            ]
-                            match fault with
-                            | Some text -> faultLine text
-                            | None -> Html.none
-                        ]
-                    ]
-        ]
-    ]
+let private newRuleButton (dispatch: Msg -> unit) =
+    Button.view {
+        Button.defaultProps with
+            Text = "Neue Regel"
+            Variant = Button.Outline
+            FullWidth = true
+            Icon = Some (Icons.plus SM Icons.Default)
+            TestId = Some "rule-new-block"
+            OnClick = fun () -> dispatch NewRuleRequested
+    }
 
-let private newRuleButtonBlock (dispatch: Msg -> unit) =
-    Html.div [
-        prop.custom ("data-testid", "rule-new-block")
-        prop.children [
-            Button.view {
-                Button.defaultProps with
-                    Text = "Neue Regel"
-                    Variant = Button.Outline
-                    FullWidth = true
-                    Icon = Some (Icons.plus SM Icons.Default)
-                    OnClick = fun () -> dispatch NewRuleRequested
-            }
-        ]
-    ]
-
-/// Wie die Liste: Tabelle, wo die Tabelle steht, sonst die Karte mit drei Zeilen je Regel.
+/// Der Platzhalter beim Laden: Tabelle, wo die Liste breit genug ist, sonst die Karte.
 let private skeleton () =
     Html.div [
         prop.role "status"
@@ -389,6 +442,112 @@ let private pickerPropsFor (model: Model) (panel: Panel) (dispatch: Msg -> unit)
       OnSelect = CategoryPicker.categoryChoice (CategoryChosen >> dispatch)
       OnClose = fun () -> dispatch CategoryPickerClosed }
 
+/// Der Betrag neben dem Muster: ohne Vorzeichen, darunter der Fehler oder „Genau dieser Betrag“, aus einer Buchung das
+/// Angebot „Nur bei <Betrag>“, solange das Feld leer ist.
+let private amountField (panel: Panel) (saving: bool) (dispatch: Msg -> unit) =
+    let draft = panel.Draft
+    let error =
+        match panel.Save with
+        | SaveFailed (AmountRejected reason) -> Some reason
+        | _ -> None
+    Html.div [
+        prop.custom ("data-testid", "rule-amount")
+        prop.children [
+            labelled "Betrag in €" (
+                Input.text {
+                    Input.textInputDefaults with
+                        Value = draft.AmountText
+                        OnChange = AmountEntered >> dispatch
+                        Placeholder = "jeder"
+                        AriaLabel = Some "Betrag in €"
+                        InputMode = Some "decimal"
+                        AutoComplete = Some "off"
+                        ClassName = Some (Input.amountFieldClass false error.IsSome)
+                        Disabled = saving
+                        AriaInvalid = error.IsSome
+                        DescribedBy = (if error.IsSome then Some "rule-amount-error" else None)
+                }
+            )
+            match error with
+            | Some reason ->
+                Html.p [
+                    prop.id "rule-amount-error"
+                    prop.custom ("data-testid", "rule-amount-error")
+                    prop.role "alert"
+                    prop.className $"mt-1.5 px-0.5 text-xs {Colors.error}"
+                    prop.text reason
+                ]
+            | None ->
+                Html.p [
+                    prop.custom ("data-testid", "rule-amount-hint")
+                    prop.className ($"mt-1.5 px-0.5 {ListRoles.muted}" + (if draft.AmountText.Trim() = "" then " hidden" else ""))
+                    prop.text "Genau dieser Betrag"
+                ]
+            match entryAmountOffer panel with
+            | Some amount ->
+                let text = $"Nur bei {amountText amount}"
+                Html.div [
+                    prop.className "-ml-0.5 lg:mt-1.5"
+                    // Der Tipp nimmt dem Feld daneben den Fokus nicht, die Tastatur bleibt offen (ADR 0005 Punkt 2).
+                    prop.onMouseDown (fun e -> e.preventDefault ())
+                    prop.children [
+                        Button.rowTextButton Button.RowAccent "rule-amount-take" text saving text (fun () -> dispatch EntryAmountTaken)
+                    ]
+                ]
+            | None -> ()
+        ]
+    ]
+
+/// Der Abschnitt „Vorrang“; ohne Gegenregel fehlt er.
+let private precedenceSection (model: Model) (panel: Panel) (saving: bool) (dispatch: Msg -> unit) =
+    match precedenceLines model panel with
+    | [] -> Html.none
+    | lines ->
+        Detail.precedenceRow
+            [ for line in lines ->
+                  { Outcome = (if line.Wins then "Gewinnt gegen" else "Verliert gegen")
+                    Name = line.RuleName
+                    Category = line.CategoryName
+                    Action =
+                        (if line.ByAmount then Detail.Fixed "wegen Betrag"
+                         else Detail.Reversible ((fun () -> dispatch (PrecedenceReversed line.Against)), saving)) } ]
+
+/// Die offenen Fragen zum Vorrang am Ende des Formulars, untereinander. Kommen neue dazu, rollt die erste unbeantwortete ins
+/// Bild, der Knopf darunter ist bis zur letzten Antwort gesperrt.
+[<ReactComponent>]
+let private ConflictQuestions (questions: ConflictQuestion list) (ownCategory: string) (ownRule: string) (locked: bool) (dispatch: Msg -> unit) =
+    let asked = questions |> List.map (fun question -> string question.Collision.RuleId) |> String.concat ","
+    React.useEffect ((fun () -> Viewport.revealNearest "[data-testid='rule-conflict'][data-open='true']"), [| box asked |])
+    Html.div [
+        prop.className "flex flex-col gap-3"
+        prop.children [
+            for question in questions do
+                let other = question.Collision
+                let title, text = conflictTexts other
+                let answer outcome = fun () -> dispatch (ConflictAnswered (other.RuleId, outcome))
+                Form.conflictQuestion
+                    { AriaLabel = "Zwei Regeln passen"
+                      Title = title
+                      Text = text
+                      Question = "Welche Regel gewinnt?"
+                      Options =
+                        [ { Title = ownCategory; Detail = ownRule
+                            IsChosen = (question.Answer = Some PrecedenceOutcome.Wins); OnChoose = answer PrecedenceOutcome.Wins }
+                          { Title = other.CategoryName; Detail = $"„{other.RuleName}“"
+                            IsChosen = (question.Answer = Some PrecedenceOutcome.Loses); OnChoose = answer PrecedenceOutcome.Loses } ]
+                      Note = "Gilt nur für diese zwei Regeln und neue Importe."
+                      Locked = locked }
+        ]
+    ]
+
+/// Der Satz oben und die letzten Treffer einer bestehenden Regel, sobald die Treffer gelesen sind.
+let private ruleHitsOf (model: Model) (panel: Panel) : (string * RuleHit list) option =
+    match panel.Editor, model.Hits with
+    | Editing rule, RemoteData.Success hits ->
+        let summary = hits.Rules |> List.tryFind (fun summary -> summary.RuleId = rule.Id)
+        Some (hitSummaryText summary, summary |> Option.map (fun s -> s.Latest) |> Option.defaultValue [])
+    | _ -> None
+
 let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: Msg -> unit) =
     let draft = panel.Draft
     let saving = SaveState.isSaving panel.Save
@@ -397,10 +556,19 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
         | SaveFailed (PatternRejected reason) -> Some reason
         | _ -> None
     let pickerProps = pickerPropsFor model panel dispatch
+    let hits = ruleHitsOf model panel
     Html.div [
         prop.custom ("data-testid", "rule-form")
         prop.className "flex flex-col gap-3"
         prop.children [
+            match hits with
+            | Some (summary, _) ->
+                Html.p [
+                    prop.custom ("data-testid", "rule-summary")
+                    prop.className $"{FontSizes.sm} {Colors.textSecondary}"
+                    prop.text summary
+                ]
+            | None -> ()
             labelled "Name" (
                 Input.text {
                     Input.textInputDefaults with
@@ -428,33 +596,40 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                 ]
             ]
             Html.div [
+                prop.custom ("data-testid", "rule-condition")
+                prop.className "flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_8rem] lg:items-start"
                 prop.children [
-                    labelled "Muster" (
-                        Input.text {
-                            Input.textInputDefaults with
-                                Value = draft.Pattern
-                                OnChange = PatternEntered >> dispatch
-                                Placeholder = "rewe"
-                                AriaLabel = Some "Muster"
-                                ClassName = Some "input-mono"
-                                Disabled = saving
-                                State = (match patternError with Some reason -> Input.Error reason | None -> Input.Normal)
-                                AriaInvalid = patternError.IsSome
-                                DescribedBy = (if patternError.IsSome then Some "rule-pattern-error" else None)
-                        }
-                    )
-                    // Unter dem Muster der Fehler beim Speichern oder, aus einer Buchung, ob die Regel auf sie greift
-                    // (categorization-enp54). Der Fehler hat Vorrang: er nennt, was am Muster zu ändern ist.
-                    match patternError, entryCheckLine draft.Enabled panel.EntryCheck with
-                    | Some reason, _ ->
-                        Html.p [
-                            prop.id "rule-pattern-error"
-                            prop.custom ("data-testid", "rule-pattern-error")
-                            prop.className $"mt-1.5 px-0.5 text-xs {Colors.error}"
-                            prop.text reason
+                    Html.div [
+                        prop.children [
+                            labelled "Muster" (
+                                Input.text {
+                                    Input.textInputDefaults with
+                                        Value = draft.Pattern
+                                        OnChange = PatternEntered >> dispatch
+                                        Placeholder = "rewe"
+                                        AriaLabel = Some "Muster"
+                                        ClassName = Some "input-mono"
+                                        Disabled = saving
+                                        State = (match patternError with Some reason -> Input.Error reason | None -> Input.Normal)
+                                        AriaInvalid = patternError.IsSome
+                                        DescribedBy = (if patternError.IsSome then Some "rule-pattern-error" else None)
+                                }
+                            )
+                            // Unter dem Muster der Fehler beim Speichern oder, aus einer Buchung, ob die Regel auf sie greift
+                            // (categorization-enp54). Der Fehler hat Vorrang: er nennt, was am Muster zu ändern ist.
+                            match patternError, entryCheckLine draft.Enabled panel.EntryCheck with
+                            | Some reason, _ ->
+                                Html.p [
+                                    prop.id "rule-pattern-error"
+                                    prop.custom ("data-testid", "rule-pattern-error")
+                                    prop.className $"mt-1.5 px-0.5 text-xs {Colors.error}"
+                                    prop.text reason
+                                ]
+                            | None, Some entry -> lineView "rule-entry-check" entry.Dimmed entry.Line
+                            | None, None -> ()
                         ]
-                    | None, Some entry -> lineView "rule-entry-check" entry.Dimmed entry.Line
-                    | None, None -> ()
+                    ]
+                    amountField panel saving dispatch
                 ]
             ]
             Html.div [
@@ -466,7 +641,8 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                         prop.onMouseDown (fun e -> e.stopPropagation ())
                         prop.className "block"
                         prop.children [
-                            Input.pickerField
+                            Input.pickerFieldWith
+                                saving
                                 "rule-category"
                                 "Dann Kategorie"
                                 (categoryValue (loadedCategories model) panel)
@@ -482,11 +658,15 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                     | InSheet -> ()
                 ]
             ]
+            precedenceSection model panel saving dispatch
             // Ein Schalter mit kurzer Bezeichnung ohne Erklärsatz ist `toggle` (§5 Input).
             Html.div [
                 prop.custom ("data-testid", "rule-enabled")
                 prop.children [ Input.toggle draft.Enabled (EnabledSwitched >> dispatch) (Some "Regel aktiv") ]
             ]
+            match hits with
+            | Some (_, (_ :: _ as latest)) -> Detail.ruleHits [ for hit in latest -> hitRow (changedText hit) hit ]
+            | _ -> ()
             Html.div [
                 prop.children [
                     labelled "Muster testen" (
@@ -510,6 +690,19 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                     prop.text (ErrorDisplay.sentenceStart message)
                 ]
             | _ -> ()
+            match panel.Conflicts with
+            | [] -> ()
+            | questions ->
+                let ownCategory = categoryValue (loadedCategories model) panel |> Option.defaultValue ""
+                let which = match panel.Editor with NewRule -> "die neue Regel" | Editing _ -> "diese Regel"
+                // Der heutige Name der Kategorie, wie in der Liste; der Server nennt den aus der Regel.
+                let questions =
+                    questions
+                    |> List.map (fun question ->
+                        let other = question.Collision
+                        { question with
+                            Collision = { other with CategoryName = categoryNameOf model.Categories other.CategoryId other.CategoryName } })
+                ConflictQuestions questions ownCategory $"„{savedName draft}“, {which}" saving dispatch
             match panel.Editor with
             | Editing _ ->
                 Button.view {
@@ -541,7 +734,8 @@ let private formButtons (panel: Panel) (shell: Shell) (dispatch: Msg -> unit) =
                     IsDisabled = SaveState.isSaving panel.Save
                     OnClick = fun () -> dispatch PanelClosed
             }
-            Form.submitButtonBlock (submitLabel panel.Editor) submit (SaveState.isSaving panel.Save) (requiredFieldPairs panel.Draft)
+            Form.submitButtonBlock
+                "rule-submit" (submitLabel panel.Editor) submit (SaveState.isSaving panel.Save) (hasOpenConflict panel) (requiredFieldPairs panel.Draft)
         ]
     ]
 
@@ -665,43 +859,23 @@ let entryForm (model: Model) (dispatch: Msg -> unit) (inSheet: bool) : EntryForm
 // Tastatur am PC (§7.8)
 // ============================================
 
-let private focusOf (target: Browser.Types.HTMLElement) : KeyFocus =
-    if isNull (box target) then Elsewhere
-    else
-        match target.tagName with
-        | "TEXTAREA" | "SELECT" -> InTextField
-        | "INPUT" ->
-            let kind: string = target?``type``
-            if kind = "checkbox" || kind = "radio" || kind = "button" then Elsewhere else InTextField
-        | _ when target.isContentEditable -> InTextField
-        | _ -> Elsewhere
+let private searchSelector = "[data-testid='rules-search']"
 
-[<ReactComponent>]
-let private RulesKeyboard (model: Model) (dispatch: Msg -> unit) =
-    let modelRef = React.useRef model
-    modelRef.current <- model
-    let dispatchRef = React.useRef dispatch
-    dispatchRef.current <- dispatch
-    React.useEffect (
-        (fun () ->
-            let handler (e: Browser.Types.Event) =
-                let ke = e :?> Browser.Types.KeyboardEvent
-                let target = ke.target :?> Browser.Types.HTMLElement
-                let modifier = ke.altKey || ke.ctrlKey || ke.metaKey || ke.shiftKey
-                match ruleKeyAction modelRef.current (focusOf target) modifier ke.defaultPrevented ke.key with
-                | Some action ->
-                    ke.preventDefault ()
-                    match action with
-                    | ShowRule id -> dispatchRef.current (RuleChosen id)
-                    | CloseRulePanel -> dispatchRef.current PanelClosed
-                    | CloseRulePicker -> dispatchRef.current CategoryPickerClosed
-                | None -> ()
-            Browser.Dom.document.addEventListener ("keydown", handler)
-            { new System.IDisposable with
-                member _.Dispose() = Browser.Dom.document.removeEventListener ("keydown", handler) }),
-        [||]
-    )
-    Html.none
+/// Die Tasten der Seite ab 1024 px (`PageKeys.OnDocument`). Ein Zeichen ohne Feldfokus setzt nur den Fokus in die Suche, der
+/// Browser schreibt es dorthin.
+let private pageKeys (model: Model) (dispatch: Msg -> unit) =
+    PageKeys.OnDocument (fun e ->
+        let command = e.altKey || e.ctrlKey || e.metaKey
+        match ruleKeyAction model (PageKeys.focusOf (Some searchSelector) e.target) command e.shiftKey e.defaultPrevented e.key with
+        | None -> ()
+        | Some TypeInSearch -> Viewport.focusField $"{searchSelector} input"
+        | Some action ->
+            e.preventDefault ()
+            match action with
+            | ShowRule id -> dispatch (RuleChosen id)
+            | CloseRulePanel -> dispatch PanelClosed
+            | CloseRulePicker -> dispatch CategoryPickerClosed
+            | TypeInSearch -> ())
 
 /// Die Tastenleiste unter der Liste (Prototyp `.keys`): „↑ ↓ Regel · Esc schließen“.
 let private keyBar () =
@@ -747,17 +921,55 @@ let staleLoadBadge = "Regeln nicht neu geladen"
 
 let staleLoadReason (reason: string) = $"Die Liste kann veraltet sein: {reason}"
 
-let private staleLoadNotice (reason: string) (dispatch: Msg -> unit) =
+/// Nur die Treffer fehlen: die Liste steht ohne Zahlen da, der Grund darüber.
+let hitsMissingBadge = "Treffer nicht gelesen"
+
+let private yellowNotice (testId: string) (badge: string) (reason: string) (dispatch: Msg -> unit) =
     Html.div [
-        prop.custom ("data-testid", "rules-stale-notice")
+        prop.custom ("data-testid", testId)
         prop.className $"overflow-hidden rounded-xl border {Borders.subtle}"
         prop.children [
             Detail.notice
                 { Tone = Detail.NoticeYellow
-                  Badge = staleLoadBadge
-                  Reason = staleLoadReason reason
+                  Badge = badge
+                  Reason = reason
                   Action = Some { Label = "Neu laden"; Busy = false; Disabled = false; OnClick = fun () -> dispatch LoadRules } }
         ]
+    ]
+
+/// Die Suche, der Satz darunter und die Liste, oder was ohne Treffer der Suche steht.
+let private listWithSearch (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
+    let shown = overview model rules
+    React.Fragment [
+        Input.searchFieldClearable false "rules-search" "Regeln durchsuchen" "Händler oder Kategorie" model.Search
+            (SearchEntered >> dispatch) (fun () -> dispatch (SearchEntered ""))
+        match model.Hits with
+        | RemoteData.Failure reason -> yellowNotice "rules-hits-notice" hitsMissingBadge reason dispatch
+        | _ -> Html.none
+        match hintText model shown with
+        | Some text ->
+            Html.p [
+                prop.custom ("data-testid", "rules-hint")
+                prop.className $"{FontSizes.sm} {Colors.textSecondary}"
+                prop.text text
+            ]
+        | None -> Html.none
+        if shown.Groups.IsEmpty then
+            Card.emptyState
+                (Icons.search XL Icons.Default)
+                "Kein Treffer"
+                "Keine Regel passt zur Suche."
+                (Some (
+                    Button.view {
+                        Button.defaultProps with
+                            Text = "Suche leeren"
+                            Variant = Button.Secondary
+                            OnClick = fun () -> dispatch (SearchEntered "")
+                    }
+                ))
+        else
+            ruleTable model shown dispatch
+        Primitives.Responsive.mobileOnly [ newRuleButton dispatch ]
     ]
 
 /// Hinweis, Liste, Panel bzw. Sheet, Tastatur.
@@ -769,21 +981,21 @@ let private content (model: Model) (dispatch: Msg -> unit) : ReactElement =
         prop.className "relative"
         prop.children [
             if isPanel then sidePanel model dispatch else sheet model dispatch
-            if isPanel then RulesKeyboard model dispatch
+            if isPanel then pageKeys model dispatch
             Html.div [
                 // Mit Panel: die Spalte reicht bis an den Fensterrand, die Tastenleiste steht unten (Prototyp `.keys`).
                 prop.className (if isPanel then $"{Tokens.PanelWidths.columnInsetPlain} md:min-h-[calc(100vh-7rem)] flex flex-col" else "")
                 prop.children [
                     Html.div [
-                        // Container: Karte oder Tabelle hängt an der Breite neben dem Panel (design-system-gcpws).
-                        prop.className "@container flex flex-col gap-3 md:pr-6"
+                        // Container: ein- oder zweizeilig hängt an der Breite neben dem Panel (design-system-gcpws).
+                        prop.className "@container flex flex-col gap-3 md:pr-6 lg:pb-6"
                         prop.children [
                             match model.StaleLoad with
-                            | Some reason -> staleLoadNotice reason dispatch
+                            | Some reason -> yellowNotice "rules-stale-notice" staleLoadBadge (staleLoadReason reason) dispatch
                             | None -> Html.none
-                            match model.Rules with
-                            | RemoteData.Success rules ->
-                                match faultAboveList rules model.Fault with
+                            match model.Rules, model.Fault with
+                            | RemoteData.Success _, Some _ ->
+                                match faultAboveList (visibleRules model) model.Fault with
                                 | Some text ->
                                     Html.div [ prop.custom ("data-testid", "rules-fault"); prop.children [ ErrorDisplay.inline' text ] ]
                                 | None -> Html.none
@@ -808,19 +1020,9 @@ let private content (model: Model) (dispatch: Msg -> unit) : ReactElement =
                                                 OnClick = fun () -> dispatch NewRuleRequested
                                         }
                                     ))
-                            | RemoteData.Success rules ->
-                                // Die Tabelle braucht 560 px Liste. Neben dem Panel (30 % des Fensters, design-system-gcpws)
-                                // bleiben bei 1024 px rund 340 px, dort steht die Karte wie am Handy; ab rund 1200 px Fenster
-                                // und von 768 bis 1023 px (ohne Panel) die Tabelle. Gemessen wird die Breite der Liste.
-                                Html.div [
-                                    prop.className "hidden md:@min-[560px]:block"
-                                    prop.children [ ruleTable model rules dispatch ]
-                                ]
-                                Html.div [
-                                    prop.className "md:@min-[560px]:hidden"
-                                    prop.children [ ruleCard model rules dispatch ]
-                                ]
-                                Primitives.Responsive.mobileOnly [ newRuleButtonBlock dispatch ]
+                            // Ohne Kategorienliste stünden alle Regeln unter „Ohne Gruppe“ und sprängen danach um.
+                            | RemoteData.Success _ when not (categoriesSettled model) -> skeleton ()
+                            | RemoteData.Success rules -> listWithSearch model rules dispatch
                         ]
                     ]
                     if isPanel then keyBar ()

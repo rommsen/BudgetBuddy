@@ -1608,3 +1608,122 @@ let historySection (label: string) (isOpen: bool) (onToggle: unit -> unit) (cont
             ]
         ]
     ]
+
+// ============================================
+// Regel im Panel und Sheet (categorization-k57rh)
+// ============================================
+
+/// Was rechts in einer Zeile „Vorrang“ steht.
+type PrecedenceAction =
+    /// „Umkehren“, `Busy` solange das Formular speichert.
+    | Reversible of onReverse: (unit -> unit) * busy: bool
+    /// Ein gedämpftes Wort, warum es nichts umzukehren gibt („wegen Betrag“).
+    | Fixed of reason: string
+
+type PrecedenceRow = {
+    /// „Gewinnt gegen“ oder „Verliert gegen“.
+    Outcome: string
+    Name: string
+    Category: string
+    Action: PrecedenceAction
+}
+
+/// Der Abschnitt „Vorrang“ im Regel-Formular: je Gegenregel eine umrandete Zeile mit Ausgang, Name und Kategorie, rechts
+/// „Umkehren“ oder der Grund.
+let precedenceRow (rows: PrecedenceRow list) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "rule-precedence")
+        prop.children [
+            Html.span [ prop.className $"mb-1 block {FontSizes.xs} {Colors.textSecondary}"; prop.text "Vorrang" ]
+            for index, row in List.indexed rows do
+                Html.div [
+                    prop.key (string index)
+                    prop.className (
+                        $"flex items-center gap-2 rounded-lg border {Borders.default'} pl-4 pr-2 py-1.5 min-h-[48px] md:min-h-11"
+                        + (if index > 0 then " mt-1.5" else "")
+                    )
+                    prop.children [
+                        Html.p [
+                            prop.className $"min-w-0 flex-1 {FontSizes.sm} {Colors.textPrimary}"
+                            prop.children [
+                                Html.text $"{row.Outcome} „{row.Name}“ "
+                                Html.span [ prop.className Colors.textMuted; prop.text $"· {row.Category}" ]
+                            ]
+                        ]
+                        match row.Action with
+                        | Reversible (onReverse, busy) ->
+                            Button.rowTextButton Button.RowAccent "rule-precedence-swap" $"Umkehren: {row.Name}" busy "Umkehren" onReverse
+                        | Fixed reason -> Html.span [ prop.className $"shrink-0 px-1 {FontSizes.xs} {Colors.textMuted}"; prop.text reason ]
+                    ]
+                ]
+        ]
+    ]
+
+/// Eine Buchung in `ruleHits` und in `bookingLine`.
+type HitRow = {
+    /// „12.12.“
+    Date: string
+    /// `None`: „ohne Payee“, gedämpft.
+    Payee: string option
+    /// „geändert auf <Kategorie>“ unter dem Payee.
+    Note: string option
+    Amount: decimal
+    Currency: string
+}
+
+let private hitAmount (row: HitRow) =
+    Html.span [
+        prop.className (
+            match Money.entryTone row.Amount false with
+            | Money.Incoming -> $"shrink-0 font-mono {FontSizes.sm} font-semibold tabular-nums {Colors.successSoft}"
+            | Money.Outgoing
+            | Money.NeutralEntry -> $"shrink-0 font-mono {FontSizes.sm} font-medium tabular-nums {Colors.textPrimary}"
+        )
+        prop.text (Money.entryAmountText row.Amount row.Currency)
+    ]
+
+let private hitPayee (row: HitRow) : string * string =
+    match row.Payee with
+    | Some payee -> Colors.textPrimary, payee
+    | None -> Colors.textMuted, "ohne Payee"
+
+/// Die letzten Treffer einer Regel im Formular: Datum, Payee, darunter die geänderte Kategorie, rechts der Betrag.
+let ruleHits (rows: HitRow list) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "rule-hits")
+        prop.children [
+            Html.p [ prop.className $"mb-1 block {FontSizes.xs} {Colors.textSecondary}"; prop.text "Letzte Treffer" ]
+            for index, row in List.indexed rows do
+                let color, payee = hitPayee row
+                Html.div [
+                    prop.key (string index)
+                    prop.className $"flex items-start gap-3 border-t {Borders.subtle} first-of-type:border-t-0 py-2"
+                    prop.children [
+                        Html.span [ prop.className $"w-12 shrink-0 pt-0.5 font-mono {FontSizes.xs} {Colors.textMuted}"; prop.text row.Date ]
+                        Html.span [
+                            prop.className "flex min-w-0 flex-1 flex-col"
+                            prop.children [
+                                Html.span [ prop.className $"truncate {FontSizes.sm} {color}"; prop.title payee; prop.text payee ]
+                                match row.Note with
+                                | Some note -> Html.span [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text note ]
+                                | None -> ()
+                            ]
+                        ]
+                        hitAmount row
+                    ]
+                ]
+        ]
+    ]
+
+/// Eine Buchung auf einer Zeile in einem aufgeklappten Block: Datum, Payee, Betrag („Letzte Buchungen über diese Regeln“).
+let bookingLine (key: string) (row: HitRow) : ReactElement =
+    let color, payee = hitPayee row
+    Html.div [
+        prop.key key
+        prop.className "flex items-center gap-3 py-1.5"
+        prop.children [
+            Html.span [ prop.className $"w-12 shrink-0 font-mono {FontSizes.xs} {Colors.textMuted}"; prop.text row.Date ]
+            Html.span [ prop.className $"min-w-0 flex-1 truncate {FontSizes.sm} {color}"; prop.title payee; prop.text payee ]
+            hitAmount row
+        ]
+    ]

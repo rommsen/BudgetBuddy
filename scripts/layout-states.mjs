@@ -23,6 +23,9 @@ import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs
 import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, entriesPage, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
 import { expectedIncome, mockExpectedIncomes } from "./expected-income-fixture.mjs";
+import {
+  mockRulesPage, openAllRuleCategories, openRuleForm, ruleCategory, ruleCollision, ruleFixture, ruleHit, ruleHitSummary, rulePrecedence, rulesUndecided,
+} from "./rule-fixture.mjs";
 import { LENA_ID, MAX_ID, mockPush, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
@@ -827,39 +830,63 @@ const openMobileSelection = async (page) => {
 // Regeln
 // ============================================================
 
-const RULE_TIME = "2026-01-01T00:00:00.0000000Z";
-const rule = (n, name, categoryNumber) => ({
-  Id: W("RuleId", guid(n)),
-  Name: name,
-  Pattern: `muster${n}`,
-  PatternType: "Contains",
-  TargetField: "Combined",
-  CategoryId: W("YnabCategoryId", guid(categoryNumber)),
-  CategoryName: categoryNumber === 2 ? LONG_CATEGORY : `Kategorie ${categoryNumber}`,
-  PayeeOverride: null,
-  Amount: null,
-  Enabled: true,
-  CreatedAt: RULE_TIME,
-  UpdatedAt: RULE_TIME,
-});
+const LONG_RULE = "Eine Regel mit einem sehr langen Namen für die Zeile";
+const ruleCategoryName = (n) => (n === 2 ? LONG_CATEGORY : `Kategorie ${n}`);
 
+/// Drei Regeln in drei Kategorien (categorization-k57rh): Vorrang zwischen den ersten beiden, lange Namen, große Beträge, die dritte
+/// mit Betrag, nur im Payee und inaktiv. Beim Anlegen und Ändern meldet der Server einen offenen Konflikt.
 async function mockRules(page) {
   await mockApp(page);
-  await page.route("**/api/BookingSettingsApi/getCategories", (r) =>
-    json(r, { Ok: Array.from({ length: 12 }, (_, i) => ({ Id: W("YnabCategoryId", guid(i + 1)), Name: i === 1 ? LONG_CATEGORY : `Kategorie ${i + 1}`, GroupName: "Alltag", Available: null })) })
+  const own = (n) => [n, ruleCategoryName(n)];
+  await mockRulesPage(page, {
+    categories: Array.from({ length: 12 }, (_, i) => ruleCategory(i + 1, ruleCategoryName(i + 1), i < 2 ? "Alltag" : "Freizeit")),
+    rules: [
+      ruleFixture(1, "Regel eins", "muster1", 1),
+      ruleFixture(2, LONG_RULE, "ein sehr langes muster aus einem zahlungszweck", 2),
+      ruleFixture(3, "Regel drei", "muster3", 3, { amount: 123456.78, TargetField: "Payee", Enabled: false }),
+    ],
+    precedences: [rulePrecedence(1, 2)],
+    hits: [
+      ruleHitSummary(1, 12116, "2026-12-30", [
+        ruleHit(1, "2026-12-30", LONG_PAYEE, -123456.78, own(1)),
+        ruleHit(2, "2026-12-29", null, 1234.5, own(1)),
+        ruleHit(3, "2026-12-28", LONG_PAYEE, -8.99, own(2), true),
+      ]),
+    ],
+  });
+  const undecided = rulesUndecided(
+    ruleCollision(2, LONG_RULE, own(2), 12116, LONG_PAYEE, "2026-12-30"),
+    ruleCollision(3, "Regel drei", own(3), 1, null, "2026-12-30")
   );
-  await page.route("**/api/RulesApi/getAllRules", (r) => json(r, [rule(1, "Regel eins", 1), rule(2, "Eine Regel mit einem sehr langen Namen für die Zeile", 2), rule(3, "Regel drei", 3)]));
-  await page.route("**/api/RulesApi/testRule", (r) => json(r, { Ok: true }));
+  await page.route("**/api/RulesApi/createRule", (r) => json(r, undecided));
+  await page.route("**/api/RulesApi/updateRule", (r) => json(r, undecided));
 }
-const openRules = async (page) => page.getByText("Regel eins").locator("visible=true").first().waitFor();
+const openRules = async (page) => {
+  await openAllRuleCategories(page);
+  await page.getByText("Regel eins").locator("visible=true").first().waitFor();
+};
 const openRule = async (page, name) => {
   await openRules(page);
-  await page.locator('[data-testid="rule-row"]:visible').filter({ hasText: name }).first().click();
-  await page.locator('[data-testid="rule-form"]').waitFor();
+  await openRuleForm(page, name);
+};
+/// Das Formular einer Regel mit letzten Treffern, Vorrang und der Frage nach „Speichern“, gemessen mit allen Invarianten außer
+/// denen für die übrigen Zustände: eigene Zustände dafür lägen an derselben Stelle (Panel und Sheet).
+const measureRuleForm = async (page, { width, where }) => {
+  await page.locator('[data-testid="rule-hits"]').waitFor();
+  await page.locator('[data-testid="rule-submit"]').click();
+  await page.locator('[data-testid="rule-conflict"]').nth(1).waitFor();
+  await settle(page, { where });
+  const asked = await page.locator('[data-testid="rule-conflict"]').first().evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return box.top >= 0 && box.top < innerHeight;
+  });
+  if (!asked) throw new Error(`${where}: die Frage „passt auch“ steht nicht im Bild`);
+  const found = await measure(page, { width, checks: [1, 2, 3, 4, 10, 11, 17] });
+  if (found.length > 0) throw new Error(`${where}: ${found.map((v) => `Invariante ${v.inv}, ${v.selector}: ${v.value}`).join("; ")}`);
 };
 /// Öffnet die Regel mit dem langen Namen und löscht sie; das Formular schließt (categorization-t6j00).
 const deleteLongRule = async (page, mobile) => {
-  await openRule(page, "Eine Regel mit einem sehr langen Namen");
+  await openRule(page, LONG_RULE);
   const remove = page.locator('[data-testid="rule-form"]').getByRole("button", { name: "Regel löschen", exact: true });
   await (mobile ? remove.tap() : remove.click());
   await page.locator('[data-testid="rule-form"]').waitFor({ state: "detached" });
@@ -2897,9 +2924,10 @@ export const STATES = [
       }
     },
   },
-  // categorization-cgq35, categorization-n3sxw: die Regeln am Handy und am PC, lange Namen.
-  // Bug design-system-ytgnc (Fix bb13fb41): die Regelkarte schneidet ihren Inhalt ab (`overflow-hidden`), das Leuchten
-  // einer Zeile lag als Ring außen und war abgeschnitten. Seit dem Fix trägt die Karte `Feedback.flashInside`, die Zeile
+  // categorization-cgq35, categorization-k57rh: die Regeln nach Kategorie am Handy und am PC, alle Kategorien offen, mit letzten
+  // Buchungen, langen Namen und Mustern.
+  // Bug design-system-ytgnc (Fix bb13fb41): die Liste schneidet ihren Inhalt ab (`overflow-hidden`), das Leuchten
+  // einer Zeile lag als Ring außen und war abgeschnitten. Seit dem Fix trägt die Liste `Feedback.flashInside`, die Zeile
   // leuchtet innen (`feedbackFlashInset`). Bis infrastructure-b2d9t prüfte das `[flow:regel-anlegen]`.
   {
     name: "regeln",
@@ -2915,17 +2943,19 @@ export const STATES = [
         return name;
       });
       if (flash !== "feedbackFlashInset")
-        throw new Error(`Bug design-system-ytgnc: das Leuchten einer Regelzeile liegt nicht innen (Animation ${flash}), die Karte schnitte den Ring ab`);
+        throw new Error(`Bug design-system-ytgnc: das Leuchten einer Regelzeile liegt nicht innen (Animation ${flash}), die Liste schnitte den Ring ab`);
     },
   },
-  // categorization-n3sxw: am PC steht eine Regel rechts im Panel, der Picker hängt als Popover ganz im Bild.
+  // categorization-n3sxw: am PC steht eine Regel rechts im Panel, der Picker hängt als Popover ganz im Bild. Davor das Formular mit
+  // Treffern, Vorrang und der Frage (categorization-k57rh).
   {
     name: "regeln-panel",
     route: "/ledger/rules",
     widths: [PC_WIDTH],
     mock: mockRules,
-    open: async (page) => {
+    open: async (page, { width }) => {
       await openRule(page, "Regel eins");
+      await measureRuleForm(page, { width, where: "regeln-panel, Formular mit Frage" });
       await page.locator('[data-testid="rule-category"]').click();
       await page.locator('[role="option"]').first().waitFor();
       await frames(page);
@@ -2938,16 +2968,17 @@ export const STATES = [
     route: "/ledger/rules",
     widths: [HANDY_WIDTH],
     mock: mockRules,
-    open: async (page) => {
+    open: async (page, { width }) => {
       await openRule(page, "Regel eins");
       await settle(page, { where: "regeln-sheet-picker, Sheet offen" });
+      await measureRuleForm(page, { width, where: "regeln-sheet-picker, Formular mit Frage" });
       await page.locator('[data-testid="rule-category"]').click();
       await page.locator('.bottom-sheet.active [role="option"]').first().waitFor();
     },
   },
   // categorization-t6j00 (R3, ADR 0098): nach „Regel löschen“ steht an ihrem Platz die Zeile „„Name“ gelöscht“ mit
   // „Rückgängig“, kein Toast. Gelöscht wird die Regel mit dem langen Namen: der Name wird gekürzt,
-  // „gelöscht“ und „Rückgängig“ bleiben ganz. Am PC in der Tabelle.
+  // „gelöscht“ und „Rückgängig“ bleiben ganz.
   {
     name: "regeln-geloescht",
     route: "/ledger/rules",

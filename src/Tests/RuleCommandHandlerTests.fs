@@ -80,7 +80,7 @@ let payeeOverrideTests =
             let draft = { RuleDraft.fromRule rule with Name = rule.Name + " neu"; Pattern = "rewe markt"; Enabled = false }
             let port, _ = neverCalledPort ()
 
-            let result = changeRule port now (buildRuleChange rule draft rule.CategoryId) |> run
+            let result = changeRule port now (buildRuleChange rule draft rule.CategoryId rule.Amount []) |> run
 
             Expect.isOk result "gespeichert"
             Expect.equal (stored rule).PayeeOverride (Some "REWE Markt") "Override bleibt"
@@ -144,7 +144,7 @@ let categoryChangeTests =
             let draft = { RuleDraft.fromRule rule with Name = renamed }
             let port, calls = neverCalledPort ()
 
-            let result = changeRule port now (buildRuleChange rule draft rule.CategoryId) |> run
+            let result = changeRule port now (buildRuleChange rule draft rule.CategoryId rule.Amount []) |> run
 
             Expect.isOk result "gespeichert"
             Expect.equal (stored rule).Name renamed "neuer Name"

@@ -127,9 +127,13 @@ export const LISTS = [
         const label = (row?.querySelector('[aria-label^="Regel bearbeiten: "]') ?? row)?.getAttribute("aria-label");
         return label ? label.replace(/^Regel bearbeiten: /, "") : null;
       }),
-    click: (page, name) => page.locator('[data-testid="rule-row"]:visible').filter({ hasText: name }).first().click(),
+    // Über den Namen der Zeile, nicht ihren Text: „vor „…““ nennt auch andere Regeln.
+    click: (page, name) => page.getByRole("button", { name: `Regel bearbeiten: ${name}`, exact: true }).click(),
     panelShows: (page) => page.evaluate(() => (document.querySelector('[data-testid="rule-form"]') ? "Regel" : null)),
     panelFollowsArrows: "always",
+    // categorization-k57rh: die Suche über der Liste; die Kategorien stehen im Zustand `regeln` offen.
+    search: '[data-testid="rules-search"] input',
+    typesIntoSearch: true,
     textField: async (page) => {
       const field = page.locator('[data-testid="rule-form"] input[type="text"], [data-testid="rule-form"] input:not([type])').first();
       await field.focus();

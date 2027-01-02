@@ -97,6 +97,25 @@ let hitTests =
                     (RuleHitCategory.Category (food.CategoryId, "Lebensmittel"), false)
                     "unverändert"
 
+        // categorization-k57rh: „Letzte Buchungen“ zeigt die letzten drei, die noch diese Kategorie tragen. Unter den letzten
+        // fünf einer Regel können lauter geänderte stehen, dann fehlten sie.
+        testCase "je heutiger Kategorie kommen die letzten drei mit, auch wenn die letzten fünf alle geändert sind" <| fun () ->
+            setup ()
+            let rule = RuleId (Guid.NewGuid())
+            let kept = [ for n in 1 .. 4 -> hit rule (day n) [] ]
+            let changed = [ for n in 10 .. 15 -> hit rule (day n) [ romanInBb, recategorized (Some toys) [] ] ]
+            hit rule (day 20) [ romanInBb, recategorized None [] ] |> ignore
+            match summaryOf rule with
+            | None -> failtest "keine Treffer"
+            | Some summary ->
+                let latestIn (category: CategoryRef) =
+                    summary.LatestPerCategory
+                    |> List.filter (fun h -> match h.Category with RuleHitCategory.Category (id, _) -> id = category.CategoryId | _ -> false)
+                    |> List.map (fun h -> h.EntryId)
+                Expect.equal (latestIn food) [ kept[3]; kept[2]; kept[1] ] "Lebensmittel, jüngste zuerst"
+                Expect.equal (latestIn toys) [ changed[5]; changed[4]; changed[3] ] "Spielzeug"
+                Expect.hasLength summary.LatestPerCategory 6 "ohne Kategorie zählt hier nicht"
+
         testCase "eine aufgeteilte oder geleerte Buchung zählt als geändert, eine gelöschte gar nicht" <| fun () ->
             setup ()
             let rule = RuleId (Guid.NewGuid())

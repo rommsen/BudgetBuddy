@@ -272,6 +272,8 @@
     <Compile Include="RuhigeListenTests.fs" />
     <Compile Include="AuswahlTests.fs" />
     <Compile Include="RulesListTests.fs" />
+    <Compile Include="RulesByCategoryTests.fs" />
+    <Compile Include="RulesPrecedenceClientTests.fs" />
     <Compile Include="RuleCommandHandlerTests.fs" />
     <Compile Include="RuleQueryHandlerTests.fs" />
     <Compile Include="RulePrecedenceMigrationTests.fs" />

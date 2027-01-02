@@ -143,12 +143,6 @@ let detectSpecialTransaction (transaction: BankTransaction) : ExternalLink list 
 // Rule Compilation
 // ============================================
 
-/// Der Text eines Musters, wie er zählt: bei „Enthält“ und „Exakt“ mit einfachem Leerraum, ein Regex bleibt, wie es ist.
-let private patternText (rule: Rule) : string =
-    match rule.PatternType with
-    | Regex -> rule.Pattern
-    | Contains | Exact -> compressWhitespace rule.Pattern
-
 /// Compiles a rule into a CompiledRule with a Regex pattern.
 /// Purpose: Pre-compiles regex patterns for performance during classification.
 /// Returns: Ok with CompiledRule or Error with failure reason.
@@ -158,9 +152,9 @@ let compileRule (rule: Rule) : Result<CompiledRule, string> =
     try
         let pattern =
             match rule.PatternType with
-            | Exact -> "^" + Regex.Escape(patternText rule) + "$"
-            | Contains -> Regex.Escape(patternText rule)
-            | Regex -> patternText rule
+            | Exact -> "^" + Regex.Escape(rulePatternText rule) + "$"
+            | Contains -> Regex.Escape(rulePatternText rule)
+            | Regex -> rulePatternText rule
 
         let regex = new Regex(pattern, RegexOptions.IgnoreCase)
 
@@ -254,20 +248,10 @@ let private ruleMatches (probe: RuleProbe) (compiled: CompiledRule) : bool =
     && amountMatches compiled.Rule.Amount probe.Transaction.Amount
     && patternMatches probe compiled
 
-/// Dasselbe Muster: gleiche Art, gleiches „Suchen in“, gleicher Text ohne Groß- und Kleinschreibung.
-let private samePattern (a: Rule) (b: Rule) : bool =
-    a.PatternType = b.PatternType
-    && a.TargetField = b.TargetField
-    && String.Equals(patternText a, patternText b, StringComparison.OrdinalIgnoreCase)
-
-/// Bei gleichem Muster schlägt die Regel mit Betrag die ohne, ohne dass jemand gefragt wird.
-let private winsByAmount (winner: Rule) (loser: Rule) : bool =
-    winner.Amount.IsSome && loser.Amount.IsNone && samePattern winner loser
-
 /// Wer schlägt wen (ADR 0128 Punkt 3): erst der Betrag bei gleichem Muster, sonst der gespeicherte Vorrang.
 let private beats (precedence: Set<RuleId * RuleId>) (winner: Rule) (loser: Rule) : bool =
-    winsByAmount winner loser
-    || (not (winsByAmount loser winner) && precedence.Contains((winner.Id, loser.Id)))
+    ruleWinsByAmount winner loser
+    || (not (ruleWinsByAmount loser winner) && precedence.Contains((winner.Id, loser.Id)))
 
 /// Zuerst die mit Betrag, dann die ältere. So wählt BB unter Regeln mit derselben Kategorie.
 let private preferenceOf (rule: Rule) = rule.Amount.IsNone, rule.CreatedAt

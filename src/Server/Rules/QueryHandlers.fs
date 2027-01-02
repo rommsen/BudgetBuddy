@@ -28,6 +28,21 @@ let probeOfCheckEntry (entry: RuleCheckEntry) : RuleProbe =
 [<Literal>]
 let latestHitCount = 5
 
+/// Wie viele letzte Treffer je Regel und heutiger Kategorie mitkommen („Letzte Buchungen“ einer Kategorie).
+[<Literal>]
+let latestPerCategoryCount = 3
+
+/// Von jeder Kategorie, die Treffer heute tragen, die letzten. `sorted`: die jüngste zuerst. Rein.
+let private latestPerCategory (sorted: RuleHit list) : RuleHit list =
+    sorted
+    |> List.choose (fun hit ->
+        match hit.Category with
+        | RuleHitCategory.Category (categoryId, _) -> Some (categoryId, hit)
+        | RuleHitCategory.Split
+        | RuleHitCategory.NoCategory -> None)
+    |> List.groupBy fst
+    |> List.collect (snd >> List.map snd >> List.truncate latestPerCategoryCount)
+
 /// Die Treffer je Regel aus den Kategorisierungen im Log und den Buchungen, wie sie heute sind. Eine gelöschte oder
 /// unbekannte Buchung zählt nicht. `sinceDay` übersetzt den Zeitpunkt des ältesten
 /// Ereignisses in einen Kalendertag. Rein.
@@ -75,7 +90,8 @@ let ruleHitsOf
                       Count = sorted.Length
                       ChangedCount = sorted |> List.filter (fun hit -> hit.Changed) |> List.length
                       LastDate = latest.Date
-                      Latest = sorted |> List.truncate latestHitCount }) }
+                      Latest = sorted |> List.truncate latestHitCount
+                      LatestPerCategory = latestPerCategory sorted }) }
 
 /// Die Treffer aller Regeln aus dem Kassenbuch (ADR 0128 Punkt 9).
 let getRuleHits (berlinZone: TimeZoneInfo) : Async<RuleHits> =

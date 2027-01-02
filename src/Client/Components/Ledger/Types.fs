@@ -211,8 +211,7 @@ let hasSummaryFilter (onlyNeedsReview: bool) (f: Filters) : bool =
     hasAnyFilter f || onlyNeedsReview || f.WithoutCategory
 
 /// Tag und Monat ohne Jahr („09.12.“), der eine Formatierer dafür im Kassenbuch.
-let dayMonthText (d: DateTime) : string =
-    d.ToString("dd.MM.", System.Globalization.CultureInfo.InvariantCulture)
+let dayMonthText (d: DateTime) : string = Client.DesignSystem.DateField.formatDayMonth d
 
 let private plainDate (d: DateTime) : string =
     d.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)

@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 14:25 -- Task verified and completed: categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung"
+
+**Type:** Work / Task completion
+**Task:** categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung"
+**Summary:** Die Seite „Regeln“ zeigt je Kategorie eine aufklappbare Zeile mit Mustern, letztem Treffer und Anzahl, dazu Suche, Betrag, Vorrang und die Frage beim Speichern
+**Duration:** 1h13m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 38
+**Tests added:** 64
+**ADRs written:** none
+
+---
+
+## 2027-01-02 14:24 -- Verification failed: categorization-k57rh - Regeln nach Kategorie
+
+**Type:** Work / Verification failure
+**Task:** categorization-k57rh - Regeln nach Kategorie
+**Iteration:** 1 of 3
+**Reasons:** „Rückgängig“ fehlte, wenn die Suche die gelöschte Regel nicht zeigt, gescheitertes Wiederherstellen in zugeklappter Kategorie nicht zu sehen, Styleguide-Eintrag an falscher Stelle
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor im Worktree behoben (CLAUDE.md, kleine Funde), Verifier prüft die geänderten Stellen
+
+---
+
 ## 2027-01-02 13:14 -- Batch started: [categorization-k57rh]
 
 **Type:** Work / Batch start

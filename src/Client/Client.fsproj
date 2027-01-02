@@ -90,6 +90,7 @@
     <Compile Include="Components/Fetch/State.fs" />
     <Compile Include="Components/Fetch/View.fs" />
     <Compile Include="Components/Rules/Types.fs" />
+    <Compile Include="Components/Rules/ByCategory.fs" />
     <Compile Include="Components/Rules/State.fs" />
     <Compile Include="Components/Rules/View.fs" />
 

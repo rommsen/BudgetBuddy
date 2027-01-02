@@ -241,14 +241,12 @@ let keyBindingTests =
                 |> Array.filter (fun f -> listensToKeys (File.ReadAllText f))
                 |> Array.map (fun f -> Path.GetRelativePath(clientDir, f).Replace('\\', '/'))
                 |> Array.sort
-            // categorization-n3sxw: die Seite „Regeln“ hört nur, solange sie offen ist; die Tasten der Buchungen hängen
-            // dann nicht im DOM.
             // design-system-gcpws: die Budget-Seite, Kategorien und Targets prüfen hängen über `PageKeys.OnDocument` am Dokument.
             // design-system-m4e7q: `Modal` merkt sich in der Capture-Phase nur, ob zuletzt ein Esc kam (Rücksprung auf den
             // Auslöser), und nimmt keine Taste.
             Expect.equal
                 listeners
-                [| "Components/Ledger/View.fs"; "Components/Rules/View.fs"; "DesignSystem/Modal.fs"; "DesignSystem/PageKeys.fs" |]
+                [| "Components/Ledger/View.fs"; "DesignSystem/Modal.fs"; "DesignSystem/PageKeys.fs" |]
                 "die einzigen Dokument-Handler"
             // Wer `PageKeys.OnDocument` einhängt, hört ebenfalls am Dokument, ohne `addEventListener` im eigenen Text.
             let usesPageKeys (text: string) = text.Contains "OnDocument"
@@ -270,6 +268,7 @@ let keyBindingTests =
             // nur, wenn niemand die Taste schon genommen hat; die Budget-Seite lässt Esc dann liegen (`LayerOpen`).
             // ledger-qj7tk: der Tab „Positionen“ hört nur, solange er offen ist; die Tasten der Buchungen hängen dann
             // nicht im DOM (`positionKeys` statt `KeyboardNavigation`).
+            // categorization-k57rh: die Seite „Regeln“ hört nur, solange sie offen ist, ebenso ohne die Tasten der Buchungen.
             Expect.equal
                 pageKeysUsers
                 [| "Components/Budget/CategoriesView.fs"
@@ -279,6 +278,7 @@ let keyBindingTests =
                    "Components/Ledger/View.fs"
                    "Components/Reports/TrendView.fs"
                    "Components/Reports/View.fs"
+                   "Components/Rules/View.fs"
                    "DesignSystem/Explanation.fs"
                    "DesignSystem/Modal.fs" |]
                 "die einzigen Nutzer von PageKeys.OnDocument"

@@ -9,6 +9,7 @@ open Expecto
 open Shared.Domain
 open Types
 open Components.Rules.Types
+open Components.Rules.ByCategory
 open Components.Rules.State
 open Components.Rules.View
 
@@ -33,14 +34,20 @@ let private subject (payee: string) (memo: string) : RuleSubject =
     { Payee = payee; Memo = memo; Amount = { Amount = -12.5m; Currency = "EUR" } }
 
 let private r1, r2, r3 = rule 1 true, rule 2 true, rule 3 false
-let private shown = { fst (init ()) with Rules = Success [ r1; r2; r3 ]; LoadVersion = 1 }
+/// Jede Regel hat ihre eigene Kategorie, alle in einer Gruppe.
+let private categories =
+    [ for r in [ r1; r2; r3 ] -> { Id = r.CategoryId; Name = r.CategoryName; GroupName = "Alltag"; Available = None } ]
+let private shown =
+    { fst (init ()) with Rules = Success [ r1; r2; r3 ]; LoadVersion = 1; Categories = Success categories; Hits = Success { CountedSince = None; Rules = [] } }
+let private opened (rules: Rule list) (model: Model) = { model with OpenCategories = rules |> List.map (fun r -> r.CategoryId) |> Set.ofList }
 
 let private step (msg: Msg) (model: Model) : Model = let m, _, _ = update msg model in m
 let private stepExt (msg: Msg) (model: Model) : ExternalMsg = let _, _, e = update msg model in e
 let private steps (msgs: Msg list) (model: Model) = msgs |> List.fold (fun m msg -> step msg m) model
+/// Welche Regeln das Modell hält, nach Id. Wo sie in der Liste stehen, prüft `RulesByCategoryTests`.
 let private ids (model: Model) =
     match model.Rules with
-    | Success rules -> rules |> List.map (fun r -> r.Id)
+    | Success rules -> rules |> List.map (fun r -> r.Id) |> List.sort
     | other -> failtest $"keine Liste: %A{other}"
 let private panelOf (model: Model) = model.Panel |> Option.defaultWith (fun () -> failtest "kein Panel")
 /// Die Nummer der laufenden Anfrage zum Speichern im offenen Formular.
@@ -57,22 +64,15 @@ let textTests =
             Expect.equal (summaryText [ r1 ]) "1 Regel, 1 aktiv" "eine"
             Expect.equal (summaryText []) "" "keine"
         }
-        test "Art am PC und Bedingung am Handy" {
-            Expect.equal (kindText r1) "Enthält · Payee" "PC"
-            Expect.equal (conditionText { r1 with Pattern = "rewe" }) "Enthält „rewe“ in Payee" "Handy"
-            Expect.equal (conditionText { r1 with PatternType = PatternType.Regex; TargetField = Combined; Pattern = "a.*b" })
-                         "Regex „a.*b“ in Payee & Memo" "Regex"
-            Expect.equal (kindText { r1 with PatternType = Exact; TargetField = Memo }) "Exakt · Memo" "Exakt"
-        }
         test "Ein leerer Name wird beim Speichern zum Muster" {
             let draft = { RuleDraft.empty with Name = "  "; Pattern = "rewe" }
-            Expect.equal (buildNewRule draft r1.CategoryId).Name "rewe" "Anlegen"
-            Expect.equal (buildRuleChange r1 draft r1.CategoryId).Name (Some "rewe") "Ändern"
-            Expect.equal (buildNewRule { draft with Name = "Rewe" } r1.CategoryId).Name "Rewe" "gesetzter Name bleibt"
+            Expect.equal (buildNewRule draft r1.CategoryId None []).Name "rewe" "Anlegen"
+            Expect.equal (buildRuleChange r1 draft r1.CategoryId None []).Name (Some "rewe") "Ändern"
+            Expect.equal (buildNewRule { draft with Name = "Rewe" } r1.CategoryId None []).Name "Rewe" "gesetzter Name bleibt"
         }
         test "Der Schalter Regel aktiv geht beim Anlegen mit, vorbelegt an" {
             Expect.isTrue RuleDraft.empty.Enabled "an"
-            Expect.isFalse (buildNewRule { RuleDraft.empty with Pattern = "x"; Enabled = false } r1.CategoryId).Enabled "aus"
+            Expect.isFalse (buildNewRule { RuleDraft.empty with Pattern = "x"; Enabled = false } r1.CategoryId None []).Enabled "aus"
         }
         test "Ohne Muster oder Kategorie nennt der Knopf, was fehlt" {
             Expect.equal (Client.DesignSystem.Form.getMissingFields (requiredFieldPairs RuleDraft.empty)) [ "Muster"; "Kategorie" ] "beides"
@@ -97,18 +97,8 @@ let listTests =
             let loading = step LoadRules (fst (init ()))
             Expect.equal loading.Rules Loading "lädt"
             Expect.equal (step (RulesLoaded (loading.LoadVersion, Error "weg")) loading).Rules (Failure "weg") "Fehler"
-            Expect.equal (step (RulesLoaded (loading.LoadVersion, Ok [])) loading).Rules (Success []) "leer"
+            Expect.equal (step (RulesLoaded (loading.LoadVersion, Ok ([], []))) loading).Rules (Success []) "leer"
             Expect.equal (step LoadRules shown).Rules shown.Rules "kein Skeleton beim Neuladen"
-        }
-        // categorization-a008q: ohne Priorität steht die Liste nach Name, bis categorization-k57rh sie nach Kategorie ordnet.
-        test "Die Liste steht nach Name ohne Groß- und Kleinschreibung, auch nach dem Umbenennen" {
-            let named name (r: Rule) = { r with Name = name }
-            let loading = step LoadRules (fst (init ()))
-            let loaded = step (RulesLoaded (loading.LoadVersion, Ok [ named "markt" r1; named "Kiosk" r2; named "Apotheke" r3 ])) loading
-            Expect.equal (ids loaded) [ r3.Id; r2.Id; r1.Id ] "geladen"
-            let saving = steps [ RuleChosen r1.Id; ChangeRequested InPanel ] loaded
-            let renamed = step (RuleChanged (InPanel, r1.Id, requestOf saving, Ok (named "Bäcker" r1))) saving
-            Expect.equal (ids renamed) [ r3.Id; r1.Id; r2.Id ] "umbenannt"
         }
         // Ein Neuladen, das scheitert, lässt die geladene Liste stehen; der Grund steht als Hinweis über der Liste (ein
         // Zustand der Seite, R3, categorization-t6j00), bis ein Laden klappt. Ohne Liste steht der Fehler in der Liste
@@ -123,7 +113,7 @@ let listTests =
             let stillStale = steps [ RuleChosen r1.Id; NewRuleRequested ] after
             Expect.equal stillStale.StaleLoad (Some "x") "bleibt über Aktionen"
             let again = step LoadRules after
-            Expect.equal (step (RulesLoaded (again.LoadVersion, Ok [ r1; r2; r3 ])) again).StaleLoad None "weg, wenn ein Laden klappt"
+            Expect.equal (step (RulesLoaded (again.LoadVersion, Ok ([ r1; r2; r3 ], []))) again).StaleLoad None "weg, wenn ein Laden klappt"
             let first = step LoadRules (fst (init ()))
             let failed, _, none = update (RulesLoaded (first.LoadVersion, Error "x")) first
             Expect.equal failed.Rules (Failure "x") "ohne Liste gilt der Fehler"
@@ -138,13 +128,13 @@ let listTests =
         // <Grund>“ unter Regel 2 bis zur nächsten Aktion; fehlt sie nach dem Laden, steht der Satz über der Liste.
         test "Scheitert das Speichern nach dem Schließen, steht der Fehler unter der Regel bis zur nächsten Aktion" {
             let saving = steps [ RuleChosen r2.Id; ChangeRequested InPanel ] shown
-            let answer = RuleChanged (InPanel, r2.Id, requestOf saving, Error (RulesError.DatabaseError ("update", "weg")))
+            let answer = RuleChanged (InPanel, r2.Id, requestOf saving, [], Error (RulesError.DatabaseError ("update", "weg")))
             let failed = steps [ PanelClosed; answer ] saving
             Expect.equal (faultAt failed.Fault r2.Id) (Some "Nicht gespeichert: weg") "unter Regel 2"
             Expect.equal (faultAt failed.Fault r1.Id) None "nicht unter Regel 1"
             Expect.equal (faultAboveList [ r1; r2; r3 ] failed.Fault) None "nicht über der Liste"
             Expect.equal (faultAboveList [ r1; r3 ] failed.Fault) (Some "Nicht gespeichert: weg") "Regel fehlt: über der Liste"
-            let reloaded = step (RulesLoaded (failed.LoadVersion, Ok [ r1; r2; r3 ])) failed
+            let reloaded = step (RulesLoaded (failed.LoadVersion, Ok ([ r1; r2; r3 ], []))) failed
             Expect.isSome reloaded.Fault "Laden ist keine Aktion"
             Expect.isNone (step (RuleChosen r1.Id) reloaded).Fault "nächste Aktion"
         }
@@ -152,7 +142,7 @@ let listTests =
         // `State.fs:52` aus categorization-krscs, früher an der verschobenen Reihenfolge geprüft). Alle Reihenfolgen mit dem
         // Orakel: zählt die Antwort, kam sie nach dem Löschen.
         test "Eine ältere Ladeantwort bringt eine gelöschte Regel nicht zurück" {
-            let answer version = RulesLoaded (version, Ok [ r1; r2; r3 ])
+            let answer version = RulesLoaded (version, Ok ([ r1; r2; r3 ], []))
             let loaded = steps [ LoadRules; RuleChosen r2.Id ] shown
             let v = loaded.LoadVersion
             for order, expected in
@@ -193,17 +183,17 @@ let panelTests =
             Expect.isTrue (SaveState.isSaving (panelOf (step (ChangeRequested InPanel) editing)).Save) "Ändern läuft"
         }
         // categorization-t6j00: statt des Toasts „Regel angelegt“ leuchtet die Regel in der Liste kurz (R3).
-        test "Nach dem Anlegen steht die Regel an ihrer Stelle und leuchtet, das Panel zeigt sie, das Sheet schließt" {
+        test "Nach dem Anlegen steht die Regel in der Liste und leuchtet, das Panel zeigt sie, das Sheet schließt" {
             let created = { rule 9 true with Name = "Neu" }
             let saving = steps [ NewRuleRequested; PatternEntered "x"; CategoryChosen (Some r1.CategoryId); CreateRequested InPanel ] shown
-            let inPanel, cmd, ext = update (RuleCreated (InPanel, FromRulesPage, requestOf saving, Ok created)) saving
-            Expect.equal (ids inPanel) [ created.Id; r1.Id; r2.Id; r3.Id ] "nach Name"
+            let inPanel, cmd, ext = update (RuleCreated (InPanel, FromRulesPage, requestOf saving, [], Ok created)) saving
+            Expect.equal (ids inPanel) [ r1.Id; r2.Id; r3.Id; created.Id ] "in der Liste"
             Expect.equal (panelOf inPanel).Editor (Editing created) "Panel zeigt sie"
             Expect.equal ext NoOp "kein Toast"
             Expect.equal inPanel.Flashed (Some created.Id) "leuchtet"
             Tests.CmdTiming.expectAfter flashDurationMs (FlashEnded created.Id) cmd
             Expect.isNone (step (FlashEnded created.Id) inPanel).Flashed "danach nicht mehr"
-            Expect.isNone (step (RuleCreated (InSheet, FromRulesPage, requestOf saving, Ok created)) saving).Panel "Sheet zu"
+            Expect.isNone (step (RuleCreated (InSheet, FromRulesPage, requestOf saving, [], Ok created)) saving).Panel "Sheet zu"
         }
         test "Ein überholtes Ende des Leuchtens lässt eine andere leuchtende Regel stehen" {
             Expect.equal (step (FlashEnded r1.Id) { shown with Flashed = Some r2.Id }).Flashed (Some r2.Id) "bleibt"
@@ -215,34 +205,25 @@ let panelTests =
             let created = { rule 9 true with Name = "Neu" }
             let saving = steps [ NewRuleRequested; PatternEntered "x"; CategoryChosen (Some r1.CategoryId); CreateRequested InPanel ] shown
             let reloaded = { saving with Rules = Success [ r1; created; r2; r3 ] }
-            let after = step (RuleCreated (InPanel, FromRulesPage, requestOf saving, Ok created)) reloaded
-            Expect.equal (ids after) [ created.Id; r1.Id; r2.Id; r3.Id ] "einmal"
+            let after = step (RuleCreated (InPanel, FromRulesPage, requestOf saving, [], Ok created)) reloaded
+            Expect.equal (ids after) [ r1.Id; r2.Id; r3.Id; created.Id ] "einmal"
         }
         test "Ein ungültiges Regex steht als Feldfehler am Muster, eine Eingabe nimmt ihn weg" {
             let saving = steps [ RuleChosen r1.Id; ChangeRequested InPanel ] shown
-            let failed, _, ext = update (RuleChanged (InPanel, r1.Id, requestOf saving, Error (RulesError.InvalidPattern ("(", "Klammer fehlt")))) saving
+            let failed, _, ext = update (RuleChanged (InPanel, r1.Id, requestOf saving, [], Error (RulesError.InvalidPattern ("(", "Klammer fehlt")))) saving
             Expect.equal (panelOf failed).Save (SaveFailed (PatternRejected "Klammer fehlt")) "am Muster"
             Expect.equal ext NoOp "kein Toast"
             Expect.equal (panelOf (step (PatternEntered "(a)") failed)).Save NotSaving "weg"
         }
-        test "Ein offener Konflikt und ein Fehler der Kategorienliste stehen als Satz im Formular" {
+        test "Ein Fehler der Kategorienliste steht als Satz im Formular" {
             let saving = steps [ RuleChosen r1.Id; ChangeRequested InPanel ] shown
-            // categorization-a008q: beantworten lässt sich der Konflikt erst mit categorization-k57rh, bis dahin steht er als Satz da.
-            let collision : RuleCollision =
-                { RuleId = r2.Id; RuleName = "Markt"; CategoryId = r2.CategoryId; CategoryName = "Lebensmittel"
-                  SharedEntries = 4; LatestPayee = Some "Baumarkt Nord"; LatestDate = time }
-            let conflict = step (RuleChanged (InPanel, r1.Id, requestOf saving, Error (RulesError.PrecedenceUndecided [ collision ]))) saving
-            Expect.equal
-                (panelOf conflict).Save
-                (SaveFailed (SaveRejected "Noch offen, welche Regel gewinnt: „Markt“ (Lebensmittel) passt auch auf 4 Buchungen."))
-                "Konflikt als Satz im Formular"
-            let other = step (RuleChanged (InPanel, r1.Id, requestOf saving, Error (RulesError.CategoryLookupFailed "YNAB weg"))) saving
+            let other = step (RuleChanged (InPanel, r1.Id, requestOf saving, [], Error (RulesError.CategoryLookupFailed "YNAB weg"))) saving
             Expect.equal (panelOf other).Save (SaveFailed (SaveRejected "Kategorie konnte nicht nachgeschlagen werden: YNAB weg")) "im Formular"
         }
         test "Nach dem Ändern steht die geänderte Regel an ihrer Stelle und leuchtet" {
             let changed = { r2 with Pattern = "neu" }
             let saving = steps [ RuleChosen r2.Id; ChangeRequested InPanel ] shown
-            let after, _, ext = update (RuleChanged (InPanel, r2.Id, requestOf saving, Ok changed)) saving
+            let after, _, ext = update (RuleChanged (InPanel, r2.Id, requestOf saving, [], Ok changed)) saving
             Expect.equal after.Flashed (Some r2.Id) "leuchtet"
             Expect.equal ext NoOp "kein Toast"
             match after.Rules with
@@ -321,14 +302,14 @@ let deleteTests =
             Expect.isNone after.Panel "zu"
         }
         // categorization-t6j00 (R3): statt des Toasts „Regel gelöscht“ steht an ihrer Stelle die Zeile „gelöscht“.
-        test "Löschen setzt die Zeile an die Stelle der Regel, erst „wird gelöscht“, nach der Antwort „gelöscht“" {
+        test "Löschen setzt die Zeile „gelöscht“, erst „wird gelöscht“, nach der Antwort „gelöscht“" {
             let deleted = steps [ RuleChosen r2.Id; DeleteRequested ] shown
             Expect.equal deleted.Removed (Some { Rule = r2; Phase = Removing }) "läuft"
             let done', _, ext = update (RuleDeleted (r2, Ok ())) deleted
             Expect.equal done'.Removed (Some { Rule = r2; Phase = Removed }) "gelöscht"
             Expect.equal ext NoOp "kein Toast"
         }
-        test "Scheitert das Löschen, steht sie wieder an ihrer Stelle, darunter „Nicht gelöscht“, ohne Zeile" {
+        test "Scheitert das Löschen, steht sie wieder in der Liste, darunter „Nicht gelöscht“, ohne Zeile" {
             let deleted = steps [ RuleChosen r2.Id; DeleteRequested ] shown
             let back, _, ext = update (RuleDeleted (r2, Error (RulesError.DatabaseError ("delete", "weg")))) deleted
             Expect.equal (ids back) [ r1.Id; r2.Id; r3.Id ] "zurück"
@@ -336,8 +317,7 @@ let deleteTests =
             Expect.equal back.Fault (Some { RuleId = r2.Id; Text = "Nicht gelöscht: weg" }) "an der Regel"
             Expect.equal ext NoOp "kein Toast"
         }
-        // GIVEN eine gelöschte Regel an Stelle 3 WHEN Roman „Rückgängig“ wählt THEN steht sie wieder an Stelle 3,
-        // aus der Antwort des Servers, und leuchtet kurz; scheitert der Aufruf, wird die Zeile rot mit Grund und „Erneut“.
+        // GIVEN eine gelöschte Regel WHEN Roman „Rückgängig“ wählt THEN steht sie wieder da, aus der Antwort des Servers, und leuchtet kurz; scheitert der Aufruf, wird die Zeile rot mit Grund und „Erneut“.
         test "Rückgängig bringt die Regel zurück und sie leuchtet, ein Fehler macht die Zeile rot" {
             let deleted = steps [ RuleChosen r3.Id; DeleteRequested; RuleDeleted (r3, Ok ()) ] shown
             let restoring, cmd, _ = update RestoreRequested deleted
@@ -345,7 +325,7 @@ let deleteTests =
             Expect.equal (ids restoring) [ r1.Id; r2.Id ] "kein Zwischenstand"
             Expect.equal (restoring.Removed |> Option.map (fun r -> r.Phase)) (Some Restoring) "wird wiederhergestellt"
             let restored = step (RuleRestored (r3, Ok [ r1; r2; r3 ])) restoring
-            Expect.equal (ids restored) [ r1.Id; r2.Id; r3.Id ] "an Stelle 3"
+            Expect.equal (ids restored) [ r1.Id; r2.Id; r3.Id ] "wieder da"
             Expect.isNone restored.Removed "Zeile weg"
             Expect.equal restored.Flashed (Some r3.Id) "leuchtet"
             let failed, _, ext = update (RuleRestored (r3, Error (RulesError.DatabaseError ("restore_rule", "weg")))) restoring
@@ -378,7 +358,7 @@ let deleteTests =
                 let after = step action withFault
                 Expect.isNone after.Removed $"Zeile weg nach %A{action}"
                 Expect.isNone after.Fault $"Fehler weg nach %A{action}"
-            for other in [ PanelClosed; LoadRules; RulesLoaded (withFault.LoadVersion, Ok [ r1; r2 ]); FlashEnded r1.Id ] do
+            for other in [ PanelClosed; LoadRules; RulesLoaded (withFault.LoadVersion, Ok ([ r1; r2 ], [])); FlashEnded r1.Id ] do
                 Expect.isFalse (isNextAction other) $"%A{other} ist keine Aktion"
                 Expect.isSome (step other withFault).Removed $"Zeile bleibt nach %A{other}"
             let second = steps [ RuleChosen r1.Id; DeleteRequested ] withFault
@@ -391,69 +371,81 @@ let deleteTests =
             let _, _, ext = update (RuleRestored (r3, Error (RulesError.DatabaseError ("restore_rule", "weg")))) restoring
             Expect.equal ext (ShowFeedback (FeedbackError, "Regel nicht wiederhergestellt", Some "weg")) "Meldungsplatz"
         }
-        test "Die Zeile „gelöscht“ steht an der Stelle der Regel" {
-            let removedRow (rule: Rule) = { Rule = rule; Phase = Removed }
-            Expect.equal (listRows [ r1; r3 ] (Some (removedRow r2))) [ RuleRow r1; RemovedRow (removedRow r2); RuleRow r3 ] "Mitte"
-            Expect.equal (listRows [ r2; r3 ] (Some (removedRow r1))) [ RemovedRow (removedRow r1); RuleRow r2; RuleRow r3 ] "oben"
-            Expect.equal (listRows [ r1 ] (Some (removedRow r3))) [ RuleRow r1; RemovedRow (removedRow r3) ] "unten"
-            Expect.equal (listRows [] (Some (removedRow r2))) [ RemovedRow (removedRow r2) ] "leere Liste: nur die Zeile"
-            Expect.equal (listRows [ r1; r3 ] None) [ RuleRow r1; RuleRow r3 ] "ohne Zeile"
-        }
     ]
 
 [<Tests>]
 let keyTests =
     testList "Regeln: Tasten am PC" [
-        let key k model = ruleKeyAction model Elsewhere false false k
+        let elsewhere, inField, inSearch =
+            Client.DesignSystem.ListKeys.Elsewhere, Client.DesignSystem.ListKeys.InTextField, Client.DesignSystem.ListKeys.InSearch
+        let allOpen = opened [ r1; r2; r3 ] shown
+        let key k model = ruleKeyAction model elsewhere false false false k
         test "↓ ohne Auswahl öffnet die erste, ↑ die letzte Regel" {
-            Expect.equal (key "ArrowDown" shown) (Some (ShowRule r1.Id)) "erste"
-            Expect.equal (key "ArrowUp" shown) (Some (ShowRule r3.Id)) "letzte"
-            Expect.equal (key "ArrowDown" (step NewRuleRequested shown)) (Some (ShowRule r1.Id)) "neue Regel zählt nicht als Auswahl"
+            Expect.equal (key "ArrowDown" allOpen) (Some (ShowRule r1.Id)) "erste"
+            Expect.equal (key "ArrowUp" allOpen) (Some (ShowRule r3.Id)) "letzte"
+            Expect.equal (key "ArrowDown" (step NewRuleRequested allOpen)) (Some (ShowRule r1.Id)) "neue Regel zählt nicht als Auswahl"
         }
         test "Danach ↑↓ die nächste bzw. vorige, am Rand nichts" {
-            let onSecond = step (RuleChosen r2.Id) shown
+            let onSecond = step (RuleChosen r2.Id) allOpen
             Expect.equal (key "ArrowDown" onSecond) (Some (ShowRule r3.Id)) "nächste"
             Expect.equal (key "ArrowUp" onSecond) (Some (ShowRule r1.Id)) "vorige"
-            Expect.equal (key "ArrowDown" (step (RuleChosen r3.Id) shown)) None "Rand unten"
-            Expect.equal (key "ArrowUp" (step (RuleChosen r1.Id) shown)) None "Rand oben"
+            Expect.equal (key "ArrowDown" (step (RuleChosen r3.Id) allOpen)) None "Rand unten"
+            Expect.equal (key "ArrowUp" (step (RuleChosen r1.Id) allOpen)) None "Rand oben"
         }
-        test "In einem Textfeld, mit Zusatztaste oder schon behandelt gehören die Pfeile nicht der Liste" {
-            Expect.equal (ruleKeyAction shown InTextField false false "ArrowDown") None "Textfeld"
-            Expect.equal (ruleKeyAction shown Elsewhere true false "ArrowDown") None "Zusatztaste"
-            Expect.equal (ruleKeyAction shown Elsewhere false true "ArrowDown") None "behandelt"
+        // categorization-k57rh: gewählt werden nur sichtbare Zeilen.
+        test "Die Pfeile gehen nur durch offene Kategorien, sind alle zu, tun sie nichts" {
+            let outer = opened [ r1; r3 ] shown
+            Expect.equal (key "ArrowDown" (step (RuleChosen r1.Id) outer)) (Some (ShowRule r3.Id)) "die zugeklappte fällt aus"
+            Expect.equal (key "ArrowUp" (step (RuleChosen r2.Id) outer)) (Some (ShowRule r3.Id)) "die gewählte ist zugeklappt: wie ohne Auswahl"
+            for k in [ "ArrowDown"; "ArrowUp" ] do
+                Expect.isNone (key k shown) $"alle zu, {k}"
+                Expect.isNone (key k (step (RuleChosen r2.Id) shown)) $"alle zu, Regel offen, {k}"
+            Expect.equal (key "Escape" (step (RuleChosen r2.Id) shown)) (Some CloseRulePanel) "Esc schließt trotzdem"
+        }
+        test "In einem Textfeld, mit Zusatztaste oder schon behandelt gehören die Pfeile nicht der Liste, im Suchfeld schon" {
+            Expect.isNone (ruleKeyAction allOpen inField false false false "ArrowDown") "Textfeld"
+            Expect.isNone (ruleKeyAction allOpen elsewhere true false false "ArrowDown") "Cmd"
+            Expect.isNone (ruleKeyAction allOpen elsewhere false true false "ArrowDown") "Umschalt"
+            Expect.isNone (ruleKeyAction allOpen elsewhere false false true "ArrowDown") "behandelt"
+            Expect.equal (ruleKeyAction allOpen inSearch false false false "ArrowDown") (Some (ShowRule r1.Id)) "Suchfeld (§7.8 Punkt 1)"
+        }
+        test "Ein Zeichen ohne Feldfokus geht in die Suche, auch groß, in einem Feld und bei offener Auswahl nicht" {
+            Expect.equal (key "m" shown) (Some TypeInSearch) "klein"
+            Expect.equal (ruleKeyAction shown elsewhere false true false "M") (Some TypeInSearch) "groß"
+            Expect.isNone (ruleKeyAction shown inField false false false "m") "im Feld"
+            Expect.isNone (key " " shown) "Leertaste bleibt beim Knopf"
+            Expect.isNone (key "m" (steps [ RuleChosen r1.Id; CategoryPickerOpened ] shown)) "Auswahl offen"
         }
         test "Esc schließt zuerst die Auswahl der Kategorie, dann das Panel, ohne Panel nichts" {
-            let opened = step (RuleChosen r1.Id) shown
-            Expect.equal (key "Escape" (step CategoryPickerOpened opened)) (Some CloseRulePicker) "Picker"
-            Expect.equal (ruleKeyAction opened InTextField false false "Escape") (Some CloseRulePanel) "Panel, auch aus dem Feld"
-            Expect.equal (key "Escape" shown) None "nichts offen"
-            Expect.equal (key "ArrowDown" (step CategoryPickerOpened opened)) None "Pfeile gehören dem Picker"
+            let editing = step (RuleChosen r1.Id) allOpen
+            Expect.equal (key "Escape" (step CategoryPickerOpened editing)) (Some CloseRulePicker) "Picker"
+            Expect.equal (ruleKeyAction editing inField false false false "Escape") (Some CloseRulePanel) "Panel, auch aus dem Feld"
+            Expect.isNone (key "Escape" allOpen) "nichts offen"
+            Expect.isNone (key "ArrowDown" (step CategoryPickerOpened editing)) "Pfeile gehören dem Picker"
         }
-        // design-system-gcpws (F10): die Tasten folgen der gemeinsamen Regel (`ListKeysTests.oracle`): ohne Mehrfachauswahl,
-        // Tabs und Suche; Umschalt zählt wie bisher als Zusatztaste.
+        // design-system-gcpws (F10): die Tasten folgen der gemeinsamen Regel (`ListKeysTests.oracle`): ohne Mehrfachauswahl und
+        // Tabs, mit Suche.
         test "Jede Taste folgt der gemeinsamen Regel" {
-            let onSecond = step (RuleChosen r2.Id) shown
-            for model, current in [ shown, None; onSecond, Some 1 ] do
-                for focus in [ InTextField; Elsewhere ] do
-                    for modifier in [ false; true ] do
-                        for handled in [ false; true ] do
-                            for k in ListKeysTests.keys do
-                                let expected =
-                                    match
-                                        ListKeysTests.oracle
-                                            { MultiSelect = false; Tabs = false; Search = false; TypeToSearch = false }
-                                            { Key = k
-                                              Focus = (if focus = InTextField then Client.DesignSystem.ListKeys.InTextField else Client.DesignSystem.ListKeys.Elsewhere)
-                                              Command = modifier; Shift = false; Handled = handled; LayerOpen = false
-                                              RowSelected = current.IsSome; PanelOpen = model.Panel.IsSome; SelectionActive = false }
-                                    with
-                                    | Client.DesignSystem.ListKeys.ClosePanel -> Some CloseRulePanel
-                                    | Client.DesignSystem.ListKeys.FirstRow -> Some (ShowRule r1.Id)
-                                    | Client.DesignSystem.ListKeys.LastRow -> Some (ShowRule r3.Id)
-                                    | Client.DesignSystem.ListKeys.StepRow Client.DesignSystem.ListKeys.Forward -> Some (ShowRule r3.Id)
-                                    | Client.DesignSystem.ListKeys.StepRow Client.DesignSystem.ListKeys.Backward -> Some (ShowRule r1.Id)
-                                    | _ -> None
-                                Expect.equal (ruleKeyAction model focus modifier handled k) expected $"{k} {focus} {modifier} {handled}"
+            let onSecond = step (RuleChosen r2.Id) allOpen
+            for model, current in [ allOpen, None; onSecond, Some 1 ] do
+                for focus in [ inField; inSearch; elsewhere ] do
+                    for command, shift, handled in [ for c in [ false; true ] do for s in [ false; true ] do for h in [ false; true ] -> c, s, h ] do
+                        for k in ListKeysTests.keys do
+                            let expected =
+                                match
+                                    ListKeysTests.oracle
+                                        { MultiSelect = false; Tabs = false; Search = true; TypeToSearch = true }
+                                        { Key = k; Focus = focus; Command = command; Shift = shift; Handled = handled; LayerOpen = false
+                                          RowSelected = current.IsSome; PanelOpen = model.Panel.IsSome; SelectionActive = false }
+                                with
+                                | Client.DesignSystem.ListKeys.ClosePanel -> Some CloseRulePanel
+                                | Client.DesignSystem.ListKeys.FirstRow -> Some (ShowRule r1.Id)
+                                | Client.DesignSystem.ListKeys.LastRow -> Some (ShowRule r3.Id)
+                                | Client.DesignSystem.ListKeys.StepRow Client.DesignSystem.ListKeys.Forward -> Some (ShowRule r3.Id)
+                                | Client.DesignSystem.ListKeys.StepRow Client.DesignSystem.ListKeys.Backward -> Some (ShowRule r1.Id)
+                                | Client.DesignSystem.ListKeys.TypeIntoSearch -> Some TypeInSearch
+                                | _ -> None
+                            Expect.equal (ruleKeyAction model focus command shift handled k) expected $"{k} {focus} {command} {shift} {handled}"
         }
     ]
 
@@ -563,8 +555,8 @@ let private checkAnswer (walk: SaveWalk) (flight: Flight) (ok: bool) (before: Mo
 
 let private answerMsg (flight: Flight) (ok: bool) : Msg =
     let result = if ok then Ok flight.Saved else Error (RulesError.CategoryLookupFailed "weg")
-    if flight.IsCreate then RuleCreated (flight.Shell, FromRulesPage, flight.Request, result)
-    else RuleChanged (flight.Shell, flight.Saved.Id, flight.Request, result)
+    if flight.IsCreate then RuleCreated (flight.Shell, FromRulesPage, flight.Request, [], result)
+    else RuleChanged (flight.Shell, flight.Saved.Id, flight.Request, [], result)
 
 [<Tests>]
 let saveOrderTests =
@@ -673,8 +665,32 @@ let rootTests =
             Expect.equal onRules.CurrentPage LedgerRules "Seite Regeln"
             Expect.equal back.Ledger ledger "Kassenbuch unverändert"
             Expect.isEmpty (dispatched toBookings |> List.filter (function State.LedgerMsg _ -> true | _ -> false)) "kein Neuladen"
-            Expect.contains (dispatched toRules) (State.RulesMsg LoadRules) "Regeln laden"
+            Expect.contains (dispatched toRules) (State.RulesMsg RulesEntered) "Regeln laden"
             Expect.contains (dispatched toBookings) (State.RulesMsg RulesLeft) "Formular zu"
+        }
+        // categorization-k57rh: „Alle in <Kategorie> im Kassenbuch“. Der Wechsel von „Regeln“ zu „Buchungen“ lädt eine geladene Liste
+        // sonst nicht neu, sie stünde unter dem neuen Filter mit den alten Buchungen da.
+        test "Alle in einer Kategorie zeigt das Kassenbuch mit genau dieser Kategorie, die Liste lädt neu" {
+            let (YnabCategoryId category) = r1.CategoryId
+            let start = rootModel LedgerRules
+            let loaded =
+                { start with
+                    Ledger =
+                        { start.Ledger with
+                            Accounts = Success { Accounts = []; DefaultAccountId = None }
+                            Entries = Success []
+                            SelectedFilter = Some (Components.Ledger.Types.OneAccount (Guid.NewGuid()))
+                            Filters = { start.Ledger.Filters with Search = Some "rewe" } } }
+            for name, model, reloads in [ "geladen", loaded, true; "nicht geladen", start, false ] do
+                let after, cmd = State.update (State.RulesMsg (CategoryEntriesRequested r1.CategoryId)) model
+                let sent = dispatched cmd
+                let filtered, _ = sent |> List.fold (fun (m, _) msg -> match msg with State.LedgerMsg (Components.Ledger.Types.PresetFilters _) -> State.update msg m | _ -> m, Elmish.Cmd.none) (after, Elmish.Cmd.none)
+                Expect.equal filtered.Ledger.Filters { Components.Ledger.Types.noFilters with CategoryIds = Set.singleton category } $"nur die Kategorie, {name}"
+                Expect.equal filtered.Ledger.SelectedFilter (Some Components.Ledger.Types.AllAccounts) $"alle Konten, {name}"
+                Expect.contains sent (State.NavigateTo Page.Ledger) $"zum Kassenbuch, {name}"
+                // Ungeladen lädt schon der Seitenwechsel.
+                Expect.equal (sent |> List.contains (State.LedgerMsg Components.Ledger.Types.LoadAccounts)) reloads $"lädt, {name}"
+                Expect.equal (sent |> List.contains (State.LedgerMsg Components.Ledger.Types.BookingsScrollDropped)) reloads $"oben, {name}"
         }
         test "Ohne geladene Liste lädt der Wechsel zu Buchungen das Kassenbuch" {
             let _, cmd = State.update (State.UrlChanged [ "ledger" ]) (rootModel LedgerRules)
@@ -717,7 +733,7 @@ let rootTests =
             let model = { rootModel Page.Ledger with Rules = fromEntryForm }
             let saving, _ = State.update (State.RulesMsg (CreateRequested InSheet)) model
             let created = { rule 9 true with Name = "Rewe" }
-            let _, cmd = State.update (State.RulesMsg (RuleCreated (InSheet, FromEntry entryOfForm, requestOf saving.Rules, Ok created))) saving
+            let _, cmd = State.update (State.RulesMsg (RuleCreated (InSheet, FromEntry entryOfForm, requestOf saving.Rules, [], Ok created))) saving
             match dispatched cmd with
             | [ State.ShowFeedback message ] ->
                 Expect.equal (message.Tone, message.Action, message.Detail, message.Act) (FeedbackOk, "Regel angelegt", Some "Rewe", None) "Meldung"
@@ -749,16 +765,15 @@ let entryFormTests =
             Expect.equal (panelOf typed).Draft.Name "Rewe Markt" "Eingabe bleibt"
         }
         // GIVEN das vorbelegte Formular WHEN Roman „Regel anlegen“ drückt und der Server die Regel anlegt THEN meldet
-        // der Toast „Regel angelegt“, die Regel steht am Ende, und das Formular schließt (zurück zur Buchung, auch am
-        // PC). Bug categorization-m47g8: sie stand vorn.
+        // der Toast „Regel angelegt“, und das Formular schließt (zurück zur Buchung, auch am PC).
         // categorization-t6j00: die Regel ist dort nicht zu sehen, also meldet es der Meldungsplatz der Seite mit dem
         // Namen der Regel; sie leuchtet nicht.
-        test "Nach dem Anlegen steht die Regel am Ende, das Formular schließt in jeder Hülle, die Seite meldet es" {
+        test "Nach dem Anlegen steht die Regel in der Liste, das Formular schließt in jeder Hülle, die Seite meldet es" {
             let created = { rule 9 true with Name = "Rewe" }
             for shell in [ InPanel; InSheet ] do
                 let saving = step (CreateRequested shell) fromEntry
-                let after, _, ext = update (RuleCreated (shell, FromEntry entryId, requestOf saving, Ok created)) saving
-                Expect.equal (ids after) [ r1.Id; r2.Id; r3.Id; created.Id ] $"am Ende ({shell})"
+                let after, _, ext = update (RuleCreated (shell, FromEntry entryId, requestOf saving, [], Ok created)) saving
+                Expect.equal (ids after) [ r1.Id; r2.Id; r3.Id; created.Id ] $"in der Liste ({shell})"
                 Expect.isNone after.Panel $"zurück zur Buchung ({shell})"
                 Expect.equal ext (ShowFeedback (FeedbackOk, "Regel angelegt", Some "Rewe")) "Meldungsplatz"
                 Expect.isNone after.Flashed "leuchtet nicht"
@@ -842,7 +857,7 @@ let entryFormTests =
             Expect.equal (entryFormFor afterLedgerMsg.Rules) (Some card.Id) "bleibt offen über der Karte"
             let saving, _ = State.update (State.RulesMsg (CreateRequested InSheet)) withForm
             let created = { rule 9 true with Name = "Payee 2" }
-            let afterCreate, _ = State.update (State.RulesMsg (RuleCreated (InSheet, FromEntry card.Id, requestOf saving.Rules, Ok created))) saving
+            let afterCreate, _ = State.update (State.RulesMsg (RuleCreated (InSheet, FromEntry card.Id, requestOf saving.Rules, [], Ok created))) saving
             Expect.isNone afterCreate.Rules.Panel "nach dem Anlegen zu"
             sameCard afterCreate "angelegt"
             let afterClose, _ = State.update (State.RulesMsg PanelClosed) withForm

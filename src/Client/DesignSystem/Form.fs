@@ -3,6 +3,7 @@ module Client.DesignSystem.Form
 open Feliz
 open Client.DesignSystem.Button
 open Client.DesignSystem.Icons
+open Client.DesignSystem.Tokens
 
 /// Checks if a required field is filled
 let isRequiredValid (value: string) =
@@ -51,6 +52,7 @@ let missingFieldsHint (missingFields: string list) =
 /// Der gemeinsame Kern der Absenden-Knöpfe: gesperrt, solange Pflichtfelder fehlen oder der Aufruf läuft, darunter
 /// der gelbe Hinweis, was fehlt. `block`: der Knopf über die volle Breite, auch ab `md` (Raster statt Stapel).
 let private submitWith
+    (testId: string option)
     (block: bool)
     (variant: ButtonVariant)
     (icon: ReactElement option)
@@ -74,6 +76,7 @@ let private submitWith
                     IsDisabled = state.IsDisabled
                     Icon = icon
                     FullWidth = block
+                    TestId = testId
             }
             if state.ShowsMissing then missingFieldsHint missingFields
         ]
@@ -83,7 +86,7 @@ let private submitWith
 /// Shows yellow warning when required fields are missing. Läuft der eigene Aufruf (`isBusy`), dreht der Spinner nach
 /// §5 `IsBusy`, der Fokus bleibt.
 let submitButton (text: string) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
-    submitWith false Button.Primary (Some (Icons.check SM Icons.Primary)) text onClick (BusyCall (isBusy, false)) requiredFields
+    submitWith None false Button.Primary (Some (Icons.check SM Icons.Primary)) text onClick (BusyCall (isBusy, false)) requiredFields
 
 /// Wie `submitButton` für den eigenen Aufruf nach §5 `IsBusy`: läuft er (`isBusy`), dreht der Spinner mit `aria-busy`
 /// und `aria-disabled`, ohne `disabled`, der Fokus bleibt, ein Tipp tut nichts. `isLocked` ist eine fremde Sperre und
@@ -95,21 +98,29 @@ let submitButtonBusy
     (isLocked: bool)
     (requiredFields: (string * string) list)
     =
-    submitWith false Button.Primary (Some (Icons.check SM Icons.Primary)) text onClick (BusyCall (isBusy, isLocked)) requiredFields
+    submitWith None false Button.Primary (Some (Icons.check SM Icons.Primary)) text onClick (BusyCall (isBusy, isLocked)) requiredFields
 
 /// Wie `submitButton`, aber über die volle Breite und ohne Symbol: die rechte Hälfte eines Paars „Abbrechen“ und
 /// Speichern im Fuß von Panel und Sheet (Prototyp Version 17 `.btnrow`, Regel-Formular, categorization-n3sxw). Das
-/// Raster streckt den Knopf auch ab `md`, wo `FullWidth` zu `w-auto` wird.
-let submitButtonBlock (text: string) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
-    submitWith true Button.Primary None text onClick (BusyCall (isBusy, false)) requiredFields
+/// Raster streckt den Knopf auch ab `md`, wo `FullWidth` zu `w-auto` wird. `isLocked` ist eine fremde Sperre: das Formular
+/// stellt noch eine Frage, die zuerst eine Antwort braucht (`conflictQuestion`, categorization-k57rh).
+let submitButtonBlock
+    (testId: string)
+    (text: string)
+    (onClick: unit -> unit)
+    (isBusy: bool)
+    (isLocked: bool)
+    (requiredFields: (string * string) list)
+    =
+    submitWith (Some testId) true Button.Primary None text onClick (BusyCall (isBusy, isLocked)) requiredFields
 
 /// Submit button with custom icon
 let submitButtonWithIcon (text: string) (icon: ReactElement) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
-    submitWith false Button.Primary (Some icon) text onClick (BusyCall (isBusy, false)) requiredFields
+    submitWith None false Button.Primary (Some icon) text onClick (BusyCall (isBusy, false)) requiredFields
 
 /// Secondary submit button with validation message
 let submitButtonSecondary (text: string) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
-    submitWith false Button.Secondary None text onClick (BusyCall (isBusy, false)) requiredFields
+    submitWith None false Button.Secondary None text onClick (BusyCall (isBusy, false)) requiredFields
 
 // ============================================
 // Zwei Knöpfe am Ende eines Formulars
@@ -145,5 +156,106 @@ let buttonPair (secondary: PairSecondary) (primaryText: string) (busy: bool) (di
                     IsDisabled = disabled
                     OnClick = onPrimary
             }
+        ]
+    ]
+
+// ============================================
+// Eine Frage im Formular, die zuerst eine Antwort braucht (categorization-k57rh)
+// ============================================
+
+/// Eine der beiden Antworten in `conflictQuestion`.
+type ConflictOption = {
+    Title: string
+    Detail: string
+    IsChosen: bool
+    OnChoose: unit -> unit
+}
+
+type ConflictQuestionProps = {
+    AriaLabel: string
+    Title: string
+    Text: string
+    /// Der Name der Auswahl für Vorleser.
+    Question: string
+    Options: ConflictOption list
+    /// Was die Antwort bewirkt, ein Satz unter den Antworten.
+    Note: string
+    /// Das Formular speichert gerade: die Antworten sind gesperrt.
+    Locked: bool
+}
+
+/// Eine Antwort in `conflictQuestion`: Kreis links, zwei Zeilen Text, mindestens 52 px. Gewählt mit Rand und Fläche im Akzent.
+let conflictOption (locked: bool) (option: ConflictOption) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.role "radio"
+        prop.ariaChecked option.IsChosen
+        prop.custom ("data-testid", "rule-conflict-option")
+        if locked then prop.ariaDisabled true
+        prop.className (
+            "flex w-full items-center gap-3 min-h-[52px] px-3 rounded-lg border text-left cursor-pointer touch-manipulation hover:bg-surface-hover "
+            + (if option.IsChosen then "border-accent bg-accent/10" else "border-border-strong")
+        )
+        prop.onClick (fun _ -> if not locked then option.OnChoose ())
+        prop.children [
+            Html.span [
+                prop.ariaHidden true
+                prop.className (
+                    "inline-flex size-4 shrink-0 items-center justify-center rounded-full border-2 "
+                    + (if option.IsChosen then "border-accent" else "border-border-strong")
+                )
+                prop.children [ if option.IsChosen then Html.span [ prop.className "block size-2 rounded-full bg-accent" ] ]
+            ]
+            Html.span [
+                prop.className "flex min-w-0 flex-1 flex-col py-1.5"
+                prop.children [
+                    Html.span [ prop.className $"truncate {FontSizes.sm} font-medium {Colors.textPrimary}"; prop.title option.Title; prop.text option.Title ]
+                    Html.span [ prop.className $"truncate {FontSizes.xs} {Colors.textSecondary}"; prop.title option.Detail; prop.text option.Detail ]
+                ]
+            ]
+        ]
+    ]
+
+/// Eine Pfeiltaste in der Auswahl wählt die nächste Antwort wie bei Radio-Knöpfen üblich. Sonst ginge die Taste an die
+/// Liste der Seite und öffnete eine andere Zeile, samt Verlust des Entwurfs.
+let private moveChoice (e: Browser.Types.KeyboardEvent) =
+    let step =
+        match e.key with
+        | "ArrowDown" | "ArrowRight" -> 1
+        | "ArrowUp" | "ArrowLeft" -> -1
+        | _ -> 0
+    if step <> 0 then
+        e.preventDefault ()
+        let options = (e.currentTarget :?> Browser.Types.HTMLElement).querySelectorAll "[role='radio']"
+        let focused = [ 0 .. options.length - 1 ] |> List.tryFind (fun i -> obj.ReferenceEquals (options.[i], Browser.Dom.document.activeElement))
+        match focused with
+        | Some i ->
+            let next = options.[(i + step + options.length) % options.length] :?> Browser.Types.HTMLElement
+            next.focus ()
+            next.click ()
+        | None -> ()
+
+/// Eine gelbe Karte am Ende eines Formulars mit einer Frage, die das Speichern aufhält: Titel, Sachverhalt, zwei Antworten
+/// als Radio-Gruppe, keine vorgewählt. Der Absenden-Knopf bleibt gesperrt, bis sie beantwortet ist
+/// (`submitButtonBlock`).
+let conflictQuestion (props: ConflictQuestionProps) : ReactElement =
+    Html.section [
+        prop.custom ("data-testid", "rule-conflict")
+        prop.custom ("data-open", props.Options |> List.forall (fun option -> not option.IsChosen))
+        prop.ariaLabel props.AriaLabel
+        prop.className "flex flex-col gap-2.5 rounded-xl border border-attention/40 bg-attention/10 p-3"
+        prop.children [
+            Html.div [
+                Html.p [ prop.className $"{FontSizes.sm} font-semibold {Colors.attention}"; prop.text props.Title ]
+                Html.p [ prop.className $"mt-0.5 {FontSizes.xs} {Colors.textSecondary}"; prop.text props.Text ]
+            ]
+            Html.div [
+                prop.role "radiogroup"
+                prop.ariaLabel props.Question
+                prop.className "flex flex-col gap-2"
+                prop.onKeyDown moveChoice
+                prop.children [ for option in props.Options -> conflictOption props.Locked option ]
+            ]
+            Html.p [ prop.className $"{FontSizes.xs} {Colors.textSecondary}"; prop.text props.Note ]
         ]
     ]

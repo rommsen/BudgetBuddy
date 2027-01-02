@@ -128,6 +128,12 @@ let appReadinessTests =
                     Rules = { (baseModel LedgerRules).Rules with Rules = Loading } }
             Expect.isFalse (State.isPageReady model) "Rules lädt noch"
 
+        // categorization-k57rh: ohne Kategorien steht der Platzhalter, ohne Treffer fehlen die Zahlen.
+        testCase "Die Seite Regeln ist NICHT bereit, solange Treffer oder Kategorien noch laden" <| fun () ->
+            let rules = { (baseModel LedgerRules).Rules with Rules = Success [] }
+            for name, loading in [ "Treffer", { rules with Hits = Loading }; "Kategorien", { rules with Categories = Loading } ] do
+                Expect.isFalse (State.isPageReady { baseModel LedgerRules with Rules = loading }) $"{name} laden noch"
+
         testCase "Die Seite Regeln ist bereit, sobald Rules geladen sind" <| fun () ->
             let model =
                 { baseModel LedgerRules with

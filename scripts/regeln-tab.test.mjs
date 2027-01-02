@@ -1,10 +1,12 @@
 // scripts/regeln-tab.test.mjs
 //
 // categorization-n3sxw, categorization-eap1c: die Unterseite „Regeln“ des Kassenbuchs. Hier steht nur, was der Browser
-// misst: der Fokus beim Tipp auf einen Umschalter, der Scrollstand der Buchungen nach „Regeln“ und zurück und zwei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
-// echten DOM auftreten: Leertaste auf der Zeile, Mausdruck auf den Auslöser
-// des Kategorie-Popovers. Liste, Formular, Muster-Test, Löschen mit Rückgängig und Tasten im Modell prüfen die
-// .NET-Tests (`src/Tests/RulesListTests.fs`), Trefferflächen, Picker im Sheet und die Zeile „gelöscht“ am Platz der
+// misst: der Fokus beim Tipp auf einen Umschalter und zwischen den Feldern, der Scrollstand der Buchungen nach „Regeln“ und zurück, dass die Frage nach dem
+// Speichern und eine gespeicherte Regel ins Bild rollen (categorization-k57rh), die Pfeiltasten in der Auswahl der Frage und
+// zwei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im echten DOM auftreten: Leertaste auf
+// der Zeile, Mausdruck auf den Auslöser des Kategorie-Popovers. Liste, Formular, Muster-Test, Vorrang, Löschen mit Rückgängig und
+// Tasten im Modell prüfen die .NET-Tests (`src/Tests/RulesListTests.fs`, `RulesByCategoryTests.fs`,
+// `RulesPrecedenceClientTests.fs`), Trefferflächen, Picker im Sheet und die Zeile „gelöscht“ am Platz der
 // Layout-Sweep (Zustände `regeln`, `regeln-panel`, `regeln-sheet-picker`, `regeln-geloescht`). Eine Regel über das
 // Formular anlegen trägt `[flow:regel-aus-buchung]` (regel-aus-buchung.test.mjs); den eigenen Flow „Regel anlegen“ auf
 // der Seite gibt es seit infrastructure-b2d9t nicht mehr.
@@ -17,6 +19,9 @@ import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { stateNamed } from "./layout-states.mjs";
 import { settle } from "./layout-invariants.mjs";
+import {
+  mockRulesPage, openRuleCategory, openRuleForm, ruleCategory, ruleCollision, ruleFixture, rulePrecedence, rulesUndecided,
+} from "./rule-fixture.mjs";
 
 let frontend;
 let port;
@@ -33,34 +38,18 @@ after(async () => {
 });
 
 const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
-const W = (c, v) => ({ [c]: v });
-const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
-const TIME = "2026-01-01T00:00:00.0000000Z";
-const rule = (n, name, category) => ({
-  Id: W("RuleId", guid(9000 + n)),
-  Name: name,
-  Pattern: `muster${n}`,
-  PatternType: "Contains",
-  TargetField: "Payee",
-  CategoryId: W("YnabCategoryId", guid(category)),
-  CategoryName: `Kategorie ${category}`,
-  PayeeOverride: null,
-  Amount: null,
-  Enabled: true,
-  CreatedAt: TIME,
-  UpdatedAt: TIME,
-});
+const RULES = [ruleFixture(1, "Regel eins", "muster1", 1), ruleFixture(2, "Regel zwei", "muster2", 2)];
+/// Kategorie 30 steht ganz unten in der Liste.
+const CATEGORIES = Array.from({ length: 30 }, (_, i) => ruleCategory(i + 1, `Kategorie ${i + 1}`, "Alltag"));
 
 /// Das Kassenbuch aus dem Layout-Sweep, dazu Regeln.
-async function openLedger(width, height, touch) {
+async function openLedger(width, height, touch, { rules = RULES, precedences = [] } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
   await stateNamed("kassenbuch").mock(page);
-  const rules = [rule(1, "Regel eins", 1), rule(2, "Regel zwei", 2)];
-  await page.route("**/api/RulesApi/getAllRules", (r) => json(r, rules));
-  await page.route("**/api/RulesApi/testRule", (r) => json(r, { Ok: false }));
+  await mockRulesPage(page, { categories: CATEGORIES, rules, precedences });
   await page.goto(`http://127.0.0.1:${port}/#/ledger`, { waitUntil: "load" });
   await page.getByText("Bauhaus", { exact: true }).locator("visible=true").first().waitFor();
   await settle(page);
@@ -72,11 +61,12 @@ const sheet = (page) => page.locator(".bottom-sheet.active");
 
 // ADR 0005 Punkt 2: am Handy schließt ein Tipp auf einen Umschalter die Tastatur nicht (`Segment.KeepsFocus`), der
 // Wechsel zwischen den Textfeldern lässt den Fokus in einem Feld.
-test("[fokus] Am Handy bleibt der Fokus im Feld beim Tipp auf Wenn und Suchen in und beim Wechsel zwischen Name, Muster und Muster testen", async () => {
+// Das Betragsfeld öffnet die Zifferntastatur (`inputmode`), ohne Minus, das sie je nach App nicht hat.
+test("[fokus] Am Handy bleibt der Fokus im Feld beim Tipp auf Wenn und Suchen in und beim Wechsel zwischen Name, Muster, Betrag und Muster testen", async () => {
   const { context, page } = await openLedger(412, 915, true);
   try {
     await rulesButton(page).tap();
-    await page.locator('[data-testid="rule-new-block"] button').tap();
+    await page.locator('[data-testid="rule-new-block"]').tap();
     const form = sheet(page).locator('[data-testid="rule-form"]');
     await form.waitFor();
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
@@ -87,6 +77,10 @@ test("[fokus] Am Handy bleibt der Fokus im Feld beim Tipp auf Wenn und Suchen in
     assert.equal(await focused(), "Name", "Umschalter nimmt den Fokus nicht");
     await form.getByLabel("Muster", { exact: true }).tap();
     assert.equal(await focused(), "Muster");
+    const amount = form.getByLabel("Betrag in €", { exact: true });
+    await amount.tap();
+    assert.equal(await focused(), "Betrag in €");
+    assert.equal(await amount.getAttribute("inputmode"), "decimal", "Zifferntastatur");
     await form.getByLabel("Muster testen", { exact: true }).tap();
     assert.equal(await focused(), "Muster testen");
   } finally {
@@ -125,13 +119,14 @@ const afterNext = (page, type) =>
   page.evaluate((t) => new Promise((done) => window.addEventListener(t, () => requestAnimationFrame(() => requestAnimationFrame(done)), { once: true, capture: true })), type);
 
 // Bug categorization-f955d: die Zeile reagierte nur auf Enter, nicht auf die Leertaste. Heute trägt jede Zeile einen
-// echten Knopf „Regel bearbeiten: …“, am PC in der Tabelle, am Handy in der Karte.
+// echten Knopf „Regel bearbeiten: …“, in ihrer aufgeklappten Kategorie.
 test("[tastatur] Enter und Leertaste auf einer Regelzeile öffnen die Regel, am PC und am Handy", async () => {
   for (const [width, height, touch] of [[1440, 900, false], [412, 915, true]]) {
     for (const key of ["Enter", "Space"]) {
       const { context, page } = await openLedger(width, height, touch);
       try {
         await rulesButton(page).click();
+        await openRuleCategory(page, "Kategorie 1");
         const trigger = page.getByRole("button", { name: "Regel bearbeiten: Regel eins" }).locator("visible=true");
         await trigger.waitFor();
         await trigger.focus();
@@ -153,7 +148,8 @@ test("[tastatur] Am PC schließt ein Mausklick auf den Auslöser das offene Kate
   const { context, page } = await openLedger(1440, 900, false);
   try {
     await rulesButton(page).click();
-    await page.locator('[data-testid="rule-row"]:visible').filter({ hasText: "Regel eins" }).first().click();
+    await openRuleCategory(page, "Kategorie 1");
+    await openRuleForm(page, "Regel eins");
     const trigger = page.locator('[data-testid="rule-category"]:visible');
     await trigger.waitFor();
     await trigger.click();
@@ -165,6 +161,98 @@ test("[tastatur] Am PC schließt ein Mausklick auf den Auslöser das offene Kate
     await trigger.click();
     await clicked;
     assert.equal(await hint.count(), 0, "bleibt zu");
+  } finally {
+    await context.close();
+  }
+});
+
+const fullyVisible = (locator) =>
+  locator.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return box.top >= 0 && box.bottom <= innerHeight && el.contains(top);
+  });
+
+// categorization-k57rh: GIVEN der Server meldet einen offenen Konflikt WHEN „Regel anlegen“ oder „Speichern“ getippt wird THEN rollt die
+// Frage ins Bild, am Handy im Sheet, am PC im Panel; der Knopf lag am Ende des Formulars, die Frage darunter bliebe sonst ungesehen.
+test("[scroll] Die Frage nach dem Vorrang rollt ins Bild, am Handy und am PC", async () => {
+  for (const [width, height, touch] of [[412, 700, true], [1440, 700, false]]) {
+    const { context, page } = await openLedger(width, height, touch);
+    try {
+      await page.route("**/api/RulesApi/updateRule", (r) =>
+        json(r, rulesUndecided(ruleCollision(2, "Regel zwei", [2, "Kategorie 2"], 4, "Händler", "2026-12-12")))
+      );
+      await rulesButton(page).click();
+      await openRuleCategory(page, "Kategorie 1");
+      await openRuleForm(page, "Regel eins");
+      await settle(page);
+      await page.locator('[data-testid="rule-submit"]').click();
+      const question = page.locator('[data-testid="rule-conflict"]');
+      await question.waitFor();
+      await settle(page);
+      assert.ok(await fullyVisible(question), `${width} px: Frage im Bild`);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+// In der Auswahl wählt die Pfeiltaste die andere Antwort. Am PC ging sie sonst an die Liste: eine andere Regel öffnete sich, der
+// Entwurf war weg (wie ledger-hg5m5 an den Umschaltern des Formulars aus einer Buchung).
+test("[tastatur] Die Pfeiltasten wählen in der Frage die Antwort und wechseln nicht die Regel", async () => {
+  const { context, page } = await openLedger(1440, 900, false);
+  try {
+    await page.route("**/api/RulesApi/updateRule", (r) =>
+      json(r, rulesUndecided(ruleCollision(2, "Regel zwei", [2, "Kategorie 2"], 4, "Händler", "2026-12-12")))
+    );
+    await rulesButton(page).click();
+    await openRuleCategory(page, "Kategorie 1");
+    await openRuleCategory(page, "Kategorie 2");
+    await openRuleForm(page, "Regel eins");
+    await page.locator('[data-testid="rule-submit"]').click();
+    const options = page.locator('[data-testid="rule-conflict-option"]');
+    await options.first().focus();
+    const chosen = () => options.evaluateAll((els) => els.map((el) => el.getAttribute("aria-checked")));
+    assert.deepEqual(await chosen(), ["false", "false"], "nichts vorgewählt");
+    await page.keyboard.press("ArrowDown");
+    assert.deepEqual(await chosen(), ["false", "true"], "nach unten");
+    await page.keyboard.press("ArrowDown");
+    assert.deepEqual(await chosen(), ["true", "false"], "am Ende von vorn");
+    assert.equal(await page.locator('[data-testid="rule-form"]').getByLabel("Name", { exact: true }).inputValue(), "Regel eins", "dieselbe Regel");
+  } finally {
+    await context.close();
+  }
+});
+
+// GIVEN die Kategorie ganz unten ist zu WHEN dort eine Regel angelegt wird THEN geht sie auf und die neue Zeile steht im Bild.
+test("[scroll] Eine angelegte Regel steht in ihrer aufgeklappten Kategorie im Bild", async () => {
+  const rules = CATEGORIES.map((_, i) => ruleFixture(i + 1, `Regel ${i + 1}`, `muster${i + 1}`, i + 1));
+  const { context, page } = await openLedger(412, 915, true, { rules, precedences: [rulePrecedence(1, 2)] });
+  try {
+    let created = 0;
+    await page.route("**/api/RulesApi/createRule", (r) => {
+      created += 1;
+      return json(r, { Ok: ruleFixture(99, "Ganz unten", "unten", 30) });
+    });
+    await rulesButton(page).tap();
+    await page.locator('[data-testid="rules-category-toggle"]').first().waitFor();
+    await page.locator('[data-testid="rule-new-block"]').tap();
+    const form = sheet(page).locator('[data-testid="rule-form"]');
+    await form.getByLabel("Muster", { exact: true }).fill("unten");
+    await form.locator('[data-testid="rule-category"]').tap();
+    await sheet(page).getByRole("option", { name: "Kategorie 30" }).tap();
+    await settle(page);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    // Nach der Wahl schluckt das Sheet kurz den nachlaufenden Klick (`Viewport.swallowNextClick`), deshalb tippen, bis es speichert.
+    while (created === 0) {
+      await sheet(page).locator('[data-testid="rule-submit"]').tap();
+      await settle(page);
+    }
+    const row = page.getByRole("button", { name: "Regel bearbeiten: Ganz unten", exact: true });
+    await row.waitFor();
+    await page.locator(".bottom-sheet.active").waitFor({ state: "detached" });
+    await settle(page);
+    assert.ok(await fullyVisible(row), "im Bild");
   } finally {
     await context.close();
   }

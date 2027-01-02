@@ -561,6 +561,7 @@ let private buttonSection =
                                 Button.rowTextButton Button.RowMuted "styleguide-row-muted" "Essen: keiner nötig" false "Keiner nötig" ignore
                                 Button.rowTextButton Button.RowOutlinedAccent "styleguide-row-accent" "Essen: Steckbrief anlegen" false "+ Steckbrief" ignore
                                 Button.rowTextButton Button.RowSecondary "styleguide-row-secondary" "Essen zurückholen" false "Zurückholen" ignore
+                                Button.rowTextButton Button.RowAccent "styleguide-row-plain-accent" "Umkehren: Markt" false "Umkehren" ignore
                                 Button.rowTextButton Button.RowSecondary "styleguide-row-busy" "Friseur zurückholen" true "Zurückholen" ignore
                             ]
                         ]
@@ -1243,6 +1244,30 @@ let private calmListSection =
                         Html.span [ prop.className $"{Tokens.ListRoles.secondary} whitespace-nowrap"; prop.text "fehlt 200,00 €" ]
                     ]
                 ]
+                note "Button.disclosureTableRow (categorization-k57rh): eine Tabellenzeile, die einen Block darunter aufklappt, Spalten und Zellen aus DisclosureTable. Ab 560 px Breite der Liste eine Zeile mit Name, Muster, Datum und Anzahl, darunter zweizeilig. Gezeigt: offen mit einer Zeile und Detail.bookingLine im Block, und zu."
+                Html.div [
+                    prop.className "@container max-w-2xl"
+                    prop.children [
+                        Html.div [
+                            prop.className "rounded-xl border border-border-default bg-surface-card overflow-hidden"
+                            prop.children [
+                                Button.disclosureTableRow "styleguide-disclosure-table" "styleguide-disclosure-table-open" true
+                                    { Title = "Essen/Einkaufen"; Detail = "musterkauf, markt"; Date = "30.12."; Count = "121" } ignore
+                                Html.div [
+                                    prop.id "styleguide-disclosure-table-open"
+                                    prop.className $"{Tokens.Backgrounds.void'} border-t border-border-subtle pl-7 pr-4 py-2"
+                                    prop.children [
+                                        Detail.bookingLine "1" { Date = "30.12."; Payee = Some "Musterkauf Filiale 12"; Note = None; Amount = -48.15m; Currency = "EUR" }
+                                        Detail.bookingLine "2" { Date = "29.12."; Payee = None; Note = None; Amount = 12.5m; Currency = "EUR" }
+                                    ]
+                                ]
+                                Button.disclosureTableRow "styleguide-disclosure-table" "styleguide-disclosure-table-closed" false
+                                    { Title = "Vereine"; Detail = "turnverein musterstadt"; Date = "keiner"; Count = "0" } ignore
+                                Html.div [ prop.id "styleguide-disclosure-table-closed"; prop.hidden true ]
+                            ]
+                        ]
+                    ]
+                ]
                 note "Button.disclosureListRow (budgeting-c6vn4): eine Zeile, die Einzelzeilen darunter aufklappt, etwa ein Durchlauf Targets anwenden in der Budget-Historie. Rechts ein Chevron in text-muted, der sich beim Öffnen dreht (aus unter prefers-reduced-motion), aria-expanded und aria-controls auf den Block darunter. Der Betrag steht rechts in Mono. Ein Teil-Fehlschlag steht ganz im roten Badge, am Handy kurz (\"1 von 2\"). Gezeigt: zu, offen und fehlgeschlagen."
                 Html.div [
                     prop.className "max-w-sm rounded-xl border border-border-subtle bg-surface-card overflow-clip"
@@ -1886,6 +1911,7 @@ let private InputDemo () =
 [<ReactComponent>]
 let private FormDemo () =
     let nameValue, setNameValue = React.useState ""
+    let conflictWins, setConflictWins = React.useState (None: bool option)
 
     section "15. Form (Required-Field-Gating)" [
         note "Submit-Buttons deaktivieren bei fehlenden Pflichtfeldern. Tippe etwas, um den Button zu aktivieren. styleguide.md §5."
@@ -1905,7 +1931,25 @@ let private FormDemo () =
                     prop.className "grid w-full max-w-sm grid-cols-2 items-start gap-3"
                     prop.children [
                         Button.view { Button.defaultProps with Text = "Abbrechen"; Variant = Button.Outline; FullWidth = true }
-                        Form.submitButtonBlock "Speichern" ignore false [ ("Name", nameValue) ]
+                        Form.submitButtonBlock "styleguide-submit-block" "Speichern" ignore false false [ ("Name", nameValue) ]
+                    ]
+                ]
+                note "conflictQuestion und conflictOption: eine Frage, die das Speichern aufhält (Vorrang zweier Regeln, categorization-k57rh). Gelbe Karte am Ende des Formulars, zwei Antworten als Radio-Gruppe, keine vorgewählt; bis zur Antwort sperrt submitButtonBlock (isLocked). Die Pfeiltasten wählen die andere Antwort."
+                Html.div [
+                    prop.custom ("data-ds-demo", "form-conflict-question")
+                    prop.className "max-w-sm space-y-3"
+                    prop.children [
+                        Form.conflictQuestion
+                            { AriaLabel = "Zwei Regeln passen"
+                              Title = "„Markt“ passt auch"
+                              Text = "4 Buchungen passen auf beide Regeln, zuletzt Baumarkt Nord am 12.12. Welche Regel gewinnt?"
+                              Question = "Welche Regel gewinnt?"
+                              Options =
+                                [ { Title = "Haus & Garten"; Detail = "„Baumarkt“, die neue Regel"; IsChosen = (conflictWins = Some true); OnChoose = fun () -> setConflictWins (Some true) }
+                                  { Title = "Essen/Einkaufen"; Detail = "„Markt“"; IsChosen = (conflictWins = Some false); OnChoose = fun () -> setConflictWins (Some false) } ]
+                              Note = "Gilt nur für diese zwei Regeln und neue Importe."
+                              Locked = false }
+                        Form.submitButtonBlock "styleguide-submit-locked" "Regel anlegen" ignore false conflictWins.IsNone []
                     ]
                 ]
                 note "submitButtonBusy: der eigene Aufruf läuft (IsBusy). Spinner, aria-disabled und aria-busy, aber kein disabled, der Fokus bleibt. Eine fremde Sperre setzt disabled. Beispiel: Zugangsdaten speichern der Karte Comdirect."
@@ -3922,6 +3966,16 @@ let private DetailDemo () =
                   Badge = "Memo nicht geändert"
                   Reason = "Buchung nicht gefunden"
                   Action = None }
+        ]
+
+        card "components-detail-rule" "Detail: Regel" "Vorrang gegen eine andere Regel und die letzten Treffer im Regel-Formular (categorization-k57rh)" [
+            Detail.precedenceRow
+                [ { Outcome = "Gewinnt gegen"; Name = "Markt"; Category = "Essen/Einkaufen"; Action = Detail.Reversible (ignore, false) }
+                  { Outcome = "Gewinnt gegen"; Name = "Appshop"; Category = "Spiele"; Action = Detail.Fixed "wegen Betrag" } ]
+            Detail.ruleHits
+                [ { Date = "12.12."; Payee = Some "Baumarkt Nord"; Note = None; Amount = -37.9m; Currency = "EUR" }
+                  { Date = "21.11."; Payee = Some "Baumarkt Café"; Note = Some "geändert auf Essen auswärts"; Amount = -8.2m; Currency = "EUR" }
+                  { Date = "03.11."; Payee = Some "Baumarkt Süd"; Note = None; Amount = 64m; Currency = "EUR" } ]
         ]
 
         card "components-detail-history" "Detail: Historie (§7.11)" "Aufklappbare Zeile „Historie (n)“, je Eintrag Zeitpunkt, Kürzel der Herkunft und Text, rechts der Betrag, falls es einen gibt; neueste oben" [

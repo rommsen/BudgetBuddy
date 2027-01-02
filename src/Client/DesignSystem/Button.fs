@@ -570,6 +570,32 @@ let disclosureSectionHead (testId: string) (controlsId: string) (label: string) 
         testId testId controlsId isOpen onClick
         (Html.span [ prop.className "flex-1 min-w-0"; prop.text label ])
 
+/// Die Zellen von `disclosureTableRow`. `Date` und `Count` leer, solange die Zahlen fehlen.
+type DisclosureCells = { Title: string; Detail: string; Date: string; Count: string }
+
+/// Eine Tabellenzeile, die einen Block darunter aufklappt (Regeln nach Kategorie, categorization-k57rh): die Spalten aus
+/// `DisclosureTable`, am Ende der Chevron wie bei `disclosureListRow`. Der Block steht immer im DOM, zu ist er `hidden`.
+let disclosureTableRow (testId: string) (controlsId: string) (isOpen: bool) (cells: DisclosureCells) (onClick: unit -> unit) =
+    let turned = if isOpen then "rotate-180" else ""
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaExpanded isOpen
+        prop.ariaControls controlsId
+        prop.className $"{DisclosureTable.row} {DisclosureTable.columns} hover:bg-surface-hover"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [ prop.className $"{DisclosureTable.title} {Colors.textPrimary}"; prop.title cells.Title; prop.text cells.Title ]
+            Html.span [ prop.className $"{DisclosureTable.detail} {Fonts.mono} {Colors.textSecondary}"; prop.title cells.Detail; prop.text cells.Detail ]
+            Html.span [ prop.className DisclosureTable.date; prop.text cells.Date ]
+            Html.span [ prop.className DisclosureTable.count; prop.text cells.Count ]
+            Html.span [
+                prop.className $"{DisclosureTable.trailing} {Transitions.fast} motion-reduce:transition-none {turned}"
+                prop.children [ chevronDown SM Muted ]
+            ]
+        ]
+    ]
+
 /// Aussehen von `disclosureLead`.
 type DisclosureLeadLook =
     /// Gruppe im Eingangskorb der Steckbriefe: volle Breite, Text `text-primary`, rechts die Zahl in Mono 12 px.
@@ -1178,6 +1204,9 @@ type RowTextTone =
     | RowSecondary
     /// Rand `border` mit Radius 8 px, Text im Akzent („+ Steckbrief“: legt an, die Hauptaktion der Zeile).
     | RowOutlinedAccent
+    /// Halbfett im Akzent ohne Rand, 48 px bis 1023 px wie im Sheet („Umkehren“, „Nur bei 8,99 €“, „Alle in … im
+    /// Kassenbuch“, categorization-k57rh).
+    | RowAccent
 
 /// Kleiner Textknopf am Ende einer Zeile im Eingangskorb der Steckbriefe (factsheets-rxszj, Skizze `Main.dc.html`:
 /// 32 px hoch ab `md`, 12 px, am Handy 48 px). `ariaLabel` nennt, worauf er wirkt, weil derselbe Text je Zeile steht.
@@ -1190,14 +1219,19 @@ let rowTextButton (tone: RowTextTone) (testId: string) (ariaLabel: string) (busy
         if busy then prop.ariaBusy true
         if busy then prop.ariaDisabled true
         prop.className (
-            $"inline-flex {TouchTargets.minHeight} shrink-0 items-center whitespace-nowrap md:h-8 {FontSizes.xs} touch-manipulation "
+            (match tone with
+             | RowAccent -> $"inline-flex items-center {TouchTargets.sheetMinHeight} px-1 {FontSizes.xs} font-semibold {Colors.accent} whitespace-nowrap touch-manipulation"
+             | RowMuted | RowSecondary | RowOutlinedAccent ->
+                $"inline-flex {TouchTargets.minHeight} shrink-0 items-center whitespace-nowrap md:h-8 {FontSizes.xs} touch-manipulation ")
             + (match tone with
+               | RowAccent -> ""
                | RowMuted -> $"px-2 {Colors.textMuted}"
                | RowSecondary -> $"px-2 {Colors.textSecondary}"
                | RowOutlinedAccent -> $"{Radius.tileSmall} border {Borders.default'} px-2.5 {Colors.accent}")
             + (if busy then " opacity-50 cursor-wait"
                else
                    match tone with
+                   | RowAccent -> ""
                    | RowMuted | RowSecondary -> " cursor-pointer hover:text-text-primary"
                    | RowOutlinedAccent -> " cursor-pointer hover:bg-surface-hover")
         )

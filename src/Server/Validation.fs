@@ -229,10 +229,11 @@ let validateRuleAmount (amount: Money option) : string option =
     match amount with
     | None -> None
     | Some money when money.Currency <> "EUR" -> Some "Der Betrag der Regel muss in Euro sein"
-    | Some money when money.Amount <= 0m -> Some "Der Betrag der Regel muss größer als 0 sein"
-    | Some money when money.Amount > MaxBudgetAmount -> Some "Der Betrag der Regel geht höchstens bis 1.000.000,00 €"
-    | Some money when not (Shared.Budgeting.isOnTenMilliunits money) -> Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen"
-    | Some _ -> None
+    | Some money ->
+        match ruleAmountProblem money.Amount with
+        | Some problem -> Some problem
+        | None when not (Shared.Budgeting.isOnTenMilliunits money) -> Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen"
+        | None -> None
 
 /// Je anderer Regel höchstens eine Antwort, sonst wäre offen, welche gilt.
 let private validatePrecedenceAnswers (answers: PrecedenceAnswer list) : string option =

@@ -349,6 +349,92 @@ test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel
   assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
 
+// categorization-k57rh: das Speichern aus dem Regel-Formular mit Betrag und Antworten zum Vorrang, der gemeldete Konflikt und die
+// Treffer. Die Seite nutzt genau diese Formen: eine Liste von Records im Fehlerfall, Listen von Records mit Option und Datum.
+test("[fable] Anlegen und Ändern einer Regel mit Betrag und Vorrang, der offene Konflikt und die Treffer gehen richtig hin und zurück", async () => {
+  probeErrors.length = 0;
+  const guidOf = (rule) => rule.Id.fields[0];
+  const amountOf = (rule) => rule.Amount?.Amount.decimal ?? null;
+  const write = (fn) => {
+    const db = new DatabaseSync(path.join(dataDir, "budgetbuddy.db"));
+    try {
+      fn(db);
+    } finally {
+      db.close();
+    }
+  };
+  // Eine Regel trägt nur eine Kategorie aus BBs Kategorienliste.
+  write((db) => {
+    const category = db.prepare(
+      `INSERT INTO budget_category_list_categories (category_id, group_id, name, kind, position, hidden_in_ynab, deleted_in_ynab)
+       VALUES (?, NULL, ?, 'Normal', ?, 0, 0)`,
+    );
+    category.run(CATEGORY_A, "Lebensmittel Probe", 1);
+    category.run(CATEGORY_B, "Kino Probe", 2);
+  });
+  const bakery = await call("createRule", "Bäcker", "bäckerei probe", CATEGORY_A, "12.34", []);
+  assert.equal(bakery.case, "Ok", JSON.stringify(bakery));
+  const first = guidOf(bakery.fields[0]);
+  assert.equal(amountOf(bakery.fields[0]), "12.34", "Money option als Some");
+
+  // „brötchen“ steht im Memo derselben Buchung, die Kategorie ist eine andere: offen, wer gewinnt.
+  const refused = await call("createRule", "Brötchen", "brötchen", CATEGORY_B, null, []);
+  assert.equal(refused.case, "Error", JSON.stringify(refused));
+  assert.equal(refused.fields[0].case, "PrecedenceUndecided");
+  const [collisions] = refused.fields[0].fields;
+  assert.deepEqual(
+    collisions.map((c) => [c.RuleId.fields[0], c.RuleName, c.CategoryId.fields[0], c.CategoryName, c.SharedEntries, c.LatestPayee]),
+    [[first, "Bäcker", CATEGORY_A, "Lebensmittel Probe", 1, "Bäckerei Probe"]],
+  );
+  // Der Kalendertag kommt als Datum an, das im Client denselben Tag zeigt.
+  const dayOf = (iso) => new Date(iso).toLocaleDateString("sv-SE");
+  assert.equal(dayOf(collisions[0].LatestDate), "2026-10-07", collisions[0].LatestDate);
+
+  const roll = await call("createRule", "Brötchen", "brötchen", CATEGORY_B, null, [[first, "Loses"]]);
+  assert.equal(roll.case, "Ok", JSON.stringify(roll));
+  const second = guidOf(roll.fields[0]);
+  assert.equal(amountOf(roll.fields[0]), null, "Money option als None");
+  const winnerOfPair = async () =>
+    (await call("getRulePrecedences"))
+      .map((p) => [p.Winner.fields[0], p.Loser.fields[0]])
+      .filter((pair) => pair.includes(first) && pair.includes(second))
+      .map(([winner]) => winner);
+  assert.deepEqual(await winnerOfPair(), [first], "Loses: die andere gewinnt");
+
+  const set = await call("changeRuleAmount", second, "Set", "12.34", [[first, "Wins"]]);
+  assert.equal(amountOf(set.fields[0]), "12.34", JSON.stringify(set));
+  assert.deepEqual(await winnerOfPair(), [second], "Wins: umgekehrt");
+  assert.equal(amountOf((await call("changeRuleAmount", second, "Keep", null, [])).fields[0]), "12.34", "Keep");
+  assert.equal(amountOf((await call("changeRuleAmount", second, "Remove", null, [])).fields[0]), null, "Remove");
+
+  // Ohne ein Ereignis: None und leere Liste. Danach ein Treffer, als Ereignis in der Form des Servers geschrieben.
+  assert.deepEqual(await call("getRuleHits"), { CountedSince: null, Rules: [] });
+  write((db) =>
+    db.prepare(
+      `INSERT INTO events (event_id, context, stream_id, stream_version, occurred_at, actor_kind, actor_ref, event_type, schema_version, payload)
+       VALUES (?, 'ledger', ?, 1, '2026-10-20T09:00:00.0000000Z', 'Rule', ?, 'EntryCategorizedByRule', 1, ?)`,
+    ).run(
+      "6f1e0c2a-5b7d-4e3f-9a10-000000000901",
+      `ledger:entry:${OUT_OF_RANGE_ID}`,
+      first,
+      JSON.stringify({ ruleName: "Bäcker", category: { categoryId: CATEGORY_A, categoryName: "Lebensmittel Probe" }, splits: [], payeeOverride: null }),
+    )
+  );
+  const hits = await call("getRuleHits");
+  assert.equal(dayOf(hits.CountedSince), "2026-10-20", hits.CountedSince);
+  assert.equal(hits.Rules.length, 1);
+  const [summary] = hits.Rules;
+  assert.deepEqual([summary.RuleId.fields[0], summary.Count, summary.ChangedCount, dayOf(summary.LastDate)], [first, 1, 1, "2026-09-20"]);
+  // Die Buchung trägt heute keine Kategorie: geändert, und je Kategorie kommt nichts mit.
+  const [hit] = summary.Latest;
+  assert.deepEqual(
+    [hit.EntryId, hit.Payee, hit.Amount.Amount.decimal, hit.Category, hit.Changed, dayOf(hit.Date)],
+    [OUT_OF_RANGE_ID, "Gehalt Probe", "50.05", { case: "NoCategory", fields: [] }, true, "2026-09-20"],
+  );
+  assert.deepEqual(summary.LatestPerCategory, []);
+  assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
+});
+
 test("[fable] Record-Liste mit Beträgen und Aufrufe mit zwei Argumenten kommen beim echten Server richtig an, die Map der Gruppen kommt zurück", async () => {
   // Jeder Fall prüft nur die Seitenfehler, die während seiner eigenen Aufrufe entstehen.
   probeErrors.length = 0;
