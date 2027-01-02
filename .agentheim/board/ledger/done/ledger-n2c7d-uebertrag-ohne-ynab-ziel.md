@@ -73,7 +73,7 @@ Diese Task hebt die Ablehnungen auf, bis auf Wiederherstellen (ledger-w4r8t).
 - 2026-12-08 (Roman): Neue Fähigkeiten werden nur noch für den Fall ohne YNAB-Ziel gebaut, mit Ziel bleibt der heutige
   Stand (ADR 0112, Nachtrag 2026-12-08). ledger-r8b3k (Wiederherstellen mit Ziel samt Spiegel-Verknüpfung) ist deshalb
   gestrichen, sein BB-Teil steht hier. Vor dem Promoten verfeinern und an den Zeilen nach ledger-g6x1m nachsehen.
-- Am Code nachgesehen am 2026-12-09 (`main` bei 45cb6127, nach ledger-g6x1m und seinem Review-Lauf), noch nicht mit
+- Am Code nachgesehen am 2026-12-09 (`main` bei b85ebb3f, nach ledger-g6x1m und seinem Review-Lauf), noch nicht mit
   Roman verfeinert. Alle Stellen in `src/Server/Ledger/CommandHandlers.fs`, Funktionen per Namen suchen:
   - Ablehnungen ohne Ziel heute: `setEntryTransfer` (`transferTargetWithoutYnabReason`, vor Verknüpfung und
     Ziel-Prüfung), Aufheben im Kategorie-Befehl (`transferClearWithoutYnabReason`), `setEntryAmount`
@@ -112,7 +112,7 @@ Diese Task hebt die Ablehnungen auf, bis auf Wiederherstellen (ledger-w4r8t).
 - Bekannt und hingenommen (ADR 0112): Rückweg nach einem Probelauf ohne YNAB (S11 im Modell).
 - Modell: `.agentheim/knowledge/research/ledger-gegenbuchung-in-bb-taktisches-modell-2026-12-07.md` (Ist-Befund mit
 `datei:zeile`, Ereignisse, Invarianten, Spiegel-Stufe, Szenarien S1 bis S16, Risiken M1 bis M7, Tests in Abschnitt 6).
-Der Worker liest es ganz. Zeilennummern gelten für `main` bei 23197a8c, Funktionen per Namen suchen.
+Der Worker liest es ganz. Zeilennummern gelten für `main` bei 44d0b1a7, Funktionen per Namen suchen.
 
 Entschieden von Roman am 2026-12-07:
 - F1: Die Gegenbuchung sieht aus wie YNABs: Payee „Transfer : <Konto der anderen Seite>“, Memo der Ursprungsbuchung,

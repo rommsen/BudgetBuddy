@@ -278,7 +278,7 @@ let private windowTests =
     ]
 
 let private roundingTests =
-    // Review zu e86f8d2 (budgeting-q4v8n): `Math.Round` mit `MidpointRounding.AwayFromZero` rundet im
+    // Review zu 68f1e4b (budgeting-q4v8n): `Math.Round` mit `MidpointRounding.AwayFromZero` rundet im
     // Fable-Kompilat zur geraden Zahl. `roundHalfUp` rechnet von Hand, gleich auf beiden Seiten; der Beleg im
     // Kompilat ist der `[fable]`-Test in scripts/target-check.test.mjs.
     let month (m: string) (spent: decimal) : MonthSpending = { Month = m; Activity = euro -spent }

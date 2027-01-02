@@ -19,7 +19,7 @@ type HttpHandler = HttpFunc -> HttpContext -> Task<HttpContext option>
 - `None` heißt: dieser Handler ist nicht zuständig. Giraffe schreibt das als `skipPipeline` (`Task.FromResult None`).
 - `choose [ a; b; c ]` probiert die Handler der Reihe nach und nimmt den ersten, der `Some` liefert.
 
-In `Server.Api.webApp` steht `BotApi.handler` vor den Remoting-Handlern im `choose`. Ein Handler, der weitergeben will, muss deshalb `skipPipeline` zurückgeben, nicht `next ctx`. Mit `next ctx` endete jede `/api/`-Anfrage mit 200 und leerem Rumpf, die App konnte nichts laden (Bug, Fix 2a5c229). `src/Tests/RemotingPipelineTests.fs` schickt je Interface eine Anfrage durch den echten Host und fängt das.
+In `Server.Api.webApp` steht `BotApi.handler` vor den Remoting-Handlern im `choose`. Ein Handler, der weitergeben will, muss deshalb `skipPipeline` zurückgeben, nicht `next ctx`. Mit `next ctx` endete jede `/api/`-Anfrage mit 200 und leerem Rumpf, die App konnte nichts laden (Bug, Fix 1ad2512). `src/Tests/RemotingPipelineTests.fs` schickt je Interface eine Anfrage durch den echten Host und fängt das.
 
 ## Konventionen
 

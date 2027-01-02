@@ -18,7 +18,7 @@ prior_art: [ledger-g47hp, ledger-g6jy5]
 Roman, 2026-12-23: ntfy war die falsche Wahl. Er will keine zweite App installieren, die Nachricht soll von BB selbst kommen, und ein Tipp soll direkt zu den Fragen führen. ntfy (`ledger-g47hp`, ADR 0123) ist gebaut, aber nicht deployt und auf keinem Gerät eingerichtet. Die Produktion kennt die Tabellen nicht, es gibt nichts zu übernehmen.
 
 ## What
-Der Transport wechselt von ntfy auf Web-Push. Umbau, kein Zurückdrehen von e2ca341e: spätere Commits bauen darauf auf.
+Der Transport wechselt von ntfy auf Web-Push. Umbau, kein Zurückdrehen von c204b354: spätere Commits bauen darauf auf.
 
 **Bleibt:** Fälligkeit (5 Minuten nach der letzten, höchstens 30 nach der ältesten Frage), der Satz mit Name und Zahl, `question_notifications`, erst senden, dann eintragen, Pausen bei Störungen (1, 5, 15, 60 Minuten), Testnachricht, Takt von einer Minute, ohne `BB_PUBLIC_URL` sendet BB nichts.
 

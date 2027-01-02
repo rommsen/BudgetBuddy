@@ -107,7 +107,7 @@ schon gelöscht, Verwerfen nur für in BB erfasste Buchungen.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Angelegt am 2026-12-06, verfeinert am 2026-12-07 am Code (Stand 55e78f43) und geteilt: diese Task (Neuanlage,
+- Angelegt am 2026-12-06, verfeinert am 2026-12-07 am Code (Stand 42858a3e) und geteilt: diese Task (Neuanlage,
   Verwerfen, Löschen, Wiederherstellen, Ereignis-Versionen) und ledger-h5d2n (Split, Werkzeuge als Option, Übertrag
   setzen und aufheben).
 - Entschieden beim Verfeinern (Conductor, nach dem Muster aus dem Review von ledger-p4n7c): Alles, was einen Übertrag

@@ -29,7 +29,7 @@ Nutzt die Mechanik aus ledger-p5y9s (eine Bestätigung im Detail, unter dem Feld
 Schließen). Gilt im Detail-Sheet unter 1024 px und im Buchungs-Panel am PC (ab 1024 px) gleich: Bestätigung und
 „Rückgängig“ am Feld, der Lena-Knopf als eigene Bestätigung, kein Toast (Entscheidung Roman 2026-11-19, ADR 0098).
 
-### Zuordnung je Toast (State.fs, Stand d6e9cb95)
+### Zuordnung je Toast (State.fs, Stand c0307af0)
 | Zeile | Heute | Mit R3 im Detail-Sheet und im Panel am PC |
 |---|---|---|
 | 2926/2927 | „Memo gesetzt/geändert/entfernt“ (gelb mit „Memo nicht in YNAB: …“), Rückgängig | unter „Memo“: „✓ Gesetzt“ / „✓ Geändert“ / „✓ Entfernt“, „Rückgängig“ (= `UndoMemo`); gelb „…, nicht in YNAB: Grund“ |

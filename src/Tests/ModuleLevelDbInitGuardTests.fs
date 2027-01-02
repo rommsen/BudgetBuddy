@@ -215,7 +215,7 @@ let moduleLevelDbInitGuardTests =
           testCase "erkennt das historische Bug-Muster (Aufruf vor jeder Closure) als Verstoß"
           <| fun () ->
               // Nachgebildet aus dem tatsächlichen Fund in LedgerMirrorTests.fs vor
-              // infra-sdad8 (git show 440086b:src/Tests/LedgerMirrorTests.fs).
+              // infra-sdad8 (git show 0dc4f04:src/Tests/LedgerMirrorTests.fs).
               let buggy =
                   "[<Tests>]\n"
                   + "let mirrorRunTests =\n"

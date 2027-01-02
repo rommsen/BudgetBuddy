@@ -86,7 +86,7 @@ Gate: `VERIFY: PASS (dotnet 7344 grün, node 567 grün, dotnet build, npm run bu
 
 Farben unverändert, auch die gelbe Target-Ablehnung bei geschlossenem Tab (infrastructure-wk8wp).
 
-**README:** `check:readme-delta` für budgeting mit `--hand` endet mit Exit 0, auch mit Prüfung 9 aus infrastructure-h9xj7 gegen die READMEs von `main` (5383409d) und meinen Code, keine Einträge zum Nachlesen, kein anderer BC betroffen. Eine Handänderung, weil der Anker „Rückgängig“ mehrfach vorkommt (Bullet „Rückgängig (Pause in der Vorschau)“):
+**README:** `check:readme-delta` für budgeting mit `--hand` endet mit Exit 0, auch mit Prüfung 9 aus infrastructure-h9xj7 gegen die READMEs von `main` (1787e453) und meinen Code, keine Einträge zum Nachlesen, kein anderer BC betroffen. Eine Handänderung, weil der Anker „Rückgängig“ mehrfach vorkommt (Bullet „Rückgängig (Pause in der Vorschau)“):
 
 - ALT: eine Ablehnung oder ein Abbruch meldet sich dann wie im Inspektor in der Zeile im Sheet oder der Leiste.
   NEU: eine Ablehnung, ein Abbruch oder eine Antwort ohne Wirkung („Nicht pausiert.“, „Die Pause besteht weiter.“) meldet sich dann wie im Inspektor in der Zeile im Sheet der Kategorie, sonst mit ihrem Namen in der Leiste (`previewPauseAwayText`). Dasselbe gilt bei offenem Dialog, wenn die Budget-Seite verlassen ist (budgeting-nv1td).

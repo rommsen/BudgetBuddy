@@ -115,7 +115,7 @@ test("Ausnahmeliste ungültig: Exit 2 (der Wächter kann nicht urteilen)", () =>
 });
 
 // ADR 0087: die entfallenen Farben stehen nirgends unter src/Client/, auch nicht im DesignSystem und auch nicht
-// über die Ausnahmeliste. Regression für Fix 5850313 (Pink als Warnung auf der Budget-Seite, etwa über
+// über die Ausnahmeliste. Regression für Fix 264909b (Pink als Warnung auf der Budget-Seite, etwa über
 // `Badge.warning`): der Fall "DS-Baustein setzt Pink" ist die Zeile in DesignSystem/Badge.fs.
 // Gegenbeweis: dieselbe Zeile als Kommentar besteht.
 const REMOVED_COLOR_LINES = [
@@ -193,7 +193,7 @@ test("css-farbliteral: der Lauf scheitert mit Datei und Zeile, wenn styles.css e
   assert.match(r.out, /src\/Client\/styles\.css:2\s+\[css-farbliteral\]/);
 });
 
-// Review 88e6e9e3: Farbnamen und die neueren Farbfunktionen fielen durch `css-farbliteral`.
+// Review f9be4de6: Farbnamen und die neueren Farbfunktionen fielen durch `css-farbliteral`.
 test("css-farbliteral: Farbnamen und oklch/oklab/lab/lch/hwb/color() werden gemeldet", () => {
   const css = [
     ".info-banner.warning { color: orange }",
@@ -235,7 +235,7 @@ test("css-farbliteral: white und black außerhalb des Druckblocks werden gemelde
   assert.deepEqual(findCssColorLiterals(css).map((h) => h.match), ["black", "white"]);
 });
 
-// Review 88e6e9e3: offline.html hatte eigene Hex-Werte und wurde von keinem Wächter gelesen.
+// Review f9be4de6: offline.html hatte eigene Hex-Werte und wurde von keinem Wächter gelesen.
 const STYLES = [
   "@theme { --color-accent: #28d6df; --color-success: #5be479; }",
   ":root { --bg-app: #08081a; --text-primary: #e8e8f0; }",
@@ -278,7 +278,7 @@ test("offline.html: der Lauf scheitert mit Datei und Zeile", () => {
   assert.match(r.out, /src\/Client\/public\/offline\.html:4\s+\[offline-abgleich\]\s+--accent/);
 });
 
-// Review 88e6e9e3 (damals die Flag-Farben), ledger-p2hd0: `question` ist keine frei nutzbare Rolle. Erlaubt ist sie nur am
+// Review f9be4de6 (damals die Flag-Farben), ledger-p2hd0: `question` ist keine frei nutzbare Rolle. Erlaubt ist sie nur am
 // Flag-Symbol und am Block „<Name> fragt dich“ (ADR 0087 Punkt 8).
 test("frage-farbe: in einer Budget-View gemeldet, am Symbol und im Block der Frage nicht, daneben schon", () => {
   const budget = runGuard(makeFixture({ "Components/Budget/View.fs": 'module V\n\nlet v =\n    prop.className "text-question"\n' }));

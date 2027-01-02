@@ -18,7 +18,7 @@ prior_art: [infrastructure-r72gd, infrastructure-shsvf]
 `git push deploy` am 2026-12-05 scheitert im Docker-Bau, Stufe `frontend-build`, Schritt `RUN npm install`:
 `FSC : error FS0243: Unrecognized option: '--strict-indentation+'` in
 `/app/node_modules/vite-plugin-fable/Fable.Daemon/Fable.Daemon.fsproj`. `scripts/deploy-build.sh` bricht vor
-`compose up` ab, die Produktion läuft auf dem alten Stand weiter (docker-host main = 99b65c5b). Solange das so ist,
+`compose up` ab, die Produktion läuft auf dem alten Stand weiter (docker-host main = ff6e3c27). Solange das so ist,
 kommt nichts mehr in die Produktion, auch nicht Etappe 4 Punkt 1 (Termin 31.12.2026).
 
 Ursache: Das Image holt das SDK ohne feste Version (`apk add dotnet10-sdk`, Dockerfile Zeile 8), inzwischen

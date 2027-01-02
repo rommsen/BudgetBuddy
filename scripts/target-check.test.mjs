@@ -174,7 +174,7 @@ test("[flow:targets-pruefen] Handy: über das Feld Targets prüfen der Leiste Mo
 // Fable-Kompilat auf eine Nachkommastelle (der Modus galt als Stellenzahl), der wöchentliche Vorschlag stand mit
 // "23,10 €/Woche" statt auf vollen Euro (ADR 0082 Punkt 9). Unter .NET rechnet dieselbe Funktion richtig.
 //
-// Verhindert außerdem den Befund aus der Durchsicht von e86f8d2: `Math.Round(x, 0, MidpointRounding.AwayFromZero)`
+// Verhindert außerdem den Befund aus der Durchsicht von 68f1e4b: `Math.Round(x, 0, MidpointRounding.AwayFromZero)`
 // auf decimal rundet im Fable-Kompilat zur geraden Zahl (fable-library `Decimal.round` verwirft den Modus). Seit
 // budgeting-c4ve4 stehen die Beträge der Zeile in ganzen Euro (`wholeEuroText`): ein Ø von 84,50 € muss als
 // "Ø 85 € im Monat" stehen, nicht "84". "Tanken q4v8n" gibt es nur in diesem Test.

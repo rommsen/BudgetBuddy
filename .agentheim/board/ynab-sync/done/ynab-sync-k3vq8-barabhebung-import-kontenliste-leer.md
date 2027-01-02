@@ -28,7 +28,7 @@ Der Ladeweg `LoadAccounts` (`src/Client/Components/SyncFlow/State.fs:841`) hat d
 - Jeder Fehler wird zu `AccountsLoaded ([], ...)` und verschwindet ohne Meldung. Auch wenn der Abruf von Einstellungen scheitert, geht zusätzlich die Quick-Add-Id verloren.
 - Er läuft nur einmal in `init`, nicht in `pageLoadCmd` (`src/Client/State.fs:183`). Ein Fehler beim App-Start bleibt bis zum Neuladen bestehen.
 
-**Hauptursache, Stand 2026-10-31:** Firefox bricht lesende Abfragen beim Laden mit "Http error (0)" ab (Befund 2026-10-24, `src/Client/Retry.fs`). Das Kassenbuch ist seit 05536fd über `Retry.reading` geschützt, der SyncFlow nicht. Alle lesenden Aufrufe in `SyncFlow/State.fs` (`getCurrentSession`, `getTransactions`, die drei `getSettings`, `getCategories`, `getPayees`, der Konten-Abruf) laufen über `Retry.reading`. `getSettings` steht vor Kategorien, Konten und Payees: Scheitert es, fehlen die Daten dahinter.
+**Hauptursache, Stand 2026-10-31:** Firefox bricht lesende Abfragen beim Laden mit "Http error (0)" ab (Befund 2026-10-24, `src/Client/Retry.fs`). Das Kassenbuch ist seit 246c835 über `Retry.reading` geschützt, der SyncFlow nicht. Alle lesenden Aufrufe in `SyncFlow/State.fs` (`getCurrentSession`, `getTransactions`, die drei `getSettings`, `getCategories`, `getPayees`, der Konten-Abruf) laufen über `Retry.reading`. `getSettings` steht vor Kategorien, Konten und Payees: Scheitert es, fehlen die Daten dahinter.
 
 Der Import zieht auf denselben Weg wie das Kassenbuch um: `Api.ledger.getBudgetAccounts` (`GET /budgets/{id}/accounts`, 5 Minuten serverseitig gecacht, Fehlertext statt Schweigen). `getSettings` bleibt für die Quick-Add-Id.
 

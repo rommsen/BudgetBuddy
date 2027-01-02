@@ -200,7 +200,7 @@ test("[flow:kategorie-aendern] PC (1440) und Handy (412): Pfeil öffnet den Pick
   await context.close();
 
   // Handy (412, Touch): der Picker ersetzt den Inhalt des Detail-Sheets, die Bestätigung steht am Feld im Sheet und
-  // liegt oben, der Tipp auf „Rückgängig“ sendet die alte Kategorie. Bug c819eebe (Fix design-system: Toasts über allen
+  // liegt oben, der Tipp auf „Rückgängig“ sendet die alte Kategorie. Bug 77a47444 (Fix design-system: Toasts über allen
   // Sheets): am Handy verdeckte das Detail-Sheet die Rückmeldung samt „Rückgängig“; seit ledger-p5y9s steht sie am Feld
   // im Sheet, geprüft wird, dass nichts über ihr liegt. Stand bis infrastructure-b2d9t in einem eigenen [layout]-Test;
   // dass „Rückgängig“ ohne Scrollen erreichbar ist, prüft der Sweep (Zustand kassenbuch-kategorie-rueckgaengig).

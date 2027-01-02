@@ -6,7 +6,7 @@ type: bug
 context: ynab-sync
 created: 2026-06-16
 completed: 2026-06-16
-commit: 14e1f61
+commit: 0f36717
 depends_on: [ynab-002]
 blocks: []
 tags: [split, cashback, bug, sign, review-ux, mobile]

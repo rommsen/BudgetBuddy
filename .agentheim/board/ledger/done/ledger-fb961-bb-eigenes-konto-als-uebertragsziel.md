@@ -97,7 +97,7 @@ keine Abbildung kennt; Zustand und Ereignisse ziehen gemeinsam um (Schritt 1 und
 Schritte am 2026-12-19 freigegeben, ADR 0118. Korrektur am alten What-Text: `TransferCounterpartMovedInBb` trägt schon
 die Kassenbuch-Id.
 
-### Verfeinert 2026-12-20 gegen `main` (728ae694)
+### Verfeinert 2026-12-20 gegen `main` (e2e7e714)
 Rückbau-Notiz eingearbeitet und am Code geprüft: der Titelteil „mit aktivem YNAB-Ziel abgelehnt“, der Punkt dazu
 samt Kriterium und die Kriterien „wird nie gepusht“, „bekommt nie eine YNAB-Verknüpfung“, „gilt nie als offene
 Erfassung“ sind entfallen; `transferAccountsOf` und `VAL.checkTransferTarget` gibt es nicht mehr. Neu nach Romans
@@ -109,7 +109,7 @@ Die Sperre beim Erfassen auf `BbOwned` stammt aus `ynab-sync-hvgyk` (kein Push-Z
 Konten bis Februar 2027). Beides gilt nicht mehr; Roman hat entschieden, dass sie hier ganz entfällt statt einer
 eigenen Task für die Anfangsbuchung.
 
-### Verfeinert 2026-12-20 abends gegen `main` (bc818e26)
+### Verfeinert 2026-12-20 abends gegen `main` (e9c71f15)
 Am Code geprüft: `checkTransferTargetInLedger` sucht über `YnabMirrored`, `checkSplitTransferTargetInLedger` lehnt
 `BbOwned` ab, keine der beiden prüft die Budget-Achse; `transferTargetsOf` filtert auf `InBudget` und lässt `BbOwned`
 weg. Das Kassenbuch lädt zwei Listen (`getBudgetAccounts` für Detail und „Neue Buchung“, `getTransferTargets` für den

@@ -40,7 +40,7 @@ Nur Tests, kein Produktionscode.
 
 Gegenproben (Produktionszeile kurz geändert, Test gelaufen, Datei exakt zurückgesetzt):
 - M1, wie im Kriterium verlangt: `|| monthChanging model` in `pauseNeedsReread` (`src/Client/Components/Budget/Pause.fs`) gestrichen: grün, auch der Walk. Abweichung vom Kriterium: im erreichbaren Zustand deckt `generationMoved` den Fall, denn jeder `SelectMonth` hebt die Generation seit dem Start des Aufrufs. Für `TargetPauseCallLost` gibt es diesen Term gar nicht, `pauseCallLostRereads` ist nur `shownMonth model = Some month`.
-- M2, der tatsächliche Stand vor dem Fix aus 9faa461: `&& not (monthChanging model)` in `pauseNeedsReread` wieder eingefügt: rot, der neue Antwort-Test und der Walk.
+- M2, der tatsächliche Stand vor dem Fix aus 2de472f: `&& not (monthChanging model)` in `pauseNeedsReread` wieder eingefügt: rot, der neue Antwort-Test und der Walk.
 - M3, der Stand vor dem Fix beim Abbruch: `pauseCallLostRereads` mit `&& not (monthChanging model)`: rot, der neue Abbruch-Test und der Walk.
 - H1: `enterGeneralHistory` setzt `ReturnPending = false`: rot, der neue Zurück-Test (und "Zurück zur Budget-Seite: Monat und Auswahl bleiben erhalten"). Der alte Test ohne `GeneralHistoryEntered` konnte diesen Mutanten nicht sehen.
 - H2: `abandonGeneralHistory` ohne Wirkung (`withHistory model id`): rot, der Intakt-Fall im neuen Test (und "Verlässt man die Historie auf eine andere Seite …").

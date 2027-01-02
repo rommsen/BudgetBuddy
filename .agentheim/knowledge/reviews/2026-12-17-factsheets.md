@@ -1,6 +1,6 @@
 # Bestandsreview factsheets, 2026-12-17
 
-Lauf: `/architecture-review budgeting factsheets`, Stand `main` fb95c4c5. Erstes Bestandsreview des BC (Steckbriefe, seit
+Lauf: `/architecture-review budgeting factsheets`, Stand `main` 2b7051ce. Erstes Bestandsreview des BC (Steckbriefe, seit
 2026-12-14), 7 erledigte Tasks. Zweiter Bericht desselben Laufs: `2026-12-17-budgeting.md`.
 Agents: review-backend (security, semantik Server), review-frontend (semantik Client), review-tests, review-design, je einer
 über beide BCs.

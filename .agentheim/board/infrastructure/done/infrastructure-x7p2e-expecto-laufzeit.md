@@ -85,7 +85,7 @@ Nicht Teil der Task:
   ohne eine große Liste vergleichen), damit die Rechnung oben stimmt.
 - Unter Last (über 20) blieb Expecto früher mehrfach hängen (Nachtrag 2026-11-06 in infrastructure-mshaf). Hängt ein
   Lauf, ist das ein Befund für das Outcome und kein Grund, Markierungen ungeprüft zurückzusetzen.
-- Am 20.11. hat Roman den Layout-Sweep auf 412 und 1440 px verkleinert (512a1cf0), test:scripts von 288 auf 204 s.
+- Am 20.11. hat Roman den Layout-Sweep auf 412 und 1440 px verkleinert (39cb9ce6), test:scripts von 288 auf 204 s.
 - Refine 2026-11-20: Hebel 3 (Zeitgeber kürzen) gestrichen, siehe „Nicht Teil der Task“.
 
 

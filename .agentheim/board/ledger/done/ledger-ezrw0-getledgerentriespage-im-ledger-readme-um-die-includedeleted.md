@@ -122,7 +122,7 @@ eingespliced, deshalb ist dessen Einrückung das, worauf es ankommt.
   dem Absatz `**Gelöschte Buchungen**` übernommen, es entsteht keine dritte Formulierung.
   "Seite" in die Aufzählung aufzunehmen ist eine vom Code gedeckte Präzisierung, kein
   Widerspruch. Die Anker-Einschränkung ist im OUTCOME benannt, wie Kriterium 4 es verlangt.
-- `TESTS_ADDED: 0` ist richtig, das Worktree ist sauber (HEAD = Batch-Start `c8335b2`, kein
+- `TESTS_ADDED: 0` ist richtig, das Worktree ist sauber (HEAD = Batch-Start `b303d3c`, kein
   wip-Commit), `dotnet test` nicht zu laufen ist hier vertretbar.
 - Zurückstellung 1 (`getLedgerPayeeSuggestions` / `ledger-f8q2x`): richtig zurückgestellt.
 

@@ -90,8 +90,8 @@ ungefähr, per Symbol suchen.
 
 ## Merge-conflict note (iteration 1)
 
-- Sibling: categorization-wnxd6 (Regeln-Seite als ruhige Liste), integriert als fd8c469.
-- Neue Basis: fd8c469 (feature/kassenbuch).
+- Sibling: categorization-wnxd6 (Regeln-Seite als ruhige Liste), integriert als b6d6caf.
+- Neue Basis: b6d6caf (feature/kassenbuch).
 - Allow-list: src/Client/View.fs (pageShell-Weiche; die Regeln-Seite bekommt dort ebenfalls pageContentFull).
 - Salvage: /Users/romansachse/src/BudgetBuddy/.agentheim/salvage/ynab-sync-aj5tv-merge-conflict.patch
 

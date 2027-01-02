@@ -6,7 +6,7 @@ type: feature
 context: ynab-sync
 created: 2026-06-13
 completed: 2026-06-13
-commit: 688d81c
+commit: 837bb7c
 depends_on: []
 blocks: [ynab-002]
 tags: [split, transfer, ynab-push, domain, conformist]

@@ -90,8 +90,8 @@ ITERATION_HINT: likely-fixable
 
 ## Merge-conflict note (iteration 2)
 
-- Geschwister: budgeting-pscgb (Kategorien verwalten, Commit 2d0bfe25) hat in `src/Server/Validation.fs` die Prüfungen `validateCategoryName`, `validateCategoryGroupName`, `validateCategorySave` und `validateCategoryGroupSave` ergänzt.
-- Neue Basis: 29a8920dc1660a1bb275faeae0040a04f66aeee0 (`main`, schon mit ledger-p3vq8 und budgeting-pscgb).
+- Geschwister: budgeting-pscgb (Kategorien verwalten, Commit c2899fd0) hat in `src/Server/Validation.fs` die Prüfungen `validateCategoryName`, `validateCategoryGroupName`, `validateCategorySave` und `validateCategoryGroupSave` ergänzt.
+- Neue Basis: c09ab3f2ef78c8d6e754a5aaa730fb805129f3bc (`main`, schon mit ledger-p3vq8 und budgeting-pscgb).
 - Allow-list: `src/Server/Validation.fs`.
 - Rung-1-Patch: `.agentheim/salvage/ledger-qvjvs-merge-conflict.patch`.
 

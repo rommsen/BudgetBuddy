@@ -161,7 +161,7 @@ ADR 0036 Decision 1.
 
 Gefunden im QA-Review (`qa-milestone-reviewer`) nach dem Work-Lauf vom 2026-09-19, unabhängig
 gegen sqlite3 nachgeprüft. Der Befund betrifft ausgelieferten Code auf `feature/kassenbuch`,
-Commit `203232d`.
+Commit `41bfcf2`.
 
 Laufzeit gegen 14.000 synthetische Zeilen gemessen (2026-09-20): Payee-Filter über `bb_lower`
 8,6 ms, Memo-Filter 10,6 ms, ungefilterter Count 0,2 ms. Kein Anlass für eine Normalform-Spalte

@@ -1,6 +1,6 @@
 # Bestandsreview budgeting, 2026-12-22
 
-Lauf: `/architecture-review ledger budgeting`, Stand `main` 457cb440. Letztes Bestandsreview des BC am 2026-12-17, seitdem
+Lauf: `/architecture-review ledger budgeting`, Stand `main` d5472e81. Letztes Bestandsreview des BC am 2026-12-17, seitdem
 6 erledigte Tasks. Zweiter Bericht desselben Laufs, dort stehen auch die Befunde, die beide BCs treffen: `2026-12-22-ledger.md`.
 Agents: review-backend, review-frontend, review-tests, review-design über beide BCs, dazu testweise review-complexity (neu).
 Code: 240 Dateien aus den Commits der erledigten Tasks, breite Dateien nur in Teilen. Die Reports hat der Komplexitäts-Agent
@@ -24,7 +24,7 @@ Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
 Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
 
 - src/Client/Components/Budget/Overspent.fs:239 (dazu Balance.fs:140, Types.fs:417, 419, 479, 482, 486, 490, State.fs:959, 996) | review-complexity 3 und 4 | mittel | Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“, die laufende Bewegung in einem Feld.
-  Laut Agent mussten Korrekturen doppelt gebaut werden (0db54cdd, ee35404b), eine kam bei „decken“ erst später (24abf155, 8611a771). Rund 250 bis 300 Zeilen weniger.
+  Laut Agent mussten Korrekturen doppelt gebaut werden (e78aa45e, 2a36ba91), eine kam bei „decken“ erst später (ace791a3, f8764a48). Rund 250 bis 300 Zeilen weniger.
 
 ## G3 Reste von YNAB im Budget (niedrig, 4 Befunde, budgeting)
 

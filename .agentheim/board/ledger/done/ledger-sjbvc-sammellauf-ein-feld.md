@@ -66,7 +66,7 @@ Befunde:
 ## Notes
 - Entscheidung Conductor 2026-11-12, nach Empfehlung: Ein gesperrtes „Rückgängig“ aus dem Toast bleibt still, auch für
   die Sammelaktionen (wie heute Betrag und Payee).
-- Urteile: alle vier Befunde gelten, geprüft an HEAD 98f69c32. Der Befund zu `StartReviewMarkBatch` ist eine Folge der
+- Urteile: alle vier Befunde gelten, geprüft an HEAD efa9baf5. Der Befund zu `StartReviewMarkBatch` ist eine Folge der
   drei Flags und fällt mit einem Feld weg. Kein Befund verworfen.
 - Nach „Geprüft“ für die Auswahl ist die Auswahl leer (`applyReviewMarkBatch`, State.fs:883 bis 891), die Leiste meist
   zu. Das Rückgängig kommt aus dem Toast; sein Fall von `BatchRunning` ist der Prüfvermerk-Fall.

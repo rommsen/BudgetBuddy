@@ -15,7 +15,7 @@ prior_art: []
 ---
 
 ## Why
-Der /api-Ausfall (Fix 2a5c229) rutschte durch, weil kein Test die echte Giraffe-Pipeline fuhr. 13 von 75 Remoting-Endpoints ohne Test (Audit D). Souls E7, W1.
+Der /api-Ausfall (Fix 1ad2512) rutschte durch, weil kein Test die echte Giraffe-Pipeline fuhr. 13 von 75 Remoting-Endpoints ohne Test (Audit D). Souls E7, W1.
 
 ## What
 Ein Test startet `Api.webApp()` über einen Test-Host und prüft je Remoting-Interface einen Aufruf mit Antwortrumpf. Ein tabellengetriebener Test über alle Remoting-Endpoints (Reflection) verlangt je Endpoint einen Negativfall; ein neuer Endpoint ohne Tabellenzeile macht den Test rot. Ein Wächter findet Tests mit Netzaufruf ohne `RUN_INTEGRATION_TESTS`-Prüfung.

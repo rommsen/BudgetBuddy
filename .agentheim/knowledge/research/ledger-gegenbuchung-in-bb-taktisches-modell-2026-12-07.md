@@ -7,7 +7,7 @@ related_tasks: [ledger-g6x1m, ledger-q5p0v, ledger-r8b3k, ledger-n2c7d, ledger-s
 
 # Taktisches Modell ledger-g6x1m: Gegenbuchung eines Übertrags in BB
 
-Stand: `main` bei 23197a8c, 2026-12-07. Zeilennummern beziehen sich auf diesen Stand.
+Stand: `main` bei 44d0b1a7, 2026-12-07. Zeilennummern beziehen sich auf diesen Stand.
 Überarbeitet nach Romans Antworten vom 2026-12-07 (Abschnitt 4), vor allem F3 = B: an der Gegenbuchung geht alles
 wie an der Ursprungsbuchung, die andere Seite folgt.
 
@@ -591,7 +591,7 @@ Einschränkungen des Probelaufs (Verifier, 2026-12-07):
 - Die Abschnitte 1 bis 6 oben sind der Stand vor dem Probelauf. Wo dieser Abschnitt widerspricht (Ziel wechseln
   verschiebt mit derselben Id, Memo wird nachgeführt, M7 und S16 entfallen), gilt dieser Abschnitt.
 
-Zweiter Lauf am 2026-12-07 (von Roman selbst gestartet, nach den Review-Fixes 3cede344): grün, 45 Anfragen im Lauf
+Zweiter Lauf am 2026-12-07 (von Roman selbst gestartet, nach den Review-Fixes f0da2e22): grün, 45 Anfragen im Lauf
 und 13 beim Aufräumen, kein 429, danach keine Buchung des Probelaufs im Budget „Test“. Jetzt als Erwartung belegt,
 vorher nur geloggt:
 - Memo: Nach dem PUT an einer Seite tragen beide Seiten den gesendeten Text, an der Ursprungsseite und an der

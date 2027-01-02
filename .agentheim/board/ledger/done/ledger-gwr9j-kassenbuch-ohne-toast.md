@@ -49,7 +49,7 @@ Leiste, mit den alten Texten. Diese Task setzt darauf auf:
 - Im Auswahl-Modus steht die Meldung in der Leiste ohne Knopf direkt über der Auswahl-Leiste, die Liste endet über
   beiden (Entscheidung Roman).
 
-### Zuordnung je Toast (Zeilen in `src/Client/Components/Ledger/State.fs`, Stand d6e9cb95)
+### Zuordnung je Toast (Zeilen in `src/Client/Components/Ledger/State.fs`, Stand c0307af0)
 Spalten wie im Anhang der Skizze: heute, Vorschlag, mit R3.
 
 | Zeile | Heute | Anhang | Mit R3 (Handy) |

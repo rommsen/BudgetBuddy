@@ -2867,7 +2867,7 @@ body:has(.jump-back) .list-panel {
 }
 
 /* Der Toast am PC (ab 1024 px) liegt über Panel, Sheets und Dialogen, sonst verdeckte ein offenes Detail den Toast
-   samt "Rückgängig" (Regression 2026-10-24, c819eeb). Unter 1024 px steht kein Toast, die Leiste liegt unter Sheets. */
+   samt "Rückgängig" (Regression 2026-10-24, 77a4744). Unter 1024 px steht kein Toast, die Leiste liegt unter Sheets. */
 .toast-layer { z-index: 90; }
 
 /* ------------------------------------------------------------------

@@ -273,7 +273,7 @@ Der Grund: Ein `ptestCase` oder ein auskommentierter Test ist ein bequemer Weg, 
 
 ### Das Problem
 
-Einige Fehler fallen weder dem F#-Compiler noch einem Unit-Test auf. Das deutlichste Beispiel ist Commit 2a5c229 vom 29. Oktober. Der Bot-Handler für `/bot/` stand im `choose` von `Api.webApp` vor Fable.Remoting. Für fremde Pfade rief er `next ctx` auf. In Giraffe heißt das: Die Anfrage ist erledigt. Jede `/api`-Anfrage endete mit 200 und leerem Rumpf, die App konnte nichts mehr laden. Die richtige Rückgabe wäre `skipPipeline` gewesen. Jeder Handler war für sich korrekt getestet, nur das Zusammenspiel im echten Host nicht.
+Einige Fehler fallen weder dem F#-Compiler noch einem Unit-Test auf. Das deutlichste Beispiel ist Commit 1ad2512 vom 29. Oktober. Der Bot-Handler für `/bot/` stand im `choose` von `Api.webApp` vor Fable.Remoting. Für fremde Pfade rief er `next ctx` auf. In Giraffe heißt das: Die Anfrage ist erledigt. Jede `/api`-Anfrage endete mit 200 und leerem Rumpf, die App konnte nichts mehr laden. Die richtige Rückgabe wäre `skipPipeline` gewesen. Jeder Handler war für sich korrekt getestet, nur das Zusammenspiel im echten Host nicht.
 
 ### Die Lösung: Tests, die über die ganze Pipeline gehen
 

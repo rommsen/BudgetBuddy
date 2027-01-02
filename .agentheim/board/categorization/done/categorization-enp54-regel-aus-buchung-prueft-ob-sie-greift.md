@@ -16,7 +16,7 @@ prior_art: [categorization-f955d, categorization-n3sxw, categorization-m47g8]
 
 ## Why
 Vor dem Design-Umbau prüfte das Regelformular beim Anlegen aus einer Buchung das Muster automatisch gegen
-Payee und Memo dieser Buchung und zeigte das Ergebnis direkt an (Commit `ab6cdc4a`, InlineRuleForm im
+Payee und Memo dieser Buchung und zeigte das Ergebnis direkt an (Commit `deca41ac`, InlineRuleForm im
 SyncFlow). Mit dem Umbau auf den Tab „Regeln“ (categorization-n3sxw) und dem Formular aus der Buchung
 (ledger-hg5m5) ging das verloren: das Formular wird mit Payee und Kategorie vorbelegt, das Feld „Muster
 testen“ bleibt aber leer. Roman sieht erst beim nächsten Import, ob die Regel trifft.
@@ -74,7 +74,7 @@ Speichern bleibt frei, auch wenn die Regel die Buchung nicht trifft (Entscheidun
 - Payee und Memo sind die der Buchung im Kassenbuch, wie beim Angebot „Regel anlegen“
   (`ruleCategoryFor (payee, memo)` in `RunCheckRuleOffer`). Weicht der Bank-Text beim Import davon ab,
   kann das Urteil anders ausfallen als beim nächsten Import; das ist bewusst so und gleich zum Angebot.
-- Die alte Fassung (Commit `ab6cdc4a`) prüfte mit 300 ms Entprellung gegen „Payee + Memo“ als einen Text.
+- Die alte Fassung (Commit `deca41ac`) prüfte mit 300 ms Entprellung gegen „Payee + Memo“ als einen Text.
 - README categorization, Eintrag „Muster-Test“, um die Zeile für die Buchung ergänzen.
 
 ## Outcome

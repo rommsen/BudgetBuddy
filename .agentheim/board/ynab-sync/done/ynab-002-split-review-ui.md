@@ -6,7 +6,7 @@ type: feature
 context: ynab-sync
 created: 2026-06-13
 completed: 2026-06-13
-commit: f2a71ac
+commit: 04399ec
 depends_on: [ynab-001, design-system-001]
 blocks: []
 tags: [split, transfer, review-ux, mobile, cashback, ui]
@@ -77,7 +77,7 @@ entschieden sind:
    manuelle Wahl. → in AC 2 kodiert.
 
 **Abhängigkeit — beide erfüllt:**
-- `ynab-001` (Domain + Push) — **done** (688d81c). Liefert `mkSplits`, `splitRemainder`,
+- `ynab-001` (Domain + Push) — **done** (837bb7c). Liefert `mkSplits`, `splitRemainder`,
   `buildCashbackSplit`, die Transfer-Push-Auflösung.
 - `design-system-001` (Styleguide-Gate) — **done** + von Roman gate-reviewt (Markdown +
   live `/styleguide`-Route, 2026-06-13). Das Hard-Enforcement-Gate, das diesen reinen UI-Task in

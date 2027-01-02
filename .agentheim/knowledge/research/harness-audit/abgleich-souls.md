@@ -84,7 +84,7 @@ meine; Begründung in Kurzform.
 | D14 | `standards/` (A8) | eindampfen / löschen außer styleguide.md | Eindampfen; `standards/backend/overview.md:22-23` (Giraffe Some/None) zuerst korrigieren, weil er zu P1 beigetragen haben kann. |
 | D15 | `~/.claude/settings.json` autoMode (Abschnitt 3) | aufteilen / so lassen | Aufteilen; vorher Doku prüfen, ob Projekt-Settings autoMode zusammenführen. |
 | D16 | Test-Doktrin (D) | Souls-Doktrin übernehmen / eigene | Gemeinsamer Kern (Heimat-Ebene, keine Tautologien, Live nur hinter Schalter, Strukturtests nur für repo-weite Invarianten), projekteigene Security-Pflichtliste (Secrets, Bot-Grenzen, Pipeline). Stilvereinheitlichung (Umlaute in Testnamen, `test` vs. `testCase`) nur bei Gelegenheit. |
-| D17 | Referenz-Tasks für eine BudgetBuddy-Baseline (analog Souls E12) | ja / nein | Ja, falls BudgetBuddy nach Souls verschlankt wird. Vorschlag: ledger-ssmp3 (Backend/Security), design-system-Task zu 897b13c (UI), ein Bug-Task mit Regressionstest. |
+| D17 | Referenz-Tasks für eine BudgetBuddy-Baseline (analog Souls E12) | ja / nein | Ja, falls BudgetBuddy nach Souls verschlankt wird. Vorschlag: ledger-ssmp3 (Backend/Security), design-system-Task zu 53c2ec2 (UI), ein Bug-Task mit Regressionstest. |
 
 ## Offene Punkte aus der Erhebung
 

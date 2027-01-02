@@ -75,7 +75,7 @@ Grundlage: ADR 0118 (Übertragsziel ist die Kassenbuch-Konto-Id), ADR 0117, ADR 
 Fixtures oder Doku (Repo öffentlich). Zählung Produktion 2026-12-19: 2 Ziele in der Split-Tabelle, keines ohne
 Eintrag in `ledger_accounts.ynab_account_id`.
 
-Verfeinert 2026-12-20 gegen `main` (728ae694): die Rückbau-Notiz eingearbeitet und am Code geprüft. Schnitt der
+Verfeinert 2026-12-20 gegen `main` (e2e7e714): die Rückbau-Notiz eingearbeitet und am Code geprüft. Schnitt der
 Kontenquelle von Roman entschieden: die Sicht „Übertragsziele“ entsteht hier, `ledger-fb961` hängt Detail-Picker und
 „Neue Buchung“ daran, `ledger-zhcmq` nimmt die BB-eigenen Konten in die Sicht auf.
 

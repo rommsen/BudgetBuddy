@@ -29,7 +29,7 @@ für sie nie ein Verknüpfungs-Ereignis, solange niemand den Vollabruf auslöst 
 
 Einmalig, auf der Live-Datenbank auf `docker-host`, **vom Conductor in der Hauptsitzung
 ausgeführt** (Romans Entscheidung, 2026-10-24). `ledger-h4nxz` ist deployt: der Container
-`budgetbuddy-app` läuft seit dem Deploy vom 2026-10-24 mit einem Image, das Commit 3250658
+`budgetbuddy-app` läuft seit dem Deploy vom 2026-10-24 mit einem Image, das Commit 955837b
 enthält.
 
 Echte Lage (Stand 2026-10-24, abweichend vom alten `deploy-rules.sh`-Muster):

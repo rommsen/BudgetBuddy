@@ -141,7 +141,7 @@ einen Übertrag über die Budget-Grenze mit eigener Kategorie-Frage braucht. So 
 2. **Kauf ins Vermögen** (Direkt-Depot, außerhalb des Budgets) ist auf dem Budget-Konto eine normale Ausgabe mit
    Kategorie (bei Roman „Depot“), ohne Übertrag. **Verkauf** ist dort eine normale Einnahme.
 3. Ein Konto außerhalb des Budgets bekommt keinen Übertrag. Die Sperre „kein Übertrag über die Budget-Grenze“
-   (`Validation.checkTransferTargetInLedger`, dc371651) bleibt dauerhaft. Die Budget-Regel aus budgeting-wbvzn bleibt im
+   (`Validation.checkTransferTargetInLedger`, b965466d) bleibt dauerhaft. Die Budget-Regel aus budgeting-wbvzn bleibt im
    Code, greift aber nur, wenn ein gespiegeltes Konto außerhalb des Budgets einen Übertrag trägt.
 4. **Neues Papier:** eine unbekannte ISIN kommt ins Auffangkonto mit der Marke „neu“. „Vermögen“ nimmt die Marke weg.
    „Neues Konto“ legt ein Wertpapierkonto im Budget für die ISIN an und ordnet sie ihm zu, ohne Buchung. Den Stand

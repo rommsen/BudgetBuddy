@@ -41,7 +41,7 @@ schon in `surface-hover` (`ListRoles.budgetGroupHead`). Dort hebt das Hover eine
 `surface-hover-strong` (`Backgrounds.hoverStrong`, Token schon vorhanden), sonst sähe man nichts.
 
 Nicht in dieser Task: `Button.orderNameRow` (Seite Kategorien) aus der Liste von mwbje hat das Hover schon an der
-umgebenden Zeile (`hover:bg-surface-hover` seit f5501a3e).
+umgebenden Zeile (`hover:bg-surface-hover` seit 80cb813f).
 
 ## Acceptance criteria
 - [ ] Die fünf Bausteine aus „What“ tragen am PC ein Hover aus Tailwinds `hover:`: 3 bis 5 `hover:bg-surface-hover`,

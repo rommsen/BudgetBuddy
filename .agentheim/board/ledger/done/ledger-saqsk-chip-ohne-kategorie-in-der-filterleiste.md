@@ -155,12 +155,12 @@ Aufgabe.
 ## Merge-conflict note (iteration 1)
 
 Sibling: ledger-h4nxz (Split-Zeilen-Überträge über Subtransaction-Id, bereits auf main integriert).
-New base SHA: 3250658c40cf6127083e2d5de6aa385bed9a707c
+New base SHA: 955837b45dc37b9c20a18dabd0445f946ea14487
 Resolution allow-list: src/Server/Ledger/Domain.fs, src/Server/Ledger/Persistence.fs, src/Tests/LedgerPageTests.fs, src/Tests/LedgerTests.fs
 Salvage: /Users/romansachse/src/BudgetBuddy/.agentheim/salvage/ledger-saqsk-merge-conflict.patch
 
 ```
-3250658 feature(ledger): Übertrags-Split-Zeilen werden jetzt über YNABs Subtransaction-Id mit ihrer Gegenbuchung verknüpft (neues Ereignis, Map auf dem Entry, Nachlauf im Spiegel-Lauf, Persistenz mit Replay, Historien-Satz). [ledger-h4nxz]
+955837b feature(ledger): Übertrags-Split-Zeilen werden jetzt über YNABs Subtransaction-Id mit ihrer Gegenbuchung verknüpft (neues Ereignis, Map auf dem Entry, Nachlauf im Spiegel-Lauf, Persistenz mit Replay, Historien-Satz). [ledger-h4nxz]
 
  src/Server/Ledger/Domain.fs      |  22 +++++++
  src/Server/Ledger/Persistence.fs |  44 ++++++++++++--

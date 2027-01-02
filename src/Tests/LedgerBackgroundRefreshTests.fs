@@ -265,7 +265,7 @@ let refreshTests =
             Expect.equal afterSecond.Entries model.Entries "die Antwort des ersten Nachladens zählt nicht mehr"
         }
 
-        // Regression Review a3f7eb1d..982bdf79 (ledger-ct3cx): ein Einzelbefehl zwischen Start und Antwort zählte
+        // Regression Review 9bce4247..1dcf9e83 (ledger-ct3cx): ein Einzelbefehl zwischen Start und Antwort zählte
         // keine Generation hoch. Die spätere Antwort mit dem Stand vor dem Befehl setzte die Zeile wieder auf
         // „zu prüfen“ und „Zu prüfen (n)“ auf den alten Zähler.
         test "Ändert ein Einzelbefehl eine Zeile, während das Nachladen läuft, verwirft die Liste die ältere Antwort und fragt neu" {
@@ -947,7 +947,7 @@ let orderTests =
                         Expect.contains ids (idOf 199) $"der Stapel-Auftrag enthält 199: {label}"
                     | other, _ -> failtestf "Unerwarteter Stapel-Auftrag %A: %s" other label
         }
-        // Regression Review a3f7eb1d..982bdf79 (ledger-ct3cx): ein Einzelbefehl zwischen Start und Antwort des
+        // Regression Review 9bce4247..1dcf9e83 (ledger-ct3cx): ein Einzelbefehl zwischen Start und Antwort des
         // Nachladens. Die Antwort mit dem Stand vor dem Befehl setzte die Zeile auf den alten Stand zurück.
         test "Über alle Reihenfolgen zeigt die Liste nach einem Einzelbefehl nie wieder den Stand davor" {
             let initial = loadedModel [ for n in 1..100 -> entryWith n -1m ] 250 1

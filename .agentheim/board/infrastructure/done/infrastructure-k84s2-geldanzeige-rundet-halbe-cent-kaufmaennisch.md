@@ -22,7 +22,7 @@ Was heute passiert: `Money.formatAmountText` (`src/Client/DesignSystem/Money.fs:
 **Korrektur am Review:** Beide Reviews sagen, der Fehler zeige sich nur im Fable-Kompilat. Das stimmt nicht. Auch unter .NET rundet `Math.Round` auf decimal ohne Modus zur geraden Zahl (`MidpointRounding.ToEven` ist der Standard). Am 2026-11-07 mit `dotnet fsi` geprüft: `Math.Round(1234.5m, 0)` ergibt 1234, `Math.Round(abs 12.345m * 100m, 0)` ergibt 1234. Der Regressionstest läuft deshalb unter .NET und ist dort vor dem Fix rot.
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft.
+Am Code vom 2026-11-07 (main f41969c) geprüft.
 
 1. `formatAmountText` (`Money.fs:126`): `totalCents` über `Shared.Domain.roundHalfUp (abs amount * 100m)` (`src/Shared/Domain.fs:23`), wie `.claude/rules/fable-pitfalls.md` es für Code im Client vorschreibt. Der Kommentar darüber (`Money.fs:118` bis `:125`) nennt den kaufmännischen Weg.
 2. `formatAmountForInput` (`Types.fs:385`): dieselbe Rechnung.

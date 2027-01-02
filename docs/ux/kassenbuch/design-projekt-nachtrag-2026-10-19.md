@@ -10,7 +10,7 @@ selbst.
 
 Grundlage im Repo: ADR 0049 „Ruhige Listen" (`.agentheim/knowledge/decisions/0049-ruhige-listen-farbe-als-signal.md`),
 Styleguide §2 Abschnitt „Ruhige Listen" (`standards/frontend/styleguide.md`), umgesetzt in
-`design-system-q7rkm` und `ledger-n4vte` (Repo-Commits `212be44`, `4be8bc1`, `7b4c900`).
+`design-system-q7rkm` und `ledger-n4vte` (Repo-Commits `727ee65`, `9ca3df5`, `7874d75`).
 
 ---
 

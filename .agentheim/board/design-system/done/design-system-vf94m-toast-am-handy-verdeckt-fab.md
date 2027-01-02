@@ -15,7 +15,7 @@ prior_art: []
 ---
 
 ## Why
-Review-Lauf 2026-11-12 (a3f7eb1d..982bdf79), Fund von `design-quality`, außerhalb des geprüften Diffs, schon länger so. Am
+Review-Lauf 2026-11-12 (9bce4247..1dcf9e83), Fund von `design-quality`, außerhalb des geprüften Diffs, schon länger so. Am
 Handy steht der Toast (etwa „Kategorie geändert … Rückgängig“) unten und verdeckt den schwebenden Knopf „+ Buchung“
 (`ledger-capture-fab`). Styleguide §7.13 verlangt, dass ein Toast am Handy oben steht und nie ein Bedienelement verdeckt.
 Roman hat am 2026-11-12 ein eigenes Ticket gewählt.

@@ -50,7 +50,7 @@ Mechanisch geprüft von: `src/Tests/RemotingPipelineTests.fs`, `src/Tests/Remoti
 
 Diese Tests müssen bestehen und werden bei Änderungen am Bereich mitgezogen:
 
-10. **Pipeline:** `src/Tests/RemotingPipelineTests.fs` schickt je Remoting-Interface eine Anfrage durch den echten Host (`Server.Api.webApp()` im TestServer). Ein neues Interface braucht dort einen Aufruf. Ein Handler im `choose`, der weitergeben will, gibt `skipPipeline` zurück, nie `next ctx` (Bug 2a5c229).
+10. **Pipeline:** `src/Tests/RemotingPipelineTests.fs` schickt je Remoting-Interface eine Anfrage durch den echten Host (`Server.Api.webApp()` im TestServer). Ein neues Interface braucht dort einen Aufruf. Ein Handler im `choose`, der weitergeben will, gibt `skipPipeline` zurück, nie `next ctx` (Bug 1ad2512).
 11. **Endpoint-Negativtabelle:** `src/Tests/RemotingEndpointNegativeTests.fs` hat je Remoting-Endpoint eine Zeile (ungültige Eingabe, unbekannte Id, fehlende Einrichtung). Ein neuer Endpoint braucht eine Zeile, sonst ist der Abgleich rot.
 12. **Live nur hinter Schalter:** Aufrufe gegen Comdirect oder den FinTS-Dienst der ING stehen nur in Testfällen, die `RUN_INTEGRATION_TESTS` prüfen (`shouldRunIntegrationTests`), in Listen "(requires .env)". Nie mit echten Schlüsseln und falschem Passwort anmelden. `src/Tests/NetworkCallGuardTests.fs` meldet Verstöße und jeden Host von YNAB im Quelltext (seit ADR 0119 ausgebaut).
 13. **Bot-Grenzen:** `/bot/` verlangt das Bearer-Token, ist ohne Token abgeschaltet und hält Anfrage-, Betrags- und Tagesgrenzen (`src/Tests/BotApiTests.fs`, `src/Tests/BotValidationTests.fs`). Eine neue Bot-Route bekommt einen 401-Test und, wenn sie bucht, einen Grenztest.

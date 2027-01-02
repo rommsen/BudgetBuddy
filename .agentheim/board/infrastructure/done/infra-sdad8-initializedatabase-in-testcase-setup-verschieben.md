@@ -187,7 +187,7 @@ nicht").
 Nummer wie alle Geschwister-ADRs, nicht `ADR-0033`). ADR-Body und README-Delta wurden auf echte
 Umlaute geprüft (keine ae/oe/ue/ss-Transkription, kein Gedankenstrich) und sind sauber.
 
-**Geänderte/neue Dateien in diesem Worktree gegenüber dem Batch-Start (440086b):**
+**Geänderte/neue Dateien in diesem Worktree gegenüber dem Batch-Start (0dc4f04):**
 - `src/Tests/LedgerMirrorTests.fs`, `src/Tests/LedgerPageTests.fs`, `src/Tests/LedgerTests.fs`,
   `src/Tests/PersistenceTypeConversionTests.fs` (Iteration 1: DB-Setup in geschattete
   `testCase`-Closures verschoben)

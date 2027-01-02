@@ -38,7 +38,7 @@ zwischen zwei Feldern die Tastatur nicht schließen darf. Gefunden im Review-Lau
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-Vorbild: `Button.KeepsFocus` (Commit 5444edd7). Sichtbares Verhalten gegen den Styleguide geprüft
+Vorbild: `Button.KeepsFocus` (Commit 725e7ec8). Sichtbares Verhalten gegen den Styleguide geprüft
 (`.claude/rules/task-ui-vorgaben.md`): keine Abweichung.
 
 ## Outcome

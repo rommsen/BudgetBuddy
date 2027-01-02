@@ -81,7 +81,7 @@ Die Übersicht zeigt „n Fragen an dich“ zuerst in „Zu tun“, eigene offen
 - `OverviewTodoTests`: Der Fall „Offene Fragen ohne Namen“ (Bug aus dem Review zu ledger-p2hd0: ohne Nutzerliste zeigte die Übersicht „Alles erledigt“) ist durch „Scheitern die offenen Fragen …“ und „Kennt BB den Nutzer des Geräts nicht …“ ersetzt. Der alte Weg ist weg: Die Namen kommen jetzt mit den Fragen, die Nutzerliste spielt dafür keine Rolle mehr.
 - Kein neuer Zustand im Layout-Sweep, die Obergrenze von 66 ist erreicht. Die Höhe der Seite prüft der Browser-Fall oben.
 
-**README-Deltas**, alle Exit 0, geprüft im Haupt-Repo gegen `main` (abf35938). Im Worktree endet die Prüfung für ledger und infrastructure mit Exit 1, weil dort noch die README vor ledger-g47hp liegt.
+**README-Deltas**, alle Exit 0, geprüft im Haupt-Repo gegen `main` (0c317819). Im Worktree endet die Prüfung für ledger und infrastructure mit Exit 1, weil dort noch die README vor ledger-g47hp liegt.
 - ledger: Block `README_DELTA`, mit `--hand` (Paar unten) und `--keep "QuestionCounts" --keep "An dich"`. Grund: Beide Begriffe stehen noch richtig beim Filter des Kassenbuchs, die Übersicht nutzt sie nicht mehr.
 - design-system: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-g6jy5.delta-design-system.iter-1.json`
 - infrastructure: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-g6jy5.delta-infrastructure.iter-1.json`
@@ -93,7 +93,7 @@ Die Übersicht zeigt „n Fragen an dich“ zuerst in „Zu tun“, eigene offen
   NEU: gedachte Formen: „Fragen an dich“ in der Übersicht gibt es seit ledger-g6jy5, eine Nachricht über ntfy meldet neue Fragen seit
 
 **Für den Conductor**
-- `main` enthält inzwischen ledger-g47hp (Nachricht über ntfy). Die README-Deltas sind gegen diesen Stand geprüft, das Gate lief auf dem Stand davor (6516ec8d). Beim Zusammenführen gibt es nach einer Probe einen Textkonflikt: die Import-Zeile aus `./user-fixture.mjs` in `scripts/layout-states.mjs`, richtig sind beide Namen, `LENA_ID` und `notifications`.
+- `main` enthält inzwischen ledger-g47hp (Nachricht über ntfy). Die README-Deltas sind gegen diesen Stand geprüft, das Gate lief auf dem Stand davor (04480a18). Beim Zusammenführen gibt es nach einer Probe einen Textkonflikt: die Import-Zeile aus `./user-fixture.mjs` in `scripts/layout-states.mjs`, richtig sind beide Namen, `LENA_ID` und `notifications`.
 - Die Nachricht über ntfy öffnet heute die Adresse aus `BB_PUBLIC_URL`. Ob sie direkt auf `#/fragen` führen soll, steht in keiner der beiden Tasks.
 
 ### Nach dem Review-Lauf (2026-12-23)

@@ -225,8 +225,8 @@ Den Ausgabe-Zweig in `Detail.amountClass` und `ReviewCard.amountClass` auf `font
 
 ## Merge-conflict note (iteration 2)
 
-- Geschwister-Task: budgeting-c9z7h (Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen), integriert als 35b3decc.
-- Neue Basis: cf61553a0a1f61145bbb8d39e43b837665eb7687
+- Geschwister-Task: budgeting-c9z7h (Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen), integriert als 7ea9a263.
+- Neue Basis: f1e82aa5099f5258215973ec67ab0c4c9c4234fb
 - Allow-Liste: `scripts/token-guard-exceptions.json`
 - Geschwister-Änderung an der Allow-Liste:
 ```
@@ -306,7 +306,7 @@ Report-Klasse; Betragszelle angepasst), `ReportsDrillClientTests` (Kategorie: Au
 Eingang grün; „Ohne Kategorie“ und `entriesOfPage`), `LedgerPcOrderTests` (Chips bei 0 und 1), `LedgerViewTests`
 (`phoneCategoryKeepsFloor`). `LedgerReviewClientTests` prüft den Betrag des Treffers jetzt als Zahl.
 
-**Gate**: `./verify.sh` endet mit `VERIFY: PASS`, zuletzt nach dem Merge mit `main` (Basis cf61553a, budgeting-c9z7h): dotnet 7346 grün, node 469 grün. Die Sweeps liefen in Iteration 1 (57 von 57 grün); Iteration 2 ändert nur das Gewicht einer Ausgabe im Detail-Kopf und auf der Karte, deshalb kein neuer Sweep-Lauf.
+**Gate**: `./verify.sh` endet mit `VERIFY: PASS`, zuletzt nach dem Merge mit `main` (Basis f1e82aa5, budgeting-c9z7h): dotnet 7346 grün, node 469 grün. Die Sweeps liefen in Iteration 1 (57 von 57 grün); Iteration 2 ändert nur das Gewicht einer Ausgabe im Detail-Kopf und auf der Karte, deshalb kein neuer Sweep-Lauf.
 
 **Vergleich mit der Skizze** (Skizze unter `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/`, BB mit Mock-Daten):
 - PC 1440 × 900: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-pc-1440.png` neben `KassenbuchPc.png`, Detail eines Eingangs `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-pc-1440-detail-eingang.png`

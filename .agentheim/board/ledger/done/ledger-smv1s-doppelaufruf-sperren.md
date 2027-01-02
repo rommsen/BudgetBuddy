@@ -90,7 +90,7 @@ Befunde:
 - Kann-Sammlung ledger-k4n2s Punkt 53 geht hier auf (siehe Kriterium).
 - Urteile: `StartUndo…`-Befund gilt teilweise (ein zweiter Tipp auf denselben Toast ist schon gesperrt,
   src/Client/State.fs:696 bis 704; offen ist Rückgängig neben einem anderen laufenden Aufruf derselben Buchung). Alle
-  übrigen Befunde dieses Teils gelten, geprüft an HEAD 98f69c32. Kein Befund verworfen.
+  übrigen Befunde dieses Teils gelten, geprüft an HEAD efa9baf5. Kein Befund verworfen.
 - Die Aufzählung läuft über die Ledger-Nachrichten `StartUndo…` direkt, nicht über `ToastActionClicked`.
 - Kategorie und Split teilen `CategoryRows`. Eine Sperre für beide ist gewollt (ein Split ändert die Kategorie).
 - `ReviewConfirm` setzt heute `Review.Confirming`, nicht `ReviewMarkRows`. Der Helfer liest beide Merker, oder

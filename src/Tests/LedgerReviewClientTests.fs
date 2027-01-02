@@ -905,7 +905,7 @@ let lenaFailureTests =
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", None)) "Zeile"
 
-        // Regression Review a3f7eb1d..982bdf79 (ledger-nc708): der Sprung zurück lief über `closeDetail` und
+        // Regression Review 9bce4247..1dcf9e83 (ledger-nc708): der Sprung zurück lief über `closeDetail` und
         // verwarf das offene Memo auf Karte B samt Entwurf. Seit ledger-wg42w öffnet das Memo nur über „Details“.
         testCase "steht auf Karte B eine Eingabe offen, bleibt B samt Entwurf, Fehlerzeile und Zeile wie sonst" <| fun () ->
             let editing =
@@ -1149,7 +1149,7 @@ let private lenaEvents (w: LenaWalk) : (string * Msg list * LenaWalk) list =
            elif w.MemoOpen then { after with Confirmed = true }
            else { after with At = w.At + 1; Confirmed = true })
       if w.LenaSent then
-          // Ein offenes Memo hält die Karte fest (Review a3f7eb1d..982bdf79).
+          // Ein offenes Memo hält die Karte fest (Review 9bce4247..1dcf9e83).
           "Lena-Fehler A", [ lenaFailed (idOf lenaA) ], (if w.MemoOpen then { w with LenaSent = false } else { w with LenaSent = false; At = 0 }) ]
 
 [<Tests>]

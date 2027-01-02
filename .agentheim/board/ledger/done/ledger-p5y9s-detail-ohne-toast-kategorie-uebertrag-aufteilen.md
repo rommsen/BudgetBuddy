@@ -16,7 +16,7 @@ prior_art: [ledger-vf5h6, ledger-gwr9j, ledger-sfab0, ledger-qvjvs, ledger-pafkp
 
 ## Why
 Regel R3 (design-system-ytgnc), Platz 1: ist das Ergebnis am Ort sichtbar, bestätigt die Stelle selbst. Im Detail-Sheet
-am Handy liegt ein Toast heute über dem Sheet oder dahinter (Regression c819eeb), und die Leiste aus ledger-gwr9j liegt
+am Handy liegt ein Toast heute über dem Sheet oder dahinter (Regression 77a4744), und die Leiste aus ledger-gwr9j liegt
 unter dem Sheet. Teil 2 von 4 der ursprünglichen ledger-gwr9j.
 
 ## What
@@ -45,7 +45,7 @@ gleich: Bestätigung und „Rückgängig“ am Feld, kein Toast (Entscheidung Ro
 - Detail aus dem Durchgehen geöffnet (`ReviewShowDetails`, `isReviewCard`): im offenen Sheet gilt dieselbe Bestätigung am
   Feld. Was nach dem Schließen in der Zeile unter „Passt, weiter“ steht, regelt ledger-pz5wv (Abgleich durch den Conductor).
 
-### Zuordnung je Toast (State.fs, Stand d6e9cb95)
+### Zuordnung je Toast (State.fs, Stand c0307af0)
 | Zeile | Heute | Mit R3 im Detail-Sheet und im Panel am PC |
 |---|---|---|
 | 2577/2578 | „Kategorie geändert: X“ (gelb mit „Kategorie nicht in YNAB: …“) mit Rückgängig | unter „Kategorie“: „✓ Geändert“, „Rückgängig“ (= `UndoCategory`); bei Fehlschlag zu YNAB gelb „Geändert, nicht in YNAB: Grund“ mit „Rückgängig“. Die Karte „Budget nach dem Wechsel“ und „Regel anlegen?“ bleiben darunter wie heute |
@@ -103,7 +103,7 @@ offenen Sheet stattdessen gelb am Feld, aus demselben Grund.
       `kassenbuch-kategorie-fehler-feld`. `kassenbuch-kategorie-rueckgaengig`, `kassenbuch-aufgeteilt-rueckgaengig` und
       `kassenbuch-kategorie-fehler-feld` laufen zusätzlich bei 1280 (Panel) und zeigen dort „Rückgängig“ bzw. den Fehler
       am Feld, keinen Toast. Die PC-Breite 1280 aus design-system-gkded für `kassenbuch-kategorie-toast` wartet damit auf
-      das Feld; der Gegenbeweis zu c819eeb (Toast über dem Panel) braucht eine Meldung ohne Ort bei offenem Panel. Die
+      das Feld; der Gegenbeweis zu 77a4744 (Toast über dem Panel) braucht eine Meldung ohne Ort bei offenem Panel. Die
       Invariante „keine Rückmeldung überdeckt Bedienelement oder Inhalt“ aus ytgnc ist grün.
 - [ ] Browser-Tests: die PC-Flows `[flow:kategorie-aendern]` und `[flow:aufteilen]` finden die Bestätigung und
       „Rückgängig“ am Feld im Panel statt im Toast und sind grün. Ein Handy-Test je Kennung höchstens: `[layout]` Handy,
@@ -204,7 +204,7 @@ Kategorie, Übertrag und Aufteilen melden im offenen Buchungs-Detail ohne Toast 
   - Die Ausnahme Invariante 5 @ 1280 (`detail-history-toggle`) ist weg (Kann-Sammlung design-system: dieser Punkt ist erledigt).
   - Neu: `kassenbuch-aufgeteilt-rueckgaengig` und `kassenbuch-kategorie-fehler-feld` (je 320, 390, 1280). Beim Fehler-Zustand steht rot „Nicht geändert: YNAB nicht erreichbar“, es kommt kein Toast und die Leiste hat keine Meldung.
   - `kassenbuch-regel-angebot`, `openFilteredOut` (`kassenbuch-ausgegraut-handy`, `kassenbuch-ausgegraut`) und `kassenbuch-leiste-geprueft` @ 900 warten auf „Rückgängig“ am Feld. Bei 900 zeigt die Leiste die Meldung danach durch die Übergabe beim Schließen.
-  - Der Gegenbeweis zu c819eeb läuft weiter bei `uebersicht-meldung` @ 1280 (seit design-system-gkded), weil das Kassenbuch-Panel jetzt keine Meldung ohne Ort mehr hat.
+  - Der Gegenbeweis zu 77a4744 läuft weiter bei `uebersicht-meldung` @ 1280 (seit design-system-gkded), weil das Kassenbuch-Panel jetzt keine Meldung ohne Ort mehr hat.
 - Alle betroffenen Zustände sind ohne Verletzung, auch einzeln bei 412.
 
 **Vergleich mit der Skizze** (Bilder in `/private/tmp/claude-501/-Users-romansachse-src-BudgetBuddy/4b5cf62e-3174-40e3-90f3-4b5312280eb9/scratchpad/result-shots/ledger-p5y9s/`, Skizze in `…/scratchpad/vf5h6/skizze-shots/`)

@@ -69,7 +69,7 @@ gemeinsamen seltenen Begriff mit dem ersetzten Satz, aber mit dem gemeinsamen Be
 - [ ] `./verify.sh` meldet `VERIFY: PASS`.
 
 ## Notes
-Captured via `quick-capture` on 2026-11-08 aus dem `learn`-Lauf nach dem Review-Lauf e83f2d00..ad18f0c9, raw,
+Captured via `quick-capture` on 2026-11-08 aus dem `learn`-Lauf nach dem Review-Lauf 89db34b6..3122aa3d, raw,
 unrefined. Bis das Kriterium gebaut ist, gilt die geschärfte Prosa-Regel in CLAUDE.md, Abschnitt README-Deltas.
 
 Nachtrag 2026-11-13 (learn nach ledger-ay81j): Zwei Verifier-FAILs in Folge, obwohl der Worker beide Male

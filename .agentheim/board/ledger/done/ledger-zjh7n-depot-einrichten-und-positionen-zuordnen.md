@@ -73,7 +73,7 @@ Anschluss (für das README_DELTA, Prüffrage „wer ruft das in der Produktion a
 Grundlage: ADR 0117 (Depots als Wertpapierkonten) mit den Nachträgen vom 19. und 20.12., Spike `ledger-d3p7v`. Keine
 echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
 
-Verfeinert 2026-12-20 abends gegen `main` (06a0e1fb), Entscheidung Roman: kein Umhängen, kein Übertrag über die
+Verfeinert 2026-12-20 abends gegen `main` (583a63ea), Entscheidung Roman: kein Umhängen, kein Übertrag über die
 Budget-Grenze. Kauf ins Direkt-Depot ist eine Ausgabe mit Kategorie „Depot“, Verkauf eine Einnahme, Geld zum
 Geldmarkt-ETF ein normaler Übertrag zwischen Budget-Konten. Damit entfallen „Position umhängen“, „Zurück ins Vermögen“,
 das Übertragspaar beim Umhängen und die offene Frage „Übertrag mit Kategorie“. Abhängigkeiten `ledger-fb961` und

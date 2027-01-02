@@ -6,7 +6,7 @@ type: refactor
 context: design-system
 created: 2026-06-13
 completed: 2026-06-18
-commit: 9e9526a
+commit: f587ec9
 depends_on: [design-system-001]
 blocks: []
 tags: [styleguide, design-system, refactor, drift, tokens, consolidation, frontend]

@@ -63,10 +63,10 @@ Detail-Picker und „Neue Buchung“ daran, lässt `BbOwned` als Ziel und als Ko
 Grundlage: ADR 0118 (Übertragsziel ist die Kassenbuch-Konto-Id), ADR 0117, ADR 0119. Keine echten Daten in Code, Tests,
 Fixtures oder Doku (Repo öffentlich). Zählung Produktion 2026-12-19: kein Übertragsziel ohne Konto im Zustand.
 
-Verfeinert 2026-12-20 gegen `main` (728ae694): Rückbau-Notiz eingearbeitet. Nach Romans Entscheidung zu
+Verfeinert 2026-12-20 gegen `main` (e2e7e714): Rückbau-Notiz eingearbeitet. Nach Romans Entscheidung zu
 `ledger-pjqs6` (2026-12-20) entsteht die Sicht dort; diese Task nimmt nur die BB-eigenen Konten auf.
 
-Verfeinert 2026-12-20 abends gegen `main` (bc818e26): `captureAccounts` filtert über `bookingAccounts` auf Konten mit
+Verfeinert 2026-12-20 abends gegen `main` (e9c71f15): `captureAccounts` filtert über `bookingAccounts` auf Konten mit
 YNAB-Id, die Oberfläche böte BB-eigene Konten nach `ledger-fb961` also nicht als Konto an. Roman: alle offenen
 BB-eigenen Konten in die Konto-Auswahl, in dieser Task. Eine Kategorie auf einem Konto außerhalb bleibt wählbar und hat
 keine Budget-Wirkung (`BudgetBoundary`, `inBudgetEntries`); ob „Neue Buchung“ sie dort ausblendet, ist nicht Teil

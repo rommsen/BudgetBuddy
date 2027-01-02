@@ -115,7 +115,7 @@ Entscheidungen Conductor 2026-11-12, nach Empfehlung:
   Kommentar in `src/Client/State.fs:235` („Kein automatischer Spiegel-Lauf“) korrigieren.
 
 ## Notes
-Urteile (geprüft an HEAD 98f69c32):
+Urteile (geprüft an HEAD efa9baf5):
 - `State.fs:1273` `AccountsLoaded` ruft `resetEntries`: gilt, weiter als beschrieben. Der Spiegel-Lauf startet von
   Hand (`StartMirror`) oder aus `MirrorStatusLoaded`, sobald der letzte Lauf älter als 5 Minuten ist
   (`freshnessThreshold`, `Types.fs:2482`); `MirrorStatusLoaded` kommt beim Betreten des Kassenbuchs und bei jedem

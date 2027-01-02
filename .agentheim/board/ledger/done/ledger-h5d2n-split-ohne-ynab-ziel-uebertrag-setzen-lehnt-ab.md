@@ -68,7 +68,7 @@ Nur für den Fall ohne YNAB-Ziel; mit Ziel bleibt jeder Weg unverändert.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Angelegt und verfeinert am 2026-12-07 am Code (Stand 55e78f43), abgeteilt aus ledger-t8k2h. Vor dem Promoten die
+- Angelegt und verfeinert am 2026-12-07 am Code (Stand 42858a3e), abgeteilt aus ledger-t8k2h. Vor dem Promoten die
   Zeilen neu nachsehen: ledger-t8k2h und ledger-w3r9d ändern dieselben Dateien vorher.
 - Entschieden beim Verfeinern (Conductor): Übertrag setzen und Übertragszeilen im Split lehnen ohne Ziel mit festem
   Satz ab, bis ledger-g6x1m und ledger-s2f8v die Gegenbuchung bauen. Grund: Ohne Gegenbuchung stünde das Zielkonto mit
@@ -97,7 +97,7 @@ Nur für den Fall ohne YNAB-Ziel; mit Ziel bleibt jeder Weg unverändert.
 - Reihenfolge: nach ledger-t8k2h und ledger-w3r9d. w3r9d gibt `amountNotChangeableReason` einen Parameter
   `ynabTargetActive` und übergibt in `changeSplits` vorläufig `true`; diese Task ersetzt das durch `tools.IsSome`.
   ledger-g6x1m hängt an dieser Task.
-- Nachgesehen am 2026-12-07 nach ledger-t8k2h und ledger-w3r9d (Stand 6e3271d8). Die Zeilen in den beiden
+- Nachgesehen am 2026-12-07 nach ledger-t8k2h und ledger-w3r9d (Stand 38130088). Die Zeilen in den beiden
   Fundstellen-Bullets oben sind verschoben; Funktionen per Namen suchen. Aktuell: `Api.fs` `ynabPushWith` 994,
   `ynabWriteToolsWith` 1105, `connectedSplitWriteTools` 1124, `refusedSplitWriteTools` 1140,
   `connectedTransferWriteTools` 1156, `refusedTransferWriteTools` 1163. `Ledger/CommandHandlers.fs`

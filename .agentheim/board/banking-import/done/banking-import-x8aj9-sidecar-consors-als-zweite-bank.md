@@ -70,7 +70,7 @@ Der Sidecar nimmt bei `/v1/accounts` und `/v1/holdings` das Pflichtfeld `bank` (
 - Die festen Sätze zu 502 heißen jetzt „Die Bank …“ statt „Die ING …“ (drei Vertragsdateien). BB liest `message` nicht.
 - Nebenbei behoben: `operations` enthielt für jedes Konto den Eintrag `"None"`, weil python-fints die Liste mit leeren Einträgen auffüllt. Betraf auch die ING, ohne Folge in BB.
 
-**ING unverändert:** `fints-sidecar/tests/fixtures/ing-nachrichten.txt` ist mit dem unveränderten `bank.py` (Commit 27fad881) aufgezeichnet, Uhr und Zufall der Signatur fest. `tests/test_ing_wire.py` vergleicht alle 18 Nachrichten der drei Endpunkte damit.
+**ING unverändert:** `fints-sidecar/tests/fixtures/ing-nachrichten.txt` ist mit dem unveränderten `bank.py` (Commit 7b3b47df) aufgezeichnet, Uhr und Zufall der Signatur fest. `tests/test_ing_wire.py` vergleicht alle 18 Nachrichten der drei Endpunkte damit.
 
 **Egress:** Filter mit genau zwei Mustern, der Wächter lehnt jedes dritte Ziel ab. Die Probe prüft beide Banken und `example.org`. Lokal lief sie gegen die gebauten Images in abgeschotteten Docker-Netzen, in denen ein eigener Container die Namen der Banken trug: (a) und (b) gesperrt, (c) und (d) erreicht, Exit 0. Kein Kontakt zu einer Bank. Ob das echte Zertifikat der Consorsbank im Container geprüft werden kann, zeigt erst die Probe nach dem Deploy (sonst Warnung, kein Abbruch).
 

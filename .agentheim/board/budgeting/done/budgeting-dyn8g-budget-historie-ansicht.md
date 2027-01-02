@@ -75,7 +75,7 @@ Bausteine: `queryRecentCategories` und `loadApplication` in `src/Server/Budgetin
 
 **REASONS:**
 - Check 2 (Testlauf): `./verify.sh` scheitert im dotnet build: `src/Client/Components/Budget/State.fs(170,43): error FS0039: The value or constructor 'withEntries' is not defined`. Kein `VERIFY: PASS`.
-- Ursache ist ein semantischer Merge-Konflikt ohne Textkonflikt: budgeting-r7t3k (428916d) hat in `State.fs` (Zeilen 168 bis 171) einen Zweig `PageEntered` mit `KeptPage` ergänzt, der `withEntries rereading` aufruft. dyn8g hat `withEntries` in `withTabData` umbenannt (State.fs:147). Nach dem Merge gibt es keine Definition von `withEntries` mehr. Andere veraltete Namen (`EntriesGeneration`, `resetEntries`, `invalidateEntries`, `requestEntries`) kommen im Budget-Client und in den beiden r7t3k-Testdateien nicht mehr vor.
+- Ursache ist ein semantischer Merge-Konflikt ohne Textkonflikt: budgeting-r7t3k (f8168d0) hat in `State.fs` (Zeilen 168 bis 171) einen Zweig `PageEntered` mit `KeptPage` ergänzt, der `withEntries rereading` aufruft. dyn8g hat `withEntries` in `withTabData` umbenannt (State.fs:147). Nach dem Merge gibt es keine Definition von `withEntries` mehr. Andere veraltete Namen (`EntriesGeneration`, `resetEntries`, `invalidateEntries`, `requestEntries`) kommen im Budget-Client und in den beiden r7t3k-Testdateien nicht mehr vor.
 - Check 1c: Im Diff steht kein Konfliktmarker und kein `.agentheim/`-Pfad.
 - Nicht blockierend: (a) Die Tests entstanden nach dem Code, die genannten Mutanten machen sie aber widerlegbar. (b) `historyLineView` nutzt `OccurredAt.ToLocalTime()`, also die Zeitzone des Browsers. Die Task verlangt "Zeitpunkt (Berliner Zeit)". Sauberer wäre eine ausdrückliche Umrechnung nach Europe/Berlin oder eine Entscheidung im Outcome.
 

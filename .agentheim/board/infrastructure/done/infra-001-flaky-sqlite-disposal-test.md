@@ -6,7 +6,7 @@ type: bug
 context: infrastructure
 created: 2026-06-18
 completed: 2026-06-18
-commit: 82b5cef
+commit: 49db005
 depends_on: []
 blocks: []
 tags: [tests, sqlite, persistence, flaky, dependencies]

@@ -82,7 +82,7 @@ Regeln, die heute schon "Unknown" als Kategorienamen tragen, werden nicht repari
 Reihenfolge: läuft vor categorization-cgq35 (Fehler mit Datenverlust zuerst), beide ändern `Rules/State.fs`.
 
 ## Merge-conflict note (iteration 1)
-Sibling: infrastructure-s1r95 (getSettings liefert nur noch AppSettingsView ohne Secrets). Neue Basis: 504cb2e. Allow-List: src/Tests/Tests.fsproj. Beide Tasks tragen dort eine neue Testdatei ein, beide Einträge bleiben.
+Sibling: infrastructure-s1r95 (getSettings liefert nur noch AppSettingsView ohne Secrets). Neue Basis: aa96938. Allow-List: src/Tests/Tests.fsproj. Beide Tasks tragen dort eine neue Testdatei ein, beide Einträge bleiben.
 
 ## Outcome
 

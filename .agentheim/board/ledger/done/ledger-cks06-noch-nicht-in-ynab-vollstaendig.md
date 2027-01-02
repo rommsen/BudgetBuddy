@@ -64,8 +64,8 @@ beim nächsten Lauf erneut", ohne dass das geprüft ist. Prüfvermerk und Katego
 
 ## Merge-conflict note (iteration 2)
 
-**Sibling:** ledger-xfjcp (Lena fragen im Detail), integriert als 63d2e47.
-**Neue Basis:** 40a55db (main).
+**Sibling:** ledger-xfjcp (Lena fragen im Detail), integriert als a4ed7d1.
+**Neue Basis:** bcc701a (main).
 **Konfliktdateien (Allow-List):** `src/Client/Components/Ledger/View.fs`, `src/Server/Api.fs`.
 **Gesichert:** `.agentheim/salvage/ledger-cks06-merge-conflict.patch`.
 Beide Absichten müssen erhalten bleiben: xfjcps `FlagNotice` samt Aktion und Api-Membern, cks06s Aktion an `NotInYnabNotice` und `retryPushToYnab`.
@@ -80,7 +80,7 @@ Beide Absichten müssen erhalten bleiben: xfjcps `FlagNotice` samt Aktion und Ap
 
 Tests: dotnet test 2167 bestanden, 0 Fehler, 7 übersprungen (12 neue: 6 Server in LedgerRetryPushTests.fs, 6 reine Client-Tests in LedgerNotInYnabClientTests.fs, plus 3 angepasste bestehende). dotnet build 0 Warnungen. npm run build ok, guard:classes und guard:tokens grün. Playwright: scripts/*.test.mjs seriell 232 von 232 grün (darunter ledger-not-in-ynab, ledger-lena, ledger-detail). Iteration 2 änderte nur den Doc-Kommentar zu `buildManualTransactionBodyWith`.
 
-**Auflösung des Merge-Konflikts (Iteration 3, Basis 40a55db):** In `Server/Api.fs` stehen jetzt `flagPush` (ledger-xfjcp) und `entryPush` (ledger-cks06) nebeneinander. In `View.fs` hat `detailNoticeActionMsg` beide Zweige (`FlagNotice`, dann `NotInYnabNotice`), und `detailContent` ruft `detailNoticeWithFlag` mit meinem zusätzlichen Argument `PushRetryRows` an `noticeView`. Keine Änderung an xfjcps Verhalten.
+**Auflösung des Merge-Konflikts (Iteration 3, Basis bcc701a):** In `Server/Api.fs` stehen jetzt `flagPush` (ledger-xfjcp) und `entryPush` (ledger-cks06) nebeneinander. In `View.fs` hat `detailNoticeActionMsg` beide Zweige (`FlagNotice`, dann `NotInYnabNotice`), und `detailContent` ruft `detailNoticeWithFlag` mit meinem zusätzlichen Argument `PushRetryRows` an `noticeView`. Keine Änderung an xfjcps Verhalten.
 
 Angepasste bestehende Tests: LedgerDetailTests (Satz und Aktion der Leiste), LedgerViewTests (Quelltext-Zusicherung zur Gelöscht-Anzeige), scripts/ledger-detail.test.mjs (Satz, Knopf vorhanden), scripts/ledger-status-column.mjs (Fixture verknüpft).
 

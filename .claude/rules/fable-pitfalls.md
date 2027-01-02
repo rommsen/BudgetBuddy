@@ -32,7 +32,7 @@ paths:
 
 ### Formatangaben in interpolierten Strings
 - Fable 5.0.0-alpha.13 übersetzte `{ausdruck:Format}` in `$"…"` nicht: `$"{today.Month:D2}"` ergab im Client
-  `"%P(D2)"`, unter .NET aber `"11"`. Die .NET-Tests blieben grün (Bug nach design-system-k6kfw, Fix af94b183: Monat
+  `"%P(D2)"`, unter .NET aber `"11"`. Die .NET-Tests blieben grün (Bug nach design-system-k6kfw, Fix de68d4b7: Monat
   der Übersicht als `'%P(D4)-%P(D2)-01'` an den Server).
 - Seit Fable 5.21 (vite-plugin-fable 0.6.1, infrastructure-v8f6m) ergeben `D2` und `D4` im Kompilat dasselbe wie
   unter .NET. Die Regel und der Wächter bleiben, bis Roman anders entscheidet.

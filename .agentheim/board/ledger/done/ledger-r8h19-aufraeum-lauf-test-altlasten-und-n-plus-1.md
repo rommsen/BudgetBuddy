@@ -23,7 +23,7 @@ Was heute passiert:
 - **N+1.** Setzt Roman für 200 Buchungen den Prüfvermerk, lädt der Server jede Buchung und ihre YNAB-Verknüpfung einzeln. Der Spiegel-Lauf löst jede Beobachtung mit bis zu vier Einzelabfragen auf. Beides dauert bei großen Mengen spürbar länger als nötig (`.claude/rules/query-safety.md`, "Kein N+1").
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft; die Zeilen stimmen mit dem Review überein.
+Am Code vom 2026-11-07 (main f41969c) geprüft; die Zeilen stimmen mit dem Review überein.
 
 ### A. Test-Altlasten (`src/Tests/`, Zeilen sind Testanfänge)
 Je Test eine der drei Entscheidungen: **löschen** (Verhalten anderswo abgedeckt oder keine Aussage), **heben** (Entscheidung als reine Funktion im Produktionscode, Test daran) oder **behalten mit Begründung** (repo-weite Invariante nach Doktrin Punkt 7, mit Gegenbeweis).

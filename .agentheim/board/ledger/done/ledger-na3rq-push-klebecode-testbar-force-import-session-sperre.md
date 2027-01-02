@@ -219,7 +219,7 @@ Integrationstests), 0 Fehler.
 **Schreibstil-Fix (Verifier-Punkt 3, Iteration 1):** die beiden Stellen mit
 "abschliessen"/"liess" in `src/Tests/PushOutcomeClassificationTests.fs` sind auf
 "abschließen"/"ließ" korrigiert; der komplette Diff gegen den Batch-Start
-(`git diff 66d41a5`) wurde in jeder Iteration erneut gegen ae/oe/ue/ss-Transliterationen und
+(`git diff 4d0c4d5`) wurde in jeder Iteration erneut gegen ae/oe/ue/ss-Transliterationen und
 Gedankenstriche geprüft, keine weiteren Treffer.
 
 **Fund, nicht behoben (siehe Backlog-Item, unverändert gültig):** eine nicht auswertbare

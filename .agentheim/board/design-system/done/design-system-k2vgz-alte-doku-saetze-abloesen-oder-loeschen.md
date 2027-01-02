@@ -79,7 +79,7 @@ DaisyUI nicht geladen ist. Das ist Geschichte oder aktive Erklärung.
 
 ## Notes
 Erfasst am 2026-09-18 nach Romans Freigabe, beim Nachziehen der DaisyUI-Angaben (Commit
-`095dd71`, neun Stellen korrigiert). Die beiden hier genannten Dateien waren bewusst
+`40e4e41`, neun Stellen korrigiert). Die beiden hier genannten Dateien waren bewusst
 ausgenommen, weil dort nicht ein Wort falsch ist, sondern die Frage offen ist, ob das
 Dokument noch lebt.
 

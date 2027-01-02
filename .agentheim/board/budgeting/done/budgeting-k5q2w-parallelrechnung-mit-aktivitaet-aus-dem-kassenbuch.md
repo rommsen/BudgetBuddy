@@ -76,7 +76,7 @@ passt. Erst danach schaltet budgeting-hbhzf um.
       (frühere Monate müssen nicht mehr geöffnet werden). Jede Abweichung hat einen bekannten Grund.
 
 ## Notes
-- Deploy nur zusammen mit budgeting-eh8xe (liegt integriert auf `main`, `b2f4b8f`). Nach dem Deploy
+- Deploy nur zusammen mit budgeting-eh8xe (liegt integriert auf `main`, `79ac654`). Nach dem Deploy
   bis zur Umschaltung durch hbhzf kein Target in BB ändern: "fehlt" und Targets anwenden rechnen bis
   dahin mit YNABs eingefrorenem Goal. Der Vergleich bleibt aussagekräftig, solange BBs Regeln dem
   übernommenen Stand entsprechen.

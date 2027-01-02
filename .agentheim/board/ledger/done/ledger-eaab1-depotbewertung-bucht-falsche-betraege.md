@@ -45,7 +45,7 @@ Kein neuer Hinweis am Konto: `unassignedTradeGap` und die Depot-Ansicht melden w
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`; die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta`).
 
 ## Notes
-Verfeinert am 2026-12-22. Zeilennummern gelten für Stand 457cb440.
+Verfeinert am 2026-12-22. Zeilennummern gelten für Stand d5472e81.
 Bekannte Grenze: Kommen von zwei Käufen erst die Stücke des einen an, erkennt BB das nicht und gleicht voll aus. Ob die ING Käufe später im Bestand zeigt als auf dem Konto, ist nicht belegt, `Wealth.fs` rechnet aber schon damit.
 
 ## Outcome
@@ -59,7 +59,7 @@ Bekannte Grenze: Kommen von zwei Käufen erst die Stücke des einen an, erkennt 
 
 **Tests:** 11 neue (`LedgerValuationTests` 10, `LedgerDepotViewTests` 1), dazu zwei geänderte Erwartungen in `LedgerDepotViewClientTests`. Rot vor dem Fix: Übertrag hinein ohne Stücke (Buchung statt `ZeroAmount`), Folgemonat (erwartet 20 `Full`, war 10 `PriceEffectOnly`), Übertrag hinaus (erwartet 10 `PriceEffectOnly`, war 510 `Full`), Wiederherstellen bei neuerer Bewertung (nicht abgelehnt), beide Verkaufstexte. Die übrigen neuen Tests halten bestehendes Verhalten fest und waren schon vorher grün.
 
-**Gate:** `./verify.sh` endet mit `VERIFY: PASS` (dotnet 6911 grün, node 550 grün), Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-eaab1.gate.log`, danach keine Datei geändert. Es war der zweite volle Lauf: Der erste war rot wegen der description in `.claude/agents/review-complexity.md`, auf `main` behoben mit afc62de1.
+**Gate:** `./verify.sh` endet mit `VERIFY: PASS` (dotnet 6911 grün, node 550 grün), Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-eaab1.gate.log`, danach keine Datei geändert. Es war der zweite volle Lauf: Der erste war rot wegen der description in `.claude/agents/review-complexity.md`, auf `main` behoben mit 09f62cf6.
 
 **README:** `check:readme-delta` mit `--hand` Exit 0, „Ganz nachlesen: keine Einträge“. Kein anderer BC betroffen.
 

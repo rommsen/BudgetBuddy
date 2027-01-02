@@ -3510,7 +3510,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | EntriesRefreshed (generation, refresh, _) when generation <> model.EntriesGeneration || refresh <> model.RefreshGeneration ->
         model, Cmd.none, NoOp
 
-    // Ein Einzelbefehl hat seit dem Start eine Zeile geändert (ledger-ct3cx, Review a3f7eb1d..982bdf79):
+    // Ein Einzelbefehl hat seit dem Start eine Zeile geändert (ledger-ct3cx, Review 9bce4247..1dcf9e83):
     // die Antwort kann ihn noch nicht kennen und setzte Zeile, Detail und Zähler auf den alten Stand.
     // Verworfen und neu gefragt, statt Zeilen und Zähler aus zwei Ständen zu mischen.
     | EntriesRefreshed (_, _, Ok _) when (match model.ListActivity with Refreshing basis -> model.Entries <> Success basis | _ -> false) ->

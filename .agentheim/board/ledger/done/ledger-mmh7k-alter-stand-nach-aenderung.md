@@ -63,7 +63,7 @@ Tests (reines Client-`update` unter .NET, Doktrin Punkt 1):
 
 ## Notes
 
-Refinement 2026-12-05: Die fünf Befunde am Code auf `main` (8651c6d5) nachgelesen, sie gelten. Die Befunde zu den Lade-Nummern der Konten und der Übersicht (`State.fs:2035`, `Overview/State.fs:22`) sind in eine eigene Task abgespalten (siehe `blocks`/Verweis unten), weil sie einen anderen Mechanismus und andere Dateien betreffen. Keine Frage an Roman offen: README und ADRs regeln das Verhalten (Quellen am Ende).
+Refinement 2026-12-05: Die fünf Befunde am Code auf `main` (340a9407) nachgelesen, sie gelten. Die Befunde zu den Lade-Nummern der Konten und der Übersicht (`State.fs:2035`, `Overview/State.fs:22`) sind in eine eigene Task abgespalten (siehe `blocks`/Verweis unten), weil sie einen anderen Mechanismus und andere Dateien betreffen. Keine Frage an Roman offen: README und ADRs regeln das Verhalten (Quellen am Ende).
 
 Beim Nachlesen gefundene Nachbarwege mit derselben Lücke, sie gehören zur Task:
 

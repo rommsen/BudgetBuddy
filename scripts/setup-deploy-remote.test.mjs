@@ -1,9 +1,9 @@
 // scripts/setup-deploy-remote.test.mjs
 //
-// Verhalten von scripts/setup-deploy-remote.sh. Regressionstest für den Bug aus e1dea7ab
+// Verhalten von scripts/setup-deploy-remote.sh. Regressionstest für den Bug aus 202cc3a9
 // (infrastructure-kdrft): Auf docker-host gibt es kein sudo, das Skript rief es trotzdem
 // unbedingt auf (Bare-Repo anlegen und chown, compose.yaml verschieben) und brach ab.
-// Derselbe Fehler kam schon mit 9a55d706 vor (Hook kopierte compose.yaml mit sudo).
+// Derselbe Fehler kam schon mit 19d87b0a vor (Hook kopierte compose.yaml mit sudo).
 // Seit infrastructure-kjbhs kommt das Skript auch in den Zweigen ohne sudo aus, in denen
 // etwas fehlt (Bare-Repo, Stack-Verzeichnis); scripts/no-sudo.test.mjs hält es für alle
 // Skripte fest.
@@ -109,7 +109,7 @@ exit 1
 }
 
 test("Ohne sudo, Bare-Repo und compose.yaml gehören dem Nutzer: Setup läuft durch und ruft sudo nie auf", () => {
-  // kaputt vor e1dea7ab: GIVEN kein sudo auf dem Host, WHEN das Setup läuft, THEN Exit 0.
+  // kaputt vor 202cc3a9: GIVEN kein sudo auf dem Host, WHEN das Setup läuft, THEN Exit 0.
   const r = run({ bareRepo: "da" });
   assert.equal(r.status, 0, r.output);
   assert.equal(r.sudoCalls, null, `sudo aufgerufen: ${r.sudoCalls}`);
@@ -141,7 +141,7 @@ test("Fehlt compose.yaml im Stack, legt das Setup Verzeichnis und Datei ohne sud
 });
 
 test("Ist das vorhandene Bare-Repo nicht beschreibbar, bricht das Setup mit Fehler ab", () => {
-  // Seit e1dea7ab gibt es kein chown auf ein vorhandenes Repo mehr: ein fremdes Repo scheitert beim Hook.
+  // Seit 202cc3a9 gibt es kein chown auf ein vorhandenes Repo mehr: ein fremdes Repo scheitert beim Hook.
   const r = run({ bareRepo: "gesperrt" });
   assert.notEqual(r.status, 0, r.output);
   assert.match(r.output, /post-receive/);

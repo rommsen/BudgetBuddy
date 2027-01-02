@@ -6,7 +6,7 @@ type: bug
 context: ynab-sync
 created: 2026-06-16
 completed: 2026-06-16
-commit: ae7d448
+commit: 86956e2
 depends_on: [ynab-002]
 blocks: []
 tags: [split, review-ux, mobile, display, bug]

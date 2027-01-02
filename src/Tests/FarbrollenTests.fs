@@ -51,7 +51,7 @@ let private carries (role: string) (cls: string) =
         |> List.exists (fun prefix -> c = prefix + role || c.StartsWith(prefix + role + "/")))
 
 // design-system-dak16 (ADR 0087 Punkt 3): „braucht dich“ ist Gelb, auf jeder Seite. Vor dieser Task zeichnete
-// `Badge.Warning` Pink und `Toast.Warning` Orange (Fix 5850313 betraf genau dieses Pink auf der Budget-Seite).
+// `Badge.Warning` Pink und `Toast.Warning` Orange (Fix 264909b betraf genau dieses Pink auf der Budget-Seite).
 let private warningTests =
     let attention = roleOf Colors.attention
     testList "Farbrollen: braucht dich" [

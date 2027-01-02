@@ -68,7 +68,7 @@ mehr sieht.
   Fehlerfall („Scheitert es, kommt die Karte zurück“).
 
 ## Notes
-Urteile (geprüft an HEAD 98f69c32):
+Urteile (geprüft an HEAD efa9baf5):
 - `State.fs:1499` `HistoryLoaded` nur an die Buchungs-Id gebunden: gilt (Zeile im Code 1498 bis 1510). `LoadHistory`
   setzt `History = Loading` (`View.fs:1524` zeigt dann „Historie wird geladen…“), `HistoryLoaded` prüft nur
   `DetailFor.Id`.

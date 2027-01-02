@@ -1,6 +1,6 @@
 """Der Weg der ING auf der Leitung (ADR 0126 Punkt 9): was der Sidecar der ING schickt, bleibt Byte für Byte gleich.
 
-`fixtures/ing-nachrichten.txt` ist mit dem Stand vor der Consorsbank aufgezeichnet (Commit 27fad881), Uhr und Zufall der
+`fixtures/ing-nachrichten.txt` ist mit dem Stand vor der Consorsbank aufgezeichnet (Commit 7b3b47df), Uhr und Zufall der
 Signatur sind fest. Eine Abweichung hier heißt: die ING bekommt etwas anderes als bisher.
 """
 

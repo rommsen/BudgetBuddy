@@ -73,7 +73,7 @@ Grundlage: ADR 0117 (Depots als Wertpapierkonten) mit Nachträgen, ADR 0103 (Abr
 mit Bankstand), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures
 oder Doku (Repo öffentlich); die Fixtures nehmen die erfundenen ISINs aus `fints-sidecar/contract/holdings-ok.json`.
 
-Verfeinert 2026-12-20 abends gegen `main` (e5f81bfd). Gegenüber der ersten Fassung: `ingIsSetUpWith` kommt aus
+Verfeinert 2026-12-20 abends gegen `main` (6efff970). Gegenüber der ersten Fassung: `ingIsSetUpWith` kommt aus
 banking-import-h6qw5 hierher (erst mit dem Abruf hat ein Depot ohne Importkonto eine Wirkung); der Fall „nur Depot,
 kein Importkonto“ ist festgelegt; unbekannte Papiere gehen vor dem Bankstand durch `recordDepotSecurities`; ein Konto
 ohne Position bekommt Bankstand 0. Backend only, keine sichtbare Änderung außer den Depot-Konten im Bankvergleich

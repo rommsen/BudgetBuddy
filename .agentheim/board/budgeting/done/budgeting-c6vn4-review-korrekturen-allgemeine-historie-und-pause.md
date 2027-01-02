@@ -15,7 +15,7 @@ prior_art: [budgeting-r3wq8, budgeting-h7q4v, budgeting-x4k7p]
 ---
 
 ## Why
-Die vier Review-Agenten sind am 2026-11-04 über budgeting-r3wq8 (c6bd8bf) und budgeting-h7q4v (6b400ff) gelaufen. Roman hat beauftragt, die Befunde selbstständig zu beheben. Diese Task sammelt alle "muss"- und "sollte"-Befunde und die billigen "kann"-Punkte, außer denen im Target-Formular (`TargetEdit.fs`, `TargetEditView.fs`, `DateField.fs`), weil dort budgeting-xp46a gerade baut. Diese gehen nach budgeting-g2ty9 zusammen mit den Befunden zu xp46a.
+Die vier Review-Agenten sind am 2026-11-04 über budgeting-r3wq8 (0601068) und budgeting-h7q4v (9e2f7f8) gelaufen. Roman hat beauftragt, die Befunde selbstständig zu beheben. Diese Task sammelt alle "muss"- und "sollte"-Befunde und die billigen "kann"-Punkte, außer denen im Target-Formular (`TargetEdit.fs`, `TargetEditView.fs`, `DateField.fs`), weil dort budgeting-xp46a gerade baut. Diese gehen nach budgeting-g2ty9 zusammen mit den Befunden zu xp46a.
 
 ## What
 **MUSS**

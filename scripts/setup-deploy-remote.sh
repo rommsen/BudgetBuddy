@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="${REPO_DIR:-$(dirname "$SCRIPT_DIR")}"
 
 # Kein sudo: auf docker-host gibt es keins, /opt/repos und /opt/stacks gehören dem
-# Deploy-Nutzer. Zweimal kam es trotzdem herein (9a55d706 im Hook, e1dea7ab hier);
+# Deploy-Nutzer. Zweimal kam es trotzdem herein (19d87b0a im Hook, 202cc3a9 hier);
 # scripts/no-sudo.test.mjs hält das für alle Skripte und compose.yaml fest.
 echo "==> Creating bare repo on $REMOTE (if missing)..."
 ssh "$REMOTE" "test -d $BARE_REPO || git init --bare $BARE_REPO"

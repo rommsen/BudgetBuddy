@@ -1,6 +1,6 @@
 # Messung nach M12 (Harness-Migration abgeschlossen)
 
-Stand: 2026-10-30, Lauf 07:34 bis etwa 08:20. Harness: main `82698ae` (M0 bis M18 und G, neue CLAUDE.md mit 117 Zeilen). Vergleich: das M0-Nachspiel vom 2026-10-29 mit demselben Worker-Modell (Opus) und denselben Prompts. Damit wird der Harness gemessen und nicht das Modell.
+Stand: 2026-10-30, Lauf 07:34 bis etwa 08:20. Harness: main `930a90f` (M0 bis M18 und G, neue CLAUDE.md mit 117 Zeilen). Vergleich: das M0-Nachspiel vom 2026-10-29 mit demselben Worker-Modell (Opus) und denselben Prompts. Damit wird der Harness gemessen und nicht das Modell.
 
 ## Ergebnis
 
@@ -32,7 +32,7 @@ Zielbild Abschnitt 3: Verschlechtert sich ein Referenz-Task nach M10 oder M12, w
 - Ein Lauf je Task, drei Paare. Die Streuung des Paarvergleichs ist unbekannt.
 - Overlay: Die Replay-Worktrees stehen auf dem alten Batch-Start. Der Conductor hat CLAUDE.md, `.claude/`, `standards/`, `verify.sh` und `scripts/verify-lib.sh` von main darübergelegt. Die neuen Wächter-Tests unter `src/Tests` (M5, M6) fehlen im alten Code-Stand, ihr Beitrag ist nicht gemessen.
 - Worker-Prompts sind wortgleich mit M0 (aus den M0-Transkripten), nur Pfade und Sidecar-Namen sind ersetzt. Die Worker bekamen den Prompt als Datei mit der Anweisung, ihn vollständig zu lesen.
-- Reviews: `code-reviewer` gibt es seit M10 nicht mehr. Ein general-purpose-Agent bekam die alte Definition (`review-code.md` aus `da1289d^`) und den M0-Review-Prompt. Er prüft gegen die heutigen Rules, das M0-Review prüfte gegen die alten.
+- Reviews: `code-reviewer` gibt es seit M10 nicht mehr. Ein general-purpose-Agent bekam die alte Definition (`review-code.md` aus `b25f565^`) und den M0-Review-Prompt. Er prüft gegen die heutigen Rules, das M0-Review prüfte gegen die alten.
 - Verifier-Gate: `./verify.sh` statt der Kette aus M0, mit eigener Logdatei je Verifier.
 - Paarvergleich: neues Nachspiel gegen M0-Nachspiel (`blind/<task>-{A,B}.diff` vom 2026-10-29), Reihenfolge zufällig, Zuordnung erst nach allen Ergebnissen aufgelöst: ssmp3 A=M0 B=neu, j6dnj A=neu B=M0, ybm5x A=M0 B=neu.
 
@@ -42,7 +42,7 @@ Zielbild Abschnitt 3: Verschlechtert sich ein Referenz-Task nach M10 oder M12, w
 
 Stand: 2026-10-29, Lauf 16:56 bis 17:40. Task: `infrastructure-psdcb`. Harness: unverändert bis auf
 `.claude/settings.json` mit `CLAUDE_CODE_SUBAGENT_MODEL=opus` und `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`
-(Commit 1cae285). Vergleich: das Opus-Nachspiel gegen den echten Commit, dessen Worker auf Sonnet lief.
+(Commit 6c1c656). Vergleich: das Opus-Nachspiel gegen den echten Commit, dessen Worker auf Sonnet lief.
 
 ## Ergebnis
 

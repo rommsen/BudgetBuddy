@@ -45,7 +45,7 @@ zurücknehmen und steht in der Historie der Buchung.
 - Soll BB es beim Gehalt von selbst vorschlagen oder setzen (Regel je Empfänger)?
 - Name des Ereignisses und ob Setzen zugleich kategorisiert und prüft oder das drei Ereignisse sind.
 
-**Fundstellen (Stand a9b9ca23)**
+**Fundstellen (Stand 5f04fa7f)**
 - Aktivität je Monat nach Buchungsdatum: `getMonthlyActivityByCategory` und `getPayeeSharesByMonth` in
   `src/Server/Ledger/QueryHandlers.fs`, der Zufluss in `inputsOfBbMonthFor` (`src/Server/Budgeting/Domain.fs`).
 - Alle Leser der Aktivität müssen denselben Monat nehmen: Kette, Kategorie-Detail, Reports.

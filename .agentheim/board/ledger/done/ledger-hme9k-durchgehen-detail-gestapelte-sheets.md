@@ -27,7 +27,7 @@ im Kopf des Split-Editors das ganze Detail, während Esc, „Abbrechen“ und da
 „Details“ schließen im Durchgehen setzt die Felder des Details von Hand und vergisst die aufgeklappte Historie.
 
 ## What
-Geprüft an HEAD f98a8ce6. Die Zeilennummern des Berichts stimmen bis auf Kleinigkeiten.
+Geprüft an HEAD d89f035c. Die Zeilennummern des Berichts stimmen bis auf Kleinigkeiten.
 
 **1. Payee und Memo im offenen Detail des Durchgehens (hoch).** `ReviewPage` (`View.fs:5437`) rendert
 `reviewEditors` (`View.fs:5337` bis 5389) bei jeder Karte, auch bei `review.DetailShown`. Damit:
@@ -151,7 +151,7 @@ Entscheidungen Conductor 2026-11-19, nach Empfehlung:
 
 ## Notes
 Bestandsreview ledger 2026-11-19, Gruppe G2, Bericht `.agentheim/knowledge/reviews/2026-11-19-ledger.md`. Urteile
-(geprüft an HEAD f98a8ce6):
+(geprüft an HEAD d89f035c):
 - `View.fs:5437` Payee und Memo im offenen Detail: bestätigt, am PC zusätzlich Memo als Dialog über dem Feld im Panel.
 - `View.fs:2271` Regel-Formular: angepasst. Der Wechsel ersetzt das ganze Sheet, beide Sheets hängen offen ein und
   fahren deshalb nicht (kein „fährt ein“ wie im Bericht); sichtbar ist der harte Wechsel und das Detail steht nach

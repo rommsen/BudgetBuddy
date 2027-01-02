@@ -1,6 +1,6 @@
 # Bedienkonzept Kassenbuch-Zeile: Bestandsaufnahme
 
-Stand: 2026-10-20, Code auf `main` bei 4b58b94. Eingabe für die Konzeptrunde "Was passiert,
+Stand: 2026-10-20, Code auf `main` bei 62bfa8e. Eingabe für die Konzeptrunde "Was passiert,
 wenn ich auf eine Zeile klicke". Danach werden `ledger-q1hw2` und ein möglicher Umbau des
 Zellmenüs neu verfeinert.
 

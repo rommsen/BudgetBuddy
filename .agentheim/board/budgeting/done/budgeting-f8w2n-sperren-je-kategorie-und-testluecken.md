@@ -15,7 +15,7 @@ prior_art: [budgeting-c2t9w, budgeting-g2ty9, budgeting-f4k9n]
 ---
 
 ## Why
-Die Reviews zu budgeting-c2t9w (Commit 51ccabd) melden keinen Muss-Befund, aber fünf Sollte-Befunde. Roman 2026-11-04: selbständig modellieren und arbeiten, was geht. Das ist die letzte Fix-Task dieser Kette, danach starten keine Reviews mehr.
+Die Reviews zu budgeting-c2t9w (Commit cdbdf83) melden keinen Muss-Befund, aber fünf Sollte-Befunde. Roman 2026-11-04: selbständig modellieren und arbeiten, was geht. Das ist die letzte Fix-Task dieser Kette, danach starten keine Reviews mehr.
 
 ## What
 

@@ -29,7 +29,7 @@ Was heute passiert:
 BB ist nur über Tailscale erreichbar, Roman ist der einzige Nutzer; ein Leck im engen Sinn ist das nicht. Es verletzt aber die Regel "Secrets gehen nie an den Client" (CLAUDE.md, Security-Fallen; Doktrin Punkt 14: "auch nicht in Fehlermeldungen") und "konkrete Meldungen auf Deutsch" (`standards/backend/overview.md`), und `events` sammelt Rohtexte, die niemand mehr bereinigt.
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft.
+Am Code vom 2026-11-07 (main f41969c) geprüft.
 
 1. **Fehlerhandler** (`Api.fs:2057` bis `:2060`): erzeugt je Ausnahme eine kurze Kennung, schreibt Methode, Kennung und `ex.ToString()` ins Log und propagiert nur einen festen deutschen Satz mit der Kennung, etwa "Interner Fehler im Server (Kennung …), Details stehen im Server-Log." Die Funktion wird testbar (öffentlich oder `internal`, Kennung und Log als Parameter); alle sechs `withErrorHandler` nutzen sie.
 2. **Monat lesen** (`YnabClient.fs:319` bis `:343`): Dekodierfehler über `unreadableResponse`, unerwarteter Status über `statusFailure`, Ausnahme über `fetchFailure`. Die drei Helfer stehen heute erst ab `:365` und rücken nach oben; `statusFailure` loggt heute fest "GET", für PATCH und POST bekommt es die Methode als Parameter oder einen Bruder.

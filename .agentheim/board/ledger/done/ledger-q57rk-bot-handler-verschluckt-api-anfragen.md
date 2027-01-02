@@ -20,7 +20,7 @@ Nach dem Deploy am 2026-10-29 um 08:03 Uhr lud BudgetBuddy keine Daten mehr. Rom
 ## What
 Die Logs auf docker-host zeigten für jede `/api/`-Anfrage `200 0 -` in rund 0,03 ms, ohne Content-Type und ohne Exception. Fable.Remoting lief also gar nicht. Ursache: `BotApi.handler` steht in `Api.webApp` im `choose` vor allen Remoting-Handlern und rief für Pfade außerhalb von `/bot` `next ctx` auf. Im `choose` heißt das "erledigt", die Anfrage endete mit leerem Rumpf. Richtig ist `skipPipeline` (None), damit `choose` den nächsten Handler probiert.
 
-Der Fehler steckte seit b4b5cc3 (2026-10-28, Einführung der Bot-Schnittstelle) im Code. Der Testhelfer `call` in `BotApiTests.fs` wertete den Aufruf von `next` als "weitergereicht" und hielt das falsche Verhalten damit als richtig fest.
+Der Fehler steckte seit 416c3a1 (2026-10-28, Einführung der Bot-Schnittstelle) im Code. Der Testhelfer `call` in `BotApiTests.fs` wertete den Aufruf von `next` als "weitergereicht" und hielt das falsche Verhalten damit als richtig fest.
 
 ## Acceptance criteria
 - [x] Pfade außerhalb von `/bot` (z. B. `/api/...`, `/botanik`) erreichen im `choose` den Handler nach dem Bot-Handler, für GET und POST (Regressionstest, vor dem Fix rot).
@@ -36,6 +36,6 @@ Gefunden und behoben in einer Sitzung ohne work-Lauf, auf Romans Meldung hin. Ke
 
 `src/Server/BotApi.fs`: `handler` gibt für Nicht-Bot-Pfade `skipPipeline` zurück statt `next ctx` (Kommentar nennt den Grund). `src/Tests/BotApiTests.fs`: Helfer `call` prüft das Rückgabeergebnis (None → -1) statt eines `next`-Aufrufs; neuer Test "im choose vor Fable.Remoting erreichen /api/-Anfragen den nächsten Handler" baut `choose [ handler; setStatusCode 299 ]` und prüft GET/POST `/api/...` und `/botanik`. Vor dem Fix scheiterten der neue Test und zwei Durchreich-Prüfungen der bestehenden Tests, danach alle grün.
 
-Läufe: dotnet build 0 Warnungen; dotnet test 2502 bestanden, 6 übersprungen, 0 fehlgeschlagen. `npm run test:scripts` nicht gelaufen (keine Skript-Änderung). Commit 2a5c229, per `scripts/deploy.sh` ausgerollt (Roman hat den Deploy selbst gestartet); Hook meldete "Health status: starting", wenige Sekunden später `healthy` mit Image `7313474b…`.
+Läufe: dotnet build 0 Warnungen; dotnet test 2502 bestanden, 6 übersprungen, 0 fehlgeschlagen. `npm run test:scripts` nicht gelaufen (keine Skript-Änderung). Commit 1ad2512, per `scripts/deploy.sh` ausgerollt (Roman hat den Deploy selbst gestartet); Hook meldete "Health status: starting", wenige Sekunden später `healthy` mit Image `7313474b…`.
 
 Lehre: Ein Giraffe-Handler, der in einem `choose` einen Pfad nicht beansprucht, muss `skipPipeline` liefern. Ein isolierter Test mit eigenem `next` kann den Unterschied nicht sehen; den Handler im `choose` prüfen.

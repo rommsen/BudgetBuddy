@@ -1,7 +1,7 @@
 # Bestandsreview categorization, 2026-10-29
 
 Lauf: `/architecture-review categorization` (infrastructure-fam9k, erster Lauf), vier Agents (backend-code-quality, frontend-architecture, qa-milestone-reviewer, design-quality).
-Befunde nach der Synthese: hoch 3, mittel 49, niedrig 27. Am 2026-10-30 nach der neuen Regel nachträglich in sieben Gruppen geordnet. Der Lauf hatte je Befund ab mittel eine Task angelegt; deren Ids stehen in Klammern und sind seit 2026-10-30 verworfen (d1d17a5), ersetzt durch je eine Task pro Gruppe.
+Befunde nach der Synthese: hoch 3, mittel 49, niedrig 27. Am 2026-10-30 nach der neuen Regel nachträglich in sieben Gruppen geordnet. Der Lauf hatte je Befund ab mittel eine Task angelegt; deren Ids stehen in Klammern und sind seit 2026-10-30 verworfen (cc22b0a), ersetzt durch je eine Task pro Gruppe.
 Nicht erneut vorgeschlagen: SplitSheet.fs:39 (steht in design-system-bym4m).
 
 ## Gruppe 1: Regeln speichern, importieren und sortieren fehlerhaft

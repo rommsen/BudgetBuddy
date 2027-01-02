@@ -178,7 +178,7 @@ Roman nicht, sie fallen weg (Roman, 2026-11-13). Der Override bleibt in Daten un
 behält ihn.
 Aufgenommen: categorization-krscs (alle Befunde oben unter „Regel-Client“; der Befund
 `SyncFlow/Types.fs:72` und categorization-m7tq3 (`InlineRuleTestVersion`) sind mit dem SyncFlow in
-613eee26 entfallen; die Bindung des Muster-Tests an die Anfrage deckt das Kriterium unter „Muster testen“).
+49c5c6ed entfallen; die Bindung des Muster-Tests an die Anfrage deckt das Kriterium unter „Muster testen“).
 Regeln bleiben Zustand, keine Ereignisse (ADR 0083).
 API heute: `RulesApi` in `src/Shared/Api.fs:115-155` (`getAllRules`, `createRule`, `updateRule`,
 `deleteRule`, `reorderRules`, `exportRules`, `importRules`, `testRule`; Export und Import fallen). Für Rückgängig braucht es einen

@@ -6,7 +6,7 @@ type: feature
 context: design-system
 created: 2026-06-13
 completed: 2026-06-13
-commit: 741af87
+commit: e57de4a
 depends_on: [design-system-001]
 blocks: []
 tags: [styleguide, design-system, frontend, route, gallery, gate, feliz]
@@ -89,7 +89,7 @@ aber nichts Tautologisches. (Weicht bewusst von „jedes Feature braucht Tests" 
 testbare Logik existiert — im Outcome festhalten.)
 
 **Quelle für Inhalt/Gliederung:** `standards/frontend/styleguide.md` (das Markdown-Gate, committet
-in c611e98) listet die zu zeigenden Tokens und alle 20 Komponenten mit Varianten auf — das ist die
+in 064add2) listet die zu zeigenden Tokens und alle 20 Komponenten mit Varianten auf — das ist die
 Inhaltsvorlage. `CLAUDE.md` → „Design System Components" hat die konkreten API-Aufrufe je Komponente.
 
 **Serena-Realität:** Die `mcp__serena__*`-Tools waren in der letzten Session **nicht verfügbar**

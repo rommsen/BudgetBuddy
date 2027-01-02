@@ -100,8 +100,8 @@ Entscheidung Roman (2026-11-09, ADR 0092 Punkte 3 und 4).
 - Beide Tasks (mit ledger-z6sya) ändern das Detail und `CommandHandlers.fs`; nacheinander integrieren.
 
 ## Merge-conflict note (iteration 1)
-- Geschwister: ledger-z6sya (Buchung löschen im Detail, mit Rückgängig), auf `main` als 67becce0.
-- Neue Basis: 67becce0f227f34a7cfba9702461a427b235a631
+- Geschwister: ledger-z6sya (Buchung löschen im Detail, mit Rückgängig), auf `main` als cceec154.
+- Neue Basis: cceec154461f7878e66df635ea1a493989d9967f
 - Konflikte (Allow-List): `src/Client/Components/Ledger/View.fs`, `src/Tests/Tests.fsproj`.
 - Zusätzlich semantisch: z6sya bringt das Pflichtfeld `LedgerEntryView.Reconciled: bool`; neue Konstruktionen von `LedgerEntryView` aus ledger-m7mye müssen es setzen.
 - Gesicherter Diff: .agentheim/salvage/ledger-m7mye-merge-conflict.patch

@@ -48,7 +48,7 @@ neue Version beim Zurückholen nie von selbst.
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-Urteil (geprüft an HEAD f98a8ce6):
+Urteil (geprüft an HEAD d89f035c):
 - Befund 5 (`src/Client/State.fs:403`): bestätigt, Zeilen 389, 403, 404. `parseAmountFilterText` liest „12,50“ als
   12.50m, `formatAmountDraft 12.50m` ergibt „12.50“; jede Eingabe mit Komma bleibt dadurch „ungleich“. Der bestehende
   Test `PwaTests.fs:255` baut den Entwurf mit `formatAmountDraft` und trifft den Fall deshalb nicht.

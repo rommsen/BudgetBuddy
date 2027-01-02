@@ -71,7 +71,7 @@ Der Verifier fand fünf Zustände mit Bugbezug ohne Ersatz gestrichen, einen ver
 der Tabelle mit einem bleibenden Zustand auf einer anderen Seite. Geändert:
 - `kassenbuch-erfassen-konten-laden` (vf6z5) trägt jetzt `kassenbuch-erfassen-feldfehler`, `kassenbuch-aufteilen-ungueltig`
   (ng110) `durchgehen-aufteilen-editor`, beide hme9k-Wege `durchgehen-details-payee`; je eine Gegenprobe mit
-  zurückgedrehtem Fix ist rot, der alte Zustand von 40e32595 ebenso (Punkte 6 bis 8 unten).
+  zurückgedrehtem Fix ist rot, der alte Zustand von 1e09478c ebenso (Punkte 6 bis 8 unten).
 - `kassenbuch-filter-betrag` (dn4vy) bleibt als eigener Zustand: 61 Zustände, `MAX_LAYOUT_STATES` = 61 (Grund unten).
 - Die Tabelle nennt je gestrichenem Zustand einen bleibenden auf derselben Seite mit derselben Art von Ebene oder sagt,
   dass die Lage dort nicht mehr besucht wird (große Schrift auf /budget und /, Memo-Editor, gelöschte Zeile im
@@ -117,8 +117,8 @@ Bezug „–“ heißt: kein Bug im Kommentar (nur Feature-Task oder ohne Id). �
 | budget-targets-pause-laeuft | budget-targets-anwenden | –: derselbe Dialog, gedämpfte Zeile nicht mehr besucht. |
 | budget-targets-pause-fehler | budget-targets-anwenden | –: derselbe Dialog, langer Grund nicht mehr besucht. |
 | budget-targets-alle-pausiert | budget-targets-anwenden | –: derselbe Dialog. |
-| budget-targets-stand-geaendert | budget-targets-anwenden | Fix 5850313 (Pink): die Farbregel des Sweeps gibt es nicht mehr (`measurePink` fehlt im Code), Farben verbietet der Token-Wächter; der Zustand prüfte das Pink schon vorher nicht. |
-| budget-targets-bericht | budget-targets-anwenden | Fix 5850313: wie oben. |
+| budget-targets-stand-geaendert | budget-targets-anwenden | Fix 264909b (Pink): die Farbregel des Sweeps gibt es nicht mehr (`measurePink` fehlt im Code), Farben verbietet der Token-Wächter; der Zustand prüfte das Pink schon vorher nicht. |
+| budget-targets-bericht | budget-targets-anwenden | Fix 264909b: wie oben. |
 | targets-pruefen-uebernommen | targets-pruefen | – (sx9v5): dieselbe Liste. |
 | targets-pruefen-nicht-neu-gelesen | targets-pruefen | – (sx9v5): Hinweis oben nicht mehr besucht. |
 | kategorien-deaktiviert | kategorien | – (sn2sn): dieselbe Seite. |
@@ -126,7 +126,7 @@ Bezug „–“ heißt: kein Bug im Kommentar (nur Feature-Task oder ohne Id). �
 | kategorien-gruppe-bearbeiten | kategorien-bearbeiten | – (nyx75): dasselbe Panel/Sheet. |
 | kategorien-nicht-neu-geladen | kategorien | – (sx9v5). |
 | kategorien-fehler-reihenfolge | kategorien | – (sx9v5). |
-| kassenbuch-alle-konten | kassenbuch-grosse-schrift (erweitert) | Fix 38f2118, Bug: Gesamtsicht mit Konto-Spalte, die große Schrift macht das Fenster schmal. Gegenprobe (siehe unten): der gestrichene Zustand wurde mit zurückgedrehtem Fix nicht rot, der bleibende auch nicht; den Fix belegen `src/Tests/LedgerVisibleColumnsTests.fs`. |
+| kassenbuch-alle-konten | kassenbuch-grosse-schrift (erweitert) | Fix 1cf8406, Bug: Gesamtsicht mit Konto-Spalte, die große Schrift macht das Fenster schmal. Gegenprobe (siehe unten): der gestrichene Zustand wurde mit zurückgedrehtem Fix nicht rot, der bleibende auch nicht; den Fix belegen `src/Tests/LedgerVisibleColumnsTests.fs`. |
 | kassenbuch-filter-zeitraum | kassenbuch-filter-kategorie | –: dasselbe Filter-Sheet. |
 | kassenbuch-filter-sheet | kassenbuch-filter-kategorie | – (d9z3n): dasselbe Sheet, dessen Startansicht nicht mehr besucht wird. |
 | kassenbuch-filter-gesetzt | kassenbuch-handy-gescrollt | – (d9z3n): Chip-Zeile unter Suche und Filter-Knopf, mit einem statt drei Chips. |
@@ -255,25 +255,25 @@ Fix lokal zurückgedreht, nur der eine Zustand über `runState` gemessen, danach
    rot („verlor bei Einnahme den Fokus“) und `kassenbuch-betrag-feldfehler @ 412` rot (dieselbe Meldung im Sheet „Betrag“).
 3. ledger-q42pg/ak97z, „Speichern“ im Sheet „Betrag“ mit `KeepsFocus = false`: `kassenbuch-betrag-feldfehler @ 412` rot
    („verlor beim Speichern den Fokus“).
-4. ledger-dn4vy (Fix bb74eaf5), `filtered-out-text` zurück auf `opacity-50`: `kassenbuch-ausgegraut @ 412` rot,
+4. ledger-dn4vy (Fix b7682105), `filtered-out-text` zurück auf `opacity-50`: `kassenbuch-ausgegraut @ 412` rot,
    Invariante 10 (Kontrast 2,23:1, 2,77:1, 3,11:1).
-5. ledger-qh9qx (Fix 38f2118), `visibleColumnsWith` nimmt immer die erste Stufe: `kassenbuch-grosse-schrift @ 1440`
+5. ledger-qh9qx (Fix 1cf8406), `visibleColumnsWith` nimmt immer die erste Stufe: `kassenbuch-grosse-schrift @ 1440`
    grün, aber auch der gestrichene `kassenbuch-alle-konten` (412 und 1440) und `kassenbuch-viele-konten` grün. Der Sweep
    hat diesen Fix also schon vorher nicht belegt; das tun `src/Tests/LedgerVisibleColumnsTests.fs`.
 
-Iteration 2, je mit dem alten Zustand von 40e32595 unter derselben Änderung verglichen:
+Iteration 2, je mit dem alten Zustand von 1e09478c unter derselben Änderung verglichen:
 
-6. ledger-hme9k (Fix 4c0981a6), Weg über die Karte: in `ReviewPage` (View.fs) steht `reviewEditors` wieder ohne die
+6. ledger-hme9k (Fix a237e628), Weg über die Karte: in `ReviewPage` (View.fs) steht `reviewEditors` wieder ohne die
    Bedingung `reviewEditorPlace review = ReviewEditorPlace.OverCard`. `durchgehen-details-payee @ 1440` rot beim
    Herstellen („Payee der Karte neben den Details: [data-layer="dialog"] "Payee" und [data-layer="dialog"] "Payee": 2
    Ebenen offen“), `@ 412` rot in Invariante 11. Alt: `durchgehen-details-payee-karte @ 1440` und
    `durchgehen-details-payee @ 1440` mit derselben Meldung rot.
 7. ledger-hme9k Befund 2: das Regel-Sheet über der Karte öffnet wieder auch bei offenen „Details“ (`ruleFormSheet (if
-   card.IsSome then openRuleForm else None)` statt mit `&& not review.DetailShown`). Der Fix 4c0981a6 selbst baute das
+   card.IsSome then openRuleForm else None)` statt mit `&& not review.DetailShown`). Der Fix a237e628 selbst baute das
    Sheet um (Formular als Inhalt des Detail-Sheets); zurückgedreht ist die Bedingung, die heute die zweite Ebene
    verhindert. `durchgehen-details-payee @ 412` rot (zwei Regel-Formulare in zwei offenen Sheets), alt
    `durchgehen-details-regel @ 412` ebenso rot.
-8. ledger-vf6z5 (Fix 451f3004, unter ledger-smv1s), `yield` vor den drei Zweigen von `match choice` in `captureAccountList` entfernt
+8. ledger-vf6z5 (Fix 9efc1053, unter ledger-smv1s), `yield` vor den drei Zweigen von `match choice` in `captureAccountList` entfernt
    (FS0020, die Zweige fallen weg): `kassenbuch-erfassen-feldfehler @ 412` rot, Zeitgrenze beim Warten auf
    „Konten werden geladen“; alt `kassenbuch-erfassen-konten-laden @ 412` ebenso rot.
 
@@ -318,7 +318,7 @@ veraltete Sätze (die eine Ausnahme bei 320 px, die Farbregel `measurePink`, die
 ### Nachtrag Review-Lauf 2026-12-08 (review-tests)
 
 Die Tabelle oben gilt mit diesen Korrekturen:
-- `kassenbuch-aufteilen-ungueltig` (ledger-ng110): Die Prüfungen laufen in `durchgehen-aufteilen-editor`, der Zustand nutzt jetzt `REVIEW_QUEUE.plain` statt `REVIEW_QUEUE.open`. Gegenprobe nachgeholt: Fix 7e77acda zurückgedreht (`AmountError = None` in `src/Client/Components/Ledger/View.fs`), `durchgehen-aufteilen-editor @ 412` rot mit „Bug ledger-ng110: unlesbarer Zeilenbetrag ohne aria-invalid“; ohne den Satz im DS-Baustein (`SplitEditor.fs`) rot mit „… fehlt „Betrag nicht lesbar, etwa 12,50““.
+- `kassenbuch-aufteilen-ungueltig` (ledger-ng110): Die Prüfungen laufen in `durchgehen-aufteilen-editor`, der Zustand nutzt jetzt `REVIEW_QUEUE.plain` statt `REVIEW_QUEUE.open`. Gegenprobe nachgeholt: Fix e03f7a7a zurückgedreht (`AmountError = None` in `src/Client/Components/Ledger/View.fs`), `durchgehen-aufteilen-editor @ 412` rot mit „Bug ledger-ng110: unlesbarer Zeilenbetrag ohne aria-invalid“; ohne den Satz im DS-Baustein (`SplitEditor.fs`) rot mit „… fehlt „Betrag nicht lesbar, etwa 12,50““.
 - `kassenbuch-aufteilen-speicherfehler` (ledger-ng110, derselbe Fix, oben als „–“ geführt): Bugbezug. Mitgetragen in `durchgehen-aufteilen-editor`: abgelehntes Speichern beim Herstellen, Meldung genau einmal im Editor, kein Toast und keine Leiste, bei 412 und 1440 px. Gegenprobe: `splitSaveFailed` in `State.fs` nur mit Toast, rot mit „abgelehntes Speichern steht nicht im Split-Editor“; mit Toast zusätzlich rot mit „Speicherfehler 2-mal statt einmal“.
 - `kassenbuch-betrag-eingabefehler` (ledger-q42pg): Die Fokus-Prüfungen laufen in `kassenbuch-betrag-feldfehler`. Der Teil „Meldung rollt bei offener Tastatur ins Bild“ gilt nur noch im Erfassen-Sheet (`kassenbuch-erfassen-feldfehler`), weil `kassenbuch-betrag-feldfehler` ohne Feldfehler endet. Bewusst aufgegeben für das Sheet „Betrag“.
 - `durchgehen-details-payee-karte` und `durchgehen-details-regel` (ledger-hme9k): Beide Wege messen beim Herstellen von `durchgehen-details-payee` nur Invariante 11 (eine Ebene). Die übrigen Invarianten, die die gestrichenen Zustände maßen (Trefferflächen, Abschneiden, Erreichbarkeit von „Regel anlegen“), gelten für diese Lagen nicht mehr.

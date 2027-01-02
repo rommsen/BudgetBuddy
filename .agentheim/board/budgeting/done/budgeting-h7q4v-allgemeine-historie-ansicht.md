@@ -55,7 +55,7 @@ Die Reviews zu budgeting-t6p8z, budgeting-v6m3z und budgeting-k8wq3 haben Befund
 **ITERATION_HINT:** likely-fixable
 
 ## Merge-conflict note (iteration 2)
-Sibling: budgeting-r3wq8 (c6bd8bf, Review-Korrekturen: PauseIntent, PauseLifted/"Aufgehoben", Pausen als Result, Balken-Fokus, Klassentest nach RuhigeListenTests.fs verschoben). Neue Basis: main e69d362. Auflösung nur in: `src/Server/Budgeting/QueryHandlers.fs`, `src/Tests/BudgetHistoryClientTests.fs`. Gesicherter Diff vor dem Merge: `.agentheim/salvage/budgeting-h7q4v-merge-conflict.patch`.
+Sibling: budgeting-r3wq8 (0601068, Review-Korrekturen: PauseIntent, PauseLifted/"Aufgehoben", Pausen als Result, Balken-Fokus, Klassentest nach RuhigeListenTests.fs verschoben). Neue Basis: main cdb310e. Auflösung nur in: `src/Server/Budgeting/QueryHandlers.fs`, `src/Tests/BudgetHistoryClientTests.fs`. Gesicherter Diff vor dem Merge: `.agentheim/salvage/budgeting-h7q4v-merge-conflict.patch`.
 
 ## Outcome
 

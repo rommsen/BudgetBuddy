@@ -114,7 +114,7 @@ Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtur
 
 Review-Lauf 2026-12-20 (ledger-zjh7n, review-backend): `Ledger.CommandHandlers.setUpDepot` gibt den Server-Typ `Ledger.Depot.Depot` mit ungekürzter Depotnummer zurück. Über Remoting geht nur eine View mit maskierter Nummer („····<letzte vier>“), nie der Server-Typ; der Endpoint bringt einen Test mit, dass die volle Depotnummer den Client nicht erreicht (Security-Falle, Repo öffentlich), und eine Zeile in der Endpoint-Negativtabelle.
 
-Verfeinert 2026-12-20 abends gegen `main` (e5f81bfd). Entscheidungen Roman: Feld „Name im Kassenbuch“ vorbelegt statt
+Verfeinert 2026-12-20 abends gegen `main` (6efff970). Entscheidungen Roman: Feld „Name im Kassenbuch“ vorbelegt statt
 festem Namen; Depots im selben Formular wie die Konten, ein Knopf; Abwählen beendet nur den Abruf. Skizze als Artifact
 zur Freigabe: Wählen https://claude.ai/artifact/C7ezLfAhpeAmi45XS83XCX, Lesen
 https://claude.ai/artifact/7zDiXGrrzK4m763p1nAvRy. Von Roman am 2026-12-20 ohne Änderung freigegeben („Passt“).

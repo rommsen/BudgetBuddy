@@ -58,7 +58,7 @@ Texte:
 - [ ] Die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta` Exit 0), `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-Verfeinert am 2026-12-23. Zeilennummern gelten für Stand 83e5b1a4.
+Verfeinert am 2026-12-23. Zeilennummern gelten für Stand 6529276d.
 
 - README-Stellen: **Bewertung** (Absatz „Ändern“), **Tab „Positionen“** (der Satz zu Kurswert minus Stand „auch bei einem Übertrag ohne Stücke im Bestand“ wird falsch), *BuchungLöschen* / *GelöschteBuchungWiederherstellen*.
 - Neues Pflichtfeld in `src/Shared`: Ein vor dem Deploy geöffnetes BB muss neu geladen werden.

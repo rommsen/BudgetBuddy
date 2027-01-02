@@ -45,7 +45,7 @@ gebraucht wird, fliegt raus. Vision: `.agentheim/knowledge/vision.md`.
   Playwright-Fixtures in `scripts/*.test.mjs` und ältere Clients erst zur Laufzeit. Fixtures im
   selben Schritt mitziehen.
 - Giraffe: ein Handler im `choose` von `Api.webApp` gibt fremde Pfade per `skipPipeline` weiter.
-  `next ctx` beendet jede Anfrage mit 200 und leerem Rumpf, so fiel `/api` aus (Fix 2a5c229,
+  `next ctx` beendet jede Anfrage mit 200 und leerem Rumpf, so fiel `/api` aus (Fix 1ad2512,
   Test in `src/Tests/RemotingPipelineTests.fs`).
 - Dapper: jeder Row-Typ braucht `[<CLIMutable>]`, jedes Optionsfeld einen registrierten
   `OptionHandler<'T>` (`src/Server/Persistence.fs`, heute für `string` und `DateTime`). Ein

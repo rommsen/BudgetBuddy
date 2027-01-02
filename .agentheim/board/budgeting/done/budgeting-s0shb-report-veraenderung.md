@@ -120,7 +120,7 @@ Der Report „Ausgabenentwicklung“ ist gebaut und angeschlossen: dritter Tab d
 `vergleich.mjs` misst nur die Seite und das offene Sheet. Navigation, Buddy und das geschlossene Sheet verlieren vorher ihre `data-testid`, weil die Skizze dort keine trägt.
 
 **Weitere Abweichungen von der Skizze**
-1. Auf der gewählten Zeile steht die Gruppe in `text-secondary` statt `text-muted`: der Kontrast war 4,44 zu 1, der Sweep verlangt 4,5. Seit 35062546 entfallen: Die gewählte Zeile trägt `ListRoles.selectedRow` (Roman, 2026-12-27), auf der blasseren Fläche reicht `text-muted`.
+1. Auf der gewählten Zeile steht die Gruppe in `text-secondary` statt `text-muted`: der Kontrast war 4,44 zu 1, der Sweep verlangt 4,5. Seit a6ab3427 entfallen: Die gewählte Zeile trägt `ListRoles.selectedRow` (Roman, 2026-12-27), auf der blasseren Fläche reicht `text-muted`.
 2. Der Fokusring um Zeilen und „weitere zeigen“ liegt innen, die Karte schnitt ihn sonst ab (`styles.css`).
 
 **Selbst entschieden**

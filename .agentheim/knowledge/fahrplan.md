@@ -4,145 +4,145 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2027-01-01 abends (erwartete Einnahmen deployt). Zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 2870a944, Code wie 4dabfb7d, über
+Zuletzt aktualisiert: 2027-01-01 abends (erwartete Einnahmen deployt). Zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-erwartete-einnahmen` nach
 `/home/roman/budgetbuddy-backups/20270101-192338-vor-erwartete-einnahmen.db`): budgeting-sctz7 und budgeting-wht0m samt Review-Fixes, neue Tabelle
 `budget_expected_incomes`. Messzeilen gesichert (17 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1928.log`), alle Container healthy, Egress des Sidecars genau die zwei
-Banken, BB über Tailscale erreichbar, `getExpectedIncomes` liefert eine leere Liste, nicht nach GitHub gepusht. Davor am 2027-01-01 12:26 auf Romans Auftrag (Stand 4e972748, Code wie d1543515, über
+Banken, BB über Tailscale erreichbar, `getExpectedIncomes` liefert eine leere Liste, nicht nach GitHub gepusht. Davor am 2027-01-01 12:26 auf Romans Auftrag (Stand 9328c59e, Code wie db7202fc, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): banking-import-k8j3r und banking-import-ckk0h samt Review-Fixes. Messzeilen gesichert
 (19 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1222.log`), alle Container healthy, Egress des Sidecars genau die zwei Banken, BB über Tailscale erreichbar,
-`getServerVersion` liefert die Version, danach auf Romans Auftrag nach GitHub gepusht. Davor am 2027-01-01 11:03 auf Romans Auftrag (Stand 6215d65d, Code wie 152b5598, über `scripts/deploy.sh`, Sweeps
+`getServerVersion` liefert die Version, danach auf Romans Auftrag nach GitHub gepusht. Davor am 2027-01-01 11:03 auf Romans Auftrag (Stand c044a5b7, Code wie d8d29f52, über `scripts/deploy.sh`, Sweeps
 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): banking-import-x8aj9, banking-import-khyrs und banking-import-nqgt0 samt Review-Fixes. Messzeilen gesichert
 (75 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1059.log`), alle Container healthy, Egress des Sidecars genau fints.ing.de:443 und
 brokerage-hbci.consorsbank.de:443 (beide erreicht, example.org abgelehnt), BB über Tailscale erreichbar, `getServerVersion` liefert die Version (von Hand nur mit Content-Type,
-sonst 500 aus Fable.Remoting), nicht nach GitHub gepusht. Davor am 2026-12-31 17:24 auf Romans Auftrag (Stand f77e03be, Code wie 2aea817f, über
+sonst 500 aus Fable.Remoting), nicht nach GitHub gepusht. Davor am 2026-12-31 17:24 auf Romans Auftrag (Stand d79608eb, Code wie e5385764, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): design-system-jynde samt Review-Fixes.
 Der erste Anlauf brach vor dem Push ab, weil ein Sweep rot war (Kann-Sammlung design-system, Punkt 18). Messzeilen gesichert (6 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1722.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB
-über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-31 13:56 auf Romans Auftrag (Stand f0a0db09, über `scripts/deploy.sh`, Sweeps
+über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-31 13:56 auf Romans Auftrag (Stand 4966bb9d, über `scripts/deploy.sh`, Sweeps
 64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): design-system-de2yr samt Review-Fixes. Messzeilen gesichert
 (16 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1354.log`), alle Container healthy, Egress des Sidecars nur
-fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-31 10:05 auf Romans Auftrag (Stand ae656651, über `scripts/deploy.sh`, Sweeps
+fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-31 10:05 auf Romans Auftrag (Stand 2d37abd1, über `scripts/deploy.sh`, Sweeps
 64/64 grün, ohne eigene Datenbank-Sicherung, am Server nichts geändert): budgeting-xzcnk und ledger-s7chc samt Review-Fixes. Messzeilen
 gesichert (48 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261231-1003.log`), alle Container healthy, Egress des Sidecars nur
-fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:40 auf Romans Auftrag (Stand de739bd7, Code wie b48061de, über
+fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:40 auf Romans Auftrag (Stand 732163ce, Code wie f684c174, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung): der Satz „Neu laden verwirft die offene Eingabe.“ im Durchgehen.
 Keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion`
-liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:13 auf Romans Auftrag (Stand 8be44a76, Code wie ecaddf02, über
+liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-30 14:13 auf Romans Auftrag (Stand 87d2a6c3, Code wie 8ec608c4, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, `Persistence.fs` unverändert): die fünf Tasks aus „2026-12-30“ samt
 Review-Fixes und Variante A. Messzeilen gesichert (49 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261230-1409.log`), alle
 Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach
-GitHub gepusht. Davor lief auf docker-host 85ce04f2 (Container vom 2026-12-29 10:24): die neuen Basis-Images, Python 3.15 im FinTS-Sidecar und
-tinyproxy 1.11.3. Davor am 2026-12-28 00:20 auf Romans Auftrag (Stand c63f700b, über `scripts/deploy.sh`,
+GitHub gepusht. Davor lief auf docker-host 2f55d9e4 (Container vom 2026-12-29 10:24): die neuen Basis-Images, Python 3.15 im FinTS-Sidecar und
+tinyproxy 1.11.3. Davor am 2026-12-28 00:20 auf Romans Auftrag (Stand 8d66bcad, über `scripts/deploy.sh`,
 Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): budgeting-cjv3s und budgeting-s0shb samt Review-Fixes.
 Messzeilen gesichert (12 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261228-0020.log`), alle Container healthy, Egress des
-Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, der neue Report antwortet, nicht nach GitHub gepusht. Davor am 2026-12-25 00:01 auf Romans Auftrag (Stand 0744aaa2, über
+Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, der neue Report antwortet, nicht nach GitHub gepusht. Davor am 2026-12-25 00:01 auf Romans Auftrag (Stand 87207147, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, nur Client geändert): categorization-eap1c samt Review-Fixes.
 Messzeilen gesichert (5 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261224-2358.log`), alle Container healthy, Egress des
-Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, nicht nach GitHub gepusht. Davor am 2026-12-24 14:30 auf Romans Auftrag (Stand 30f0e207, über
+Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, nicht nach GitHub gepusht. Davor am 2026-12-24 14:30 auf Romans Auftrag (Stand 2ae7ac73, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, ohne eigene Datenbank-Sicherung, keine Schemaänderung): ledger-qbt3r, ledger-w2gaw, ledger-k479r
 und ledger-t5qsd samt Review-Fixes. Messzeilen gesichert (33 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261224-1426.log`),
 alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, `getServerVersion` liefert die Version,
 nicht nach GitHub gepusht. Der lokale `git push` hing wieder an der geteilten SSH-Verbindung (`ControlMaster`), der Bau lief durch.
-Davor am 2026-12-23 23:50 auf Romans Auftrag (Stand ecf7ac60, über `scripts/deploy.sh`,
+Davor am 2026-12-23 23:50 auf Romans Auftrag (Stand cd00dd26, über `scripts/deploy.sh`,
 Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-backlog-leer` nach
 `/home/roman/budgetbuddy-backups/20261223-234048-vor-backlog-leer.db`): die zehn Tasks aus „2026-12-23 spät abends“ samt Review-Fixes.
 Messzeilen gesichert (19 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261223-2346.log`), alle Container healthy, Egress des
 Sidecars nur fints.ing.de:443, neue Spalten und Tabelle in der Datenbank geprüft, nicht nach GitHub gepusht. Der lokale `git push` hing nach
-dem Erfolg, weil die geteilte SSH-Verbindung (`ControlMaster`) auf dem Mac stand; der Bau auf docker-host lief durch. Davor am 2026-12-23 15:43 auf Romans Auftrag (Stand d2f6063a, Code wie 64cacfdd, über
+dem Erfolg, weil die geteilte SSH-Verbindung (`ControlMaster`) auf dem Mac stand; der Bau auf docker-host lief durch. Davor am 2026-12-23 15:43 auf Romans Auftrag (Stand 070138ca, Code wie bdca6bf1, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup vor-triage-fixes` nach
 `/home/roman/budgetbuddy-backups/20261223-153052-vor-triage-fixes.db`): budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c und ledger-q8a02 samt
 Review-Fixes. Keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, nicht nach
-GitHub gepusht. Davor am 2026-12-23 12:50 auf Romans Auftrag (Stand 92b0eb6f, über
+GitHub gepusht. Davor am 2026-12-23 12:50 auf Romans Auftrag (Stand a11ff6e9, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup vor-multiuser` nach
 `/home/roman/budgetbuddy-backups/20261223-124207-vor-multiuser.db`): Multi-User (infrastructure-dt2ta, infrastructure-hndrc,
 ledger-p2hd0, ledger-g47hp, ledger-g6jy5), Web-Push (ledger-fkbqw), ledger-xh9mz und ledger-qg85z samt Review-Fixes. Vorher den
 Serverstart zweimal auf einer Kopie der Datenbank geprüft: 0 Lena-Flags umzustellen, keine Buchung und kein Ereignis geändert.
 Messzeilen gesichert (26 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261223-1247.log`), alle Container healthy, Egress des
-Sidecars nur fints.ing.de:443, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-22 20:42 auf Romans Auftrag (Stand fdbc0f17, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-203632.db`): design-system-bf7ry, ledger-agmkp und die sechs ledger-Tasks aus dem Bestandsreview, jeweils samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-2041.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Sidecars nur fints.ing.de:443, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-22 20:42 auf Romans Auftrag (Stand fd8bb3f5, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-203632.db`): design-system-bf7ry, ledger-agmkp und die sechs ledger-Tasks aus dem Bestandsreview, jeweils samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-2041.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-22 13:53 auf Romans Auftrag (Stand 1f279d54, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand c4e98fcb, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand b588315a, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 3212f970, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
-healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-18 17:21 auf Romans Auftrag (Stand f50a6894, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
-das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
+das Label „Steckbriefe“ (53ccc393); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
-fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-18 von Roman (Stand 11f4f618): die sechs Tasks
-aus dem Bestandsreview samt Review-Fixes (Eintrag „2026-12-18 nachts“). Davor am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
+fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-18 von Roman (Stand 51d78f9e): die sechs Tasks
+aus dem Bestandsreview samt Review-Fixes (Eintrag „2026-12-18 nachts“). Davor am 2026-12-17 15:02 auf Romans Auftrag (Stand 25af4c6c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-mwbje und design-system-x1abn samt Review-Fixes; Messzeilen
 gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261217-1502.log`), alle Container healthy, Egress
-des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-17 10:05 (Stand c47150f4, über
+des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-17 10:05 (Stand 17a5ba53, über
 `scripts/deploy.sh`, Sweeps grün): factsheets-kc3gf samt Review-Fixes; alle Container healthy, Egress des Sidecars nur
 fints.ing.de:443, nicht nach GitHub gepusht. Danach den Paperless-Link im ersten Steckbrief ins Feld „Unterlagen-Link“
-verschoben. Davor am 2026-12-16 18:55 (Stand d976a668,
+verschoben. Davor am 2026-12-16 18:55 (Stand f2628d73,
 über `scripts/deploy.sh`, Sweeps grün): alles seit dem 15.12. 10:45, also design-system-hcexn, design-system-n7q3d,
 budgeting-hv4t8, factsheets-bzan0, factsheets-aa7y2, factsheets-pqk6h, factsheets-rxszj, factsheets-zpdet,
 infrastructure-wqkpe, infrastructure-wva2t, infrastructure-xwkss und infrastructure-k7t3q, jeweils samt Review-Fixes. Die Messzeilen `Budget-Ladezeit:` erst nach Romans Nachfrage während
 des Baus gesichert (83 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261216-1853.log`; der Container lief
 nur seit etwa 4 Uhr, Zeilen davor fehlen). Seitdem sichert `scripts/deploy.sh` sie vor jedem Push selbst (learn).
-Alle Container healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 10:45 (Stand 098b11e1,
+Alle Container healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 10:45 (Stand b20974c3,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
-des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
+des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 7dca49cb,
 über `scripts/deploy.sh`, Sweeps 58/58 grün): alles seit dem 14.12. 10:28, also budgeting-px4n7, budgeting-j0n8b (die
 Messung `Budget-Ladezeit:` läuft ab jetzt), design-system-y63wj und die ganze Reihe „Auge führen“ (budgeting-c9z7h,
 ledger-gssdy, ledger-rd7gb, budgeting-xq9zb, budgeting-me13q, ledger-dxxj7), jeweils samt Review-Fixes. Alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-14 10:28 (Stand
-5208de19): categorization-enp54 samt Review-Fixes. Davor am
-13.12. spät (Stand 9c2f4e1c, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
+4662e134): categorization-enp54 samt Review-Fixes. Davor am
+13.12. spät (Stand ba04c9a3, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 69bd38c1): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
 - **2027-01-01 abends (Erwartete Einnahmen, deployt um 19:32):** Auftrag Roman nach Brainstorm und freigegebener Skizze, zwei Tasks nacheinander:
-  budgeting-sctz7 (erwartete Einnahmen hinterlegen und erkennen, cf456070, PASS im ersten Anlauf) und budgeting-wht0m (ein von ihnen gedecktes Minus
-  in Zu verteilen gelb statt rot, f5a3d853, PASS in Iteration 2, das FAIL davor betraf einen wackeligen Skizzenvergleich und fehlende Tests). Regeln in
+  budgeting-sctz7 (erwartete Einnahmen hinterlegen und erkennen, d704cfb2, PASS im ersten Anlauf) und budgeting-wht0m (ein von ihnen gedecktes Minus
+  in Zu verteilen gelb statt rot, f10ba577, PASS in Iteration 2, das FAIL davor betraf einen wackeligen Skizzenvergleich und fehlende Tests). Regeln in
   ADR 0127. Nach jeder Task ein Review-Lauf mit fünf Agents, 19 und 17 Funde behoben, nichts Kritisches. Zwei Gate-Läufe auf dem Endstand waren rot:
   einmal durch einen Review-Fix, einmal durch einen echten Fehler (Fokus auf „Abbrechen“ statt auf dem ersten Eingang, auf langsamen Geräten), beide
-  behoben. Endstand 4dabfb7d: VERIFY: PASS (dotnet 8277, node 611), Sweeps 64/64, danach nur Protokoll und Fahrplan. Prüfliste: Gruppe 98 mit
+  behoben. Endstand 27b676cb: VERIFY: PASS (dotnet 8277, node 611), Sweeps 64/64, danach nur Protokoll und Fahrplan. Prüfliste: Gruppe 98 mit
   sieben Punkten, darunter eine Frage (Teildeckung in „Minus ausgleichen“).
   **Nächster Schritt:** Roman hinterlegt das Kindergeld aus einer früheren Buchung und sieht Gruppe 98 durch. Offen bleibt Gruppe 97. Vorgeschlagen: `/architecture-review budgeting`
   (zwölf Tasks seit dem letzten) und `/architecture-review banking-import`.
 - **2027-01-01 mittags (ING ohne Dokument, gelbe Karten, deployt um 12:26):** Auftrag Roman nach seinen Antworten aus Gruppe 96, zwei Tasks parallel in einer Welle, beide PASS
-  im ersten Anlauf: banking-import-k8j3r (ein ING-Depotabruf ohne Dokument ist ein Fehler, f1e88e18) und banking-import-ckk0h (Karten ING und Consors gelb „Nichts
-  gewählt“ ohne Auswahl, 91d4dc2e). Der Review-Lauf fand zwei echte Fehler, beide mit Test behoben: Ein halb gelieferter Depotbestand galt im Sidecar als ganzer (älter,
-  nie beobachtet, 4ae03582), und die Karte ING las nach einem Speichern ohne Antwort nicht nach (04785c61). Endstand d1543515: VERIFY: PASS, Sweeps 64/64, Sidecar 123 Tests
+  im ersten Anlauf: banking-import-k8j3r (ein ING-Depotabruf ohne Dokument ist ein Fehler, f41b2f05) und banking-import-ckk0h (Karten ING und Consors gelb „Nichts
+  gewählt“ ohne Auswahl, 0b425a25). Der Review-Lauf fand zwei echte Fehler, beide mit Test behoben: Ein halb gelieferter Depotbestand galt im Sidecar als ganzer (älter,
+  nie beobachtet, ae65bdd4), und die Karte ING las nach einem Speichern ohne Antwort nicht nach (ee2a7873). Endstand db7202fc: VERIFY: PASS, Sweeps 64/64, Sidecar 123 Tests
   im Docker-Image. Prüfliste: Gruppe 97 mit zwei Punkten, darunter eine Frage (Wort im Kopf bei offener Wahl).
   **Consors in der Produktion:** Roman hat die Verbindung am 2027-01-01 um 11:27 eingerichtet, Kontenliste und Bestand kamen ohne TAN (am Tag nach der ersten TAN). Ob eine vor
   dem Login erzeugte TAN gilt, zeigt sich, sobald die Bank wieder eine verlangt.
   **Nächster Schritt:** Romans Antwort zu Gruppe 97. Am 1. Januar der Monatswechsel wie unten. Vorgeschlagen:
   `/architecture-review banking-import` (16 Tasks seit dem letzten).
 - **2026-12-31 abends (Consors-Depot in BB, deployt am 2027-01-01 um 11:03):** Auftrag Roman, drei Tasks nacheinander, 17:32 bis 22:10: banking-import-x8aj9 (Sidecar und
-  Egress kennen die Consorsbank, f7f89622), banking-import-khyrs (Zugang, „TAN nötig“, Bestand im Abruflauf, f6f3ee7a) und banking-import-nqgt0 (Karte
-  „Consors-Verbindung“ mit TAN-Eingabe, Zeile im Sheet „Abrufen“, „Zu tun“, dfbdc95f). khyrs PASS im ersten Anlauf, die anderen in Iteration 2 (bei nqgt0
+  Egress kennen die Consorsbank, 3fc1626f), banking-import-khyrs (Zugang, „TAN nötig“, Bestand im Abruflauf, 4edad0ca) und banking-import-nqgt0 (Karte
+  „Consors-Verbindung“ mit TAN-Eingabe, Zeile im Sheet „Abrufen“, „Zu tun“, d5bbce80). khyrs PASS im ersten Anlauf, die anderen in Iteration 2 (bei nqgt0
   nur README-Sätze). Die Review-Läufe fanden echte Fehler, alle mit Test behoben, darunter: Eine Antwort ohne Dokument galt als leeres Depot, BB hätte den
-  ganzen Depotwert abbuchen können. Endstand 152b5598: VERIFY: PASS (dotnet 8176, node 607), Sweeps 64/64, danach nur Protokoll und Fahrplan. Unterwegs ein
-  rotes Gate durch einen Browser-Test zu Buddys Gesicht, Ursache im Test behoben (64ab0061). Prüfliste: Gruppe 96 mit zehn Punkten, darunter drei Fragen.
+  ganzen Depotwert abbuchen können. Endstand d8d29f52: VERIFY: PASS (dotnet 8176, node 607), Sweeps 64/64, danach nur Protokoll und Fahrplan. Unterwegs ein
+  rotes Gate durch einen Browser-Test zu Buddys Gesicht, Ursache im Test behoben (ba3672e3). Prüfliste: Gruppe 96 mit zehn Punkten, darunter drei Fragen.
   **Offen:** Ob eine TAN gilt, die vor dem Login erzeugt wurde, ist nicht belegt; scheitert es, gilt die
   Alternative aus ADR 0126 (Dialog kurz offen halten). Wie lange es ohne TAN geht, zeigt `consors.sh --tan-vorab` um den 7. Januar und Ende Januar.
   **Antworten Romans (Prüfliste, 2027-01-01):** „Abrufen“ hebt eine Consors-Sperre nicht auf (ADR 0126 bestätigt). Ein ING-Depotabruf ohne Dokument wird ein
   Fehler (banking-import-k8j3r), die Karten ING und Consors werden gelb, solange nichts gewählt ist (banking-import-ckk0h). Beide gebaut, Eintrag darüber.
   **Nächster Schritt:** siehe Eintrag darüber. Scheitert später eine TAN, gilt die Alternative aus ADR 0126.
 - **2026-12-31 nachmittags (Buddy am Handy, deployt um 17:24):** Auftrag Roman, eine Task: design-system-jynde (Buddys Kopf statt des Hauses in
-  der Leiste unten und in der Rail, mit Budgetstatus, Wechsel, „Runde“ beim Halten und Flug nach einem Deploy, 86f53019). PASS im ersten
+  der Leiste unten und in der Rail, mit Budgetstatus, Wechsel, „Runde“ beim Halten und Flug nach einem Deploy, 87510679). PASS im ersten
   Anlauf. Der Review-Lauf fand drei echte Fehler (Kopf hob sich in der Rail aus dem Bild, großer Kopf blitzte auf, Flug aus einem nicht
-  gehaltenen Kopf), behoben mit Regressionstests. Endstand 2aea817f: VERIFY: PASS (dotnet 8001, node 604), Sweeps 64/64. Prüfliste:
+  gehaltenen Kopf), behoben mit Regressionstests. Endstand e5385764: VERIFY: PASS (dotnet 8001, node 604), Sweeps 64/64. Prüfliste:
   Gruppe 95 mit sechs Punkten, darunter eine Frage (Wechsel hinter einem offenen Sheet), von Roman beantwortet: bleibt so. Die README von ledger hat 697 Zeilen, über der
   Schwelle von rund 600.
   **Nächster Schritt:** Roman sieht Gruppe 95 am Handy durch. Am 1. Januar der Monatswechsel wie im Eintrag darunter.
 - **2026-12-31 (Buddys Gesicht zeigt den Budgetstatus, deployt um 13:56):** Auftrag Roman, eine Task: design-system-de2yr (Gesicht grün, gelb
-  oder rot in der Seitenleiste und im Flug, mit Animation beim Wechsel, 4a220bb7). PASS in Iteration 2, das FAIL davor betraf nur zwei
+  oder rot in der Seitenleiste und im Flug, mit Animation beim Wechsel, ea22e5f8). PASS in Iteration 2, das FAIL davor betraf nur zwei
   README-Sätze. Der Review-Lauf fand einen echten Fehler (überholte Antwort galt bei schmalem Fenster als frisch), behoben mit
-  Regressionstest. Endstand f0a0db09: VERIFY: PASS (dotnet 8000, node 602), Sweeps 64/64. Ein Gate und ein Sweep-Lauf davor waren rot,
+  Regressionstest. Endstand 4966bb9d: VERIFY: PASS (dotnet 8000, node 602), Sweeps 64/64. Ein Gate und ein Sweep-Lauf davor waren rot,
   beide Male wegen der Tests (gestellte Uhr im Browser-Test, fehlende Antwort im Sweep). Prüfliste: Gruppe 94 mit vier Punkten.
   **Nächster Schritt:** Roman sieht Gruppe 94 durch. Am 1. Januar von Hand: den ersten Monatswechsel ohne YNAB prüfen (Vortrag und Zu
   verteilen im Dezember und Januar), dabei auch, ob Buddys Gesicht dem Januar folgt. Sonst gilt der nächste Schritt aus dem Eintrag
   darunter weiter, auch `/architecture-review budgeting` als Vorschlag.
 - **2026-12-31 (Decken ins Minus und „Regeln“ im Kopf, deployt um 10:05):** Auftrag Roman, zwei Tasks nacheinander, beide PASS im ersten
-  Anlauf: budgeting-xzcnk (überzogene Kategorien zusammen decken bei jedem Stand von Zu verteilen, negativer Rest rot, 47068f4a) und
-  ledger-s7chc („Regeln“ im Kopf des Kassenbuchs wie „Abrufen“ daneben, 62ba1950). Nach jeder Task ein Review-Lauf, nichts Kritisches.
-  Endstand ae656651: VERIFY: PASS (dotnet 7962, node 600), Sweeps 64/64. Ein Gate-Lauf war rot, weil der Rechner mitten im Lauf in den
+  Anlauf: budgeting-xzcnk (überzogene Kategorien zusammen decken bei jedem Stand von Zu verteilen, negativer Rest rot, 3d2c57de) und
+  ledger-s7chc („Regeln“ im Kopf des Kassenbuchs wie „Abrufen“ daneben, 5c46b085). Nach jeder Task ein Review-Lauf, nichts Kritisches.
+  Endstand 2d37abd1: VERIFY: PASS (dotnet 7962, node 600), Sweeps 64/64. Ein Gate-Lauf war rot, weil der Rechner mitten im Lauf in den
   Ruhezustand ging, seitdem lief das Gate mit `caffeinate -ims`. Prüfliste: Gruppe 93 mit drei Punkten.
   Gruppe 93 hat Roman am 31.12. durchgesehen: alles ok, der negative Betrag im Satz der Erklärung bleibt grau (Variante A).
   **Nächster Schritt:** Kein Punkt der Prüfliste wartet auf einen Bau. Vier brauchen echte Daten oder ein Ereignis: Übertrag ins Depot
@@ -152,44 +152,44 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Monatswechsel ohne YNAB prüfen (Vortrag und Zu verteilen im Dezember und Januar). Vor dem 2. Februar von Hand: Export und Notizen aus
   YNAB sichern.
 - **2026-12-30 (Antworten aus der Prüfliste gebaut, deployt um 14:13):** Auftrag Roman, fünf Tasks in drei Wellen, alles auf `main`:
-  budgeting-kr517 (heutige Kategorienamen in der Historie, „überzogen“, Bericht nach Targets anwenden, 480fd950), design-system-wvcej (Hover
-  in den Auswahllisten sichtbar, aa5a572e), ledger-y73w7 (Kassenbuch: Ablehnung rot, Abbruch gelb und „unklar“ an einer Buchung, aed113db),
-  ledger-nhaa2 (sechs kleine Änderungen im Kassenbuch, 137e145f) und ledger-v8ejy (dasselbe Gelb für Sammelaktionen, „Neue Buchung“ und das
-  Durchgehen, 3e784efd). ADR 0098 (Rückmeldung am Handy ohne Toast) per Nachtrag geändert. Nach jeder Welle ein Review-Lauf mit Fixes,
+  budgeting-kr517 (heutige Kategorienamen in der Historie, „überzogen“, Bericht nach Targets anwenden, 67aeaade), design-system-wvcej (Hover
+  in den Auswahllisten sichtbar, cc875565), ledger-y73w7 (Kassenbuch: Ablehnung rot, Abbruch gelb und „unklar“ an einer Buchung, a4a717fc),
+  ledger-nhaa2 (sechs kleine Änderungen im Kassenbuch, 524ffcaf) und ledger-v8ejy (dasselbe Gelb für Sammelaktionen, „Neue Buchung“ und das
+  Durchgehen, fb058c93). ADR 0098 (Rückmeldung am Handy ohne Toast) per Nachtrag geändert. Nach jeder Welle ein Review-Lauf mit Fixes,
   darunter Fehler nur nach einem Abbruch mit zweitem Versuch: alter Wert ohne Hinweis, „Rückgängig“ verschwand oder hing rot fest. Danach
-  Variante A auf Romans Entscheidung (ecaddf02): Steht die Buchung schon im Kassenbuch, zeigt „Neue Buchung“ nur den Satz des Servers, ohne
-  „Nicht angelegt“; andere Ablehnungen behalten es. Endstand ecaddf02: VERIFY: PASS (dotnet 7959, node 600), Sweeps 64/64. Prüfliste:
+  Variante A auf Romans Entscheidung (8ec608c4): Steht die Buchung schon im Kassenbuch, zeigt „Neue Buchung“ nur den Satz des Servers, ohne
+  „Nicht angelegt“; andere Ablehnungen behalten es. Endstand 8ec608c4: VERIFY: PASS (dotnet 7959, node 600), Sweeps 64/64. Prüfliste:
   Gruppe 92 mit zehn Punkten, die drei
   Fragen darin nach Pareto entschieden (Roman: „folge deinen Empfehlungen“): Wisch und „Verwerfen“ bleiben, „Durchgehen nicht neu geladen“
-  sagt jetzt „Neu laden verwirft die offene Eingabe.“ (b48061de, VERIFY: PASS, Sweeps 64/64, deployt um 14:40).
+  sagt jetzt „Neu laden verwirft die offene Eingabe.“ (f684c174, VERIFY: PASS, Sweeps 64/64, deployt um 14:40).
   **Nächster Schritt:** Roman sieht die übrigen Punkte der Gruppe 92 durch. Im Backlog liegen nur die Kann-Sammlungen und
   banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 - **2026-12-26 (Report „Ausgabenentwicklung“, deployt am 28.12. um 00:20):** Auftrag Roman. Aus sechs Report-Ideen eine gewählt, skizziert und gebaut:
-  budgeting-cjv3s (Lesesicht: Vergleich und Ursachen je Kategorie, f6256392) und budgeting-s0shb (Seite, dritter Tab der Reports,
-  9ec139f3), beide PASS im ersten Anlauf. ADR 0115 (Reports in der Navigation) per Nachtrag geändert. Zwei Review-Läufe mit drei
-  Fix-Commits (bdb7b02f, f98e7ca3, 3813807a), darunter „neu“ und „weggefallen“ bei Kategorien mit nur einer Erstattung. Auf Romans Antwort
-  trägt die gewählte Zeile die Akzentkante wie in Kassenbuch, Regeln und Budget (35062546), die Linien im Sheet bleiben. Endstand
-  35062546: VERIFY: PASS (dotnet 7675, node 595), Sweeps 64/64. Das Gate braucht einen grafisch angemeldeten Mac, sonst scheitern sieben
+  budgeting-cjv3s (Lesesicht: Vergleich und Ursachen je Kategorie, 99ccb08f) und budgeting-s0shb (Seite, dritter Tab der Reports,
+  79b5ba35), beide PASS im ersten Anlauf. ADR 0115 (Reports in der Navigation) per Nachtrag geändert. Zwei Review-Läufe mit drei
+  Fix-Commits (92bbf901, 3b842ad7, e62e997b), darunter „neu“ und „weggefallen“ bei Kategorien mit nur einer Erstattung. Auf Romans Antwort
+  trägt die gewählte Zeile die Akzentkante wie in Kassenbuch, Regeln und Budget (a6ab3427), die Linien im Sheet bleiben. Endstand
+  a6ab3427: VERIFY: PASS (dotnet 7675, node 595), Sweeps 64/64. Das Gate braucht einen grafisch angemeldeten Mac, sonst scheitern sieben
   Tests in `scripts/nachrichten.test.mjs`. Prüfliste: Gruppe 91 mit fünf Punkten, die zwei Fragen sind beantwortet.
   **Nächster Schritt:** Roman sieht die übrigen drei Punkte in Gruppe 91 mit echten Daten durch.
 - **2026-12-24 nachts (Regeln als eigene Seite, deployt am 25.12. um 00:01):** Auftrag Roman. categorization-eap1c (Regeln raus aus den Tabs des
-  Kassenbuchs) erfasst und gebaut (06123cb5): „Regeln“ ist ein Knopf im Kopf des Kassenbuchs und öffnet eine Unterseite mit „Zurück“, bei
+  Kassenbuchs) erfasst und gebaut (64bd025d): „Regeln“ ist ein Knopf im Kopf des Kassenbuchs und öffnet eine Unterseite mit „Zurück“, bei
   einem Wertpapierkonto fehlt er, Tabs gibt es nur noch dort. ADR 0087 Punkt 9 (Orte) per Nachtrag geändert. Review-Lauf mit drei
-  Fix-Commits (3aed1388, ba94b8a7, e015b9af), darunter ein älterer Fehler: Der gemerkte Scrollstand überlebte einen Kontowechsel. Endstand
-  e015b9af: VERIFY: PASS (dotnet 7570, node 591), Sweeps 64/64. Prüfliste: Gruppe 90 mit zwei Punkten.
+  Fix-Commits (8c32e0fe, b007105d, a37bfe7a), darunter ein älterer Fehler: Der gemerkte Scrollstand überlebte einen Kontowechsel. Endstand
+  a37bfe7a: VERIFY: PASS (dotnet 7570, node 591), Sweeps 64/64. Prüfliste: Gruppe 90 mit zwei Punkten.
   **Nächster Schritt:** Roman sieht Gruppe 89 und 90 der Prüfliste durch. Im Backlog liegen nur die
   Kann-Sammlungen und banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB
   sichern.
 - **2026-12-24 nachmittags (eine Eingabe zur Zeit, deployt um 14:30):** Auftrag Roman. ledger-t5qsd (Betrag, Payee oder Aufteilen
-  öffnen verwirft ein offenes Memo) verfeinert und gebaut (350618a4): Solange an einer Buchung eine Eingabe offen ist, öffnet keine
-  zweite, die Felder nennen den Grund im Tooltip. Review-Lauf mit drei Fix-Commits (900e4cc0, 19869375, c375f82e), darunter ein vierter
-  Weg, auf dem das Memo verloren ging („Rückgängig“ unter dem wieder geöffneten Feld). Endstand c375f82e: VERIFY: PASS (dotnet 7569,
+  öffnen verwirft ein offenes Memo) verfeinert und gebaut (57f6e2fd): Solange an einer Buchung eine Eingabe offen ist, öffnet keine
+  zweite, die Felder nennen den Grund im Tooltip. Review-Lauf mit drei Fix-Commits (9ea86305, 91ee5f68, 2f3e5a10), darunter ein vierter
+  Weg, auf dem das Memo verloren ging („Rückgängig“ unter dem wieder geöffneten Feld). Endstand 2f3e5a10: VERIFY: PASS (dotnet 7569,
   node 591), Sweeps 64/64. Prüfliste: Gruppe 89 um zwei Punkte ergänzt.
 - **2026-12-24 (Bestandsreview ledger gebaut, deployt um 14:30):** Auftrag Roman. Bestandsreview ledger mit 45 Befunden in sieben Gruppen
   (`.agentheim/knowledge/reviews/2026-12-24-ledger.md`), daraus drei Tasks in zwei Wellen, alles auf `main`: ledger-qbt3r (eine offene
-  Eingabe hält die Karte fest, ein Tipp auf eine Nachricht lässt die Seite stehen, 1d313cb6), ledger-w2gaw (die Frage geht auf den Import
-  über, der eine Gegenbuchung ersetzt, 20ce8126) und ledger-k479r (Zahlen, Übertragsziele und Schlangen ziehen nach einer Änderung nach,
-  c9297243). Nach jeder Welle ein Review-Lauf mit Fixes (ed1862df, 6b22fa0c, 5e522240). Endstand 5e522240: VERIFY: PASS (dotnet 7557,
+  Eingabe hält die Karte fest, ein Tipp auf eine Nachricht lässt die Seite stehen, 5ad10850), ledger-w2gaw (die Frage geht auf den Import
+  über, der eine Gegenbuchung ersetzt, ca2a3be2) und ledger-k479r (Zahlen, Übertragsziele und Schlangen ziehen nach einer Änderung nach,
+  be97fbb7). Nach jeder Welle ein Review-Lauf mit Fixes (436e1898, ffc23cc9, 6356e48f). Endstand 6356e48f: VERIFY: PASS (dotnet 7557,
   node 591), Sweeps 64/64. Prüfliste: Gruppe 89 mit sechs Punkten, davon eine offene Frage („Ansehen“ oder „Neu laden“).
 - **2026-12-23 spät abends (Backlog leer gebaut, deployt um 23:50):** Auftrag Roman, fünf Wellen, alles auf `main`:
   infrastructure-h9xj7 (Prüfung 9 im README-Gate), budgeting-nv1td (Ablehnung geht beim Seitenwechsel nicht mehr verloren),
@@ -197,7 +197,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   design-system-b4k7r (Zurücktaste schließt das offene Sheet, ADR 0125), design-system-cz7w7 (Bausteine ohne Aufrufer entfernt),
   budgeting-v7e3k (Ablehnung auch im offenen Sheet), budgeting-c6t9m (überzogene Kategorien zusammen decken aus „Zu tun“),
   budgeting-wnkgj (Budget-Ansichten angeglichen, Unterseiten 860 px) und banking-import-r9tfx (Verlust der Bankverbindung per Web-Push,
-  Nachtrag zu ADR 0124). Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 09e0f4da: VERIFY: PASS (dotnet 7466, node 591), Sweeps 64/64.
+  Nachtrag zu ADR 0124). Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 6143ce75: VERIFY: PASS (dotnet 7466, node 591), Sweeps 64/64.
   Prüfliste: Gruppe 88 mit 18 Punkten, davon vier offene Fragen: Abbruch im Kassenbuch rot oder gelb, „3 von 3“ bei Targets anwenden,
   „im Minus“ oder „überzogen“ in „Zu tun“, Platz für den Namen in Targets prüfen.
   **Nach dem Deploy:** Wer BB dabei offen hatte, lädt neu. In der Produktion hat noch kein Gerät Nachrichten eingeschaltet (0 Abos),
@@ -213,10 +213,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   (Verlust der Bankverbindung per Web-Push). Danach `/architecture-review ledger` (fällig).
   Bau von Roman beauftragt (2026-12-23), erledigt, siehe „2026-12-23 spät abends“.
 - **2026-12-23 nachmittags (vier Bugs aus der Triage gebaut, deployt um 15:43):** Auftrag Roman, zwei Wellen, alles auf `main`.
-  budgeting-wks7m („Minus ausgleichen“ nimmt nach verlorener Antwort nicht mehr doppelt zurück, eaa1d29c), budgeting-nnn6y (Historie nennt
-  die Kategorie beim Namen, 1ed091c4), ledger-k5g7c (eigenes Memo der Gegenbuchung bleibt, 7a85b937), ledger-q8a02 (Zahl „zu prüfen“ zieht
-  auf jeder Seite nach, 7cff51a9). Verifier PASS in Iteration 1, budgeting-wks7m in Iteration 2 nach zwei README-Sätzen. Nach jeder Welle ein
-  Review-Lauf mit Fixes. Endstand 64cacfdd: VERIFY: PASS (dotnet 7332, node 567), Sweeps 63/63. Prüfliste: Gruppe 87 mit drei Punkten.
+  budgeting-wks7m („Minus ausgleichen“ nimmt nach verlorener Antwort nicht mehr doppelt zurück, 05fa0342), budgeting-nnn6y (Historie nennt
+  die Kategorie beim Namen, 025958b9), ledger-k5g7c (eigenes Memo der Gegenbuchung bleibt, 2e4e5e57), ledger-q8a02 (Zahl „zu prüfen“ zieht
+  auf jeder Seite nach, c0827039). Verifier PASS in Iteration 1, budgeting-wks7m in Iteration 2 nach zwei README-Sätzen. Nach jeder Welle ein
+  Review-Lauf mit Fixes. Endstand bdca6bf1: VERIFY: PASS (dotnet 7332, node 567), Sweeps 63/63. Prüfliste: Gruppe 87 mit drei Punkten.
   **Nächster Schritt:** budgeting-nv1td (Ablehnung geht beim Seitenwechsel verloren) promoten und bauen, danach infrastructure-wk8wp
   (deutsche Fehlertexte) allein in einer Welle, dann infrastructure-pdp2v (toter Code nach YNAB) und design-system-cz7w7 (Bausteine ohne
   Aufrufer). Danach `/architecture-review ledger` (fällig, 14 erledigte ledger-Tasks seit dem letzten Bestandsreview). Bereit zum Promoten
@@ -237,17 +237,17 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   entschieden, banking-import-q3v8k (Kontowahl als Sheet) ist verworfen. Offen: budgeting-bk6tq (Auffüllen am Monatswechsel). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 
 - **2026-12-23 mittags (Kopf des Wertpapierkontos, am selben Mittag deployt):** Auftrag Roman. ledger-qg85z (Kopf kündigt einen falschen Betrag
-  an, zwei gelöschte Bewertungen zählen doppelt, 845cd889): Der Kopf zeigt den Betrag, den die Bewertung bucht, und bei einem Übertrag
-  ohne Stücke die Zeile „Übertrag ohne Änderung im Bestand“. Verifier PASS in Iteration 1, Review-Lauf mit vier Agents (acf18e0e).
-  Endstand: VERIFY: PASS (dotnet 7274, node 567), Sweeps 63/63 auf acf18e0e. Neu in der Prüfliste ist Gruppe 86 mit einem Punkt.
+  an, zwei gelöschte Bewertungen zählen doppelt, 4abdaba5): Der Kopf zeigt den Betrag, den die Bewertung bucht, und bei einem Übertrag
+  ohne Stücke die Zeile „Übertrag ohne Änderung im Bestand“. Verifier PASS in Iteration 1, Review-Lauf mit vier Agents (79671fb0).
+  Endstand: VERIFY: PASS (dotnet 7274, node 567), Sweeps 63/63 auf 79671fb0. Neu in der Prüfliste ist Gruppe 86 mit einem Punkt.
   **Nächster Schritt:** Roman und Lena laden BB auf jedem Gerät neu und beantworten „Wer bist du?“, sonst lehnt BB das Speichern ab.
   Dann auf den Handys die Nachrichten einschalten und testen (Anleitung in Gruppe 85). Offen sind die zwei Fragen in Gruppe 85. Danach banking-import-r9tfx (Verlust der Bankverbindung melden, jetzt über Web-Push) verfeinern. In `todo/` liegt nichts.
   `/architecture-review ledger` ist fällig (12 erledigte ledger-Tasks seit dem letzten Bestandsreview).
 
 - **2026-12-23 vormittags (Web-Push statt ntfy, Romans Antworten umgesetzt, am Mittag deployt):** Auftrag Roman. ledger-fkbqw (Nachrichten
-  über Web-Push aus BB selbst, je Gerät eingeschaltet, ein Tipp öffnet „Fragen an dich“, cd2af0e5) löst ntfy ab, neuer ADR 0124 ersetzt
+  über Web-Push aus BB selbst, je Gerät eingeschaltet, ein Tipp öffnet „Fragen an dich“, 1a402200) löst ntfy ab, neuer ADR 0124 ersetzt
   0123. ledger-xh9mz (vier Änderungen aus Gruppe 84 der Prüfliste: Kürzel nur mit Namen, ein Hauptknopf bei Rückfragen, Kasten beim
-  Durchgehen, a0397f8b). Verifier PASS in Iteration 1 und 2, Review-Lauf mit allen fünf Agents (1a3cba28, 6142330c). Endstand 6142330c:
+  Durchgehen, 40c8a789). Verifier PASS in Iteration 1 und 2, Review-Lauf mit allen fünf Agents (e41959a4, 1542760a). Endstand 1542760a:
   VERIFY: PASS (dotnet 7261, node 567), Sweeps 63/63. Gruppe 84 ist beantwortet, neu ist Gruppe 85 mit fünf Punkten, davon zwei Fragen.
   **Vor dem Deploy, in dieser Reihenfolge:** (1) `scripts/backup-db.sh backup`. Älterer Code liest die neuen Ereignisse nicht, zurück
   geht es nur mit der Sicherung. (2) Den ganzen Serverstart einmal auf einer Kopie der Produktions-Datenbank laufen lassen, ohne
@@ -257,11 +257,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   (Anleitung in Gruppe 85).
 
 - **2026-12-23 früh (Multi-User komplett gebaut, am Mittag deployt):** Auftrag Roman vom 22.12., vier Wellen über Nacht, alles auf
-  `main`. infrastructure-dt2ta (Nutzer und Urheber, 22d39436), infrastructure-hndrc („Wer bist du?“ je Gerät, 7ef3e486),
-  ledger-p2hd0 („<Nutzer> fragen“ löst „Lena fragen“ ab, mit Umstellung der alten Lena-Flags, b687518d), ledger-g47hp
-  (Nachricht über ntfy, e2ca341e), ledger-g6jy5 („Fragen an dich“ in der Übersicht, b5ad5c09). Neue ADRs 0121 (Nutzer ohne
+  `main`. infrastructure-dt2ta (Nutzer und Urheber, 06c1679c), infrastructure-hndrc („Wer bist du?“ je Gerät, fdaf17ca),
+  ledger-p2hd0 („<Nutzer> fragen“ löst „Lena fragen“ ab, mit Umstellung der alten Lena-Flags, 1f763a50), ledger-g47hp
+  (Nachricht über ntfy, c204b354), ledger-g6jy5 („Fragen an dich“ in der Übersicht, c73b4e4c). Neue ADRs 0121 (Nutzer ohne
   Anmeldung), 0122 (Rückfrage als Ereignis, löst 0056, 0061 und 0064 ab) und 0123 (ntfy, ersetzt 0071 Punkt 9). Verifier PASS
-  in Iteration 1 bei dt2ta und g47hp, sonst in Iteration 2. Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 49f2d62e:
+  in Iteration 1 bei dt2ta und g47hp, sonst in Iteration 2. Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 355e9853:
   VERIFY: PASS (dotnet 7216, node 558), Sweeps 63/63. Prüfliste: Gruppe 84 mit 16 Punkten, davon 6 Fragen.
   **Vor dem Deploy, in dieser Reihenfolge:** (1) `scripts/backup-db.sh backup`. Älterer Code liest die neuen Ereignisse nicht,
   zurück geht es nur mit der Sicherung. (2) Den ganzen Serverstart einmal auf einer Kopie der Produktions-Datenbank laufen
@@ -276,11 +276,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   fällig (9 erledigte ledger-Tasks seit dem letzten Bestandsreview, Vorschlag ab 10).
 
 - **2026-12-22 spätabends (sechs Tasks aus dem Bestandsreview ledger gebaut):** Auftrag Roman, drei Wellen, alles auf `main`.
-  Welle 1: ledger-eaab1 (Depotbewertung bucht in Randfällen falsche Beträge, a2676e56), ledger-t7ghn (YNAB-Reste streichen,
-  635a8ccb). Welle 2: ledger-p507t (Aufteilung auf den Cent, alte Sperre weg, a9c7cc2a), ledger-h5d5q („Neue Buchung“: Datum,
-  doppeltes Absenden, Bobs Zielkonto, d71f1f99), ledger-etfe2 (alte Stände nach einer Änderung, d0f63e7f). Welle 3:
-  ledger-t0na2 (Konten in Übersicht und Kontowahl am Handy, edeff6c6). Verifier PASS in Iteration 1, nur ledger-etfe2 erst in
-  Iteration 3. Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 80eb4905: VERIFY: PASS (dotnet 6990, node 550), Sweeps
+  Welle 1: ledger-eaab1 (Depotbewertung bucht in Randfällen falsche Beträge, f0e6dc59), ledger-t7ghn (YNAB-Reste streichen,
+  78b7b20e). Welle 2: ledger-p507t (Aufteilung auf den Cent, alte Sperre weg, eed4562e), ledger-h5d5q („Neue Buchung“: Datum,
+  doppeltes Absenden, Bobs Zielkonto, 4322ab10), ledger-etfe2 (alte Stände nach einer Änderung, 9ab5779d). Welle 3:
+  ledger-t0na2 (Konten in Übersicht und Kontowahl am Handy, 310055d7). Verifier PASS in Iteration 1, nur ledger-etfe2 erst in
+  Iteration 3. Nach jeder Welle ein Review-Lauf mit Fixes. Endstand a21ac2ee: VERIFY: PASS (dotnet 6990, node 550), Sweeps
   63/63. Ausnahme zur Entscheidung „nur gezielte Reparatur“ bei ledger-etfe2: `CategoryChangeOutcome.ChangedEntries` für
   Übertrag und Aufteilung, der Ausbau auf alle Befehle steht in der Kann-Sammlung ledger-k4n2s. Neu im Backlog: ledger-qg85z
   (Kopf des Wertpapierkontos kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt). Prüfliste: Gruppe
@@ -309,15 +309,15 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Zuletzt ledger-t0na2 (Konten am Handy), wartet auf ledger-etfe2. Der Deploy aus dem Eintrag darunter steht weiter aus.
 
 - **2026-12-22 spätnachmittags (Buddy fliegt, Budget lädt schneller):** zwei Wellen mit je einer Task. design-system-bf7ry
-  (Buddy fliegt eine Runde) integriert (86ef3d22, Verifier PASS Iteration 1, ADR 0120): am PC fliegt Buddy, wenn der Zeiger
+  (Buddy fliegt eine Runde) integriert (dba5458c, Verifier PASS Iteration 1, ADR 0120): am PC fliegt Buddy, wenn der Zeiger
   1 Sekunde auf der Kachel ruht, und nach jedem Deploy beim Laden einmal „Nah vorbei“. Beim ersten Deploy mit dieser
-  Funktion fliegt er noch nicht, der Browser merkt sich die Version da erst. Review-Lauf (alle vier Agents): 74d0db4c
-  (Fehler im Flug räumt auf), 1f53ce9b, c367ff18. Endstand c367ff18: VERIFY: PASS (dotnet 6897, node 550), Sweeps 63/63.
+  Funktion fliegt er noch nicht, der Browser merkt sich die Version da erst. Review-Lauf (alle vier Agents): ace686b8
+  (Fehler im Flug räumt auf), 3b0ee962, 348cc08b. Endstand 348cc08b: VERIFY: PASS (dotnet 6897, node 550), Sweeps 63/63.
   Kann-Sammlung design-system-k8s2m: zwei Kleinigkeiten zu Buddy. Prüfliste: Gruppe 82 mit vier Punkten, darunter die Frage,
   ob Buddy vor offenen Dialogen fliegen darf. budgeting-c0kty (Ladezeit auswerten) ist mit Roman erledigt: 561 von 864 ms
-  steckten in der Aktivität je Kategorie. Daraus ledger-agmkp (Budget lädt schneller) integriert (d9c92061, Verifier PASS
+  steckten in der Aktivität je Kategorie. Daraus ledger-agmkp (Budget lädt schneller) integriert (8541996e, Verifier PASS
   Iteration 1): ein Durchgang über die Buchungen statt einem je Kategorie, Rechnen in der Messung im Median 30 statt 245 ms.
-  Review-Lauf (review-backend, review-tests) ohne Funde, b093e911 nur ein Kommentar. Endstand b093e911: VERIFY: PASS
+  Review-Lauf (review-backend, review-tests) ohne Funde, 19a69267 nur ein Kommentar. Endstand 19a69267: VERIFY: PASS
   (dotnet 6900, node 550). Nicht deployt, nicht nach GitHub gepusht.
   **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), dabei baut Docker zum ersten Mal mit `BB_VERSION`.
   Danach prüfen: `getServerVersion` liefert einen Wert, und der Median von `kb_aktivitaet_ms` bei `getBudgetMonth` liegt
@@ -326,13 +326,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   letzten Bestandsreview) und `/architecture-review banking-import` (10).
 
 - **2026-12-22 nachmittags (Neue Buchung und Report „Vermögen“):** beide Tasks in einer Welle gebaut (Auftrag Roman).
-  ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) integriert (f053da49, Verifier Iteration 1 FAIL:
+  ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) integriert (a8c002b8, Verifier Iteration 1 FAIL:
   zwei README-Einträge, Iteration 2 PASS): mit Eingabe fragt BB „Angefangene Buchung verwerfen?“, Ankreuzen und Durchgehen
   lassen das Formular stehen, Sprünge setzen Sortierung und „Gelöschte zeigen“ zurück. ledger-xk67j (Vermögen gesamt und
-  Verlauf) integriert (de4514de, Verifier Iteration 1 FAIL: README-Satz und fehlender Währungstest, Iteration 2 PASS): Tab
-  „Vermögen“ unter Reports (`#/reports/vermoegen`). Review-Lauf (alle vier Agents): 297091c8, 6e308e15, e615074b, 32d6dd89,
-  837a75dc, ecfdb277. Zwei Entscheidungen Roman aus dem Review: Überträge nach dem letzten Depotbestand zählen mit
-  (99358d51), Schrittknöpfe am Handy bei mehr als zwölf Balken (4d1a840b). Endstand 0c9361af: VERIFY: PASS (dotnet 6884,
+  Verlauf) integriert (8a79ccf9, Verifier Iteration 1 FAIL: README-Satz und fehlender Währungstest, Iteration 2 PASS): Tab
+  „Vermögen“ unter Reports (`#/reports/vermoegen`). Review-Lauf (alle vier Agents): 137e7853, 67400b6f, b6b796b0, 3c58491f,
+  fb0bbecd, d706359e. Zwei Entscheidungen Roman aus dem Review: Überträge nach dem letzten Depotbestand zählen mit
+  (efc2ebd0), Schrittknöpfe am Handy bei mehr als zwölf Balken (61159627). Endstand 2e69090e: VERIFY: PASS (dotnet 6884,
   node 546), Sweeps 63/63. Kann-Sammlungen: ledger-k4n2s sechs Zeilen, design-system-k8s2m vier. Prüfliste: Gruppe 81 mit acht
   Punkten. Deployt am 2026-12-22 13:53 (siehe oben), nicht nach GitHub gepusht.
   **Nächster Schritt:** `/agentheim:work` mit design-system-bf7ry (Buddy fliegt eine Runde), von Roman promotet. Roman prüft
@@ -346,14 +346,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Beide gebaut, siehe den Eintrag darüber.
 
 - **2026-12-22 vormittags (Konten außerhalb des Budgets):** ledger-hhgab (keine Kategorien außerhalb des Budgets) mit
-  Roman verfeinert und integriert (b63a370e, Verifier Iteration 1 FAIL: Text in „Nach Kategorie“ hell statt grau,
+  Roman verfeinert und integriert (a3b02e2e, Verifier Iteration 1 FAIL: Text in „Nach Kategorie“ hell statt grau,
   README-Satz; Iteration 2 PASS): an der Stelle der Kategorie steht grau „außerhalb des Budgets“, kein Weg bietet dort eine
-  Kategorie an, der Server lehnt sie ab. Review-Lauf (alle vier Agents): 85e6ed05 (Kategorie zum Payee nach Kontowechsel),
-  8dc9d038, b4ff2fd7 („Kategorie setzen“ gesperrt mit Grund, ruhigeres Textfeld), 1730ba7c, f54a48bf. ledger-k4d2r („Alle im
-  Budget“ nur aus Konten im Budget) integriert (c2c1e649, Verifier PASS): ausdrücklicher Umfang in Seiten-, Payee- und
-  Monatsanfrage, „Ohne Kategorie“ zählt keine Buchung außerhalb mehr. Review-Lauf (alle vier): bccf3d10 (Zahl an „Lena“),
-  0ab3dc2c (leerer Zustand am Depot), a011d881 (Tests). Endstand: VERIFY: PASS (dotnet 6799, node 542), Sweeps 63/63.
-  Regel „Wann was läuft“ in `CLAUDE.md` (1c3179b3, Entscheidung Roman): je Task zwei volle Gates und höchstens ein
+  Kategorie an, der Server lehnt sie ab. Review-Lauf (alle vier Agents): f5efd008 (Kategorie zum Payee nach Kontowechsel),
+  b948ed4a, 5c80b8c8 („Kategorie setzen“ gesperrt mit Grund, ruhigeres Textfeld), e6ddb503, 69908a76. ledger-k4d2r („Alle im
+  Budget“ nur aus Konten im Budget) integriert (b6870c89, Verifier PASS): ausdrücklicher Umfang in Seiten-, Payee- und
+  Monatsanfrage, „Ohne Kategorie“ zählt keine Buchung außerhalb mehr. Review-Lauf (alle vier): c8440223 (Zahl an „Lena“),
+  076a373d (leerer Zustand am Depot), 7d64ad3d (Tests). Endstand: VERIFY: PASS (dotnet 6799, node 542), Sweeps 63/63.
+  Regel „Wann was läuft“ in `CLAUDE.md` (8f553f66, Entscheidung Roman): je Task zwei volle Gates und höchstens ein
   Sweep-Lauf. Kann-Sammlung ledger-k4n2s: acht Zeilen. Prüfliste: Gruppe 80 mit sechs Punkten (zwei Sichtprüfungen, drei
   Entscheidungen, eine Frage). Deployt am 2026-12-22 11:23 (siehe oben), nicht nach GitHub gepusht.
   **Nächster Schritt:** Roman prüft Gruppe 80 der Prüfliste. Danach ledger-p2pgd (angefangene „Neue Buchung“ und Filter
@@ -364,20 +364,20 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **2026-12-21 abends (Depot, Schritt 5):** ledger-qj7tk (Depot-Ansicht) mit Roman verfeinert: Server-Seite als
   ledger-be7st abgetrennt; Entscheidungen „Zur Buchung ›“ nur bei genau einem Kauf-Kandidaten (2 %), Satz ohne Basis
   „noch nicht bewertet“; Wertpapierkonten zeigen nie „weicht ab“. ledger-tfcyr (Übertrag Tagesgeld ING → Geldmarkt-ETF)
-  als Anleitung für Roman umgeschrieben, bleibt im Backlog bis zum Deploy. ledger-be7st integriert (43d484bc, Verifier
-  PASS Iteration 1): `getDepotAccountView` und `classifySecurity`. Review-Lauf (review-backend, review-tests): 76aaccfe
-  (nur jüngster Bestand, Buchungen ab der Basis, Befund einmal gerechnet), d8419207 (Tests). ledger-qj7tk integriert
-  (d685b2df, Verifier Iteration 1 FAIL nur README, Iteration 2 PASS ohne Codeänderung): Tab „Positionen“, Dialog „Neues
+  als Anleitung für Roman umgeschrieben, bleibt im Backlog bis zum Deploy. ledger-be7st integriert (5e00fbda, Verifier
+  PASS Iteration 1): `getDepotAccountView` und `classifySecurity`. Review-Lauf (review-backend, review-tests): cbdac4d7
+  (nur jüngster Bestand, Buchungen ab der Basis, Befund einmal gerechnet), 005157fe (Tests). ledger-qj7tk integriert
+  (e35ce8b0, Verifier Iteration 1 FAIL nur README, Iteration 2 PASS ohne Codeänderung): Tab „Positionen“, Dialog „Neues
   Papier im Depot“, Hinweis mit Sprung zum Kauf-Kandidaten, Seitenleiste „Budget“/„Vermögen“, Gesamtsicht heißt „Alle im
   Budget“. `skizze:vergleich` Exit 1 nur mit den genannten Abweichungen. Review-Lauf (review-frontend, review-design,
-  review-tests): e1429a37, e5f7abc5, 3f4127d2 (drei Bugs mit Regressionstest), 44a17f68 (Tastatur nach §7.8), e93f1aaa
-  (DS statt Nachbau, Inventar), fef46e74 (Tests, Layout-Sweep mit Depot-Sheet, Fokusring). Gate VERIFY: PASS (dotnet 6742,
+  review-tests): 4942eab2, 22d025bd, d38ae4c9 (drei Bugs mit Regressionstest), b7974d25 (Tastatur nach §7.8), c64fcafc
+  (DS statt Nachbau, Inventar), 84909c3c (Tests, Layout-Sweep mit Depot-Sheet, Fokusring). Gate VERIFY: PASS (dotnet 6742,
   node 541), Sweeps 63/63. Neu im Backlog: ledger-k4d2r („Alle im Budget“: Liste und Summen nur aus Budget-Konten,
   Entscheidung Roman). Kann-Sammlung ledger-k4n2s: eine Zeile. Prüfliste: Gruppe 79 mit sieben Punkten (zwei
   Sichtprüfungen, zwei Entscheidungen, drei Fragen). Deployt am 2026-12-21 19:19 (siehe oben), nicht nach GitHub gepusht.
   Danach am Abend: ledger-tfcyr (Übertrag Tagesgeld ING → Geldmarkt-ETF) erledigt, Roman hat in BB 19.986,11 € vom
   Extra-Konto auf den Geldmarkt-ETF übertragen; Bewertungen von ETF und Direkt-Depot beim Abruf geschrieben,
-  Bankvergleich aller drei Konten 0,00 € (a496f41a). Neu im Backlog: ledger-hhgab (bug: auf Konten außerhalb des Budgets
+  Bankvergleich aller drei Konten 0,00 € (71bd485d). Neu im Backlog: ledger-hhgab (bug: auf Konten außerhalb des Budgets
   bietet die Oberfläche Kategorien an und zeigt „ohne Kategorie“ gelb; Entscheidung Roman: keine Kategorien dort, der
   Server lehnt sie ab).
   **Nächster Schritt:**
@@ -389,12 +389,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   (Nachtrag 2026-12-21 zu ADR 0117 nach Blick in eine Lesekopie der Produktion: Basis ist die letzte Bewertung mit vollem
   Ausgleich, ein Monat gilt erst mit geschriebener Buchung als bewertet, Papiere mit Marke „neu“ zählen nicht, die erste
   Bewertung des Direkt-Depots ersetzt die Anfangsbuchung, Ändern wie Import; ledger-tfcyr hängt jetzt an ledger-qj7tk),
-  promotet und integriert (b671373f, Verifier Iteration 1 FAIL: Betrag einer Bewertung über den Übertragspartner
+  promotet und integriert (9b890f0e, Verifier Iteration 1 FAIL: Betrag einer Bewertung über den Übertragspartner
   änderbar und Bewertung als Übertragsseite verknüpfbar; Iteration 2 PASS). „Depotbestand beobachten“ schreibt je Konto
   des Depots die fällige Bewertung (`ValuationRecorded`, Actor `DepotFetch`). Nach dem Deploy bucht BB noch nichts, weil
-  alle Papiere „neu“ sind. Review-Lauf (review-backend, review-tests, review-frontend, review-design): 1882da2e (Währung
-  von Positionen und Konto), 4e836969 (Fehler der Bewertung loggen, Bestand bleibt abgelegt), e275235f, 93d4df28 (Picker
-  ohne Übertrag an einer Bewertung, „Bewertung angelegt:“), a1f82535 (sieben Tests), 95462deb (README). Gate
+  alle Papiere „neu“ sind. Review-Lauf (review-backend, review-tests, review-frontend, review-design): 26911cf6 (Währung
+  von Positionen und Konto), 8c11c109 (Fehler der Bewertung loggen, Bestand bleibt abgelegt), db6dd25f, 77875702 (Picker
+  ohne Übertrag an einer Bewertung, „Bewertung angelegt:“), 77dfb3b8 (sieben Tests), fae17351 (README). Gate
   VERIFY: PASS (dotnet 6674, node 539), Sweeps 63/63. Kann-Sammlung ledger-k4n2s: drei Zeilen. Prüfliste: Gruppe 78 mit
   drei Punkten (Sichtprüfung, zwei Fragen). Nicht deployt, nicht nach GitHub gepusht.
   **Nächster Schritt:** deployen auf Romans Auftrag (harmlos, bucht noch nichts); dann ledger-qj7tk (Depot-Ansicht mit
@@ -403,14 +403,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   banking-import` (10).
 
 - **2026-12-21 vormittags (Depot, Schritt 3):** banking-import-rrvwj (Depotabruf im Abruflauf) promotet und integriert
-  (6aa2a28a, Verifier PASS in Iteration 1): der ING-Abruf fragt nach den Importkonten je gewähltem Depot `/v1/holdings`
+  (251df02c, Verifier PASS in Iteration 1): der ING-Abruf fragt nach den Importkonten je gewähltem Depot `/v1/holdings`
   (nur nach belegter Anmeldung; ohne Importkonto ist das Depot der erste Aufruf, Ablehnung setzt die Sperre), „Depotbestand
   beobachten“ legt unbekannte Papiere ins Auffangkonto, speichert den Tagesbestand je Depot und Berliner Tag
   (`depot_snapshots`, `depot_positions`) und setzt je Depot-Konto die Summe der Positionswerte als Bankstand; die
   Depot-Konten erscheinen im Bankvergleich. `ingIsSetUpWith` gilt auch mit Depot ohne Importkonto. Keine Bewertungsbuchung
   (ledger-nwd34). Vor dem Integrieren ein Satz im ledger-Delta zur Fremdwährung korrigiert. Review-Lauf (review-backend,
-  review-tests): eb08b2fd (Laden der Depots einzeln abgefangen, die Konten laufen weiter), 66f87eca (eine Transaktion,
-  Upsert-SQL des Bankstands einmal), 98925c60 (Sommerzeit-Lücke wirft nicht mehr), 3e64c290 (sechs Tests, Kommentar).
+  review-tests): 3abc975f (Laden der Depots einzeln abgefangen, die Konten laufen weiter), db628fad (eine Transaktion,
+  Upsert-SQL des Bankstands einmal), 5c51bc38 (Sommerzeit-Lücke wirft nicht mehr), 15fc7e44 (sechs Tests, Kommentar).
   Gate VERIFY: PASS (dotnet 6635, node 465). Kann-Sammlung banking-import-asr13: zwei Zeilen, ledger-k4n2s: drei Zeilen.
   Prüfliste: kein Punkt (keine neue Ansicht; Depot-Konten im Bankvergleich erst nach einem echten Abruf mit gewähltem
   Depot). Deployt am 2026-12-21 12:43 (siehe oben), nicht nach GitHub gepusht.
@@ -418,15 +418,15 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `/architecture-review ledger` (17 erledigte Tasks seit dem letzten Bestandsreview) und `/architecture-review
   banking-import` (10).
 
-- **2026-12-20 nachts (Depot, Schritt 2):** banking-import-h6qw5 (Depot in der Karte ING wählen) integriert (b78f3f71,
+- **2026-12-20 nachts (Depot, Schritt 2):** banking-import-h6qw5 (Depot in der Karte ING wählen) integriert (371f0729,
   Verifier Iteration 1 FAIL nur wegen der Aufrufrichtung in einem Satz der ledger-README, Iteration 2 PASS ohne
   Codeänderung): der Verbindungstest liefert die Depots getrennt und nur mit den letzten vier Ziffern, „Konten speichern“
   richtet ein neues Depot über „Depot einrichten“ ein oder übernimmt ein vorhandenes und merkt sich die Wahl unter
   `ing_depots`; Block „Depots“ im Wählen und im Lesen nach der Skizze (`skizze:vergleich` Exit 0). Den Bestand fragt noch
-  niemand ab (banking-import-rrvwj). Review-Lauf (review-backend, review-frontend, review-design, review-tests): 4db6a7b1
+  niemand ab (banking-import-rrvwj). Review-Lauf (review-backend, review-frontend, review-design, review-tests): ffbe88a2
   (Art der Kontenliste als DU, eine Transaktion für Importkonten und Depots, Depotnummer mit höchstens vier Ziffern nicht
-  wählbar), 31e6d78f (Namensfeld beim Speichern schreibgeschützt, Rückmeldung nennt die Depots), e52acf8d (Kontrast im
-  Popover der Kontowahl), 95119bd1 (Tests). Gate VERIFY: PASS (dotnet 6606, node 539), Sweeps 63/63. Kann-Sammlung
+  wählbar), 87c5797c (Namensfeld beim Speichern schreibgeschützt, Rückmeldung nennt die Depots), 98998c54 (Kontrast im
+  Popover der Kontowahl), 5303a287 (Tests). Gate VERIFY: PASS (dotnet 6606, node 539), Sweeps 63/63. Kann-Sammlung
   banking-import-asr13: drei Zeilen, design-system-k8s2m: drei Zeilen (darunter Popover-Zeilen am Handy 42,5 px).
   Prüfliste: vier Punkte (Touch bei 412 px, Vorbelegung eines gewählten Depots, hellerer Platzhalter, zwei Texte). Nicht
   deployt, nicht gepusht; vor dem Deploy weiter `scripts/backup-db.sh backup`.
@@ -436,14 +436,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **2026-12-20 spätabends (Depot, Schritt 1):** ledger-zjh7n (Depot einrichten und Papiere einordnen) vorher neu
   verfeinert: Roman hat Umhängen und jeden Übertrag über die Budget-Grenze gestrichen (ADR 0117 Nachtrag 2026-12-20:
   Kauf ins Direkt-Depot ist eine Ausgabe mit Kategorie „Depot“, Verkauf eine Einnahme, Geld zum Geldmarkt-ETF ein
-  normaler Übertrag; die Sperre aus dc371651 bleibt dauerhaft). budgeting-r7m2x gelöscht, Skizze von ledger-qj7tk
+  normaler Übertrag; die Sperre aus b965466d bleibt dauerhaft). budgeting-r7m2x gelöscht, Skizze von ledger-qj7tk
   (Depot-Ansicht) angepasst (Direkt-Depot mit Bewertungslücke statt Abweichung, Positionsdetail ohne Knöpfe, Ansicht
-  `neues-papier`). ledger-zjh7n integriert (7fbc4daa, Verifier Iteration 1 FAIL nur wegen der budgeting-README,
+  `neues-papier`). ledger-zjh7n integriert (ff77fc0c, Verifier Iteration 1 FAIL nur wegen der budgeting-README,
   Iteration 2 PASS ohne Codeänderung): Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu
   Konto mit Marke „neu“, „Papier einordnen“ (Vermögen oder Neues Konto, ohne Buchung), nur Server, ohne Aufrufer bis
-  banking-import-h6qw5, banking-import-rrvwj und ledger-qj7tk. Review-Lauf (review-backend, review-tests): f7c12c82
-  (Schreibwege halten „kein Umhängen“ in der DB fest), 1af67dfc (`SecurityStatus`, ISIN-Prüfung in
-  `Server.Securities`), 81dd59ff (Tests je Regel). Gate VERIFY: PASS (dotnet 6570, node 465). Kann-Sammlung
+  banking-import-h6qw5, banking-import-rrvwj und ledger-qj7tk. Review-Lauf (review-backend, review-tests): 2e57cd25
+  (Schreibwege halten „kein Umhängen“ in der DB fest), c3c8accf (`SecurityStatus`, ISIN-Prüfung in
+  `Server.Securities`), cef8b0e0 (Tests je Regel). Gate VERIFY: PASS (dotnet 6570, node 465). Kann-Sammlung
   ledger-k4n2s: drei Zeilen; Notiz in banking-import-h6qw5 (Depotnummer nur maskiert an den Client). Prüfliste: kein
   Punkt (keine sichtbare Änderung). Nicht deployt, nicht gepusht; vor dem Deploy weiter `scripts/backup-db.sh backup`
   (zwei neue Tabellen `ledger_depots`, `ledger_depot_securities`).
@@ -452,19 +452,19 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   ledger-qj7tk und ledger-tfcyr. Vorschlag `/architecture-review ledger` steht weiter.
 
 - **2026-12-20 abends (Übertragsziel, Schritte 3 und 4 von 4, ADR 0118 fertig):** ledger-fb961 (BB-eigenes Konto als
-  Übertragsziel) integriert (4eb60b34, Verifier Iteration 1 FAIL nur wegen eines veralteten Satzes in der
+  Übertragsziel) integriert (cdfae5d1, Verifier Iteration 1 FAIL nur wegen eines veralteten Satzes in der
   ynab-sync-README, Iteration 2 PASS ohne Codeänderung). Einzelübertrag, Rückgängig und Zuletzt-Chip tragen die
   Kassenbuch-Konto-Id, ein offenes BB-eigenes Konto im Budget ist Übertragsziel, die Sperre für BB-eigene Konten beim
   Erfassen ist weg, das Kassenbuch lädt seine Ziele einmal über `getTransferTargets`. Review-Lauf (alle vier Agents):
-  dc371651 (kein Übertrag über die Budget-Grenze, auch nicht vom Konto der Buchung aus, Entscheidung Roman),
-  02088cab, de38eee6, 20890e20, 5baa3ba3. Danach ledger-zhcmq (Kontenwahl mit BB-eigenen Konten) nachverfeinert
-  (kein Abschnitt „Übertrag auf Konto“ auf Konten außerhalb), promotet und integriert (22559592, Verifier PASS in
+  b965466d (kein Übertrag über die Budget-Grenze, auch nicht vom Konto der Buchung aus, Entscheidung Roman),
+  fb0c03c2, 23cd3b89, 44fd0393, db5216d2. Danach ledger-zhcmq (Kontenwahl mit BB-eigenen Konten) nachverfeinert
+  (kein Abschnitt „Übertrag auf Konto“ auf Konten außerhalb), promotet und integriert (65e76d6c, Verifier PASS in
   Iteration 1, Sweeps 63/63). Die Sicht „Übertragsziele“ nimmt offene BB-eigene Konten im Budget hinter den
   gespiegelten auf, die Konto-Auswahl von „Neue Buchung“ zeigt alle offenen BB-eigenen, auch außerhalb (für die
   Anfangsbuchung des Direkt-Depots). Der Worker fand dabei, dass ledger-fb961 den Mock `getBudgetAccounts` aus
-  `mockApp` entfernt hatte und die Sweeps außerhalb des Kassenbuchs rot waren; behoben, und seit 099656c7 merkt das
-  Gate fehlende Mocks über `[flow:navigation]`. Review-Lauf (alle vier Agents): 35d99a3d (Detail, Split und
-  Barabhebung ohne Übertrag auf Konten außerhalb), 682d328d, 5f12a44e, 099656c7, a0793335. Gate VERIFY: PASS
+  `mockApp` entfernt hatte und die Sweeps außerhalb des Kassenbuchs rot waren; behoben, und seit 63b04ab0 merkt das
+  Gate fehlende Mocks über `[flow:navigation]`. Review-Lauf (alle vier Agents): e96c044b (Detail, Split und
+  Barabhebung ohne Übertrag auf Konten außerhalb), f5dbc121, e003993a, 63b04ab0, 38018675. Gate VERIFY: PASS
   (dotnet 6543, node 539), Sweeps 63/63. Kann-Sammlung ledger-k4n2s: zwei Zeilen aus pjqs6 aufgelöst, fünf neue.
   Prüfliste: drei Punkte in „BB-eigene Konten als Übertragsziel und in der Kontenwahl“ (Sichtprüfung mit Bildern aus
   den Testdaten, stilles Leeren des Übertragsziels, Kennzeichnung des Depots und Kategorien auf dem Depot). Sichtbar
@@ -479,14 +479,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   weiter.
 
 - **2026-12-20 nachmittags (Übertragsziel, Schritt 2 von 4):** ledger-pjqs6 (Split-Übertragszeile auf Kassenbuch-Konto-Id)
-  integriert (5cf986e8). Die Split-Zeile trägt das Kassenbuch-Konto (Diskriminator `ledgerTransfer`, alte Form `transfer`
+  integriert (c0eea438). Die Split-Zeile trägt das Kassenbuch-Konto (Diskriminator `ledgerTransfer`, alte Form `transfer`
   über die Abbildung lesbar), beim Start schlüsselt `migrateSplitTransferTargetsOn` Zustand und Split-Index einmal um
   (Marke `split-transfer-ledger-account-id`), der Split-Editor liest die neue Sicht „Übertragsziele“
   (`getTransferTargets`); sichtbar ändert sich nichts. Verifier: Iteration 1 FAIL (zwei veraltete README-Sätze in
   ynab-sync und ledger), Iteration 2 FAIL nur wegen zweier älterer falscher Sätze im neuen design-system-Delta, die der
   Conductor am Code geprüft und selbst korrigiert hat (keine dritte Worker-Iteration); Code unverändert seit dem
-  VERIFY: PASS der Iteration 1. Review-Lauf (alle vier Agents, Fixes über einen Fix-Agenten): 928b62d3 (toter Helfer,
-  Kommentare), 8290f94e (Endpoint-Test der Sicht, sechs ältere Ereignisversionen mit alter Split-Form, Betrag-Weg,
+  VERIFY: PASS der Iteration 1. Review-Lauf (alle vier Agents, Fixes über einen Fix-Agenten): b7657ecf (toter Helfer,
+  Kommentare), 79340550 (Endpoint-Test der Sicht, sechs ältere Ereignisversionen mit alter Split-Form, Betrag-Weg,
   `splitPickerMsg`); zwei Zeilen in der Kann-Sammlung ledger-k4n2s. Gate VERIFY: PASS (dotnet 6519, node 538).
   Prüfliste: ein Punkt in „Split-Übertragsziel auf Kassenbuch-Id“ (Barabhebung und Kontenliste mit echten Daten).
   Nicht deployt, nicht gepusht. Vor dem Deploy weiter `scripts/backup-db.sh backup` (km6rx, h9s8f und jetzt die
@@ -495,14 +495,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   **Nächster Schritt:** erledigt am Abend (Eintrag darüber).
 
 - **2026-12-20 mittags (YNAB-Rückbau 5, Kette fertig):** ynab-sync-h9s8f (YNAB-Code löschen, Kontext stilllegen)
-  integriert (6cf56f9f). Verifier: Iteration 1 FAIL (sieben README-Sätze im Präsens), Iteration 2 FAIL nur wegen einer
+  integriert (4fc7cfee). Verifier: Iteration 1 FAIL (sieben README-Sätze im Präsens), Iteration 2 FAIL nur wegen einer
   veralteten Zeilenliste im OUTCOME, die der Conductor aus dem Endstand neu erzeugt hat (keine dritte Worker-Iteration).
   YnabClient, YnabTarget, YNAB-Tests und `test-ynab.fsx` gelöscht, `without_ynab_since` wird beim Start einmal gelöscht,
   Netzwächter auf Comdirect und ING mit Verbot der YNAB-Hosts, ynab-sync stillgelegt, CLAUDE.md mit dem freigegebenen
   Diff, Kann-Sammlung ynab-sync-k9r4v aufgelöst. Review-Lauf (alle vier Agents, Fixes über einen Fix-Agenten):
-  fdda74f3 (import-rules wählt Kategorien wie der Server, `--clear` in einer Transaktion), 090d9a37 (toter Code in
-  Shared), c5c42ecd (Kommentare), 5a433983 (Mehrfachauswahl mit „Keine Treffer“, Styleguide mit echten Fehlersätzen),
-  dfe85b6a (Test für `withoutInternalCategories` zurück). Gate VERIFY: PASS (dotnet 6485, node 538, Sweeps 63 im
+  e39823f1 (import-rules wählt Kategorien wie der Server, `--clear` in einer Transaktion), 064eec2e (toter Code in
+  Shared), 1c454c3e (Kommentare), 059c518c (Mehrfachauswahl mit „Keine Treffer“, Styleguide mit echten Fehlersätzen),
+  77b7fc40 (Test für `withoutInternalCategories` zurück). Gate VERIFY: PASS (dotnet 6485, node 538, Sweeps 63 im
   Worktree). Prüfliste: drei Punkte in „YNAB-Rückbau 5“, darunter die Frage, ob `deploy-rules.sh --clear` eine Rückfrage
   bekommt. Nicht deployt, nicht gepusht. Vor dem Deploy `scripts/backup-db.sh backup` (km6rx und h9s8f löschen Zeilen
   aus `settings`), danach App auf Handy und PC neu laden.
@@ -511,23 +511,23 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   einrichten) und ledger-qj7tk (Depot-Ansicht, Skizze freigegeben). Vorschlag `/architecture-review ledger` (mehr als 10
   erledigte ledger-Tasks seit dem letzten Bestandsreview).
 
-- **2026-12-20 vormittags (YNAB-Rückbau 4):** budgeting-tehy1 (Budget ohne YNAB) integriert (c9a9a2c6); der erste Worker
+- **2026-12-20 vormittags (YNAB-Rückbau 4):** budgeting-tehy1 (Budget ohne YNAB) integriert (ea01ac1d); der erste Worker
   wurde beim Nutzungslimit gestoppt, ein zweiter hat den Stand geprüft und fertiggestellt. Verifier PASS in Iteration 2
   (1 FAIL nur wegen Präsens-Sätzen in der budgeting-README). Zweig mit YNAB, Rahmen und Monat aus YNAB, Targets nach
   YNAB, TakeoverWorker und ReferenceWorker, Filter „ausgeblendet“ und vier Endpoints entfernt. Review-Lauf (alle vier
-  Agents, Fixes über einen Fix-Agenten): cffad7b7 (drei verschärfte Geld-Tests; mit Übernahmen vor dem Anker wie in der
+  Agents, Fixes über einen Fix-Agenten): b0c5ada0 (drei verschärfte Geld-Tests; mit Übernahmen vor dem Anker wie in der
   Produktion zeigt der November nach Befehlen vor dem Anker −24 bei Zu verteilen, vom Conductor hergeleitet und
-  übernommen) und e094d84c (toter Code, Texte). Gate VERIFY: PASS (dotnet 6686, node 538, Sweeps 63). Prüfliste: zwei
+  übernommen) und beda25fd (toter Code, Texte). Gate VERIFY: PASS (dotnet 6686, node 538, Sweeps 63). Prüfliste: zwei
   Punkte in „YNAB-Rückbau 4“. Offen für Roman: in budgeting-h9c3w die Beobachtung, dass eine Zuweisung vor dem Anker
   sich nicht in den nächsten Monat vor dem Anker vorträgt (älter als die Task), Ticket ja oder nein. CLAUDE.md-Diff für
   ynab-sync-h9s8f freigegeben. Nicht deployt, nicht gepusht.
   **Nächster Schritt:** ynab-sync-h9s8f (YNAB-Code löschen), danach Session-Ende.
 
-- **2026-12-20 früh (YNAB-Rückbau 3b):** ledger-cmd1j (Kassenbuch ohne YNAB) integriert (db6906a1), Verifier PASS in
+- **2026-12-20 früh (YNAB-Rückbau 3b):** ledger-cmd1j (Kassenbuch ohne YNAB) integriert (ce59c733), Verifier PASS in
   Iteration 2 (1 FAIL nur wegen falscher Aufrufer in der ledger-README). Push, Rückschreibung, „Erneut senden“, „wartet
   auf YNAB“ und Weichen mit YNAB-Ziel entfernt, acht Endpoints und neun `LedgerEntryView`-Felder weg, Bob-Port verengt,
   Replay-Test für Push- und Rückschreibe-Ereignisse. Review-Lauf (alle vier Agents, Fixes über einen Fix-Agenten):
-  1f5bcfbd (Bug: „Buchung löschen“ bei wartender Buchung, Regressionstest) und 11856355 (Texte, Kommentare,
+  dc4f2c16 (Bug: „Buchung löschen“ bei wartender Buchung, Regressionstest) und 9fc9f2cb (Texte, Kommentare,
   Styleguide). Gate VERIFY: PASS (dotnet 7099, node 540 im Worktree, Sweeps 63). Prüfliste: drei Punkte in „YNAB-Rückbau
   2 bis 3b“, darunter die Frage gelb, rot oder gar keine Leiste bei gescheitertem Befehl. Nicht deployt, nicht gepusht;
   Deploy-Hinweis wie unten.
@@ -535,22 +535,22 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   nach Romans Freigabe).
 
 - **2026-12-20 nachts (YNAB-Rückbau 3a):** ledger-cmd1j (Kassenbuch ohne YNAB) an ihrer eigenen Grenze geteilt; zuerst
-  ledger-wy10y (Kassenbuch ohne Spiegel, Bob ohne Push), integriert (3f7bdb80), Verifier PASS in Iteration 2 (1 FAIL nur
+  ledger-wy10y (Kassenbuch ohne Spiegel, Bob ohne Push), integriert (52df402b), Verifier PASS in Iteration 2 (1 FAIL nur
   wegen Präsens-Sätzen zu gelöschtem Spiegel-Code). Spiegel-Lauf, Beobachtung, Kontenabgleich, Lauf-Status und
   `YnabObservations.fs` entfernt, Endpoints `mirrorYnabBudget` und `getLastMirrorRun` weg, Bob antwortet unverändert
   (`pushed_to_ynab: false`), Grenzen ADR 0068 unverändert. Replay-Test für alle Spiegel-Ereignisse, Regressionstest für
-  die Kontenreihenfolge. Review-Lauf (review-backend, review-tests): 11 behoben (0d3bf46f, 6ad53a74), 5 als Notiz an
+  die Kontenreihenfolge. Review-Lauf (review-backend, review-tests): 11 behoben (1941f6a9, 68cd4dfe), 5 als Notiz an
   ledger-cmd1j. Gate VERIFY: PASS (dotnet 7396, node 540). Für Roman nichts sichtbar. Nicht deployt, nicht gepusht;
   Deploy-Hinweis wie unten (App neu laden).
   **Nächster Schritt:** ledger-cmd1j (Push, Rückschreibung, Weichen, Lesesicht), danach budgeting-tehy1 und
   ynab-sync-h9s8f.
 
-- **2026-12-20 nachts (YNAB-Rückbau 2 von 5):** banking-import-h71zn (Import ohne YNAB-Code) integriert (602743d9),
+- **2026-12-20 nachts (YNAB-Rückbau 2 von 5):** banking-import-h71zn (Import ohne YNAB-Code) integriert (13d51dd3),
   Verifier PASS in Iteration 3 (1 und 2 FAIL nur wegen Sätzen im ynab-sync-README, Code, Gate und Sweeps von Anfang an
   grün). Neu: Modul `ImportPreparation` (ImportId, Memo mit Reference, Payee, Zukunftsfilter, Werte unverändert), der
   Abruf bucht nur ins Kassenbuch, `ImportingToYnab` und `NotInYnab` sind aus `src/Shared` entfernt, die YNAB-
-  Duplikatprüfung ist gelöscht. Review-Lauf (review-backend, review-tests, review-frontend): 9 behoben (e1a929b2,
-  6eb457f5), darunter ein verlorener Intakt-Test der Duplikatprüfung (Geld, mit Gegenprobe) und die Meldung ohne
+  Duplikatprüfung ist gelöscht. Review-Lauf (review-backend, review-tests, review-frontend): 9 behoben (cbeff960,
+  1928447c), darunter ein verlorener Intakt-Test der Duplikatprüfung (Geld, mit Gegenprobe) und die Meldung ohne
   Kassenbuch-Konto ohne „Jetzt spiegeln“; 3 in banking-import-asr13. Gate VERIFY: PASS (dotnet 7643, node 540). Für
   Roman nichts sichtbar, keine Prüflisten-Punkte. Nicht deployt, nicht gepusht. **Deploy-Hinweis:** km6rx und h71zn
   entfernen Felder und Endpoints aus `src/Shared`; nach dem Deploy die App auf Handy und PC einmal neu laden, sonst
@@ -559,15 +559,15 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   ynab-sync-h9s8f.
 
 - **2026-12-19 spät (YNAB-Rückbau 1 von 5, ADR 0119):** Skizze ledger-qj7tk (Depot-Ansicht) von Roman freigegeben
-  (8d0890f4). ADR 0119 angenommen, fünf Rückbau-Tasks als Kette angelegt, Zählung der Produktion ohne Altlasten.
-  ynab-sync-km6rx (Einstellungen und Client ohne YNAB) integriert (a1f9ebac), Verifier PASS erst in Iteration 3 (1 und 2
+  (7015f898). ADR 0119 angenommen, fünf Rückbau-Tasks als Kette angelegt, Zählung der Produktion ohne Altlasten.
+  ynab-sync-km6rx (Einstellungen und Client ohne YNAB) integriert (b7e2e830), Verifier PASS erst in Iteration 3 (1 und 2
   FAIL nur wegen veralteter README-Sätze, Code und Gate von Anfang an grün). Neu: `BookingSettingsApi`, Karte „Konten“
   immer oben, kein Schalter „ohne YNAB“ im Client, der erste Serverstart löscht `ynab_token` und
   `ynab_default_budget_id` hinter einer Marke. Review-Lauf (review-backend, review-frontend, review-design,
-  review-tests): 22 behoben (40e528c4, 391eadda, a98a5363, 7df1b4ba), 5 in Kann-Sammlungen, 3 verworfen. Gate VERIFY: PASS
+  review-tests): 22 behoben (17b67573, 7d34353b, 55f6957d, fdde94fc), 5 in Kann-Sammlungen, 3 verworfen. Gate VERIFY: PASS
   (dotnet 7717, node 540; weniger als vorher, weil die Tests nur für YNAB-Wege mit der Task gefallen sind). learn-Lauf
   (von Roman freigegeben): die vier offenen Rückbau-Tasks tragen ein Kriterium „Abschluss-Suche über alle READMEs“
-  (9a6a8e89), der Wächter dafür ist infrastructure-p8pt8 im Backlog. Prüfliste: Gruppe „YNAB-Rückbau 1 von 5“, zwei
+  (2093a324), der Wächter dafür ist infrastructure-p8pt8 im Backlog. Prüfliste: Gruppe „YNAB-Rückbau 1 von 5“, zwei
   Punkte. Nicht deployt, nicht gepusht. Vor dem Deploy `scripts/backup-db.sh backup` (löscht Zeilen aus `settings`);
   Hinweis aus dem Review: das YNAB-Token in YNAB selbst zu widerrufen, entscheidet Roman.
   **Nächster Schritt:** banking-import-h71zn (Import-Teile aus YnabClient in ein BB-Modul) nach `todo/` und bauen,
@@ -580,7 +580,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `RecordedDecision` trägt die ApplicationId), infrastructure-wjwqv (Client: fünf Stellen per Pattern Matching),
   infrastructure-gc8t7 (Rule `.claude/rules/partielle-zugriffe.md`, review-backend und review-frontend verweisen darauf;
   Gegenprobe traf alle acht Stellen und keine sichere). Review-Lauf (review-backend, review-frontend, review-tests): 5
-  behoben (133efb93, f376854d, 73b88504, ceafd9f4), 1 verworfen. Gate VERIFY: PASS (dotnet 7825, node 542). Neu in der
+  behoben (950a56c3, 7c4e2fca, 672d9abc, ba7f832e), 1 verworfen. Gate VERIFY: PASS (dotnet 7825, node 542). Neu in der
   Kann-Sammlung infrastructure: `SyncSessionManager.fs` wirft ohne Sitzung.
   **Nächster Schritt:** unverändert wie im Eintrag „vormittags“ (Skizze ledger-qj7tk, Prüfliste „Depot-Grundlagen“).
 
@@ -590,11 +590,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   fehlte das Delta der ledger-README, dann zählte der Report „Einnahmen und Ausgaben“ einen Zugang von außerhalb über
   `getPayeeSharesByMonth` doch als Einnahme, im Code behoben), ledger-k4v9p (Kontrollsumme nur über Konten im Budget,
   PASS Iteration 1; budgeting-README „Kontrollsumme“ und ADR 0107 Nachtrag 2026-12-19 nachgezogen). Alles davon ruht, bis
-  es ein Konto außerhalb gibt (ledger-zjh7n). Review-Lauf: 9 behoben (6ce61ea6, e8880a86), darunter ein Kandidaten-SQL,
+  es ein Konto außerhalb gibt (ledger-zjh7n). Review-Lauf: 9 behoben (1355e9b0, 3c3ba973), darunter ein Kandidaten-SQL,
   das in der Produktion schon jetzt jeden Übertrag lud. Welle 3: ledger-bvrw9 (Übertragsziel ist intern die
   Kassenbuch-Konto-Id, Schritt 1 aus ADR 0118, PASS Iteration 1): neun Ereignistypen in neuen Versionen, Upcaster für
   alte, einmalige Umschlüsselung von `transfer_account_id` beim Start hinter der Marke
-  `transfer-target-ledger-account-id`. Review-Lauf: 12 behoben (c5ef0522, 7bd559f2), vor allem Tests für alte
+  `transfer-target-ledger-account-id`. Review-Lauf: 12 behoben (2d46066a, ec638a5a), vor allem Tests für alte
   Ereignisversionen auf allen Ladewegen und den Rollback der Umschlüsselung. Gate zuletzt VERIFY: PASS (dotnet 7823,
   node 465). Neu im Backlog: budgeting-r7m2x (Split-Zeile über die Budget-Grenze, braucht Romans Entscheidung zur
   Kategorie). Prüfliste: Gruppe „Depot-Grundlagen“ mit sieben Entscheidungen der Worker.
@@ -614,7 +614,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   auf `main`; ledger-fb961 (BB-eigenes Konto als Übertragsziel) zurück ins Backlog, Romans Entscheidung steht in der
   Task (Kassenbuch-Id in Schritten); ledger-d3p7v vom Conductor erledigt (ADR-Nachträge, Vision, Context-Map, README,
   Fahrplan). Neu im Backlog: ledger-k4v9p (Kontrollsumme ohne Konten außerhalb). Review-Lauf (review-backend,
-  review-tests): 9 Funde behoben (cfb0d75, 66cb72a, 114cf46), 3 verworfen, VERIFY: PASS (dotnet 7748, node 542). Nicht
+  review-tests): 9 Funde behoben (d9b4159, a17d7eb, 5e3da5d), 3 verworfen, VERIFY: PASS (dotnet 7748, node 542). Nicht
   deployt, nicht gepusht. Für Roman sichtbar ändert sich nichts (keine UI).
   **Nächster Schritt:** ledger-fb961 in drei Schritte teilen (Modeling mit Architect), banking-import-g8j9q,
   budgeting-wbvzn und ledger-k4v9p nach `todo/` und bauen; parallel die erste Skizze (ledger-qj7tk Depot-Ansicht).
@@ -627,10 +627,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `attentionNoteSlotXs`, Report-Kopfzelle), 4 verworfen, 1 Zeile Kann-Sammlung design-system, Gate VERIFY: PASS
   (dotnet 7738, node 542). Prüfliste: Gruppe „Zeilen-Hover, Marke, Karte Personen, gebaut 18.12. (deployt 18.12.)“ mit drei
   Sichtprüfungen und zwei Fragen (Hover im Kategorie-Picker auf `surface-elevated`, zählen Fehler und Knopftexte zu
-  §7.14). Deployt am 18.12. um 17:21 (Stand 7f059f3c) samt Label „Steckbriefe“.
+  §7.14). Deployt am 18.12. um 17:21 (Stand f50a6894) samt Label „Steckbriefe“.
   **Nächster Schritt:** Roman sieht die neue Gruppe der Prüfliste durch.
 
-- **2026-12-18 nachmittags (Prüfliste durchgesehen):** Stand 11f4f618 ist deployt (von Roman). Alle 8 Punkte der Gruppe
+- **2026-12-18 nachmittags (Prüfliste durchgesehen):** Stand 51d78f9e ist deployt (von Roman). Alle 8 Punkte der Gruppe
   „Bestandsreview-Fixes“ ok ohne Anmerkung, die offenen Fragen bleiben wie gebaut. Aus älteren Gruppen drei Tasks in den
   Backlog: design-system-r7e1m (Hover für alle ganz klickbaren Zeilen), design-system-f7pe3 (Buddy-Marke mit mehr Luft,
   eventuell ohne Akzentrand), factsheets-f5rb3 (Karte „Personen“ mit drei Schriftgrößen, Option B). Navigation zeigt
@@ -652,7 +652,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   **Nächster Schritt:** Roman sieht die Prüfliste durch, danach Deploy über `scripts/deploy.sh` (auf Auftrag).
 
 - **2026-12-17 abends (Bestandsreview budgeting und factsheets):** `/architecture-review` über beide Kontexte, Stand
-  fb95c4c5, vier Agents. 54 Befunde (hoch 8, mittel 27, niedrig 19), kein Sicherheitsbefund, die hohen am Code nachgelesen.
+  2b7051ce, vier Agents. 54 Befunde (hoch 8, mittel 27, niedrig 19), kein Sicherheitsbefund, die hohen am Code nachgelesen.
   Berichte: `reviews/2026-12-17-budgeting.md` und `reviews/2026-12-17-factsheets.md`. Roman hat sechs Gruppen zur Task
   gewählt: budgeting-tzvbs (Zugewiesen rechnet nach „Minus ausgleichen“ und
   „decken“ mit dem alten Wert), budgeting-wjcqg (Regeln, die noch von der Übernahme aus YNAB ausgehen, etwa beim
@@ -667,25 +667,25 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   **Nächster Schritt:** `/agentheim:work` über die fünf, danach factsheets-n5b2z nach `todo/` und bauen.
   Die Prüfliste vom 17.12. bleibt offen. Kein `/architecture-review budgeting` mehr fällig.
 
-- **2026-12-17 nachmittags (Buddy als Marke und Icon):** Eine Welle mit design-system-x1abn (ae1080ca: `npm run
+- **2026-12-17 nachmittags (Buddy als Marke und Icon):** Eine Welle mit design-system-x1abn (c02b5166: `npm run
   brand:icons` erzeugt alle Icons, `favicon.svg` und das Zeichen der Seitenleiste aus Romans Gemini-Mastern, nur
   Zuschnitt und Skalierung; `Navigation.brandMark` ersetzt das „B“; Vektorentwürfe und alte SVGs entfernt). Verifier
   FAIL in Iteration 1 nur auf ADR 0059 (Marken-Regeln ohne Vermerk „prose-only“), Iteration 2 nur Vermerk im OUTCOME,
-  PASS. Vorher den INDEX von design-system nachgezogen (der Promote-Commit 19fa5145 hatte die Zeile unter Backlog
-  gelassen). Review (review-frontend, review-design, review-tests): 6 Funde behoben in da75d407 und ca23677d (Doku von
+  PASS. Vorher den INDEX von design-system nachgezogen (der Promote-Commit 75f13021 hatte die Zeile unter Backlog
+  gelassen). Review (review-frontend, review-design, review-tests): 6 Funde behoben in 47f09f8d und ef0a2edc (Doku von
   `BrandMark`, Pixelgrößen an einer Stelle, drei Tests für PNG-Kodierer, `favicon.svg` und JPEG-Kopf), 1 verworfen,
   1 Zeile in die Kann-Sammlung design-system. Gate auf `main`: VERIFY: PASS (dotnet 7654, node 539), Sweeps 63/63 im
   Verifier. Drei Punkte in der Prüfliste (Marke und App-Symbol am Gerät, Saum am Schein der Flamme, 24 px behalten?).
   Nicht deployt.
-  Deployt um 15:02 (e720ce26).
+  Deployt um 15:02 (25af4c6c).
   **Nächster Schritt:** Prüfliste ansehen (auch die Punkte vom Mittag), Buddy am Handy als App-Symbol prüfen.
   `/architecture-review budgeting` bleibt fällig.
 
 - **2026-12-17 mittags (Hand-Cursor und Hover):** Romans Rückmeldung zu den Sprung-Zeilen ohne Hover als
-  design-system-mwbje erfasst, dann eine Welle mit dieser einen Task. design-system-mwbje (82f504a1, globale Regel für
+  design-system-mwbje erfasst, dann eine Welle mit dieser einen Task. design-system-mwbje (c192d833, globale Regel für
   den Hand-Cursor im Layer `base`, weil Tailwind 4 ihn nicht mehr setzt; Hover an `JumpRow` wie in „Braucht dich“;
   Invariante 17 im Layout-Sweep mit Gegenbeweis; PASS Iteration 1). Review (review-frontend, review-design,
-  review-tests): 5 Funde behoben in f8c85424 und 7d9ff1bf (Invariante 17 prüft auch Gesperrtes ohne Hand-Cursor, das
+  review-tests): 5 Funde behoben in 9eb01043 und 72738b66 (Invariante 17 prüft auch Gesperrtes ohne Hand-Cursor, das
   fand „Person entfernen“; Rückfrage: „gesperrt mit Grund“ behält die Hand, markiert mit `data-blocked-reason`;
   `touch-manipulation` an `JumpRow`), 1 verworfen, 1 Zeile in die Kann-Sammlung design-system. Gate auf `main`:
   VERIFY: PASS (dotnet 7654, node 530), Sweeps 63/63. Zwei Punkte in der Prüfliste (Hover im Panel deutlich genug,
@@ -694,9 +694,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **2026-12-17 morgens (Unterlagen-Link am Steckbrief):** Roman befüllt die Steckbriefe mit Claude über
   `FactsheetApi` (erster Steckbrief: Wohngebäudeversicherung, direkt in der Produktion, Link zu Paperless in der Notiz).
   Daraus factsheets-kc3gf erfasst und mit Roman verfeinert (Name „Unterlagen-Link“, freie Adresse, keine Skizze), dann
-  eine Welle mit dieser einen Task. factsheets-kc3gf (b356f31f, drittes Link-Feld `DocumentsUrl` wie Portal- und
+  eine Welle mit dieser einen Task. factsheets-kc3gf (56e772ac, drittes Link-Feld `DocumentsUrl` wie Portal- und
   Kündigungslink: Prüfung, Migration der Spalte, Formularfeld, Zeile am PC, dritter Knopf am Handy; PASS Iteration 1).
-  Review (review-backend, review-frontend, review-design, review-tests): 5 Funde behoben in b41f062e und 362356ac
+  Review (review-backend, review-frontend, review-design, review-tests): 5 Funde behoben in 6c864b94 und 4fcc65b0
   (Bearbeiten-Test für alle drei Links, Links an einer Stelle, leerer Knopf in Grundschrift, `touch-manipulation`),
   2 verworfen. Gate auf `main`: VERIFY: PASS (dotnet 7654, node 530), Sweeps 62/62. Ein Punkt in der Prüfliste.
   Am 17.12. deployt, Link umgezogen.
@@ -705,11 +705,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-16 abends (Steckbriefe mit Budget und Kassenbuch verzahnt):** factsheets-zpdet beim Verfeinern mit Roman
   geklärt (Rückweg „Knopf und Geste“ als Stapel, „mehrere Steckbriefe“ rollt zum Sammeltopf statt eines neuen Filters),
-  dann eine Welle mit dieser einen Task. factsheets-zpdet (98dfd411, Zeile im Kategorie-Detail des Budgets für einen,
+  dann eine Welle mit dieser einen Task. factsheets-zpdet (923cd4cf, Zeile im Kategorie-Detail des Budgets für einen,
   mehrere oder keinen Steckbrief, Sprung-Zeilen im Detail eines Steckbriefs ins Budget und ins Kassenbuch über alle
   Monate, „‹ Budget“/„‹ Steckbriefe“ mit Geste und Browser-Zurück; FAIL in Iteration 1 (README-Sätze: Konten der
   Seitenleiste leerten den Stapel nicht, deaktivierte Kategorie ohne Zeile nicht genannt), PASS in Iteration 2).
-  Review (review-frontend, review-design, review-tests): 17 Funde behoben in fb5db8c3, 9a08ffe8, 34fe6ea5, f14d3184,
+  Review (review-frontend, review-design, review-tests): 17 Funde behoben in 6c64bc64, 0d490a58, 1c29f484, faddd8c7,
   darunter ein Fehler (nach zwei Sprüngen durchs Budget ging der Ausgangspunkt verloren) und der Fuß des Panels unter
   dem Bildrand nach einem Sprung; neuer DS-Baustein `JumpRow`. 3 verworfen, 2 Kann-Zeilen (Formular wird beim Sprung
   überschrieben; Fuß des Panels auf Budget und Kassenbuch schon ohne Sprung unter dem Bildrand, design-system). Gate auf
@@ -720,16 +720,16 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-16 nachmittags (Skizzen als HTML mit BBs CSS im Repo):** Auf Romans Vorschlag entstehen Skizzen künftig als
   HTML mit BBs eigenen Klassen, damit der Worker sie nur noch nach Feliz überträgt. Zwei Wellen mit je einer Task.
-  infrastructure-wva2t (3e77ce3a, `design/skizzen/<task-id>/`, `npm run skizze:css`, `npm run skizze:artifact`,
+  infrastructure-wva2t (851ba5d3, `design/skizzen/<task-id>/`, `npm run skizze:css`, `npm run skizze:artifact`,
   `guard:classes` und `guard:tokens` auch für Skizzen, `data-ds`-Wächter, `@source not` für `design/`; Romans
   Entscheidungen: Skizze bleibt als Beleg, Vergleich nur während der Task; neue Tokens nur im Block `data-neu-token`;
-  PASS Iteration 1). Review (review-tests, d8e9eed5): 7 Funde behoben, darunter der fehlende CLI-Test für Skizzen in
-  `guard:classes`. infrastructure-xwkss (cca7cea9, `npm run skizze:vergleich -- <task-id>` vergleicht je
+  PASS Iteration 1). Review (review-tests, a429be49): 7 Funde behoben, darunter der fehlende CLI-Test für Skizzen in
+  `guard:classes`. infrastructure-xwkss (7d8cd2ca, `npm run skizze:vergleich -- <task-id>` vergleicht je
   `data-testid` und Breite Klassen und berechnete Stile, `vergleich.mjs` je Skizze, zusätzlich `wurzel` und `seite`;
-  PASS Iteration 1). Review (review-tests, 7daf7f48): 9 Funde behoben, darunter ein Fehler (deckende Farben mit Blau 0
+  PASS Iteration 1). Review (review-tests, 53db1d19): 9 Funde behoben, darunter ein Fehler (deckende Farben mit Blau 0
   galten als durchsichtig). Gate auf `main`: VERIFY: PASS (dotnet 7623, node 522), Sweeps 62/62. Keine sichtbare
   Änderung an BB, deshalb kein Punkt in der Prüfliste. Danach auf Romans Entscheidung infrastructure-k7t3q
-  (ab8237b5, Skizzen dürfen die Arbitrary-Schriftgrößen tragen, die als Literal in `Tokens.fs` stehen, aus der Datei
+  (27bc7829, Skizzen dürfen die Arbitrary-Schriftgrößen tragen, die als Literal in `Tokens.fs` stehen, aus der Datei
   gelesen; PASS Iteration 1). Review (review-tests): 2 Funde behoben, 1 Kann-Zeile. Gate auf `main`: VERIFY: PASS
   (dotnet 7623, node 525). Nicht deployt, nicht gepusht.
   **Nächster Schritt:** `/architecture-review budgeting` ist fällig (mehr als zehn erledigte Tasks seit dem
@@ -737,34 +737,34 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Repo. Deploy nur auf Auftrag.
 
 - **2026-12-15 abends bis 2026-12-16 mittags (Budget-Kopf, „Braucht dich“ einheitlich, Seite Steckbriefe):** Eine
-  Welle mit drei Tasks. design-system-n7q3d (b325be7d, „Braucht dich“ in Budget und Kassenbuch gleich; PASS Iteration
-  1). budgeting-hv4t8 (07a737cf, Überziehung als Knopf neben Zu verteilen mit Erklärung, „decken“ mit Rückgängig,
+  Welle mit drei Tasks. design-system-n7q3d (64871564, „Braucht dich“ in Budget und Kassenbuch gleich; PASS Iteration
+  1). budgeting-hv4t8 (35a23beb, Überziehung als Knopf neben Zu verteilen mit Erklärung, „decken“ mit Rückgängig,
   „Verteilen“ getönt, Kopf-Werkzeuge mit Text ab 1280 px, „Braucht dich“ mit Buchungen ohne Kategorie; FAIL in
   Iteration 1 bis 3 (doppelte Erklärung 768 bis 1023 px, fehlende Tests, Überlauf bei 768 px, Esc im Sheet, 2 px Höhe),
-  nach Eskalation auf Romans „Nachbessern“ PASS in Iteration 4). factsheets-rxszj (7afef025, Seite Steckbriefe als
+  nach Eskalation auf Romans „Nachbessern“ PASS in Iteration 4). factsheets-rxszj (fcea717a, Seite Steckbriefe als
   fünfter Ort; FAIL in Iteration 1 bis 3 nur wegen Abweichungen von der Skizze, nach Eskalation zwei Zusatzrunden auf
   Romans Auftrag, Felder am PC 14 px von Roman freigegeben, PASS in Iteration 5 nach Merge-Konflikt mit hv4t8).
-  Review-Lauf mit allen vier Agents (d7cb1613): 38 Funde behoben in vier Fix-Worktrees, darunter ein Geldfehler
-  („decken“ deckte nach Schließen und Öffnen ein zweites Mal, 8611a771), Befehle hingen am Zähler ohne Kategorie
-  (25ec3b17), späte Ladeantwort auf der Seite Steckbriefe (f80bba41); vier Rückfragen von Roman entschieden (Fokus bleibt
+  Review-Lauf mit allen vier Agents (7b1465ce): 38 Funde behoben in vier Fix-Worktrees, darunter ein Geldfehler
+  („decken“ deckte nach Schließen und Öffnen ein zweites Mal, f8764a48), Befehle hingen am Zähler ohne Kategorie
+  (94202c52), späte Ladeantwort auf der Seite Steckbriefe (4b2cabce); vier Rückfragen von Roman entschieden (Fokus bleibt
   beim Klick neben die Erklärung, „ohne Kategorie“ Wort gelb und Betrag rot, Gelb der Steckbriefe mit Wort und §2
   erweitert, Kategorie über den CategoryPicker); 5 verworfen, 3 Kann-Zeilen. Gate auf `main`: VERIFY: PASS (dotnet
   7623, node 475, BB_VERIFY_FULL=1), Sweeps 59/59. 6 Punkte in der Prüfliste (Gruppe „Budget-Kopf, Braucht dich,
   Steckbriefe, gebaut 15./16.12.“). Nicht deployt, nicht gepusht.
-  `learn` zu den Skizzen-FAILs von Roman übernommen: `.claude/rules/skizze-abgleich.md` geschärft (a2197ac0), Messwerkzeug
+  `learn` zu den Skizzen-FAILs von Roman übernommen: `.claude/rules/skizze-abgleich.md` geschärft (061020a6), Messwerkzeug
   infrastructure-wqkpe verworfen, ersetzt durch infrastructure-wva2t (siehe den Eintrag darüber).
 
 - **2026-12-15 nachmittags (Steckbriefe: Keiner nötig, Karte, Personen):** Skizze factsheets-mww7f von Roman
-  freigegeben (fbae22d2), factsheets-rxszj und factsheets-zpdet verfeinert, Karte und Personen als eigene Tasks
-  abgespalten. Eine Welle mit drei Tasks: factsheets-aa7y2 (d839694c, „Keiner nötig“ im Server, Tabelle
+  freigegeben (34e6c74f), factsheets-rxszj und factsheets-zpdet verfeinert, Karte und Personen als eigene Tasks
+  abgespalten. Eine Welle mit drei Tasks: factsheets-aa7y2 (6d9f645c, „Keiner nötig“ im Server, Tabelle
   `factsheet_not_needed`, Lesemodell mit Liste `NoFactsheetNeeded`; PASS Iteration 1), design-system-hcexn
-  (aabfe322, `Card.factsheet`, `Card.factsheetGroup`, `Lift.card` mit Anheben und Schrumpfen beim Drücken, nur auf
+  (83b5d17c, `Card.factsheet`, `Card.factsheetGroup`, `Lift.card` mit Anheben und Schrumpfen beim Drücken, nur auf
   /styleguide; FAIL Iteration 1 Klick-Zustand der Skizze, Höhe im Inventar, README-Satz; PASS Iteration 2) und
-  factsheets-pqk6h (2b0294ce, Karte „Personen“ in den Einstellungen, erster Aufrufer von `FactsheetApi` in der
+  factsheets-pqk6h (f995920c, Karte „Personen“ in den Einstellungen, erster Aufrufer von `FactsheetApi` in der
   Produktion; vor dem Verifier `main` in den Branch gemerged; FAIL Iteration 1 Knopf und Label gegen das CSS der Skizze,
   FAIL Iteration 2 verschobener Eintrag im Styleguide-Inventar, PASS Iteration 3). Review-Lauf mit allen vier Agents
-  (8c171821): 31 Funde behoben in 680428fb, e2c68226 (Server und Tests), 849f7fec (Karte, Styleguide §2 und §5),
-  738c4eac (Karte Personen: verlorene Eingabe während des Speicherns, zwei kritische Funde von review-frontend; Versionen
+  (1a29623f): 31 Funde behoben in b18b7bd9, c6277589 (Server und Tests), 9fcf5709 (Karte, Styleguide §2 und §5),
+  2d20d93b (Karte Personen: verlorene Eingabe während des Speicherns, zwei kritische Funde von review-frontend; Versionen
   der Leseantworten, Sperren je Schreibweg, Fokus, Live-Region), 4 verworfen, eine Kann-Zeile factsheets, Notiz in
   factsheets-rxszj. Gate auf `main`: VERIFY: PASS (dotnet 7548, node 469, BB_VERIFY_FULL=1), Sweeps 58/58 in den
   Fix-Worktrees. 6 Punkte in der Prüfliste (Gruppe „Steckbriefe, gebaut 15.12. nachmittags“), darunter die Fragen
@@ -774,12 +774,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   hängt an aa7y2 und hcexn, beide erledigt) nach todo und bauen, dann factsheets-zpdet (Verzahnung).
 
 - **2026-12-15 mittags (Steckbriefe begonnen):** Auf Romans Auftrag zwei Stränge nebeneinander. factsheets-bzan0
-  (Steckbriefe im Server) promotet und gebaut (2ae89661): Tabellen `factsheets` und `factsheet_persons`, Vertrag
+  (Steckbriefe im Server) promotet und gebaut (7e79ad50): Tabellen `factsheets` und `factsheet_persons`, Vertrag
   `FactsheetApi`, Terminregel `Shared.Factsheets.deadlineOf`, Lesemodell mit Eingangskorb, ohne Aufrufer in der
   Produktion bis factsheets-rxszj. FAIL Iteration 1 nur im README_DELTA (zwei Sätze ohne „ohne Aufrufer“), PASS
-  Iteration 2 ohne Codeänderung. Review-Lauf mit review-backend und review-tests: 14 Funde behoben (1eccaab8 Löschen
-  und Speichern atomar, 06259903 `AnchorState` statt Bool, 6d37e31c, 15c3d815 fehlende Tests mit Mutantenliste), 2
-  verworfen, Kann-Sammlung factsheets angelegt (factsheets-y7vwa), Notiz in factsheets-rxszj (f8e828a1). Gate auf
+  Iteration 2 ohne Codeänderung. Review-Lauf mit review-backend und review-tests: 14 Funde behoben (e489a587 Löschen
+  und Speichern atomar, f3d853d7 `AnchorState` statt Bool, b7a06c99, f8fec4f9 fehlende Tests mit Mutantenliste), 2
+  verworfen, Kann-Sammlung factsheets angelegt (factsheets-y7vwa), Notiz in factsheets-rxszj (70a3add9). Gate auf
   `main`: VERIFY: PASS (dotnet 7479, node 469). 1 Punkt in der Prüfliste (Gruppe „Steckbriefe, Server (15.12.)“, sechs
   vom Worker entschiedene Punkte). Parallel die Skizze factsheets-mww7f gebaut:
   https://claude.ai/artifact/6i7bi28thGbaACxkyKgtCW (PC-Übersicht klickbar, Handy mit Detail und Bearbeiten,
@@ -789,36 +789,36 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   factsheets-rxszj und factsheets-zpdet aus der Skizze verfeinern (Dateien unter
   `/private/tmp/claude-501/s/523154514984/scratchpad/skizze-steckbriefe/`, nach einem Neustart aus dem Artifact lesen).
 
-- **2026-12-15 vormittags (Zu verteilen bei Überziehung):** budgeting-v7r2k (8200ad50, Bug vom 15.12.: Zu verteilen
+- **2026-12-15 vormittags (Zu verteilen bei Überziehung):** budgeting-v7r2k (71d6913b, Bug vom 15.12.: Zu verteilen
   stand im Dezember auf 0, obwohl 78,70 € frei waren). Jetzt mit Deckel K = C(L) − O(H): die offene Überziehung des
   laufenden Monats geht erst im Folgemonat ab, der Folgemonat zeigt den Abzug sofort, unter „Zu verteilen“ bis zu zwei
   Zeilen zur Überziehung (Summen vom Server). PASS Iteration 1. Review-Lauf mit allen vier Agents: 15 behoben, darunter
-  ein Geldfehler (der Deckel ohne O(H) gab auch nach H Geld frei; Roman entschied „nur bis H“, a7b1c18e, ADR 0107
-  Nachtrag Punkt 1 ergänzt), Qualität 04b230a7, Kann-Zeile budgeting. Zwei Punkte in der Prüfliste (Gruppe „Zu
+  ein Geldfehler (der Deckel ohne O(H) gab auch nach H Geld frei; Roman entschied „nur bis H“, ab6ac6e8, ADR 0107
+  Nachtrag Punkt 1 ergänzt), Qualität 450b8181, Kann-Zeile budgeting. Zwei Punkte in der Prüfliste (Gruppe „Zu
   verteilen bei Überziehung“): Hinweiszeilen ansehen, Höhe des festen Kopfs am PC. Gate auf `main` grün
-  (dotnet 7431, node 469, Sweeps 58/58). Am 15.12. 10:45 deployt (098b11e1), nicht gepusht.
+  (dotnet 7431, node 469, Sweeps 58/58). Am 15.12. 10:45 deployt (b20974c3), nicht gepusht.
   **Nächster Schritt:** die zwei Prüfliste-Punkte mit echter Überziehung. Messung `Budget-Ladezeit:` läuft weiter, vor
   jedem Deploy den Auszug sichern (Ablage `~/my_apps/budgetbuddy-messung/`).
 
 - **2026-12-14 nachts bis 15.12. früh (Reihe „Auge führen“ komplett):** Auf Romans Auftrag selbständig promotet und
-  in drei Wellen gebaut, alle sechs Tasks der Skizze integriert. Welle 1: budgeting-c9z7h (35b3decc, Budget-Liste mit
+  in drei Wellen gebaut, alle sechs Tasks der Skizze integriert. Welle 1: budgeting-c9z7h (7ea9a263, Budget-Liste mit
   Verfügbar als Pille, „überzogen“ in Rot, Fehlt ohne überzogene, Gruppenkopf mit Summen zum Einklappen; PASS Iteration
-  1) und ledger-gssdy (11960628, Eingänge grün in allen Buchungslisten über `Money.entryTone`, Chips ohne 0, Kategorie
+  1) und ledger-gssdy (e7ab3734, Eingänge grün in allen Buchungslisten über `Money.entryTone`, Chips ohne 0, Kategorie
   vor Memo am Handy, Stand groß im Feld „Konto“; FAIL Iteration 1 Gewicht der Ausgabe, PASS Iteration 2, danach
-  Merge-Konflikt im Token-Wächter, erneut PASS). Welle 2: ledger-rd7gb (39acfe2a, Kassenbuch-Panel ohne Auswahl mit
-  Übersicht, neue Lesesicht `getLedgerMonthFlow`; PASS Iteration 1) und budgeting-xq9zb (dc146e2d, Budget-Kopf mit
+  Merge-Konflikt im Token-Wächter, erneut PASS). Welle 2: ledger-rd7gb (d8bc9aa6, Kassenbuch-Panel ohne Auswahl mit
+  Übersicht, neue Lesesicht `getLedgerMonthFlow`; PASS Iteration 1) und budgeting-xq9zb (e1a05bd5, Budget-Kopf mit
   Block Zu verteilen und „Verteilen“, Monatserster als eine Zeile; FAIL Iteration 1 und 2 wegen gelöschter
   Styleguide-Beispiele und eines veralteten Verweises, PASS Iteration 3, Merge-Konflikt im Styleguide, erneut PASS).
-  Welle 3: budgeting-me13q (79d11b00, Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg,
-  zweiter Klick wählt ab; PASS Iteration 1) und ledger-dxxj7 (c5733f1c, Rückweg „‹ Übersicht“, kurze Tastenleiste
+  Welle 3: budgeting-me13q (0c9a2ccc, Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg,
+  zweiter Klick wählt ab; PASS Iteration 1) und ledger-dxxj7 (fff4e218, Rückweg „‹ Übersicht“, kurze Tastenleiste
   ohne Kästchen mit „Alle Kürzel“; FAIL Iteration 1 nur README-Satz, PASS Iteration 2). Nach jeder Welle Review-Lauf
-  mit Fixes: Welle 1 ef31e724, 989671e3, 29bf88c9 (u. a. „zu prüfen“ bei 320 px); Welle 2 cff24627, be0aecb5 (u. a.
-  Kacheln beim Kontowechsel); Welle 3 11f68e16, 60f40bfb (u. a. Ursache des wackeligen Gate-Tests gefunden: Bobs
+  mit Fixes: Welle 1 250c9abe, fd99f7ef, 915dd854 (u. a. „zu prüfen“ bei 320 px); Welle 2 3d4a10cf, adaf8a3f (u. a.
+  Kacheln beim Kontowechsel); Welle 3 4fe9ebff, 92708bb9 (u. a. Ursache des wackeligen Gate-Tests gefunden: Bobs
   Test-Barbuchung an einem Zufallstag in der geteilten DB, jetzt eigenes Jahrzehnt; „Braucht dich“ als ein DS-Muster).
   Nachträge zu ADR 0049 (zweimal) und 0075. Kann-Zeilen ledger und design-system. 14 Punkte in der Prüfliste (Gruppe
   „Gebaut 14.12. nachts“), darunter drei Fragen: „Gelöschte zeigen“ mit gewählter Buchung, „Braucht dich“ in Budget
   und Kassenbuch gleich machen (Kopf, Farbe von erledigt), zweiter Klick bei offenem Memo-Entwurf; dazu Tastenleiste ohne
-  Kästchen als Hausstil in einer Sichtprüfung. Gate auf `main` grün. Am 15.12. deployt (28f8ae65), nicht gepusht.
+  Kästchen als Hausstil in einer Sichtprüfung. Gate auf `main` grün. Am 15.12. deployt (7dca49cb), nicht gepusht.
   **Nächster Schritt:** Prüfliste am echten Bestand durchgehen (die drei Fragen entscheiden). Die Messung aus
   budgeting-j0n8b läuft seit diesem Deploy; vor jedem weiteren Deploy in den Messtagen den Auszug sichern
   (`ssh docker-host "docker logs budgetbuddy-app 2>&1 | grep 'Budget-Ladezeit:'"`). Nach ein paar Tagen
@@ -827,14 +827,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   die README ledger (über 900 Zeilen).
 
 - **2026-12-14 spät (Ladezeit messen, Bausteine in gedämpftem Grün):** Zwei Tasks gebaut und integriert.
-  budgeting-j0n8b (6fe5e1d9, Verifier FAIL in Iteration 1 wegen eines Rennens auf umgeleitetem stderr,
+  budgeting-j0n8b (4eb3b0bd, Verifier FAIL in Iteration 1 wegen eines Rennens auf umgeleitetem stderr,
   PASS in Iteration 2): `getBudgetMonth`, `getTargetCheck` und `getBudgetFrame` schreiben je Anfrage eine Zeile
   `Budget-Ladezeit:` ins Server-Log (Zeit je Schritt der Kette ab dem Anker, Anzahlen, nie Beträge oder Namen). Die
   Kette lädt bis zwölf Monate nach dem laufenden, `kette_monate` steht heute also bei etwa 14 (nicht 2 wie in der
-  Beispielzeile). design-system-y63wj (02ce23e7, PASS in Iteration 1): Token `success-soft` mit zwei Pillen-Flächen,
+  Beispielzeile). design-system-y63wj (94f328f1, PASS in Iteration 1): Token `success-soft` mit zwei Pillen-Flächen,
   `Money.availablePill`, `Button.SuccessFill`, `Detail.backRow`, `Stats.panelFigure`, Nachtrag zu ADR 0087, noch auf
-  keiner Seite. Review-Lauf mit allen vier Agents: 12 Funde behoben (6a8971c8, 35a6f42a), 5 verworfen, 3 Kann-Zeilen
-  design-system (e55262fe). Gate auf `main`: VERIFY: PASS (dotnet 7321, node 469). 1 Punkt in der Prüfliste (Gruppe
+  keiner Seite. Review-Lauf mit allen vier Agents: 12 Funde behoben (eca28e1c, be1c177a), 5 verworfen, 3 Kann-Zeilen
+  design-system (5bf2a019). Gate auf `main`: VERIFY: PASS (dotnet 7321, node 469). 1 Punkt in der Prüfliste (Gruppe
   „Gebaut 14.12. spät“). Nicht deployt, nicht gepusht.
   **Nächster Schritt:** deployen (auf Romans Auftrag), damit die Messung läuft; vor jedem weiteren Deploy in den
   Messtagen den Auszug sichern (`ssh docker-host "docker logs budgetbuddy-app 2>&1 | grep 'Budget-Ladezeit:'"`).
@@ -843,12 +843,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   budgeting-c0kty (Auswertung, Readmodel ja oder nein).
 
 - **2026-12-14 abends (Kategorien verwalten als Knopf, Backup-Skript):** Romans Antwort in der Prüfliste
-  (e12-oberflaeche-ohne-ynab) als budgeting-px4n7 erfasst, verfeinert und gebaut (b1b4d010, Verifier PASS in Iteration
+  (e12-oberflaeche-ohne-ynab) als budgeting-px4n7 erfasst, verfeinert und gebaut (62e789f9, Verifier PASS in Iteration
   1): ohne YNAB steht im Budget-Kopf statt des Menüs ⋮ der Knopf „Kategorien verwalten“, am Handy nur das neue Symbol
   `Icons.tag`, am PC mit „Kategorien“ (neue DS-Variante `Button.ghostIconLabelFromMd`). Review-Lauf mit review-frontend,
-  review-design und review-tests: 3 Funde behoben (d4b37dd6, a8f39d22), 4 verworfen, 2 Kann-Zeilen budgeting
-  (2288a4ae). Gate auf `main`: VERIFY: PASS (dotnet 7311, node 465), Sweeps 57/57 im Verifier. Außerdem
-  `scripts/backup-db.sh` repariert (c69421d4): nach dem Neustart der App startet es Tailscale mit neu und prüft den
+  review-design und review-tests: 3 Funde behoben (f37db951, 5c80f231), 4 verworfen, 2 Kann-Zeilen budgeting
+  (0ffc1a18). Gate auf `main`: VERIFY: PASS (dotnet 7311, node 465), Sweeps 57/57 im Verifier. Außerdem
+  `scripts/backup-db.sh` repariert (4f0827a8): nach dem Neustart der App startet es Tailscale mit neu und prüft den
   Abruf über das Tailnet; zwei Sicherungen der Produktion liegen auf docker-host (vor und nach „Ohne YNAB weiter“).
   1 Punkt in der Prüfliste (Gruppe „Gebaut 14.12. abends“). Nicht deployt, nicht gepusht.
   **Nächster Schritt:** deployen (auf Romans Auftrag), dann wie unten: ein paar Tage im Alltag beobachten.
@@ -857,7 +857,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   (`without_ynab_since` gesetzt, ohne Rückweg nach ADR 0112). Damit haben ledger-xbgv2 (Abruf ersetzt die offene
   Gegenbuchung), ledger-g4d0b (Übertrag setzen verbindet eine vorhandene Buchung), ledger-s5ytq (verbundenes Paar),
   banking-import-m7b3z (Import ohne YNAB-Ziel) und budgeting-mz7gg (Budget ohne YNAB) erstmals Aufrufer in der
-  Produktion. Deployt ist alles bis `main` (5208de19, 14.12. 10:28), also auch categorization-enp54.
+  Produktion. Deployt ist alles bis `main` (4662e134, 14.12. 10:28), also auch categorization-enp54.
   **Nächster Schritt:** ein paar Tage im Alltag beobachten (keine Hinweise „noch nicht in YNAB“, keine Doppelten beim
   Abruf von Comdirect und ING, Überträge als Paar, Kategorien mit Geld oder Soll in der Karte „Konten“). Eine Sicherung
   der Produktions-DB als Stand nach dem Umschalten (`scripts/backup-db.sh backup`, nur auf Romans Auftrag). Prüfliste
@@ -870,36 +870,36 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   CONSOLIDATE für die README ledger (über 880 Zeilen, Schwelle 600).
 
 - **2026-12-14 (Regel aus einer Buchung prüft, ob sie greift):** Verlorene Fähigkeit aus der Zeit vor dem Design-Umbau
-  als categorization-enp54 erfasst und gebaut (a5c493a9, Verifier PASS in Iteration 1): neuer lesender Endpunkt
+  als categorization-enp54 erfasst und gebaut (701c3ac1, Verifier PASS in Iteration 1): neuer lesender Endpunkt
   `testRuleOnEntry` (Payee und Memo getrennt, Urteil über `RulesEngine.classify`), im Formular aus der Buchung eine Zeile
   „Greift auf diese Buchung“ oder „Greift nicht …“, Speichern bleibt frei. Review-Lauf mit allen vier Agents: 9 Funde
-  behoben (d8a3ba42, 3615d0b9, 2487a80b, febf259f), 2 verworfen, 3 Kann-Zeilen categorization (c1400de1). Roman
+  behoben (6db10d7f, 3ab1d850, d996fa56, f52f8b2b), 2 verworfen, 3 Kann-Zeilen categorization (0f9b2f45). Roman
   entschied drei Rückfragen: Zeile unter dem Feld „Muster“, Zusatz „Regel ist aus“ neutral, letztes Urteil gedämpft
   während der Prüfung. 2 Punkte in der Prüfliste (Gruppe „Gebaut 14.12.“). Gate auf `main`: VERIFY: PASS (dotnet 7310,
-  node 465), Sweeps 57/57 im Fix-Worktree. Deployt am 14.12. 10:28 (5208de19).
+  node 465), Sweeps 57/57 im Fix-Worktree. Deployt am 14.12. 10:28 (4662e134).
   **Nächster Schritt:** Prüfliste (Gruppen „Gebaut 14.12.“ und „Gebaut 13.12. abends“), dann deployen und „Ohne YNAB
   weiter“ drücken. Vorschlag weiter: `modeling` CONSOLIDATE für die README ledger (über 880 Zeilen, Schwelle 600).
 
 - **2026-12-13 spät (verbundenes Paar nach `/code-review`):** Ein `/code-review` über die letzten 7 Tage fand zwei
   Geldfehler im verbundenen Paar ohne YNAB-Ziel. Beide als ledger-s5ytq (Verwerfen löst die Verbindung, Memo folgt nur
-  bei BBs eigener Gegenbuchung) gebaut und integriert (0b54df4a, Verifier FAIL in Iteration 1 nur wegen eines veralteten
+  bei BBs eigener Gegenbuchung) gebaut und integriert (d70f8f24, Verifier FAIL in Iteration 1 nur wegen eines veralteten
   README-Eintrags, PASS in Iteration 2). Review-Lauf mit review-backend und review-tests: ein weiterer Geldfehler
-  behoben (Ziel wechseln am Import eines ersetzten Paars lehnt jetzt ab), dazu Backend- und Test-Funde (fa9a8d7f); README
-  ledger und ADR 0113 nachgezogen (2e15d0db). Ohne Aufrufer in der Produktion bis „Ohne YNAB weiter“. 1 Punkt in der
+  behoben (Ziel wechseln am Import eines ersetzten Paars lehnt jetzt ab), dazu Backend- und Test-Funde (752c68c6); README
+  ledger und ADR 0113 nachgezogen (6ebb3b65). Ohne Aufrufer in der Produktion bis „Ohne YNAB weiter“. 1 Punkt in der
   Prüfliste (Memo je Paar, Satz beim Ziel wechseln an der Erfassung). Gate auf `main` mit allen Tests: VERIFY: PASS
-  (dotnet 7288, node 465). Deployt am 13.12. spät (9c2f4e1c).
+  (dotnet 7288, node 465). Deployt am 13.12. spät (ba04c9a3).
   **Nächster Schritt:** Prüfliste (Gruppe „Gebaut 13.12. abends“, vier Punkte), dann den Knopf „Ohne YNAB weiter“
   drücken. Vorschlag
   weiter: `modeling` CONSOLIDATE für die README ledger (über 880 Zeilen, Schwelle 600).
 
 - **2026-12-13 abends (Übertrag zwischen den eigenen Konten ohne YNAB):** ledger-g4d0b verfeinert und geteilt, den
   häufigeren Ablauf (ING-Seite zuerst, Comdirect danach) als ledger-xbgv2 vorgezogen (Roman). Beide integriert, je
-  Verifier PASS in Iteration 1: ledger-xbgv2 (7d1fcce2, der Abruf ersetzt ohne YNAB-Ziel die offene Gegenbuchung durch
+  Verifier PASS in Iteration 1: ledger-xbgv2 (1393e3f9, der Abruf ersetzt ohne YNAB-Ziel die offene Gegenbuchung durch
   den Import der anderen Seite, Hinweis „Ersetzt die Gegenbuchung vom …“ mit Rückgängig, Lösen statt Wegnehmen bei zwei
-  Bankimporten), ledger-g4d0b (2fe44042, Übertrag setzen verbindet eine passende vorhandene Buchung im Zielkonto, bis 4
+  Bankimporten), ledger-g4d0b (51841142, Übertrag setzen verbindet eine passende vorhandene Buchung im Zielkonto, bis 4
   Tage, „✓ Mit Buchung vom … verbunden“). Beide ohne Aufrufer in der Produktion bis „Ohne YNAB weiter“. Je ein
-  Review-Lauf mit allen vier Agents: xbgv2 24 Funde behoben (c704d180, 97c5b0f1, neuer DS-Baustein `Feedback.stateNote`),
-  g4d0b 21 Funde behoben (c46b5d27). Roman entschied drei Rückfragen: Aufheben an BBs Gegenbuchung lehnt mit R1 ab,
+  Review-Lauf mit allen vier Agents: xbgv2 24 Funde behoben (23b546f5, 463b7cb4, neuer DS-Baustein `Feedback.stateNote`),
+  g4d0b 21 Funde behoben (fae644ca). Roman entschied drei Rückfragen: Aufheben an BBs Gegenbuchung lehnt mit R1 ab,
   Hinweistext gekürzt, Ziel wechseln an einem verbundenen Paar lehnt ab. 2 Kann-Zeilen ledger. 3 Punkte in der Prüfliste
   (Gruppe „Gebaut 13.12. abends“). Gate auf `main` mit allen Tests: VERIFY: PASS (dotnet 7272, node 465), Sweeps 57/57.
   Nicht deployt.
@@ -909,14 +909,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   README ledger (889 Zeilen, Schwelle 600).
 
 - **2026-12-13 nachts (Bestandsreview banking-import umgesetzt):** alle fünf Tasks integriert: banking-import-t76d4
-  (Kartennummer aus dem Repo, Wächter im Gate, Comdirect-Kennung verschlüsselt, 3aa3e117), banking-import-zm271
-  (Abruf-Ergebnis ehrlich, „Vielleicht doppelt“, deutsche Comdirect-Sätze, „Erneut abrufen“, 77053c5d),
+  (Kartennummer aus dem Repo, Wächter im Gate, Comdirect-Kennung verschlüsselt, 098469e6), banking-import-zm271
+  (Abruf-Ergebnis ehrlich, „Vielleicht doppelt“, deutsche Comdirect-Sätze, „Erneut abrufen“, f5c32309),
   banking-import-gc66m (Stichtag ING mit Fehlerzustand, Felder per `for`, Plakette gelb, „Bearbeiten“ rollt die Karte ins
-  Bild, 215f4df5; Verifier FAIL in Iteration 1 wegen eines umgangenen Sweep-Zustands, PASS in Iteration 2),
+  Bild, 0bc259af; Verifier FAIL in Iteration 1 wegen eines umgangenen Sweep-Zustands, PASS in Iteration 2),
   banking-import-w70sb (Sitzungsende nach „Trennen“ in der Historie, `SyncError` nach Fachbegriff, keine stillen Defaults,
-  95c071cb), banking-import-fw53m (Stand nach dem Speichern nachlesen, verlorene Antworten gelb, TAN-Fehler in drei
-  Gruppen, 5d75acc6). `/review-agents` mit allen vier Agents über den ganzen Lauf: 17 Funde in 9 Themen behoben
-  (a6467abc bis 68e4e90f), darunter nachgetippte ING-Eingaben lagen unsichtbar im geschlossenen Formular, Status und Code
+  98d75347), banking-import-fw53m (Stand nach dem Speichern nachlesen, verlorene Antworten gelb, TAN-Fehler in drei
+  Gruppen, 2b3a5b22). `/review-agents` mit allen vier Agents über den ganzen Lauf: 17 Funde in 9 Themen behoben
+  (727d8cc3 bis 83c7a7b2), darunter nachgetippte ING-Eingaben lagen unsichtbar im geschlossenen Formular, Status und Code
   von Comdirect-Fehlern fehlten im Log, BBs eigene Sätze hießen „Zugangsdaten ungültig“; 11 Kann-Zeilen (banking-import
   10, ynab-sync 1), dazu eine Kann-Zeile ledger für den flaky Test `LedgerMonthSumsTests` (einmal rot, im Wiederholungslauf
   grün). 4 Punkte in der Prüfliste (zwei Sichtprüfungen, fünf Fragen mit fünf festgelegten Punkten, die Comdirect-Sätze).
@@ -926,14 +926,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Auftrag, `scripts/deploy.sh`) und den Knopf „Ohne YNAB weiter“ drücken. Vorschlag weiter: `modeling` CONSOLIDATE für die
   README ledger (über 600 Zeilen).
 
-- **2026-12-12 abends (YNAB verschwindet aus der Oberfläche):** ynab-sync-hvgyk ist integriert (59664560): der Client
+- **2026-12-12 abends (YNAB verschwindet aus der Oberfläche):** ynab-sync-hvgyk ist integriert (2b6dba7b): der Client
   kennt „ohne YNAB“ aus den Einstellungen des Root (vor dem Laden und bei Ladefehler „mit YNAB“), mit Schalter steht in
   den Einstellungen die Karte „Konten“ (Comdirect-Import-Konto, Konto für Neue Buchung, „Ohne YNAB seit …“) statt „YNAB
   Verbindung“, Kassenbuch ohne „Jetzt spiegeln“ und Spiegel-Stand, Budget ohne „Targets nach YNAB schreiben“, Texte der
   Gruppe 3 ohne YNAB; die „immer“-Sätze zum Import- und Quick-Add-Konto und `NoBbMonthText` sind ohne YNAB formuliert.
   Neuer Flow `[flow:nach-ohne-ynab]`. Verifier FAIL in Iteration 1 (vier „immer“-Sätze ohne Literal-Test, „Jetzt
   spiegeln“ im leeren Kassenbuch ohne reine Funktion), PASS in Iteration 2, Sweeps grün. `/review-agents` mit allen vier
-  Agents: 14 Funde in 6 Themen behoben (050c1acd bis 075211ec), darunter die Karte „Konten“ lud ihre Konten nach dem
+  Agents: 14 Funde in 6 Themen behoben (3389901e bis eac5eb11), darunter die Karte „Konten“ lud ihre Konten nach dem
   Umschalten nicht, beim Kaltstart konnte der Spiegel trotz „ohne YNAB“ anlaufen, der Ablehnungssatz beim offenen
   Ersatz war an fünf von sechs Stellen ohne Test; 7 Zeilen in Kann-Sammlungen (ynab-sync 3, ledger 2, budgeting 2), eine
   Notiz an banking-import-q3v8k; 2 Punkte in die Prüfliste (Sichtprüfung, 3 Fragen und 5 festgelegte Punkte). Gate
@@ -942,29 +942,29 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Romans Auftrag, `scripts/deploy.sh`) und den Knopf „Ohne YNAB weiter“ drücken; alle Voraussetzungen aus Etappe 4 Punkt 7
   sind gebaut. Vorschlag weiter: `/architecture-review banking-import`, `modeling` CONSOLIDATE für die README ledger.
 
-- **2026-12-12 nachmittags („Gelöscht“ nach Ursache):** ledger-k2p9w ist integriert (a63b0715): `Entry.Removal` trägt den
+- **2026-12-12 nachmittags („Gelöscht“ nach Ursache):** ledger-k2p9w ist integriert (4a423cea): `Entry.Removal` trägt den
   Grund der Löschung statt `DeletedInYnab` (sieben Ursachen, Spalten `removed` und `removal_reason` mit Nachtrag aus dem
   Log), Marke, Papierkorb und Detailleiste sind grau und nennen das Wort der Ursache, Ablehnungen und Sperrgründe ebenso,
   „in YNAB gelöscht“ nur bis zum Umschalten (der Server übersetzt mit `without_ynab_since`). Die Detailleiste findet den
   Zeitpunkt jetzt für jede Ursache (`LedgerHistoryLine.Removes`). Kann-Zeile 99 erledigt, 62 gekürzt. Verifier FAIL in
   Iteration 1 (Server-Hälfte der Detailleiste ohne Test), PASS in Iteration 2, Sweeps grün. `/review-agents` mit allen
-  vier Agents: 17 Funde behoben (2d80683a, eb45260f, e1b6326f), darunter der Nachtrag des Löschgrunds lief nach einem
+  vier Agents: 17 Funde behoben (1955e009, 6c2b0cdf, b79fd4a5), darunter der Nachtrag des Löschgrunds lief nach einem
   abgebrochenen ersten Start nie wieder (gelöschte Buchungen hätten im Befehlsweg gezählt), Ablehnungen nach dem
   Umschalten für acht Befehle ohne Test, die graue Leiste war am Handy unsichtbar; 6 Zeilen in die Kann-Sammlung ledger
-  (f2e990da), 3 Fragen in die Prüfliste. Gate VERIFY: PASS (dotnet 7107, node 464). Nicht deployt.
+  (72cb6bbf), 3 Fragen in die Prüfliste. Gate VERIFY: PASS (dotnet 7107, node 464). Nicht deployt.
   **Nächster Schritt:** Prüfliste (Punkte „Gelöscht nach Ursache“: Sichtprüfung und drei Fragen). Dann ynab-sync-hvgyk
   (YNAB verschwindet aus der Oberfläche) promoten, ist verfeinert und jetzt frei. Danach den Knopf „Ohne YNAB weiter“.
   Vorschlag weiter: `/architecture-review banking-import`.
 
 - **2026-12-12 vormittags (Umschalten auf „ohne YNAB“):** ynab-sync-f21nv ist verfeinert (zwei Entscheidungen Roman:
   „in YNAB ausgeblendet“ filtert nach dem Umschalten nichts mehr, die Rückfrage läuft wie „Bank trennen?“) und integriert
-  (5890cf70): Einstellungen, Karte „YNAB Verbindung“, Knopf „Ohne YNAB weiter“ (`Button.Danger`) mit Rückfrage ohne
+  (538db750): Einstellungen, Karte „YNAB Verbindung“, Knopf „Ohne YNAB weiter“ (`Button.Danger`) mit Rückfrage ohne
   Rückweg; `SettingsApi.leaveYnab` macht einen letzten Spiegel-Lauf, deaktiviert die in YNAB ausgeblendeten Kategorien und
   Gruppen (mit Geld oder Soll bleiben sie aktiv und stehen mit Grund in der Karte), setzt `hidden_in_ynab` auf 0 und
   `without_ynab_since` in einer Transaktion. Scheitert der Abgleich, bietet die Karte „Ohne letzten Abgleich umschalten“.
   Damit haben alle Stellen aus ynab-sync-t62zr einen Aufrufer, sobald Roman drückt. Nachtrag in ADR 0112. Verifier PASS in
-  Iteration 1, Sweeps grün. `/review-agents` mit allen vier Agents: 22 Funde behoben (daa56432, 18843055, 8a1077e7,
-  7a98c8ea), darunter Deaktivieren außerhalb der Transaktion, ein Spiegel-Lauf im Hintergrund hätte „ausgeblendet“ wieder
+  Iteration 1, Sweeps grün. `/review-agents` mit allen vier Agents: 22 Funde behoben (6173b2a2, cf783375, f455d1f9,
+  b347461e), darunter Deaktivieren außerhalb der Transaktion, ein Spiegel-Lauf im Hintergrund hätte „ausgeblendet“ wieder
   geschrieben, nach jedem Fehlschlag stand der Ausweg ohne Abgleich, eine fehlende Antwort stand rot; Roman entschied
   „Abgleich“ statt „Abruf“ und `Danger` wie „Bank trennen“; 2 Zeilen in die Kann-Sammlung ynab-sync. Gate VERIFY: PASS
   (dotnet 7073, node 464), Sweeps 57/57. Nicht deployt.
@@ -973,13 +973,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   ledger-k2p9w (im Backlog) verfeinern, dann hvgyk. Vorschlag weiter: `/architecture-review banking-import`.
 
 - **2026-12-12 nachts (Schalter „ohne YNAB“):** ynab-sync-t62zr (Entscheidung „ohne YNAB“) ist verfeinert (Stellenliste
-  am Code nachgezogen) und integriert (c70c103d): die Einstellung `without_ynab_since` ist der dritte Wert der einen
+  am Code nachgezogen) und integriert (d3ff9250): die Einstellung `without_ynab_since` ist der dritte Wert der einen
   Entscheidung YNAB-Ziel (`YnabTarget.explain`); gesetzt rufen Spiegel, „Erneut senden“, Budget-Seite samt Befehlen,
   Kategorien, Übernahme, Referenz, Anker, Budget-Liste, Verbindungstest und „Token speichern“ kein YNAB, der Client lädt
   die Kategorien auch ohne YNAB-Budget. Kein Endpoint setzt den Schalter, ohne Aufrufer in der Produktion bis
   ynab-sync-f21nv. Nachtrag in ADR 0112. Verifier FAIL in Iteration 1 (zwei fehlende Tests: `applyTargets` und „Neue
-  Buchung“ mit Schalter), PASS in Iteration 2. `/review-agents` mit allen vier Agents: 14 Funde behoben (0fcc2a8f,
-  a1baa521, 79b6048d, 26627bbc), darunter „Token speichern“ fragte YNAB auch mit Schalter, `tokenWith` ließ einen Token aus
+  Buchung“ mit Schalter), PASS in Iteration 2. `/review-agents` mit allen vier Agents: 14 Funde behoben (2433c421,
+  4255fcfe, 92906d59, aaf8c40e), darunter „Token speichern“ fragte YNAB auch mit Schalter, `tokenWith` ließ einen Token aus
   Leerzeichen durch, `decide` entfernt, ein tautologischer Test umgeschrieben; 3 Zeilen in die Kann-Sammlungen ynab-sync,
   categorization und ledger. Gate VERIFY: PASS (dotnet 7046, node 394, Client nur Kommentar). Nicht deployt.
   **Nächster Schritt:** Prüfliste (Punkt „Schalter ohne YNAB: sieben Punkte“, dazu weiter „Abruf und Ist neu ohne
@@ -987,11 +987,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `/architecture-review banking-import` (12 erledigte Tasks seit dem letzten Bestandsreview).
 
 - **2026-12-11 spät (Abruf ohne YNAB-Ziel):** banking-import-m7b3z (Abruf bucht ohne YNAB-Ziel ohne Push) ist
-  verfeinert und integriert (95f8dce6): ohne YNAB-Ziel löst das Importziel von Comdirect und ING ohne Push auf, der Abruf
+  verfeinert und integriert (07048bf5): ohne YNAB-Ziel löst das Importziel von Comdirect und ING ohne Push auf, der Abruf
   schreibt nur ins Kassenbuch (`BookedInBbOnly`, nicht in `NotInYnab`), „Ist neu“ schreibt nur die Entscheidung
   (`WrittenInBbOnly`), Karte, Leiste und Toast nennen YNAB dann nicht (Entscheidung Roman: Texte in dieser Task). Mit
   Ziel unverändert, in der Produktion ohne Aufrufer bis ynab-sync-t62zr. Verifier PASS in Iteration 1, Sweeps grün.
-  `/review-agents` mit allen vier Agents: 12 Funde behoben (a48c8411, 59a97008, b270ee5e), darunter „Ist neu“ liest das
+  `/review-agents` mit allen vier Agents: 12 Funde behoben (4c94f9cf, d706a74c, 2729ab61), darunter „Ist neu“ liest das
   Ziel nur einmal (`ynabPushWith`), das Importziel meldet einen deutschen Satz statt `YnabImportFailed`, zwei veraltete
   Sätze in der ledger-README; 3 Zeilen in die Kann-Sammlungen banking-import und ledger. Gate VERIFY: PASS (dotnet 7028,
   node 463). Nicht deployt.
@@ -1000,12 +1000,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   (Schalter) verfeinern, jetzt frei: budgeting-mz7gg und banking-import-m7b3z sind erledigt.
 
 - **2026-12-11 abends (Abruf nur gegen das Kassenbuch, Firefox-Worker):** banking-import-rw1j5 (Abruf prüft Duplikate und
-  Order-ID nur gegen das Kassenbuch) ist integriert (55d23ee0): Comdirect und ING lesen keine YNAB-Buchungen mehr, buchen
+  Order-ID nur gegen das Kassenbuch) ist integriert (7b77c6ee): Comdirect und ING lesen keine YNAB-Buchungen mehr, buchen
   auch ohne YNAB, die Wartemarke trägt die Kassenbuch-Buchung und den neuen Satz, die Schattenprüfung ist ausgebaut
   (Tabelle bleibt stehen). Nachtrag in ADR 0110, ADR 0093 Punkt 8 aufgehoben. Verifier FAIL in Iteration 1
   (Rückbau-Wächter), PASS in Iteration 2. infrastructure-yr83a (Service Worker beantwortet /api/ per NetworkOnly) ist
-  integriert (4ef07aeb), Verifier PASS in Iteration 1, Nachtrag in ADR 0010. `/review-agents` mit review-backend und
-  review-tests: 9 Funde behoben (76847349, bf65f51e, e8aab45c), darunter Kandidaten fest nach Datum sortiert, ein Test
+  integriert (bc81a985), Verifier PASS in Iteration 1, Nachtrag in ADR 0010. `/review-agents` mit review-backend und
+  review-tests: 9 Funde behoben (8ecb85a2, 5b9bbc1d, 977d24fc), darunter Kandidaten fest nach Datum sortiert, ein Test
   für die abgelöste YNAB-Id und ein lautes Scheitern statt stillem Push bei einem unsicheren Duplikat ohne Treffer.
   Neue Browser-Kennung `[worker]` (Entscheidung Roman). Gate VERIFY: PASS (dotnet 7014, node 463). Ein Gate-Lauf hing
   40 min in `scripts/remoting-roundtrip.test.mjs` (Worker änderte Server-Dateien während des Laufs), danach nicht mehr.
@@ -1016,11 +1016,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-11 nachmittags (Zurücklegen oder Auffüllen bis):** Anlass war Romans Meldung „laut BB alle Targets erfüllt, laut
   YNAB 143,30 € underfunded“. Ursache: BB rechnete bei NEED mit Fälligkeit immer wie „Auffüllen bis“ und zählte den Übertrag
-  (Grundsteuer: BB 0, YNAB 58,39). budgeting-m4r3z (Zurücklegen oder Auffüllen bis bei Fälligkeit) ist integriert (5ffb85d2),
+  (Grundsteuer: BB 0, YNAB 58,39). budgeting-m4r3z (Zurücklegen oder Auffüllen bis bei Fälligkeit) ist integriert (7f7d5777),
   Verifier FAIL in Iteration 1 (README-Eintrag Fehlbetrag), PASS in Iteration 2. Formel „Zurücklegen“ zählt die Zuweisungen der
   Periode aus BBs Faltung, Feld „Ansparen“ im Target-Formular, am Handy „Target speichern“ im festen Fuß (Entscheidungen Roman:
   Periodenbeginn wie bisher, keine Skizze, keine Lücke in goalGaps, fester Fuß, Feldname „Ansparen“). Nachtrag in ADR 0084.
-  `/review-agents` mit allen vier Agents: 22 Funde behoben (470ba05d bis 7cecc2b8), darunter ein Geldfehler (Zurücklegen ohne
+  `/review-agents` mit allen vier Agents: 22 Funde behoben (94147f03 bis f100421d), darunter ein Geldfehler (Zurücklegen ohne
   Rhythmus hätte jeden Monat neu gefordert) und eine Testlücke ohne YNAB-Ziel. Gate VERIFY: PASS (dotnet 7024, node 460).
   Bis zum Deploy: Grundsteuer in YNAB auf „Refill up to“ stellen und in BB nicht ändern (BB schreibt sonst Set Aside zurück).
   **Nächster Schritt:** Deployt. Prüfliste: Feld „Ansparen“
@@ -1028,25 +1028,25 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `/architecture-review budgeting` (13 erledigte Tasks seit dem Bestandsreview vom 05.12.). Danach ynab-sync-t62zr (Schalter)
   verfeinern.
 
-- **2026-12-11 mittags (Historie ohne YNAB-Ziel):** budgeting-h4r7n (Historie ohne YNAB-Ziel) ist integriert (7ad3efdf),
+- **2026-12-11 mittags (Historie ohne YNAB-Ziel):** budgeting-h4r7n (Historie ohne YNAB-Ziel) ist integriert (ea3d8259),
   Verifier PASS in Iteration 1. Ohne YNAB-Ziel zeigen Tab Historie und Allgemeine Historie eine Bewegung ohne Ergebnis
   als „geschrieben“ wie der Bericht nach dem Befehl (Entscheidung Roman), mit Ziel bleibt „noch offen“. In der
   Produktion ändert sich nichts, solange Token und Budget gesetzt sind; kein Punkt für die Prüfliste.
-  `/review-agents` mit review-backend und review-tests: 3 Funde behoben (8d99e6b8, ea240186), darunter Historie-Tests
+  `/review-agents` mit review-backend und review-tests: 3 Funde behoben (53d91413, 591945e9), darunter Historie-Tests
   ohne echte YNAB-Ports; eine Zeile in der Kann-Sammlung budgeting. Gate VERIFY: PASS (dotnet 6999, node 392).
   **Nächster Schritt:** Deployt (12:13). Prüfliste (Dezember zeigt BBs Wert, „YNAB: x“, Report-Kopf) und die
   Lesezeit von `getBudgetMonth` im Log. Dann ynab-sync-t62zr (Schalter) verfeinern; budgeting-h4r7n
   blockt ihn nicht mehr.
 
 - **2026-12-11 mittags (Budget ohne YNAB, Report-Gruppen):** budgeting-ys1w7 (Report startet am PC wie am Handy mit
-  Gruppen zu, Schalter für alle Gruppen) ist integriert (575598e6), Verifier PASS in Iteration 1. budgeting-mz7gg
-  (Budget ohne YNAB, Etappe 4 Punkt 1 Stufe 2) ist integriert (63d30c7b): nach dem Ankermonat zeigen Budget-Seite,
+  Gruppen zu, Schalter für alle Gruppen) ist integriert (dd868883), Verifier PASS in Iteration 1. budgeting-mz7gg
+  (Budget ohne YNAB, Etappe 4 Punkt 1 Stufe 2) ist integriert (be0a1261): nach dem Ankermonat zeigen Budget-Seite,
   Übersicht, Picker und Targets prüfen BBs Zahlen aus der Kette, mit YNAB-Ziel steht bei Abweichung grau „YNAB: x“;
   ohne Ziel kein YNAB-Aufruf, neuer Monat ohne Übernahme, Befehle nur in BB. Nachtrag Stufe 2 in ADR 0107. Verifier
   FAIL in Iteration 1 (Weg Monat ohne Ziel nicht per Verhalten belegt), PASS in Iteration 2. Lesezeit mit 24 Monaten
   Kette 16 bis 17 ms, aber mit dem Kassenbuch als Fake gemessen. `/review-agents` mit allen vier Agents: 3 kritische
   Testlücken (Erfolg ohne Ziel, Picker an der Kette, YNAB-Stand bis zum Anker) und 20 weitere Funde behoben
-  (6a139558 bis 5ef85da8), darunter `WriteDestination` statt `BudgetTarget`, ein richtiger Satz in `NoBbMonthText`,
+  (2fe4b804 bis 48f742b7), darunter `WriteDestination` statt `BudgetTarget`, ein richtiger Satz in `NoBbMonthText`,
   Schalter als `Button.quietToggle` nur mit wechselndem Namen. Neu im Backlog: budgeting-h4r7n (Historie ohne
   YNAB-Ziel, blockt ynab-sync-t62zr).
   Vor dem Schalter ynab-sync-t62zr: nach dem Deploy die Lesezeit von `getBudgetMonth` und Picker mit echten Daten
@@ -1060,9 +1060,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Die Differenz +5,10 € bei Comdirect war eine doppelte Buchung vom 04.08.2026 (dieselbe Reference, eine Kopie mit
   zufälliger `import_id` aus dem früheren „Trotzdem importieren“); die Kopie hat der Conductor auf Romans Auftrag per
   YNAB-API gelöscht. Comdirect antwortete beim Abruf gelegentlich mit 429, auch schon vor dem Saldoabruf (06.12., 09.12.,
-  11.12.). banking-import-xmn6m (Wiederholung nach 429) ist integriert (5ee1dacb): Umsatzseite und Saldo werden nach 429
+  11.12.). banking-import-xmn6m (Wiederholung nach 429) ist integriert (bd876d94): Umsatzseite und Saldo werden nach 429
   höchstens zweimal nach 1 s bzw. `Retry-After` wiederholt, sonst steht ein deutscher Satz im Ergebnis. Verifier PASS in
-  Iteration 1. `/review-agents` mit review-backend und review-tests: 4 Funde behoben (1faff7cf, `Retry-After: 0`
+  Iteration 1. `/review-agents` mit review-backend und review-tests: 4 Funde behoben (1f52b57b, `Retry-After: 0`
   ergibt 1 s), Gate VERIFY: PASS (dotnet 6966, node 392). Die REST-Doku von Comdirect nennt kein Ratenlimit. Neu im
   Backlog: banking-import-tjdjg (Recherche Comdirect per FinTS, niedrige Dringlichkeit).
   **Nächster Schritt:** Deploy nur auf Romans Auftrag. Danach budgeting-mz7gg bauen (/agentheim:work).
@@ -1082,7 +1082,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   echtes Duplikat kam noch nicht vor (Prüfliste d11, Roman provoziert eines).
   **Nächster Schritt:** budgeting-mz7gg bauen (/agentheim:work). banking-import-rw1j5 erst nach d11. Deploy nur auf Romans Auftrag. rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
 
-- **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (a0cc65c8):
+- **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (6aeab175):
   nach Skizze Board B und D öffnet ein Klick auf einen Monatsbetrag rechts ein Panel mit Betrag, Satz zum Ø und den
   Buchungen des Monats, am Handy ein Tipp auf die Zeile ein Sheet mit Kacheln, Balken je Monat und den ersten drei
   Buchungen; „Im Kassenbuch zeigen“ setzt über die neue Ledger-Nachricht `PresetFilters` Kategorie, Monat und bei Payees
@@ -1091,17 +1091,17 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   von der Skizze). Ein Sweep-Lauf des Workers mit `--test-name-pattern` hing 19 min und wurde beendet (zweites Mal nach
   budgeting-jjy6p, Zeile in der Kann-Sammlung). Verifier FAIL in Iteration 1 nur im README-Delta (Breiten 768 bis 1023
   px, Fokus nach ×), PASS in Iteration 2 (nur RESULT-Block geändert). `/review-agents` mit review-frontend,
-  review-design und review-tests: 22 Funde in 11 Themen behoben (d3bcaa01 bis 3d825c35), darunter fünf Bugs („Erneut
+  review-design und review-tests: 22 Funde in 11 Themen behoben (a7bb2377 bis 16cda1c3), darunter fünf Bugs („Erneut
   laden“ ohne Wirkung bei Payees, Screenreader ohne Wort zum Gelb, Drill nach Breitenwechsel unsichtbar, gewählte Zelle
   außer Sicht, „Ohne Kategorie“ zählte höchstens 500). Entscheidung Roman im Review: Panel der Reports erst ab 1280 px,
-  darunter das Sheet mit dem geklickten Monat (adf0b789, Styleguide §7.6 Ausnahme Reports). Gate VERIFY: PASS mit
+  darunter das Sheet mit dem geklickten Monat (0f4b798f, Styleguide §7.6 Ausnahme Reports). Gate VERIFY: PASS mit
   `BB_VERIFY_FULL=1` (dotnet 6946, node 459), Sweeps 56 von 56. Prüfliste: t10c (ansehen, mit drei Fragen) und e10c
   (Entscheidungen). Kein `/architecture-review` fällig (budgeting 9 Tasks seit dem letzten Bestandsreview).
   **Nächster Schritt:** Deploy nur auf Romans Auftrag (`scripts/deploy.sh`, läuft die Sweeps vorher). Danach Prüfliste
   t10b, t10c, d10 am echten Bestand. Offen: G1 bis G3 des Bestandsreviews ledger, Etappe 4 Punkt 2 (Stammdaten)
   verfeinern.
 
-- **2026-12-10 nachmittags (Etappe 4 Punkt 6, Seite):** budgeting-jjy6p (Seite Reports) ist integriert (feaf8d72):
+- **2026-12-10 nachmittags (Etappe 4 Punkt 6, Seite):** budgeting-jjy6p (Seite Reports) ist integriert (7c6a066d):
   vierter Ort `#/reports` (ADR 0115), Report „Einnahmen und Ausgaben“ nach Skizze A, C und E mit Zeitraum, Kategorienfilter,
   Klappen je Gerät, neuer DS-Baustein `DesignSystem/Report.fs`, Lesesicht trägt `FirstBookingMonth` für „Alles“.
   Entscheidung Roman vor dem Bau: Ausreißer nur bei Ausgaben gelb (Abweichung von Board A). Verifier FAIL in Iteration 1
@@ -1110,8 +1110,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   38 min und wurde vom Wächter beendet; der Tasten-Sweep hat jetzt Zeitgrenzen je Schritt. Gate VERIFY: PASS (dotnet 6893,
   node 458), Sweeps 51 von 51. Prüfliste: t10b (Seite ansehen), e10b (Entscheidungen des Workers), d10 (Zahlen gegen YNAB).
   `/review-agents` mit review-backend, review-frontend, review-design und review-tests: 38 Funde behoben
-  (879c42df Bug: „Alles“ vor der ersten Antwort lud nicht nach; 95834333 Tabellenaufbau als reine Funktion mit Tests;
-  324f4df9 Bug: › verlor beim Sperren den Fokus, dazu Styleguide, Tastatur in den Menüs, DS-Bausteine; fa91cc4e Bug aus
+  (bf6f67fd Bug: „Alles“ vor der ersten Antwort lud nicht nach; 469281b5 Tabellenaufbau als reine Funktion mit Tests;
+  ea9049c7 Bug: › verlor beim Sperren den Fokus, dazu Styleguide, Tastatur in den Menüs, DS-Bausteine; 92e03e9b Bug aus
   dem eigenen Fix, vom Sweep gefunden). Entscheidungen Roman im Review: Netto im laufenden Monat bleibt rot, „Keine“ zeigt
   einen leeren Zustand mit „Alle wählen“, gesperrtes › mit Rand und gedämpftem Pfeil. Gate VERIFY: PASS mit
   `BB_VERIFY_FULL=1` (dotnet 6916, node 458), Sweeps 55 von 55. Prüfliste t10b um die sichtbaren Review-Änderungen ergänzt.
@@ -1121,10 +1121,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Bestandsreviews ledger.
 
 - **2026-12-10 nachmittags (Etappe 4 Punkt 6, Lesesicht):** budgeting-t5ke3 (Lesesicht `getIncomeExpenseReport`) ist
-  integriert (e8cffef7), Verifier PASS in Iteration 1, ohne Aufrufer in der Produktion bis budgeting-jjy6p.
+  integriert (90103ae2), Verifier PASS in Iteration 1, ohne Aufrufer in der Produktion bis budgeting-jjy6p.
   `/review-agents` mit review-backend und review-tests, 15 Funde behoben: Bug künftige Monate zählten als volle Monate
-  (01a2aa0d, `ReportMonth.Kind: MonthKind` statt `IsRunning`), Tests zu Monatsgrenze, Live-Port und Uhr (250bb13e),
-  Lesbarkeit (718efaf7). Zwei Zeilen in der Kann-Sammlung budgeting. Entscheidung Roman: der Anfangssaldo eines neuen
+  (a31ec9da, `ReportMonth.Kind: MonthKind` statt `IsRunning`), Tests zu Monatsgrenze, Live-Port und Uhr (decad737),
+  Lesbarkeit (908d3b19). Zwei Zeilen in der Kann-Sammlung budgeting. Entscheidung Roman: der Anfangssaldo eines neuen
   Kontos („Starting Balance“) zählt als Einnahme. Gate VERIFY: PASS (dotnet 6861). Keine sichtbare Änderung, kein
   Punkt in der Prüfliste.
   **Nächster Schritt:** siehe Eintrag Seite darüber.
@@ -1138,12 +1138,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   budgeting-rp097 (Buchungen zu einem Betrag, backlog bis jjy6p fertig).
   **Nächster Schritt:** siehe Eintrag nachmittags darüber.
 
-- **2026-12-10 (Etappe 4 Punkt 5 komplett):** ledger-j7ke3 (Bankvergleich im Kassenbuch) ist integriert (ba645822),
+- **2026-12-10 (Etappe 4 Punkt 5 komplett):** ledger-j7ke3 (Bankvergleich im Kassenbuch) ist integriert (95dfd41d),
   gebaut nach der freigegebenen Skizze Board B (PC) und D (Handy): passt das Konto, eine graue Zeile „✓ Bank stimmt ·
   Zeitpunkt“, sonst ein Block „Weicht um +X € von der Bank ab“ in Gelb mit den Zeilen Bank, Bestätigt und Noch nicht
   bei der Bank; am PC steht „weicht ab“ an der Kontozeile der Seitenleiste. Verifier FAIL in Iteration 1 (kein
   Neuladen nach „Abrufen“ außerhalb des Kassenbuchs), PASS in Iteration 2. `/review-agents` mit review-frontend,
-  review-tests und review-design, 17 Funde behoben (4ef96e55, 9cb5b2e1). Entscheidungen Roman im Review: Bank und
+  review-tests und review-design, 17 Funde behoben (a163c8f7, 196be1cf). Entscheidungen Roman im Review: Bank und
   Bestätigt im Minus rot, Abweichung 14 px, Zeilen 12 px. Verworfen: bei einem Fehler nach Erfolg den alten Stand
   behalten (Kriterium „fehlt still“), der Sprung beim ersten Laden steht als Frage in der Prüfliste (t10). Gate
   VERIFY: PASS (dotnet 6835, node 456), Sweeps 49 von 49 grün.
@@ -1187,19 +1187,19 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   **Nächster Schritt (überholt, siehe Eintrag darüber):** Punkt 5 oder Punkt 6 verfeinern. Punkt 4 ist bis auf
   banking-import-m7b3z (Import-Push ohne Ziel, nach rw1j5) fertig.
 
-- **2026-12-09 (Gate, aus `/learn`):** infrastructure-w7x9j ist gebaut und integriert (10056e2b, Verifier PASS in
+- **2026-12-09 (Gate, aus `/learn`):** infrastructure-w7x9j ist gebaut und integriert (17354d80, Verifier PASS in
   Iteration 1). Anlass: viermal Verifier-FAIL, weil ein README-Satz einen nicht angeschlossenen Weg als live beschrieb.
   `check:readme-delta --hand <datei>` prüft jetzt die Handänderungen (ALT genau einmal, Prüfung 7 auf dem Endstand),
   Prüfung 8 meldet jeden Satz mit der Task-Id ohne „ohne Aufrufer“, sobald das Delta den Hinweis trägt oder
   `--unwired` gesetzt ist. CLAUDE.md macht `--hand` zur Pflicht für Worker, Verifier und Conductor. Gegenprobe mit
   ledger-s2f8v: Iteration 1 rot, Iteration 2 grün. Zwei Kann-Zeilen in infrastructure-hgbey. Gate auf `main`:
   `VERIFY: PASS` (dotnet 6785, node 454). Nicht deployt (nur Werkzeug), nicht gepusht.
-  Review-Lauf (review-tests): 9 Funde behoben (5ac867c0), 1 verworfen; sechs überlebende Mutanten jetzt rot. Gate danach `VERIFY: PASS` (node 456).
+  Review-Lauf (review-tests): 9 Funde behoben (ae65a6ff), 1 verworfen; sechs überlebende Mutanten jetzt rot. Gate danach `VERIFY: PASS` (node 456).
   **Nächster Schritt (überholt, siehe Eintrag darüber):** ledger-v7c6q (Altbestand der
   Split-Gegenbuchungen verknüpfen) verfeinern. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Übertragszeilen im Split ohne YNAB-Ziel gebaut):** ledger-s2f8v ist mit Roman verfeinert,
-  gebaut und integriert (31532a6b, Verifier FAIL in Iteration 1 nur an einem README-Satz ohne „ohne Aufrufer“, PASS in
+  gebaut und integriert (c87e3c9a, Verifier FAIL in Iteration 1 nur an einem README-Satz ohne „ohne Aufrufer“, PASS in
   Iteration 2 mit übernommenem Gate nach CLAUDE.md). Ohne YNAB-Ziel legt BB je Übertragszeile eine Gegenbuchung im
   Zielkonto an und zieht sie beim Speichern des Splits, beim Memo, beim Löschen (auch an der Gegenbuchung, F3), Verwerfen
   und Wiederherstellen nach. Zuordnung über Zielkonto und Betrag, `EntryRecategorized` Version 2 mit
@@ -1210,12 +1210,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   in ADR 0112 und ADR 0113, vier Kann-Zeilen in ledger-k4n2s. Gate auf `main` vor dem Commit: `VERIFY: PASS` (dotnet
   6775, node 370, Browser-Tests außer `[fable]` übersprungen). Nicht deployt, `origin/main` nicht gepusht.
   Prüfliste: ein Punkt in „Gebaut 09.12. (nicht deployt)“ (fünf Dinge, die ohne Roman festgelegt wurden).
-  Review-Lauf (review-backend, review-tests): 14 Funde behoben (8410da20), 2 verworfen, 1 Rückfrage (eigene Sperrsätze, Roman: ja). Der wichtigste: eine Gegenbuchung galt schon über ihren Zeiger als Teil der Gruppe; ein veralteter Zeiger löschte eine fremde Aufteilung mit. Gate danach `VERIFY: PASS` (dotnet 6785, node 370).
+  Review-Lauf (review-backend, review-tests): 14 Funde behoben (3c7d31d7), 2 verworfen, 1 Rückfrage (eigene Sperrsätze, Roman: ja). Der wichtigste: eine Gegenbuchung galt schon über ihren Zeiger als Teil der Gruppe; ein veralteter Zeiger löschte eine fremde Aufteilung mit. Gate danach `VERIFY: PASS` (dotnet 6785, node 370).
   **Nächster Schritt (überholt, siehe Eintrag darüber):** ledger-v7c6q (Altbestand der Split-Gegenbuchungen verknüpfen) verfeinern.
   Roman prüft weiter den Punkt „Übertrag nach dem Deploy mit echten Daten“. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Wiederherstellen ohne YNAB-Ziel gebaut):** ledger-w4r8t ist verfeinert, gebaut und
-  integriert (b8e1e370, Verifier PASS in Iteration 1). Ohne YNAB-Ziel holt „Rückgängig“ an einem ganzen Übertrag beide
+  integriert (5898aec1, Verifier PASS in Iteration 1). Ohne YNAB-Ziel holt „Rückgängig“ an einem ganzen Übertrag beide
   Seiten in einem Anhängen zurück: `EntryRestoredInBb` ohne YNAB-Ids an der gelöschten Seite, das neue Ereignis
   `TransferCounterpartRestoredInBb` (nur `PartnerEntryId`) an der anderen, eigener Zweig `restoreTransferWithoutYnab`,
   der Weg mit Ziel ist nicht umgebaut. Beim Verfeinern entschieden: keine Version 3 von `EntryRestoredInBb` (ohne Ziel
@@ -1226,7 +1226,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Kann-Zeilen in ledger-k4n2s (eine davon: ein Test in `LedgerCashBookingTests` mit zufälligem Datum machte das Gate des
   Verifiers einmal rot, der zweite Lauf war grün). Gate auf `main` vor dem Commit: `VERIFY: PASS` (dotnet 6753, node
   370, Browser-Tests außer `[fable]` übersprungen). **Deployt am 2026-12-09 über `scripts/deploy.sh`** samt Review-Fixes
-  (`deploy/main` auf 5d955814, Sweeps grün, alle Container healthy); damit sind auch die Review-Fixes zu ledger-n2c7d in
+  (`deploy/main` auf 622dd56a, Sweeps grün, alle Container healthy); damit sind auch die Review-Fixes zu ledger-n2c7d in
   der Produktion. `origin/main` nicht gepusht.
   Prüfliste: ein weiterer Punkt in „Gebaut 09.12. (nicht deployt)“ (vier Dinge, die ohne Roman festgelegt wurden).
   Review-Lauf (review-backend, review-tests): 5 Funde behoben, 1 verworfen, keine Rückfrage. Der wichtigste: die Sperren
@@ -1234,7 +1234,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   **Nächster Schritt (überholt, siehe Eintrag darüber):** ledger-s2f8v (Übertragszeilen im Split, nur ohne Ziel) verfeinern und bauen. Roman prüft weiter den Punkt „Übertrag nach dem
   Deploy mit echten Daten“. Weiter empfohlen: `/architecture-review ledger`.
 
-- **2026-12-09 (Etappe 4 Punkt 4, Überträge ohne YNAB-Ziel gebaut):** ledger-n2c7d ist integriert (68d77938, Verifier
+- **2026-12-09 (Etappe 4 Punkt 4, Überträge ohne YNAB-Ziel gebaut):** ledger-n2c7d ist integriert (0a564ce1, Verifier
   PASS in Iteration 1). Ohne YNAB-Ziel schreiben Übertrag setzen, Ziel wechseln, Aufheben, Betrag ändern, „Neue
   Buchung“ als Übertrag, Verwerfen und Löschen beide Seiten in einem Anhängen, ohne YNAB-Aufruf, ohne Fehlschlag, ohne
   Spiegel. Je Befehl ein eigener Zweig neben dem Weg mit Ziel (`setTransferWithoutYnab`, `clearTransferWithoutYnab`,
@@ -1244,9 +1244,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   nichts geändert. Weiter abgelehnt: Wiederherstellen (bis ledger-w4r8t), Übertragszeilen im Split (bis ledger-s2f8v).
   Nachträge in ADR 0112 und ADR 0113, drei Kann-Zeilen in ledger-k4n2s. Gate auf `main` vor dem Commit:
   `VERIFY: PASS` (dotnet 6733, node 370, Browser-Tests außer `[fable]` übersprungen, weil der Diff keinen Client-Pfad
-  berührt). **Deployt am 2026-12-09 über `scripts/deploy.sh`** (`deploy/main` auf 61fee46f, Sweeps 49 grün, alle Container
+  berührt). **Deployt am 2026-12-09 über `scripts/deploy.sh`** (`deploy/main` auf c4f8201e, Sweeps 49 grün, alle Container
   healthy); damit sind auch ledger-g6x1m und die Gate-Kette in der Produktion. `origin/main` nicht gepusht.
-  Review-Lauf (review-backend, review-tests) nach dem Deploy: 15 Funde behoben (35dd23df, 60e78725), 1 verworfen,
+  Review-Lauf (review-backend, review-tests) nach dem Deploy: 15 Funde behoben (299e6e14, 0d532013), 1 verworfen,
   1 Rückfrage (abgeglichene andere Seite wird mitverändert: Roman klärt es mit Punkt 5, Kann-Zeile). Behoben unter
   anderem: falscher Satz an der Gegenbuchung einer Split-Zeile, gleiches Ziel bei unbekannter anderer Seite, Betrag
   einer Aufteilung mit Gegenbuchung, Sperrgründe beim Betrag ohne Ziel jetzt getestet. Gate danach `VERIFY: PASS`
@@ -1259,19 +1259,19 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-08 bis 2026-12-09 (Gate-Kette, vorgezogen):** Drei infrastructure-Tasks sind integriert, jede mit
   Review-Lauf (`review-tests`). **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf
-  7e8dbafe).
-  infrastructure-mshaf (Gate ohne Sweeps, cb4b8fea, Verifier PASS in Iteration 2): Layout- und Tasten-Sweep samt
+  737caf20).
+  infrastructure-mshaf (Gate ohne Sweeps, 4062729d, Verifier PASS in Iteration 2): Layout- und Tasten-Sweep samt
   Gegenbeweisen laufen nicht mehr in `./verify.sh`, sondern über `npm run test:sweeps` und vor einem Deploy über
   `scripts/deploy.sh` (`--skip-sweeps` überspringt); zwei Stränge statt vier; bei einem Diff ohne Client-Pfade laufen
-  von den Browser-Tests nur die mit `[fable]`; Obergrenze `MAX_LAYOUT_STATES`. Review: 5 Funde behoben (44f33495).
-  infrastructure-s4w7k (Zustandsliste des Sweeps, 09b6aef1, PASS in Iteration 2): 61 statt 165 Zustände, 109 statt
+  von den Browser-Tests nur die mit `[fable]`; Obergrenze `MAX_LAYOUT_STATES`. Review: 5 Funde behoben (33bac402).
+  infrastructure-s4w7k (Zustandsliste des Sweeps, 79bf948b, PASS in Iteration 2): 61 statt 165 Zustände, 109 statt
   271 Läufe, `npm run test:sweeps` rund 228 s statt 302 s. Iteration 1 scheiterte an fünf Zuständen mit Bugbezug, die
   ohne Ersatz gestrichen waren; jeder Umzug mit Bugbezug hat jetzt eine Gegenprobe mit zurückgedrehtem Fix. Review:
-  7 Funde behoben (958e90e5), darunter Meldungen mit Bug-Id an den umgezogenen Wartebedingungen.
-  infrastructure-b2d9t (Browser-Tests ausdünnen, 4f14015a, PASS in Iteration 2): 77 statt 96 Browser-Tests (erwartet
+  7 Funde behoben (17b0372a), darunter Meldungen mit Bug-Id an den umgezogenen Wartebedingungen.
+  infrastructure-b2d9t (Browser-Tests ausdünnen, 243bfdb8, PASS in Iteration 2): 77 statt 96 Browser-Tests (erwartet
   waren 60 bis 70; geblieben sind Tests mit Bugbezug und die täglichen Abläufe), 25 Flows; `test:scripts` läuft in
   zwei Teilen nacheinander, ohne Browser mit 6 Strängen, mit Browser mit 2. Iteration 1 scheiterte an zwei
-  gestrichenen Tests mit Bugbezug (design-system-ytgnc, c819eebe). Review: 8 Funde behoben (2ce06074), darunter:
+  gestrichenen Tests mit Bugbezug (design-system-ytgnc, 77a47444). Review: 8 Funde behoben (458da26a), darunter:
   ein Signal im ersten Teil startete noch den Browser-Teil, ein abgestürzter Teil verschwand still aus der
   Zusammenfassung.
   **Gemessen:** `./verify.sh` auf `main` bei vollem Umfang rund 315 s (vorher rund 366 s, unter Last mehrfach rot);
@@ -1294,15 +1294,15 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-08 (Etappe 4 Punkt 4, Gegenbuchung gebaut, Kurswechsel):** ledger-g6x1m (BB legt die Gegenbuchung eines
   Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung über eine
-  eigene Stufe) ist integriert (31a217b9, Verifier PASS in Iteration 2, Iteration 1 scheiterte nur an Sätzen in ADR und
+  eigene Stufe) ist integriert (3451bc0f, Verifier PASS in Iteration 2, Iteration 1 scheiterte nur an Sätzen in ADR und
   Kann-Zeilen; ADR 0113). Gate auf `main` nach der Integration: `VERIFY: PASS` (dotnet 6715, node 465).
-  Review-Lauf (review-backend, review-tests): 13 Funde behoben (66d76322), 1 verworfen, 3 Kann-Zeilen. Der wichtigste:
+  Review-Lauf (review-backend, review-tests): 13 Funde behoben (d2b59236), 1 verworfen, 3 Kann-Zeilen. Der wichtigste:
   Scheiterte das Setzen eines Übertrags an einer Buchung ohne Payee, schickte „Erneut senden“ eine leere Kategorie
   statt des Übertrags; YNAB hatte dann keinen Übertrag, die Gegenbuchung in BB wartete dauerhaft, der Saldo des
   Zielkontos war falsch. Jetzt fragen Befehl und `observe` dieselbe Funktion.
   **Gate nach dem Review: Expecto 6720 grün, `test:scripts` in drei Läufen rot** durch wechselnde Browser-Timeouts unter
   Last (Lastschnitt 11 bis 13), `src/Client` und `src/Shared` unberührt. Roman hat den Commit ausdrücklich
-  freigegeben. **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf 7e8dbafe).
+  freigegeben. **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf 737caf20).
   **Entscheidung Roman (ADR 0112, Nachtrag 2026-12-08):** Für den Rest von Etappe 4 wird eine neue Fähigkeit nur für
   den Fall ohne YNAB-Ziel gebaut; mit Ziel bleibt, was heute in der Produktion läuft. Anlass: Fast alle Funde des
   Review-Laufs lagen im Zwischenzustand „BB hat geschrieben, YNAB noch nicht“, den es ohne Ziel nicht gibt.
@@ -1321,12 +1321,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Betrieb mit YNAB aussortieren) und `/architecture-review design-system`.
 
 - **2026-12-07 (Etappe 4 Punkt 4, dritte Welle gebaut):** ledger-h5d2n (Split ohne YNAB-Ziel allein in BB, Übertrag
-  setzen lehnt ab) und ledger-c9j4q (Bobs Commit ohne YNAB-Ziel) sind integriert (da865b68, 59ff98d2), parallel gebaut,
+  setzen lehnt ab) und ledger-c9j4q (Bobs Commit ohne YNAB-Ziel) sind integriert (35f1dda2, d795fb2f), parallel gebaut,
   ohne Merge-Konflikt im Code. c9j4q: Verifier PASS in Iteration 1, die Bob-Grenzen (ADR 0068) am Diff geprüft.
   h5d2n: PASS in Iteration 2 (Iteration 1 scheiterte nur am README: das Bullet „Betrag bearbeiten“ sagte noch „prüft
   bis ledger-h5d2n wie mit Ziel“ und stand nicht im Delta). Damit sind bei Punkt 4 fünf von acht Tasks erledigt.
   Gate auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6694, node 465). **Nicht deployt, nicht gepusht**
-  (`deploy/main` und `origin/main` stehen weiter auf 7e8dbafe).
+  (`deploy/main` und `origin/main` stehen weiter auf 737caf20).
   Gebaut: `splitWriteTools` und `transferWriteTools` sind eine Option über `ynabPushWith`, `ynabWriteToolsWith` und
   die abgelehnten Werkzeuge sind weg. Ohne Ziel schreiben `setEntrySplits` und `setEntrySplitsWithAmount` nur ihre
   Ereignisse, auch an einer nicht verknüpften Buchung, ohne Tracking-Prüfung und ohne Fehlschlag. Übertrag setzen lehnt
@@ -1334,7 +1334,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   („Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern.“, bis ledger-s2f8v). Bobs Commit liest das
   Ziel je Versuch unter der Buchungssperre; ohne Ziel bucht er nur `CashExpenseAdded` und antwortet
   `pushed_to_ynab: false`, `push_error: null`. Mit Ziel ist nichts geändert, sichtbar ist nichts.
-  Review-Lauf (review-backend, review-tests): kein kritischer Fund, 7 Funde behoben (1a9651e4), 1 Kann-Zeile. Der
+  Review-Lauf (review-backend, review-tests): kein kritischer Fund, 7 Funde behoben (4ce7e684), 1 Kann-Zeile. Der
   wichtigste: Hat der Betragsweg einen Push, aber keinen Tracking-Port (die Einstellung wechselt zwischen zwei
   Lesungen im Endpoint), ließ er den Betrag eines Übertrags mit Tracking-Konto durch; jetzt lehnt er geschlossen ab.
   Dazu drei fehlende Tests, ein zu weites Muster im Strukturwächter für Bobs Anschluss und der Fachtyp statt Bool in
@@ -1349,13 +1349,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   folgt (gegen die Empfehlung, ein Übertrag ist damit ein Paar gleichrangiger Buchungen); nach dem Setzen den Spiegel
   anstoßen; Ziel wechseln und Aufheben lehnen ab, wenn die wegfallende Seite ein Bankimport ist; Wiederherstellen holt
   die mit weggenommene Seite zurück. Bei Punkt 4 sind damit fünf von elf Tasks erledigt.
-  **Probelauf gelaufen (ledger-q5p0v, 07a4ec71, Verifier PASS in Iteration 1, Romans Go):** YNAB legt die
+  **Probelauf gelaufen (ledger-q5p0v, 72873b03, Verifier PASS in Iteration 1, Romans Go):** YNAB legt die
   Gegenbuchung bei PUT und POST gleich an (Datum und Memo der Quelle, Gegenbetrag, „Transfer : <Quellkonto>“,
   ungeprüft). Ziel wechseln verschiebt die andere Seite mit derselben Id ins neue Konto (das Modell nahm „weg und neu“
   an), Aufheben und DELETE nehmen die andere Seite mit, auch einen Import. Laut Log des ersten Laufs führt YNAB ein
   geändertes Memo an der anderen Seite nach. Das Ergebnis steht in der Research-Datei („Probelauf 2026-12“) und ist in
   ledger-g6x1m eingearbeitet. Bei Punkt 4 sind sechs von elf Tasks erledigt.
-  Review-Lauf (review-tests): 7 Funde behoben (3cede344), 1 Kann-Zeile. Der wichtigste: Die Memo-Erwartung verglich
+  Review-Lauf (review-tests): 7 Funde behoben (f0da2e22), 1 Kann-Zeile. Der wichtigste: Die Memo-Erwartung verglich
   nur beide Seiten miteinander und hätte auch ohne Nachführen bestanden. Die nachgeschärften Erwartungen und das
   umgebaute Aufräumen sind kompiliert, aber noch nicht gegen YNAB gelaufen: Roman hat einen zweiten Lauf freigegeben,
   die Prüfung im Auto-Modus hat ihn dem Agent abgelehnt.
@@ -1368,7 +1368,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-07 (Etappe 4 Punkt 4, zweite Welle gebaut):** ledger-t8k2h (Neue Buchung, Verwerfen, Löschen,
   Wiederherstellen ohne YNAB-Ziel allein in BB) und ledger-w3r9d (Lesesicht „wartet auf YNAB“) sind integriert
-  (cdc53f71, 7be334eb), parallel gebaut, ohne Merge-Konflikt im Code. t8k2h: Verifier PASS in Iteration 1. w3r9d: PASS
+  (35c37507, 8c30460d), parallel gebaut, ohne Merge-Konflikt im Code. t8k2h: Verifier PASS in Iteration 1. w3r9d: PASS
   in Iteration 2 (Iteration 1 scheiterte nur am README-Delta, fünf Bullets ohne den Satz „ohne Aufrufer bis Punkt 7“).
   Gate auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6670, node 465). **Nicht deployt, nicht gepusht.**
   Beim Verfeinern geteilt: Split ohne Ziel und Übertrag setzen sind die neue Task ledger-h5d2n (Backlog), ledger-g6x1m
@@ -1380,7 +1380,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Version 1 liest sich unverändert. `LedgerEntryView.AwaitsYnab` (nicht verknüpft und YNAB-Ziel aktiv) speist Marke,
   Detailleiste, Löschen-Knopf, „Zu tun“ und die Sperren für Betrag und Payee; der Client liest `LinkedToYnab` nicht
   mehr. Mit Ziel ist sichtbar nichts geändert (Screenshots vorher und nachher gleich).
-  Review-Lauf (review-backend, review-frontend, review-tests): kein kritischer Fund, 21 Funde behoben (74c44fa7), 2 als
+  Review-Lauf (review-backend, review-frontend, review-tests): kein kritischer Fund, 21 Funde behoben (49edf9a4), 2 als
   Kriterien in banking-import-m7b3z, 4 Kann-Zeilen. Die wichtigsten: Löschen ohne Ziel bei halbem Split-Ersatz verlor
   die in YNAB schon gelöschte Id; nach „Ist neu“ blieb die Betragssperre stehen, wenn das Durchgehen schon zu war; vier
   fehlende Tests (darunter Konten ohne YNAB-Konto) und ein Replay-Test mit dem neuen Code als Maßstab.
@@ -1390,8 +1390,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   nachsehen und bauen. Danach ledger-g6x1m (Gegenbuchung eines Übertrags in BB): braucht vorher ein taktisches Modell
   und vermutlich eine Rückfrage. ledger-c9j4q (Bobs Push ohne Ziel) kann neben ledger-h5d2n laufen.
 
-- **2026-12-07 (Deploy):** Roman hat den Stand 7e8dbafe deployt und nach GitHub gepusht (`deploy/main` und
-  `origin/main` stehen auf 7e8dbafe, geprüft per `git fetch`). Damit laufen in der Produktion: die Kategorienliste und
+- **2026-12-07 (Deploy):** Roman hat den Stand 737caf20 deployt und nach GitHub gepusht (`deploy/main` und
+  `origin/main` stehen auf 737caf20, geprüft per `git fetch`). Damit laufen in der Produktion: die Kategorienliste und
   die Kontenwahl aus BB, ihre Leser (Picker, Seite Kategorien, Regeln, Bob), die Schreibwege der Seite Kategorien und
   die Entscheidung „YNAB-Ziel“ (ledger-p4n7c). Die Vermerke „Nicht deployt, nicht gepusht“ in den Einträgen vom 06.12.
   darunter sind damit überholt. Prüfliste: die Gruppen „Gebaut 06.12. nachmittags“, „abends“, „spätabends“ und „nachts“
@@ -1402,14 +1402,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-06 nachts (Etappe 4 Punkt 4, erste Task gebaut):** Punkt 4 ist in sieben Tasks geschnitten (ADR 0112,
   Liste bei Punkt 4 unten). ledger-p4n7c (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne Ziel) ist integriert
-  (cc326977), Verifier PASS in Iteration 1. Gate auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6629,
+  (799c426d), Verifier PASS in Iteration 1. Gate auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6629,
   node 465). **Nicht deployt, nicht gepusht.**
   Gebaut: `Server.YnabTarget.decide` entscheidet an einer Stelle, ob es ein YNAB-Ziel gibt. Die neun Feld-Fabriken
   (Prüfvermerk, Kategorie, Lena fragen, Memo, Payee, Betrag, je einzeln und für eine Auswahl), die Kategorie-Befehle,
   die Split- und Übertrags-Werkzeuge und die Budget-Übernahme lesen sie. Ohne Ziel schreiben die Feld-Befehle nur ihr
   Ereignis und antworten `…NotSent`, „Erneut senden“ tut nichts. Mit Ziel ist nichts geändert, außer dass ein Token
   oder Budget nur aus Leerzeichen als kein Ziel gilt.
-  Review-Lauf (review-backend, review-tests): 13 Funde behoben (3eb690fa), einer verworfen, 3 Kann-Zeilen. Die
+  Review-Lauf (review-backend, review-tests): 13 Funde behoben (83887877), einer verworfen, 3 Kann-Zeilen. Die
   wichtigsten: Ohne Ziel hätte der Betrag eines Übertrags nur eine Seite geändert; er und die Kategorie auf einem
   Übertrag lehnen jetzt ab, bis ledger-g6x1m und ledger-t8k2h sie bauen (in beiden Tasks vermerkt). Zwei Retry-Tests
   erreichten ihren Wächter nicht.
@@ -1419,7 +1419,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   daneben. Offen in der Prüfliste: die Frage zum Satz „In YNAB gespeichert, in BB noch nicht sichtbar“.
 - **2026-12-06 nachts (Etappe 4 Punkt 2, Kategorien fertig gebaut):** ledger-b3q6w (Bob liest Kategorien aus BBs
   Kategorienliste) und budgeting-w6s2a (Schreibwege der Seite Kategorien schreiben in BBs Liste) sind integriert
-  (68651a0f, a11769c2), beide Verifier PASS in Iteration 1, parallel gebaut, ohne Merge-Konflikt. Gate auf dem
+  (69926c16, 106ad1e3), beide Verifier PASS in Iteration 1, parallel gebaut, ohne Merge-Konflikt. Gate auf dem
   zusammengeführten `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6595, node 465). **Nicht deployt, nicht
   gepusht.**
   Gebaut, Bob: `GET /bot/categories`, Vorschau und Commit lesen Kategorien und Gruppen je Anfrage aus der Liste, ohne
@@ -1435,7 +1435,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Damit ist Punkt 2 bis auf die Zeile „Konto anlegen, schließen, wieder öffnen“ (nach Punkt 4, mit Skizze) gebaut.
   Prüfliste: Gruppe „Gebaut 06.12. spätabends (nicht deployt)“ mit vier Punkten. Kann-Zeilen: drei in budgeting,
   zwei in ledger. README ledger hat 834 Zeilen (Schwelle für `modeling` CONSOLIDATE rund 600).
-  Review-Lauf (review-backend, review-tests, review-design): 14 Funde behoben (1c18fd2f, 346e200f, 2b3c44ad), keiner
+  Review-Lauf (review-backend, review-tests, review-design): 14 Funde behoben (bd4aa451, 70ad5818, 67f6a090), keiner
   verworfen, eine Rückfrage in der Prüfliste, eine Kann-Zeile. Die wichtigsten: Die Befehle der Seite Kategorien
   laufen jetzt unter einer Sperre (`CategoryCommandGuard`), vorher ergab ein Doppelklick auf „Speichern“ zwei
   Kategorien desselben Namens. Bobs zweites Lesen der Kategorienliste unter `bookingGate` hatte keinen Test. Der
@@ -1445,7 +1445,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Punkt 4 unten), alle im Backlog.
   Die erste davon, ledger-p4n7c, ist im Lauf danach gebaut (Eintrag darüber).
 - **2026-12-06 später Abend (Etappe 4 Punkt 2, dritte Task gebaut):** budgeting-h5n8x (Picker, Seite Kategorien und
-  Regeln lesen BBs Kategorienliste) ist integriert (a7993437), Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate
+  Regeln lesen BBs Kategorienliste) ist integriert (5f673b99), Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate
   auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6578, node 465). **Nicht deployt, nicht gepusht.**
   Gebaut: `YnabApi.getCategories`, `CategoryApi.getCategoryGroups` und das Anlegen und Ändern einer Regel lesen die
   Liste, ohne Token und ohne YNAB-Aufruf. Verfügbar und Zu verteilen im Picker sind BBs Zahlen wie auf der
@@ -1456,7 +1456,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Beim Verfeinern am Code gefunden und in die Task geschrieben: alte Kategorien aus der Historie wären sonst im
   Picker gelandet, die Seite Kategorien hätte Neues erst nach dem Spiegel-Lauf gezeigt, „Inflow: Ready to Assign“
   wäre aus dem Picker gefallen.
-  Review-Lauf (review-backend, review-tests): 10 Funde behoben (3c85b498, 017d0c01, a01804ac), einer verworfen, 2
+  Review-Lauf (review-backend, review-tests): 10 Funde behoben (1f1ae486, d9e08639, 9b695808), einer verworfen, 2
   Kann-Zeilen. Der wichtigste: Ein Spiegel-Lauf konnte eine während seines Abrufs angelegte Kategorie als gelöscht
   markieren; markiert wird jetzt nur, was vor dem Abruf in der Liste stand. Dazu fehlte ein Test für die Berliner
   Monatsgrenze im Picker.
@@ -1473,12 +1473,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Schattenvergleich) und ledger-a7k4t (Kontenwahl aus dem Kassenbuch) sind integriert, beide mit Verifier PASS in
   Iteration 2, ohne Merge-Konflikt. Gate auf `main` nach dem letzten Review-Lauf:
   `VERIFY: PASS` (dotnet 6565, node 465). **Nicht deployt, nicht gepusht.**
-  budgeting-c4t7k (59971a6d, Review-Fixes d6a7870b): BB führt eine eigene Liste der Gruppen und Kategorien mit Art
+  budgeting-c4t7k (00cf27d1, Review-Fixes 53f41af8): BB führt eine eigene Liste der Gruppen und Kategorien mit Art
   (`budget_category_list_groups`, `budget_category_list_categories`), beim Start einmal gefüllt, je Spiegel-Lauf per
   Upsert nachgezogen. Davor vergleicht BB sie im Schatten mit YNAB (`category_list_comparisons`, festgehalten nur bei
   geänderter Menge, Läufe in `category_list_comparison_runs`, Log-Zeile in jedem Lauf). Kein Leser nutzt die Liste vor
   budgeting-h5n8x. Verifier-FAIL in Iteration 1: kein Test belegte die Log-Zeile im Lauf.
-  ledger-a7k4t (a48979fd): Übertragsziele, Kontowahl in „Neue Buchung“, ING-Kontenauswahl und die Zielprüfung lesen
+  ledger-a7k4t (af541473): Übertragsziele, Kontowahl in „Neue Buchung“, ING-Kontenauswahl und die Zielprüfung lesen
   `ledger_accounts` ohne YNAB-Aufruf, in YNABs Reihenfolge (`ynab_position`). Der Spiegel schreibt die
   `transfer_payee_id` je Konto, der Split-Push nimmt sie von dort. Schattenvergleich der Konten je Spiegel-Lauf
   (`ledger_account_comparisons`). Cache `budgetAccounts` und `withTrackingLocks` sind weg. Verifier-FAIL in
@@ -1486,7 +1486,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Review-Lauf nach Welle 1 (review-backend, review-tests): 14 Funde behoben, keiner verworfen, 5 Kann-Zeilen. Die
   wichtigsten: ledger hing an einem budgeting-Typ (jetzt der Rückruf `MirrorFetchers.OnCategoriesFetched`), die
   Vergleichstabelle hätte je Lauf dieselben Zeilen geschrieben, ein Wurf im Upsert der Liste loggte `ex.Message`.
-  Review-Lauf über ledger-a7k4t (review-backend, review-tests): 14 Funde behoben (6a250205, 3d832c51), einer
+  Review-Lauf über ledger-a7k4t (review-backend, review-tests): 14 Funde behoben (d5cfa05e, c1525346), einer
   verworfen, 8 Kann-Zeilen. Gate auf `main` danach `VERIFY: PASS` (dotnet 6565, node 465). Die wichtigsten: Übertrag
   setzen und erfassen holt eine fehlende Übertrags-Payee jetzt aus YNABs Payee-Liste (die Task verlangte den Rückfall,
   gebaut war er nur beim Split); ein Konto, das aus YNABs Kontenliste fällt, verliert seine Stelle; der gemischte Fall
@@ -1501,7 +1501,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   aus dem Ketten-Rücktest (Eintrag darunter) und `/architecture-review design-system`.
 
 
-- **2026-12-06 (Deploy):** Roman hat den Stand c7691236 deployt (Deploy-Remote `deploy/main` steht auf c7691236,
+- **2026-12-06 (Deploy):** Roman hat den Stand b4f30186 deployt (Deploy-Remote `deploy/main` steht auf b4f30186,
   geprüft per `git fetch deploy`). Damit laufen die Läufe vom 05.12. und 06.12. in der Produktion. Nicht nach GitHub
   gepusht (`main` 58 Commits vor `origin/main`). Prüfliste: die Gruppen „Gebaut 05.12.“ und „Gebaut 06.12.“ heißen
   jetzt „(deployt 06.12.)“; offen sind dort 15 Punkte vom 06.12. und 21 vom 05.12.
@@ -1574,7 +1574,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   nicht in derselben Welle wie ledger-nt03p. Deploy weiter auf Romans Anweisung (Ziel 22.12.2026).
 
 - **2026-12-05 spät (laufender Vergleich gebaut):** budgeting-q2h9k erledigt, Verifier PASS in Iteration 1, integriert in
-  b5d715c1, Gate auf `main` danach `VERIFY: PASS` (dotnet 6275, node 462). **Nicht deployt, nicht gepusht.** BB rechnet
+  9ac59180, Gate auf `main` danach `VERIFY: PASS` (dotnet 6275, node 462). **Nicht deployt, nicht gepusht.** BB rechnet
   beim Lesen und beim Nachziehen der Budget-Seite seine Kette ab dem jüngsten Anker bis zum Kettenende BB (der Anker
   wird damit in der Produktion gelesen), schreibt nach jedem Beobachten Zeilen der Art `laufend` in
   `budget_balance_comparisons` und zeigt Abweichungen als „BB rechnet: x“ unter Zu verteilen und als „Vortrag BB: x,
@@ -1588,7 +1588,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Offen aus der Task [human-eye]: Am 1. Januar 2027 nach dem Monatswechsel Januar und Dezember öffnen, jede
   Abweichung braucht einen bekannten Grund (Zeilen `laufend` in der Datenbank), Ergebnis in die Notes der Task.
   Die offenen Punkte aus dem Eintrag darunter gelten weiter.
-  Review-Lauf über b5d715c1 (aa7bb90c, 8e116bf1, 0adb93bd; 15 Funde behoben, 7 verworfen, 2 Rückfragen beantwortet):
+  Review-Lauf über 9ac59180 (165bd83e, 28257757, b4a27c71; 15 Funde behoben, 7 verworfen, 2 Rückfragen beantwortet):
   „BB rechnet“ fehlt nach einem Zuweisen, Verschieben oder Targets anwenden bis zur frischen Antwort (vorher zeigte
   es eine Abweichung aus dem alten Wert); der geltende Anker liest nur noch den Stream des jüngsten Ankermonats;
   Ausnahmen der Kette stehen mit Meldung und Stack im Log; drei fehlende Tests ergänzt, die API-Adapter sind per
@@ -1614,7 +1614,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Layout-Sweep mit Invariante 15), ledger-fp4wn (Auswahl zählt auch Buchungen außerhalb des geladenen Fensters,
   Betrag aus `PickedRows`; zwei Iterationen, die zweite nur am README-Delta) und budgeting-vksa6 (Budget-Seite hält
   den laufenden Monat beim Betreten, liest still nach, zieht danach mit YNAB nach).
-  Review-Lauf über Welle 2 (334b2fff, 41c8798f, 0b6267fe; 20 Funde behoben, zwei verworfen, zwei Rückfragen von
+  Review-Lauf über Welle 2 (6e99e4ab, 17277584, d0214f0d; 20 Funde behoben, zwei verworfen, zwei Rückfragen von
   Roman beantwortet): Die haftende Zone im Kassenbuch am Handy hat 85 % Hintergrund mit Unschärfe wie die anderen
   Leisten; das Auswahl-Panel rechnet nicht geladene gewählte Buchungen in Ausgaben, Einnahmen, „Davon zu prüfen“ und
   Kategorien ein; die Budget-Seite führt das Betreten über `FrameOutcome` und `MonthEntry`. Nebenfund: Im gebauten
@@ -1631,7 +1631,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `/architecture-review ledger` (letzter 19.11.). Deploy-Ziel 22.12.2026.
 
 - **2026-12-05 (Ketten-Rücktest gebaut):** budgeting-f9m2x erledigt, Verifier PASS in Iteration 1, integriert in
-  53d3800d. Zu verteilen heißt im Modell jetzt Stand am Monatsende (`MonthBalance.EndOfMonthToBeBudgeted`), für YNABs
+  af982068. Zu verteilen heißt im Modell jetzt Stand am Monatsende (`MonthBalance.EndOfMonthToBeBudgeted`), für YNABs
   Zahlen ab dem Kettenende L zurückgerechnet (`endOfMonthToBeBudgeted`). Der Ein-Schritt-Rücktest nimmt diesen Stand
   als Startwert und vergleicht in YNABs Lesart (Bugfix zur Zeile `to-be-budgeted`, Regressionstest). Der Dienst
   „YNAB-Referenz“ liest zuerst `GET /months` und dann bis L (im Normalfall 28 Aufrufe je Lauf, höchstens 39), das
@@ -1644,7 +1644,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Aufrufer, sechs Zeilen in der Kann-Sammlung budgeting. **Nicht deployt, nicht gepusht.** Nach dem Deploy liest der
   Dienst sofort neu (eine Referenz ohne Kettenende gilt als veraltet); dann offen aus der Task [human-eye]: Im ersten
   Referenzlauf darf keine Zeile `to-be-budgeted` des Ein-Schritt-Rücktests abweichen, danach Ketten-Liste und
-  Kontrollsumme mit Roman durchgehen und jede Datenlücke benennen. `/review-agents` über 53d3800d (review-backend,
+  Kontrollsumme mit Roman durchgehen und jede Datenlücke benennen. `/review-agents` über af982068 (review-backend,
   review-tests) ist gelaufen: Fehlte die Übernahme für das Kettenende L, schrieb der Ketten-Rücktest keine Zeile;
   L rechnet jetzt mit leerem Soll (Regressionstest), dazu vier fehlende Tests und zwei Testnamen. Gate danach
   `VERIFY: PASS` (dotnet 6177, node 458) auf `main`. Fünf weitere Zeilen in der Kann-Sammlung budgeting.
@@ -1696,15 +1696,15 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Gegenprobe ohne SimpleJson-Patch macht alle Fälle rot; PASS in Iteration 2), design-system-r7kfe (ungültige
   Betragsfelder mit rotem Rand, Sweep-Invariante 14 für jedes Feld mit `aria-invalid`; PASS in Iteration 2). Beide
   FAILs in Iteration 1 betrafen nur README-Sätze (Regel ohne Vermerk „nur Prosa“; „ohne Schütteln“ für alle Aufrufer,
-  obwohl der Betragsfilter schüttelt), der Code blieb jeweils unverändert. Review-Fixes zu Welle 1 (1ed86fd0,
-  05148ba2, 04dca7b0): nach dem Speichern von der Karte lädt keine Historie mehr, die rote Kachel ist beim
+  obwohl der Betragsfilter schüttelt), der Code blieb jeweils unverändert. Review-Fixes zu Welle 1 (b7f18484,
+  98694fdf, 5f4b69ef): nach dem Speichern von der Karte lädt keine Historie mehr, die rote Kachel ist beim
   Monatswechsel gesperrt wie der Kopf-Knopf, die Rundreise belegt auch eine gefüllte Liste im Anfrage-Record. Danach
-  `/review-agents` über design-system-r7kfe (730c2c3f, f9297899): Invariante 14 meldet auch eine Fehlerklasse ohne
+  `/review-agents` über design-system-r7kfe (b30f7fba, e3ed5fdc): Invariante 14 meldet auch eine Fehlerklasse ohne
   `aria-invalid` und ein Feld ohne Rand und läuft am Ende des Laufs, `/styleguide` zeigt das ungültige Hero-Feld auch
   mit roten Ziffern. Entschieden (Roman): Tastaturfokus am ungültigen Feld mit 3 px Ring wie der Akzentring
-  (7819827a). Letzter Code-Stand 7819827a, Gate dort VERIFY: PASS (dotnet 6145, node 458). **Deployt** auf Romans
-  Anweisung (2026-12-05, 312f9c55): alle Container healthy, Egress-Probe bestanden. Das Deploy-Remote stand schon auf
-  99b65c5b, dessen Bau am Morgen gescheitert war; damit läuft jetzt auch alles seit dem 03.12. Offene in der Produktion (infrastructure-v8f6m, budgeting-r6c4t mit dem Dienst
+  (d59d4d4a). Letzter Code-Stand d59d4d4a, Gate dort VERIFY: PASS (dotnet 6145, node 458). **Deployt** auf Romans
+  Anweisung (2026-12-05, ff454f98): alle Container healthy, Egress-Probe bestanden. Das Deploy-Remote stand schon auf
+  ff6e3c27, dessen Bau am Morgen gescheitert war; damit läuft jetzt auch alles seit dem 03.12. Offene in der Produktion (infrastructure-v8f6m, budgeting-r6c4t mit dem Dienst
   „YNAB-Referenz“, budgeting-n4k8s, ledger-w3n8d, infrastructure-kjbhs). Nicht nach GitHub gepusht. Die Empfehlung „infrastructure-r3k7w vor dem Deploy“ ist erfüllt. Prüfliste, Gruppe „Gebaut 05.12.“: sechs Punkte,
   darunter die Entscheidung, ob die Testhilfe `RemotingProbe.fs` im ausgelieferten Bündel bleibt. Hinweise zum Deploy
   aus dem Eintrag darunter gelten weiter (`npm ci` nach dem Holen, neuer Service Worker, Liste des
@@ -1713,7 +1713,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 
 - **2026-12-05:** Deploy vom Morgen scheiterte im Docker-Bau (FS0243 im `postinstall` von vite-plugin-fable 0.2.1 mit
   SDK 10.0.404), die Produktion blieb auf dem alten Stand. infrastructure-v8f6m (Client-Bau ohne Installationsskripte)
-  gebaut, Verifier PASS in Iteration 1, integriert in 00059280: vite-plugin-fable 0.6.1, Vite 8.4.1, Fable 5.21,
+  gebaut, Verifier PASS in Iteration 1, integriert in 866fee46: vite-plugin-fable 0.6.1, Vite 8.4.1, Fable 5.21,
   Feliz 3.4.0, Tailwind 4.3.5; Frontend-Stufe des Dockerfiles auf dem Microsoft-SDK-Image mit Node per apk und
   `npm ci --ignore-scripts`; Wächter `scripts/client-build-ohne-installskripte.test.mjs`. Entschieden (Roman): eine
   Task ohne Notbehelf, Microsoft-Image für beide Stufen, Wächter plus einmaliger Docker-Bau als Beleg. Zwei Brüche des
@@ -1723,7 +1723,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   fünf Routen ohne Abweichung. Gate VERIFY: PASS (dotnet 6132, node 447), Docker-Bau lokal mit SDK 10.0.404 durch.
   **Nicht deployt, nicht gepusht.** Vor dem Deploy empfohlen: infrastructure-r3k7w (Remoting-Rundreise gegen den
   echten Server für Liste in der Anfrage, Map, Set, Result, int64; liegt im Backlog) und `/review-agents`
-  (review-frontend, review-tests) über 00059280. Nach dem Deploy: App am Handy und PC öffnen (neuer Service Worker,
+  (review-frontend, review-tests) über 866fee46. Nach dem Deploy: App am Handy und PC öffnen (neuer Service Worker,
   Hinweis „Neue Version“), eine Buchung aufteilen und eine Kategorie ändern; der Dienst „YNAB-Referenz“ aus
   budgeting-r6c4t läuft an, danach die Liste des Ein-Schritt-Rücktests mit Roman durchgehen. `main` braucht nach dem
   Holen einmal `npm ci`. Die Vermerke „Nicht deployt“ weiter unten bei infrastructure-wn83c, budgeting-ejezq,
@@ -1764,15 +1764,15 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   laufen. Nächster Schritt: `/agentheim:work` über ledger-w3n8d, budgeting-r6c4t und die Probe budgeting-n4k8s
   (von Roman freigegeben, schreibt nur ins Test-Budget).
 
-- **2026-12-04 (spätabends):** `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (9a55d706, e1dea7ab),
+- **2026-12-04 (spätabends):** `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (19d87b0a, 202cc3a9),
   freigegeben von Roman, direkt modelliert und gebaut: infrastructure-kjbhs, Wächter `scripts/no-sudo.test.mjs`
   (kein sudo in `scripts/` rekursiv und `compose.yaml`, auch `/usr/bin/sudo` und `"sudo"` als Argument),
   `setup-deploy-remote.sh` ohne sudo-Fallbacks. Verifier PASS in Iteration 1, danach `/review-agents` (review-tests),
   Fixes auf `main`. Gate VERIFY: PASS (dotnet 6084, node 433). **Nicht deployt.** Kann-Sammlung infrastructure: Layout-Sweep
   in den ING-Einstellungen bei 412 px einmal rot im vollen Gate, allein grün. `todo/` ist leer.
 
-- **2026-12-04 (Abend):** Vor der Welle `/review-agents` über e1dea7ab (Setup ohne sudo, infrastructure-kdrft):
-  Regressionstest `scripts/setup-deploy-remote.test.mjs` mit Stellvertretern für ssh, scp und sudo (e604d621). Eine
+- **2026-12-04 (Abend):** Vor der Welle `/review-agents` über 202cc3a9 (Setup ohne sudo, infrastructure-kdrft):
+  Regressionstest `scripts/setup-deploy-remote.test.mjs` mit Stellvertretern für ssh, scp und sudo (296f21d2). Eine
   Welle mit zwei Tasks, beide Verifier PASS in Iteration 1. budgeting-ejezq (Bug von Roman: Jahrestarget
   Unfallversicherung stand ein Jahr auf „erfüllt“ mit 0 € auf der Kategorie): Die Periode eines Targets mit
   Fälligkeit beginnt jetzt im späteren von Anlegemonat und Monat nach der vorigen Fälligkeit (Entscheidung Roman nach
@@ -1781,12 +1781,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `budgetbuddy-fints-egress` (tinyproxy) `fints.ing.de:443`; der Deploy baut den Proxy, startet Tailscale nach einem
   Netzwechsel neu und prüft den Egress mit `scripts/fints-egress-probe.sh`. Danach `/review-agents` (review-tests,
   review-backend): Compose-Wächter prüft Image, volumes, command, entrypoint des Proxys, Doc-Kommentare zum
-  Periodenbeginn nachgezogen. Letzter Code-Stand ae833d31, Gate VERIFY: PASS (dotnet 6084, node 428). **Nicht
+  Periodenbeginn nachgezogen. Letzter Code-Stand 2e144157, Gate VERIFY: PASS (dotnet 6084, node 428). **Nicht
   deployt.** Beim Deploy: Tailscale startet einmal neu; Compose-Version auf docker-host ungeprüft (legt sie das Netz
   `fints` nicht neu an, endet der Deploy mit Exit 1 aus Probe (a)). Prüfliste nach dem Deploy: Unfallversicherung im
   Dezember 2026 mit Fehlbetrag 305,81 € minus Zugewiesen; andere Jahrestargets zeigen jetzt Fehlbeträge, Targets
-  anwenden verlangt mehr. Offen für Roman: `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (9a55d706,
-  e1dea7ab). Nächste Kandidaten: design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). `todo/` ist leer.
+  anwenden verlangt mehr. Offen für Roman: `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (19d87b0a,
+  202cc3a9). Nächste Kandidaten: design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). `todo/` ist leer.
 
 - **2026-12-03 (Abend):** Eine Welle, danach `/review-agents` mit Fixes auf `main`. Erledigt:
   banking-import-gjm4f (Farben bei unsicherem Ausgang: „Der Abruf läuft noch.“ blau, fehlende Antwort in den Karten
@@ -1797,7 +1797,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   PASS in Iteration 2 (Iteration 1: Regressionstest unter `dotnet test` rot). Review-Fixes: „Ansehen“ beendet den
   wartenden Satz, Phasentabelle für `fetchInFlight`, Aufzählung mit Abbruch auf anderem Gerät, blauer Hinweis mit
   Abstand wie der gelbe, Konsolen-Test im Gate streng. Roman: Satz bei fehlender Antwort auf „Trennen“ jetzt „Die
-  Verbindung kann trotzdem getrennt sein, BB liest den Stand neu.“ Letzter Code-Stand 6b541745, Gate VERIFY: PASS
+  Verbindung kann trotzdem getrennt sein, BB liest den Stand neu.“ Letzter Code-Stand 831f4f3b, Gate VERIFY: PASS
   (dotnet 6078, node 399). **Nicht deployt**, Deploy-Hinweise vom Nachtlauf gelten weiter. Offen für Roman: Regel
   „Wächter nach 20 min“ in CLAUDE.md lockern, jetzt wo das Gate selbst abbricht; Prüfliste: blauer und gelber Kasten im
   Sheet bei 412 px unterscheidbar. Nächste Kandidaten: infrastructure-wn83c (Egress-Regel für den Sidecar),
@@ -1813,13 +1813,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   „Ich habe bestätigt“, „Erneut versuchen“, Rückfrage „Bank trennen“ als DS-Block). Review-Fixes: gegenseitige Sperre
   von „Zugangsdaten speichern“ und „Verbindung testen“, `IsBusy` statt `disabled` (neu `Form.submitButtonBusy`),
   Nachlesen bei fehlender Antwort auf „Automatisch abrufen“, „läuft noch“ hält „Neue Version“ nicht zurück. Neue
-  Task infrastructure-h4q8n (Expecto hängt unter Last ohne Ausgabe, dreimal beobachtet). Letzter Code-Stand 7f63f720,
+  Task infrastructure-h4q8n (Expecto hängt unter Last ohne Ausgabe, dreimal beobachtet). Letzter Code-Stand dcd4b2a7,
   Gate grün (Verifier kqj13 auf dem kombinierten Stand: dotnet 6065, node 393). **Nicht deployt**, die Deploy-Hinweise
   vom Nachtlauf darunter gelten weiter. Rückfragen aus dem Review entschieden und als banking-import-gjm4f
   (Farben bei unsicherem Ausgang) in `todo/`: „läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet
-  nicht. Offen aus dem Nachtlauf: Kontowahl am Handy, ING-Sperre im Sheet, Ergebnis-Kopf, PC-Toast. `/review-agents` für Welle 2 lief danach (b9ec24b9): Rückfrage
+  nicht. Offen aus dem Nachtlauf: Kontowahl am Handy, ING-Sperre im Sheet, Ergebnis-Kopf, PC-Toast. `/review-agents` für Welle 2 lief danach (24c0ec37): Rückfrage
   „Bank trennen?“ ohne Zeitlimit, Sperren bei offener Rückfrage, Layout-Invariante misst Schieberegler; Gate auf
-  `main` 7932e6bf grün (dotnet 6065, node 394). Neue Regel in CLAUDE.md: Hintergrundläufe mit Wächter (20 min),
+  `main` 7c9bc815 grün (dotnet 6065, node 394). Neue Regel in CLAUDE.md: Hintergrundläufe mit Wächter (20 min),
   nachdem das Gate 3 h 51 min hing; infrastructure-h4q8n (Zeitgrenze im Gate) liegt in `todo/`. Nächste Kandidaten: banking-import-gjm4f, infrastructure-h4q8n,
   infrastructure-wn83c (Egress-Regel für den Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D).
 
@@ -1834,14 +1834,14 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   senden“ an einem Übertrag prüft die Gegenbuchung; ein Abbruch während confirmTan mit Ausnahme endet als „Abruf
   abgebrochen.“; die Karte ING zeigt nach „Konten speichern“ die gesendeten Konten; Server-Sätze sagen „Passwort“ statt
   „PIN“; `Input.text` zeigt im Fehlerzustand überall den roten Rand; späte Antworten setzen Stand und Sperre in der
-  Übersicht nicht mehr zurück. Dazu ein wackelnder Gate-Test behoben (035da012). Letzter Code-Stand d5b9c890, Gate dort
+  Übersicht nicht mehr zurück. Dazu ein wackelnder Gate-Test behoben (96c6a5f4). Letzter Code-Stand 733efc23, Gate dort
   VERIFY: PASS (dotnet 6040, node 393). **Nicht deployt.** Vor dem Deploy: owner-run-Schritte aus infrastructure-kdrft
   (Prüfliste Gruppe 26). Nach dem Deploy in der Karte ING Zugangsdaten eingeben, „Verbindung testen“, Konten wählen;
   dann YNABs eigene ING-Verbindung abschalten. Offene Rückfragen (Prüfliste): Kontowahl am Handy Dropdown oder Sheet;
   Farbe „Nicht eingerichtet“ in beiden Karten; ING-Sperre im Sheet rot oder gelb; Ergebnis-Kopf größer als
   Sheet-Titel; PC-Toast mit „Ansehen“ nach 5 s weg. Nächste Kandidaten: infrastructure-wn83c (Egress-Regel für den
   Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). `/architecture-review banking-import` lief
-  danach (c379c16a), die Gruppen G1 bis G5 sind am Vormittag gebaut.
+  danach (904787c4), die Gruppen G1 bis G5 sind am Vormittag gebaut.
 
 - **2026-12-02:** Work-Lauf über die ING-Kette (banking-import-r28hx), fünf Wellen, nach jeder Welle `/review-agents`
   mit Fixes auf `main` (Override C, Roman). Erledigt, alle Verifier PASS: banking-import-xhvs8 (FinTS-Sidecar),
@@ -1855,7 +1855,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `opacity-60`; bis banking-import-kxjj1 hängt „Abrufen“ das Problem einer Bank als Satz an das Ergebnis im Sheet.
   Wichtige Review-Fixes: nach unklaren Fehlern kein zweiter Anmeldeversuch bei der ING im selben Lauf; ein
   abgebrochener Abruf endet in der Historie `Failed` „Abruf abgebrochen.“ mit dem Ergebnis der ING. Letzter Code-Stand
-  cdb51a90, Gate dort VERIFY: PASS (dotnet 5977, node 384). **Nicht deployt.** Offen für Roman vor dem Deploy:
+  270b0fe3, Gate dort VERIFY: PASS (dotnet 5977, node 384). **Nicht deployt.** Offen für Roman vor dem Deploy:
   owner-run-Schritte von infrastructure-kdrft (Hook erneuern, `FINTS_PRODUCT_ID` in die `.env` des Hosts, DB sichern,
   beide Container `healthy`, `bb-bot` im Netz, Liste im Outcome der Task). Nach dem Deploy holt BB die ING noch nicht: Zugangsdaten und Importkonten lassen sich erst mit
   banking-import-n4z2a (Karte ING in den Einstellungen) eingeben. Danach YNABs eigene ING-Verbindung abschalten,
@@ -1870,10 +1870,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   andere Kategorie verschoben wird, den Fehlbetrag nicht, BB weicht hier bewusst von YNAB ab (Nachtrag ADR 0084 Punkt
   7). Mit dem Orchestrator verfeinert: **Weggeschoben** liegt in der Monatsfaltung (`MovedAway`, `ConfirmedMovedAway`)
   und folgt dem Soll bei Rückschreibung, Zurückziehen, Beobachtung und Übernahme. Verifier PASS in Iteration 1,
-  integriert in 3d5a7004. Nebenbei: zwei Tests in `LedgerReviewClientTests` waren seit dem 1.12. auch auf `main` rot
+  integriert in 2c181d6b. Nebenbei: zwei Tests in `LedgerReviewClientTests` waren seit dem 1.12. auch auf `main` rot
   (festes Novemberdatum gegen `DateTime.Today`), repariert. Review-Lauf (review-backend, review-tests), 5 Funde behoben
-  in 25886420..1facedcc, darunter ein fehlender Test für Zurückziehen nach geschriebener Verschiebung. Gate auf
-  1facedcc: VERIFY: PASS (dotnet 5716, node 360). **Deployt** auf Romans Anweisung (2026-12-01, 0db29469, über Tailscale, weil docker-host unter 192.168.178.138 nicht antwortete). Neu im Backlog: budgeting-z3we7 (Pausieren in
+  in 0a3ff388..95c33aa9, darunter ein fehlender Test für Zurückziehen nach geschriebener Verschiebung. Gate auf
+  95c33aa9: VERIFY: PASS (dotnet 5716, node 360). **Deployt** auf Romans Anweisung (2026-12-01, 9bdb7f54, über Tailscale, weil docker-host unter 192.168.178.138 nicht antwortete). Neu im Backlog: budgeting-z3we7 (Pausieren in
   Targets anwenden, braucht eine Skizze). Offen für Roman: nach dem Deploy im Tab Historie von Beate prüfen, ob die
   606,75 € als BB-Verschiebung stehen (sonst greift der Fix für diesen Fall nicht). Vorgeschlagen:
   `/architecture-review budgeting` (22 erledigte Tasks seit dem letzten Bestandsreview).
@@ -1882,24 +1882,24 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Eintrag ganz oben in „Zu tun“, Kopf-Knopf „Ausgleichen ›“ auf der Budget-Seite, Sheet und Panel mit Betragsfeld je
   Kategorie, Sammelbefehl `assignMany` mit Rückgängig für den ganzen Lauf (ADR 0104, `AssignmentChangedInBb` Version 2
   mit `Lines`). Verifier PASS in Iteration 3 (Iteration 1: Felder, Texte, Sheet-Höhe, „Rest“ gegen die Skizze; Iteration
-  2: Doku der neuen DS-Bausteine), integriert in 2518974f. Review-Lauf mit allen vier Agents, 36 Funde behoben in
-  3e091f9a..98a1c532, darunter: Antwort eines geschlossenen Laufs landete beim nächsten, unklarer Ausgang hieß „Nicht
+  2: Doku der neuen DS-Bausteine), integriert in fb1633df. Review-Lauf mit allen vier Agents, 36 Funde behoben in
+  80061255..952d2a43, darunter: Antwort eines geschlossenen Laufs landete beim nächsten, unklarer Ausgang hieß „Nicht
   zurückgenommen“, fehlende Handler-Tests (Sperre je Monat, Id in anderem Monat), rote Feldkante. Entschieden (Roman):
   Erfolgszeile nach DS-Regel (nur ✓ grün). Neues Ticket design-system-r7kfe (Input.Error ohne roten Feldrand). Gate auf
-  98a1c532: VERIFY: PASS (dotnet 5699, node 360). **Deployt** auf Romans Anweisung (2026-11-30, 67087aa2). Offen für Roman: [human-eye] am Galaxy
+  952d2a43: VERIFY: PASS (dotnet 5699, node 360). **Deployt** auf Romans Anweisung (2026-11-30, 02beb5ac). Offen für Roman: [human-eye] am Galaxy
   S25 Ultra (Feldwechsel ohne Schließen der Tastatur, Zifferntastatur ohne Minus); die ING-Kette (banking-import-xhvs8,
   pg8ba, qtta4 bereit) wartet auf einen eigenen Lauf.
 
 - **2026-11-21 nachmittags:** Zweiter Work-Lauf (Romans Auftrag „1 und 4“), beide Verifier PASS in Iteration 1:
   budgeting-ffjk9 (Nachziehen beim Öffnen: Budget-Seite und Übersicht zeigen sofort BBs Stand und gleichen danach still
-  mit YNAB ab, 4bb80256) und infrastructure-q8f3n (Gate ohne Flakes, 27d1fc7b: BankImport-Listen schrieben außerhalb der
+  mit YNAB ab, 66f4ee27) und infrastructure-q8f3n (Gate ohne Flakes, 96c5f8a8: BankImport-Listen schrieben außerhalb der
   DB-Gruppe ins Kassenbuch, AC14 prüft den Zugriffsplan statt einer Wanduhr, Design-System-Export verlor seinen
   Modal-Klick an den Geisterklick-Schutz, Layout-Sweep maß mitten im weichen Scrollen; fünf PASS, zwei unter Last).
-  Review-Lauf mit allen vier Agents, 19 Funde behoben in aaf6ee25..ba49ee9e, darunter: eine späte Antwort des
+  Review-Lauf mit allen vier Agents, 19 Funde behoben in 810c4964..d958f655, darunter: eine späte Antwort des
   Nachziehens nahm eine frisch gesetzte Pause oder ein Target zurück, die Übersicht übernahm eine überholte Antwort.
   Entschieden (Roman): der Hinweis „YNAB-Stand von …“ nennt „gestern“ oder das Datum, wenn der Stand nicht von heute
-  ist (Nachtrag ADR 0101 Punkt 8). Gate auf ba49ee9e: VERIFY: PASS (dotnet 5618, node 358). **Deployt** auf Romans
-  Anweisung (2026-11-21, 90afc686): alles vom 21.11., also sbbh8, cyd1t, nyx75, m5pqn, yx51n, ffjk9 und q8f3n samt
+  ist (Nachtrag ADR 0101 Punkt 8). Gate auf d958f655: VERIFY: PASS (dotnet 5618, node 358). **Deployt** auf Romans
+  Anweisung (2026-11-21, 648fa30c): alles vom 21.11., also sbbh8, cyd1t, nyx75, m5pqn, yx51n, ffjk9 und q8f3n samt
   Review-Fixes. Prüfpunkte und Fragen in der BB Prüfliste (Gruppen 20 bis 22). Offen für Roman: [human-eye] ledger-cyd1t (Aufteilen auf der Karte) und budgeting-nyx75 (Kategorie-Gruppe
   deaktivieren) am Gerät; banking-import-y7m4r (FinTS-Sonde); Produktfragen in der Kann-Sammlung budgeting („Neu laden“
   außer Sicht in Targets prüfen, zwei Hinweise übereinander). Vorgeschlagen: `/architecture-review budgeting` und
@@ -1910,17 +1910,17 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Skizze Version 4), budgeting-m5pqn (Budget-Monat aus BB, ADR 0101 Teil 1, PASS in Iteration 3: zweimal veraltete
   README-Sätze, dabei fiel der Hinweis „Abweichung Kassenbuch/YNAB“ aus, jetzt Vergleich mit `ActivityInYnab`),
   budgeting-nyx75 (Kategorie-Gruppe deaktivieren, Skizze Version 4), budgeting-yx51n (Budget-Rahmen aus BB, ADR 0101
-  Teil 2). Review-Lauf mit allen vier Agents, Funde behoben in 9bcdb44e..f4b8838c (darunter: Wisch und Abflug im
+  Teil 2). Review-Lauf mit allen vier Agents, Funde behoben in 52e62aa5..a0c70fff (darunter: Wisch und Abflug im
   Durchgehen beachteten die Sperre von „Später“ nicht), dazu der Gate-Flake `targets-pruefen-nicht-neu-gelesen`
-  behoben (118819ea). Gate auf 118819ea: VERIFY: PASS (dotnet 5583, node 358). Nicht gepusht, nicht deployt.
+  behoben (9c5b15da). Gate auf 9c5b15da: VERIFY: PASS (dotnet 5583, node 358). Nicht gepusht, nicht deployt.
   Deploy zusammen mit budgeting-ffjk9 (seit dem Nachmittag erledigt, siehe oben).
 
 - **2026-11-20 abends:** Romans Prüfliste zu ledger-vf5h6 (Gruppen 14 bis 19) durch, ein Fund: „Letzte rückgängig“
-  in der Endansicht des Durchgehens gestrichen (4be9c698, deployt). Gate schneller: Layout-Sweep nur noch bei 412 und
-  1440 px (512a1cf0, Romans Entscheidung), infrastructure-x7p2e (Expecto 29,5 statt 65 s, DB-Listen als eine Gruppe,
-  ADR 0100, 60c36195, Verifier PASS in Iteration 1). Review-Lauf 555fa096..8200b83b: 17 Funde behoben in 265c361c,
-  cb9729f5, 0f1c3dee. Gate auf 0f1c3dee: VERIFY: PASS (dotnet 5495, node 357), ganzes Gate rund 6 statt 7,5 min.
-  Nicht gepusht. Nur 4be9c698 ist deployt, der Rest betrifft Tests. Offen: banking-import-y7m4r (FinTS-Sonde, mit
+  in der Endansicht des Durchgehens gestrichen (af561401, deployt). Gate schneller: Layout-Sweep nur noch bei 412 und
+  1440 px (39cb9ce6, Romans Entscheidung), infrastructure-x7p2e (Expecto 29,5 statt 65 s, DB-Listen als eine Gruppe,
+  ADR 0100, 652298b7, Verifier PASS in Iteration 1). Review-Lauf fc632ba8..0d446553: 17 Funde behoben in 85757ce1,
+  faa2ea33, f8495c4f. Gate auf f8495c4f: VERIFY: PASS (dotnet 5495, node 357), ganzes Gate rund 6 statt 7,5 min.
+  Nicht gepusht. Nur af561401 ist deployt, der Rest betrifft Tests. Offen: banking-import-y7m4r (FinTS-Sonde, mit
   Roman), `/architecture-review ledger` vorgeschlagen.
 
 - **Etappe 1 · Bedeutungen:** erledigt, 5 von 5 (Skizze und Prototyp, Layout-Sweep, Muster im
@@ -1929,22 +1929,22 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Marke im Akzent, gescheiterter Push bleibt Gelb (Nachtrag ADR 0087).
   Panel ab 1024 px (Roman, 2026-11-07).
 - **Etappe 2 · Lücken schließen:** erledigt, 8 von 8. Neu (2026-11-09): ledger-z6sya (Buchung
-  löschen im Detail, mit Rückgängig, 67becce0) und ledger-m7mye (Betrag bearbeiten im Detail, ee0cc661),
-  beide nach ADR 0092; Review 01b989fc..8561beb8 mit Fixes fe515af6..2c808771 (unter anderem doppelte
+  löschen im Detail, mit Rückgängig, cceec154) und ledger-m7mye (Betrag bearbeiten im Detail, 5d569c6f),
+  beide nach ADR 0092; Review 3ec60cf9..9437d630 mit Fixes 5019a9e7..1b3187f4 (unter anderem doppelte
   Neuanlage nach halbem Split-Ersatz behoben). Romans Blick auf beide am Handy und PC (2026-11-10): passt;
   Abweichungen roter Grund, Höhe und Position des Lösch-Knopfs und Modal-Hintergrund angenommen. Leerer
   Betrag als Meldung am Feld statt Toast: ledger-q42pg. Bank-Referenz nach Betragsänderung per Test belegt,
   im Alltag beim nächsten Import auf Duplikat achten. Folge-Spike ledger-m7a9q (Betrag eines Übertrags per Update) im
   Backlog, danach kann die Sperre für Überträge fallen. ledger-nb4tv (ETF-Konto und Abgleich) nach
   Etappe 3 verschoben (Roman, 2026-11-10).
-  Deployt (2026-11-10, f85d3b3d): ledger-m7k2d, ledger-z6sya, ledger-m7mye.
-- **Etappe 3 · Ein Produkt:** in elf Schnitte geteilt (Roman, 2026-11-11). 8 erledigt (8 Kassenbuch ordnen, siehe Work-Lauf 2026-11-14/15 unten, deployt 2026-11-15, 1f40983e; 6 categorization-n3sxw mit ledger-hg5m5, 7 ledger-ea70s, siehe Work-Lauf 2026-11-13/14 unten; deployt 2026-11-14, 1b3a8108), davon 1 design-system-k6kfw, 2 ledger-s1weh
-  (beide deployt), 3 budgeting-w9yt4 (Angepinnte Kategorien, 828f6a24), 4 banking-import-d0fey (Import direkt, ADR 0093, 613eee26)
-  mit ledger-r7h2w (wartendes Duplikat übernehmen oder verwerfen, ef7e039b), ledger-fxt09 (Payee ändern, 0a7d9cf0) und
-  banking-import-t4raw (automatisch abrufen, Vorgabe an, 1b1c868f), 5 ledger-v6s7c (Durchgehen, 64a3402f). Work-Lauf
+  Deployt (2026-11-10, 2ef30650): ledger-m7k2d, ledger-z6sya, ledger-m7mye.
+- **Etappe 3 · Ein Produkt:** in elf Schnitte geteilt (Roman, 2026-11-11). 8 erledigt (8 Kassenbuch ordnen, siehe Work-Lauf 2026-11-14/15 unten, deployt 2026-11-15, ec65f450; 6 categorization-n3sxw mit ledger-hg5m5, 7 ledger-ea70s, siehe Work-Lauf 2026-11-13/14 unten; deployt 2026-11-14, aa831f67), davon 1 design-system-k6kfw, 2 ledger-s1weh
+  (beide deployt), 3 budgeting-w9yt4 (Angepinnte Kategorien, 8c19a2d6), 4 banking-import-d0fey (Import direkt, ADR 0093, 49c5c6ed)
+  mit ledger-r7h2w (wartendes Duplikat übernehmen oder verwerfen, 1da42240), ledger-fxt09 (Payee ändern, 0f04e1ea) und
+  banking-import-t4raw (automatisch abrufen, Vorgabe an, 0e880d41), 5 ledger-v6s7c (Durchgehen, b542fd8f). Work-Lauf
   2026-11-12 nachts, Roman offline: alle Verifier PASS (w9yt4, d0fey, v6s7c in Iteration 2), zwei Review-Läufe mit Behebung
-  (cfc21b06..613eee26: 45 Funde, darunter Import-Push ohne Schreib-Sperre; faa240c5..64a3402f: 28 Funde, darunter ein
-  schräger Scroll, der als Wisch „Passt“ auslöste). Gate auf e59c5ef0: VERIFY: PASS (dotnet 4751, node 316). Nicht gepusht,
+  (9d65b471..49c5c6ed: 45 Funde, darunter Import-Push ohne Schreib-Sperre; 12ab0f60..b542fd8f: 28 Funde, darunter ein
+  schräger Scroll, der als Wisch „Passt“ auslöste). Gate auf d5e1c972: VERIFY: PASS (dotnet 4751, node 316). Nicht gepusht,
   nicht deployt. Entschieden (Roman, 2026-11-11): wartende Duplikate im Kontostand mitgezählt, Abruf im Intervall mit
   Vorgabe an, alle Funktionen der heutigen Prüfung bleiben (Regel aus der Buchung mit Schnitt 6), Durchgehen älteste zuerst
   und nach §7.14, 4 und 5 werden gemeinsam deployt.
@@ -1952,17 +1952,17 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   im Akzent, Texte „Alle“ und „Eine Push-TAN fragt es nie an.“ in den Einstellungen.
   ledger-s1weh (Übersicht mit Zu tun): Abweichungen (a) bis (c) vom Prototyp in der Task. Romans Blick am Handy und PC
   (2026-11-11): passt, (a) bis (c) und der Dialog am PC bestätigt.
-  Review df9611c4..HEAD (2026-11-11): 22 Funde behoben in 3142ef3e..ec4f4124, darunter Budget aus Zu tun öffnete bei wartender
+  Review 400d3d68..HEAD (2026-11-11): 22 Funde behoben in c0d06204..aef32c7d, darunter Budget aus Zu tun öffnete bei wartender
   Rückkehr im gewählten statt im laufenden Monat und überholte Antworten setzten Zähler zurück. Entschieden (Roman):
   „Buchung“ auf der Übersicht am PC als Dialog (Modal ab 1024 px).
-  Deployt 2026-11-11 (dc0e3b9d): ledger-s1weh samt Review-Fixes. Reihenfolge und Zuordnung im Abschnitt Etappe 3.
+  Deployt 2026-11-11 (c82d7adf): ledger-s1weh samt Review-Fixes. Reihenfolge und Zuordnung im Abschnitt Etappe 3.
 - **Laufend erledigt (2026-11-10):** ledger-mj3a9 (Bob gesperrt bei ungültigem `BOT_MAX_AMOUNT_EUR`, Nachtrag
   ADR 0068), ledger-q42pg (Feldfehler am Betrag statt Toast), ledger-m7a9q (Probelauf: YNAB zieht die Gegenbuchung
-  eines Übertrags mit, Nachtrag ADR 0092); Review 68279598..HEAD mit Fixes 009b3186 und 5444edd7. Neu im Backlog:
+  eines Übertrags mit, Nachtrag ADR 0092); Review faa82975..HEAD mit Fixes 94573b37 und 725e7ec8. Neu im Backlog:
   ledger-t4rk8 (Betrag eines Übertrags in BB ändern, braucht Romans Entscheidungen beim Verfeinern). Danach
-  design-system-ak97z (Umschalter Ausgabe/Einnahme hält die Tastatur offen, 45273030) mit Review b74d67df. Deployt 2026-11-11 (5f7fc08a).
+  design-system-ak97z (Umschalter Ausgabe/Einnahme hält die Tastatur offen, 8818ec94) mit Review 6a04edad. Deployt 2026-11-11 (6db8f57e).
 - **Blick Roman (2026-11-11):** ledger-q42pg und design-system-ak97z am Handy geprüft, passt.
-- **Review design-system-k6kfw (2026-11-11):** 31 Funde behoben in 63e9f6a7..ec87e30b, darunter „Abrufen“ startet den
+- **Review design-system-k6kfw (2026-11-11):** 31 Funde behoben in 010ccb03..dbc91d48, darunter „Abrufen“ startet den
   Sync erst nach dem Lesen der Sitzung (kein zweiter Start, keine zweite Push-TAN) und sichtbare Ladefehler der Konten.
   Entschieden (Roman): Schriftgrößen der Übersicht nach §7.14 (Kriterium in ledger-s1weh), Abbrechen-Pfeil im
   Sync-Ablauf in die Kann-Sammlung banking-import.
@@ -1975,18 +1975,18 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   gelb, zu viel rot), ledger-vf6z5 (Neue Buchung mit Feldfehlern), ledger-dn4vy (Filter und Liste nach Styleguide,
   Kontrast-Invariante 10), ledger-f8bjm (Ersatz-POST mit verlorener Antwort: neue Ereignisse und Spalte `pending_replacement`,
   Nachträge ADR 0058 und 0092). Entschieden (Roman, 2026-11-12): Rest gelb/rot, 409 bei Barbuchung angekommen, ausgegraute
-  Zeile in `text-muted`. Gate auf 6359f73c: VERIFY: PASS (dotnet 4886, node 322). Nicht gepusht, nicht deployt. G3
+  Zeile in `text-muted`. Gate auf 379911b7: VERIFY: PASS (dotnet 4886, node 322). Nicht gepusht, nicht deployt. G3
   (ledger-h7de3, Fehlertexte in Ereignissen) noch unverfeinert, wartet nicht mehr.
-- **Review-Lauf a3f7eb1d..982bdf79 (2026-11-12):** 4 Agents, 29 Funde behoben in 7115d633..738c8407, darunter: Nachladen
+- **Review-Lauf 9bce4247..1dcf9e83 (2026-11-12):** 4 Agents, 29 Funde behoben in 0496ce32..500aec55, darunter: Nachladen
   überschrieb neuere Zeilen, gescheitertes „Lena fragen“ verwarf eine offene Eingabe, die Kontoliste bei „Neue Buchung“
   zeigte Laden/Fehler/leer nie (FS0020, jetzt in allen Projekten ein Build-Fehler), die Aufzählung der Zeilen-Sperre stellte
   keine Antworten zu, ein offener Ersatz ohne Fehlschlag blieb gesperrt. Entschieden (Roman): gelbe Hinweise bleiben in der
   ausgegrauten Zeile, „Ersatz“-Texte passen, Toast am Handy als Ticket design-system-vf94m. Gate: VERIFY: PASS (dotnet 4899,
   node 322).
-- **Deployt 2026-11-12 (57461f98):** Schnitte 3 bis 5 (w9yt4, d0fey mit r7h2w, fxt09, t4raw, v6s7c) und die zehn Tasks aus dem
+- **Deployt 2026-11-12 (ab2cf9ff):** Schnitte 3 bis 5 (w9yt4, d0fey mit r7h2w, fxt09, t4raw, v6s7c) und die zehn Tasks aus dem
   Bestandsreview ledger samt Review-Fixes. Automatischer Abruf ab jetzt an (alle 6 Stunden, bucht direkt), Migration
   `pending_replacement` (ledger-f8bjm). Health-Check grün.
-- **Blick Roman (2026-11-13) auf den Deploy 57461f98:** Angepinnt, Abrufen und Import, automatisch abrufen, Durchgehen,
+- **Blick Roman (2026-11-13) auf den Deploy ab2cf9ff:** Angepinnt, Abrufen und Import, automatisch abrufen, Durchgehen,
   Auswahl und Scrollstand passen; Payee ändern, Split, Filter und ausgegraute Zeile noch ohne Rückmeldung. Ein Wisch nach links im Durchgehen zeigte
   einmal „Erst eine Kategorie wählen“, nicht reproduzierbar (Roman: wohl falsch gewischt). Neue Buchung am Handy: Memo steht
   neben dem Datum, Ticket ledger-yhemh. Keine wartenden Duplikate gesehen, dafür ein Kontostand-Fehler: ein von YNAB
@@ -1996,7 +1996,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   in BB wird nichts gelöscht (DELETE scheitert am 404, die Comdirect-Referenz ginge verloren). Roh dazu:
   ynab-sync-c7aag (YNABs Payee-Zuordnung überschreibt Importe), banking-import-r28hx (alle Konten per FinTS).
 - **Work-Lauf 2026-11-13 (laufend):** ledger-nkwqb (Spiegel legt von YNAB abgeglichene Buchungen zusammen, Vollabruf-Generation 1,
-  f41a4d24) und banking-import-pknvp (YNAB-Übertrag als mögliches Duplikat beim Import, 127b9512), beide Verifier PASS in
+  9f393a58) und banking-import-pknvp (YNAB-Übertrag als mögliches Duplikat beim Import, 85cf3c15), beide Verifier PASS in
   Iteration 1. Nachträge ADR 0014, 0015, 0093. Gate im Worktree über den kombinierten Stand: VERIFY: PASS (dotnet 4936, node 322).
   Probelauf gegen eine Kopie der Produktion (nur GET bei YNAB): 3 Zusammenlegungen (zwei ING-Überträge auf dem Girokonto, eine
   Barbuchung von Bob, die YNAB mit einer älteren Buchung gleichen Betrags abgeglichen hat), danach stimmen alle Kontostände mit
@@ -2004,53 +2004,53 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **Probelauf deckte Fehler auf (2026-11-13):** YNAB hatte eine Barbuchung von Bob mit einer eine Woche älteren Zahlung
   gleichen Betrags abgeglichen (zwei echte Zahlungen); ledger-nkwqb wäre YNAB blind gefolgt. Roman hat den Abgleich in YNAB
   aufgehoben. Entschieden (Roman): Zusammenlegen nur bei Überträgen. ledger-nnd2f (nur Comdirect-Import in einen Übertrag,
-  510257b7), Verifier PASS in Iteration 1, Gate VERIFY: PASS (dotnet 4940, node 322), Ergänzung im Nachtrag ADR 0015. Zweiter
+  1c907a8a), Verifier PASS in Iteration 1, Gate VERIFY: PASS (dotnet 4940, node 322), Ergänzung im Nachtrag ADR 0015. Zweiter
   Probelauf gegen eine frische Kopie: genau zwei Zusammenlegungen (die ING-Überträge), danach stimmen alle Konten mit YNAB.
   Neu im Backlog: ledger-ay81j (YNAB verschluckt Barbuchungen aus BB, Geld, unverfeinert). Nicht gepusht, nicht deployt.
-- **Review-Lauf f972a950..HEAD (2026-11-13):** backend-code-quality und qa-milestone-reviewer, 9 Funde behoben in f8623948
+- **Review-Lauf f05a3174..HEAD (2026-11-13):** backend-code-quality und qa-milestone-reviewer, 9 Funde behoben in 93ef8b52
   (eine Regel für Vor- und Schleifenprüfung der Zusammenlegung, Log nur mit Grund, zwei ungedeckte Prüfungen wieder
   getestet, Testnamen), 1 in die Kann-Sammlung. Gate auf main: VERIFY: PASS (dotnet 4951, node 322). Dritter Probelauf: zwei
   Zusammenlegungen, keine Log-Zeilen, alle Kontostände gleich YNAB.
-- **Deployt 2026-11-13 (248b089a):** ledger-nkwqb, banking-import-pknvp, ledger-nnd2f samt Review-Fix. Health-Check grün.
+- **Deployt 2026-11-13 (fb4ce317):** ledger-nkwqb, banking-import-pknvp, ledger-nnd2f samt Review-Fix. Health-Check grün.
   Erster Spiegel-Lauf in der Produktion geprüft: Vollabruf-Marker gesetzt, zwei Zusammenlegungen, alle Kontostände gleich
   YNAB. Roman: sieht gut aus.
 - **Work-Lauf ledger-ay81j (2026-11-13):** in BB erfasste Buchungen (Quick Add, Bob, Neue Buchung) gehen beim ersten Push
   und beim Erneut senden ohne `import_id` an YNAB, der Spiegel verknüpft eine offene Erfassung nach Konto, Tag, Betrag und
-  Payee, Erneut senden lässt vorher den Spiegel laufen (5e0925b1). Verifier PASS in Iteration 3, beide FAILs nur README.
-  Review-Lauf mit backend-code-quality und qa-milestone-reviewer, Fixes 26a549cd und 7090252f. Entschieden (Roman): Ersatz und
+  Payee, Erneut senden lässt vorher den Spiegel laufen (1dc1193c). Verifier PASS in Iteration 3, beide FAILs nur README.
+  Review-Lauf mit backend-code-quality und qa-milestone-reviewer, Fixes e1f53ffc und 739ae627. Entschieden (Roman): Ersatz und
   Wiederherstellen einer Erfassung wieder mit Ersatz-`import_id` vom Stamm `BB:<EntryId>` (sonst legt ein Wiederholen nach
   verlorener Antwort in YNAB eine zweite Buchung an), Korrektur in ADR 0058 und 0092. Behoben außerdem: doppelte Verknüpfung
   im Lauf, wenn die Beobachtung ohne `import_id` vor der mit `import_id` kam. Gate auf main: VERIFY: PASS (dotnet 4986, node
   322). Probelauf gegen eine frische Kopie der Produktion: keine Änderung, kein Fehler. Learn: infrastructure-ewasy
   (Delta-Gate meldet alten Wortlaut) nachgeschärft, wird verfeinert. Nicht gepusht, nicht deployt.
-- **Deployt 2026-11-13 (3cf305d5):** ledger-ay81j samt Review-Fixes. Health-Check grün. Keine Migration, der Spiegel
+- **Deployt 2026-11-13 (2fc2f056):** ledger-ay81j samt Review-Fixes. Health-Check grün. Keine Migration, der Spiegel
   startet beim Öffnen des Kassenbuchs.
 - **Work-Lauf 2026-11-13 abends:** infrastructure-ewasy (Delta-Gate meldet alten Wortlaut: Prüfung 7 mit `--keep`, Liste
-  „ganz nachlesen“, 09e2bc5f) und Schnitt 6 categorization-n3sxw (Regeln als Tab im Kassenbuch, Panel und Sheet, Löschen mit
-  Rückgängig über `restoreRule`, ADR 0094, 53e9170a), beide Verifier PASS in Iteration 2 (ewasy: Testlücke bei der
+  „ganz nachlesen“, 6df8ca78) und Schnitt 6 categorization-n3sxw (Regeln als Tab im Kassenbuch, Panel und Sheet, Löschen mit
+  Rückgängig über `restoreRule`, ADR 0094, b25d1977), beide Verifier PASS in Iteration 2 (ewasy: Testlücke bei der
   Schwelle; n3sxw: Abweichungen von der Skizze). Entschieden (Roman): zwei Tasks für Schnitt 6, Löschen mit Rückgängig,
   Payee-Override, Export/Import und Neu laden entfallen, Regel aus der Buchung als fester Eintrag und als Angebot nach
   Kategorie-Änderung (ledger-hg5m5, Angebot als Zeile im Detail statt im Toast), DS-Tabs und Umschalter wie überall, Panel
   wie bei den Buchungen, Karte statt Tabelle von 1024 bis 1279 px. categorization-krscs ist in n3sxw aufgegangen und
-  verworfen (Roman, d9cadc63). Gate auf main: VERIFY: PASS (dotnet 4991, node 333). Nicht gepusht,
+  verworfen (Roman, b60a16b6). Gate auf main: VERIFY: PASS (dotnet 4991, node 333). Nicht gepusht,
   nicht deployt.
-- **Review-Lauf aa2c1e46..HEAD (2026-11-13):** 4 Agents, rund 40 Funde behoben in 5107a1be..1da80ba9, darunter: eine
+- **Review-Lauf bb0c97a7..HEAD (2026-11-13):** 4 Agents, rund 40 Funde behoben in d4c397a0..6d00fabc, darunter: eine
   Speicherantwort schrieb in ein inzwischen anderes Panel (Eingabe verloren), Umordnungen liefen parallel, Kategorien-Fehler
   ließ den Picker ewig laden, „Jetzt spiegeln“ fehlte am PC auf dem Tab Regeln, drei Bug-Regressionen der alten Regelseite
   fehlten. Entschieden (Roman): „aktiv“ und „Passt nicht“ ruhig statt Grün und Rot. Der Sweep fand danach den überdeckten
   Kopf bei 1024 px (behoben). Kann-Sammlungen categorization und design-system ergänzt. Gate: VERIFY: PASS (dotnet 5012,
-  node 338). Deployt 2026-11-14 (1b3a8108).
+  node 338). Deployt 2026-11-14 (aa831f67).
 - **Work-Lauf 2026-11-13/14 nachts, Roman offline:** Schnitt 7 ledger-ea70s (Ein Erfassen: Quick Add als Ort entfällt,
   `#/quickadd` öffnet „Neue Buchung“ auf der Übersicht, ohne Kontofilter ist das Quick-Add-Konto vorbelegt, Fokus im Betrag
   am PC, Schutz vor dem Neuladen, Konto- und Kategorie-Auswahl ersetzen an allen vier Stellen den Sheet-Inhalt, Memo unter
-  dem Datum am Handy; nimmt design-system-taytp und ledger-yhemh auf; 9645bb72) und ledger-hg5m5 (Regel aus der Buchung:
+  dem Datum am Handy; nimmt design-system-taytp und ledger-yhemh auf; d6b3682b) und ledger-hg5m5 (Regel aus der Buchung:
   „Regel anlegen“ im Detail und auf der Karte des Durchgehens, Angebot nach einer Kategorie-Änderung mit Urteil vom Server;
-  3322d427). Beide parallel, beide Verifier PASS in Iteration 1, Merge ohne Konflikt, Gate auf dem zusammengeführten Stand
-  grün. Review-Lauf 9067dcd6..3cb4257a mit 4 Agents, 30 Funde behoben in 9c495e0e..4a9423d3, darunter: am PC wechselten
+  d0588292). Beide parallel, beide Verifier PASS in Iteration 1, Merge ohne Konflikt, Gate auf dem zusammengeführten Stand
+  grün. Review-Lauf e6e405b8..56eb8ea3 mit 4 Agents, 30 Funde behoben in 003128c5..2a709e6c, darunter: am PC wechselten
   ↑/↓ die Buchung, während das Regel-Formular im Panel stand, und verwarfen so den Entwurf; Esc im Regel-Dialog des
   Durchgehens tat nichts (`Modal.CloseOnEscape` wird nirgends ausgewertet); eine Memo-Regel warf bei Memo `null`;
   `addCashBooking` ohne Aufrufer entfernt; Angebotszeile als `Detail.offerRow` im DS. Kann-Sammlungen ledger,
-  design-system und neu ynab-sync ergänzt. Gate: VERIFY: PASS (dotnet 5009, node 340). Deployt 2026-11-14 (1b3a8108), Health-Check grün.
+  design-system und neu ynab-sync ergänzt. Gate: VERIFY: PASS (dotnet 5009, node 340). Deployt 2026-11-14 (aa831f67), Health-Check grün.
   Für Romans Blick am Handy und PC: (1) Karte im Durchgehen: „Regel anlegen“ als Textlink neben „Details“ statt eigener
   Zeile (sonst rutscht „Passt, weiter“ aus dem Bild); (2) am Handy führt im Regel-Sheet das × zur Buchung zurück, ein
   beschriftetes „Zurück“ gibt es nur im Panel am PC; (3) „Regel anlegen“ als Feldzeile im Detail: als Aktion erkennbar?;
@@ -2060,26 +2060,26 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **Romans Blick 2026-11-14 auf ledger-ea70s (teilweise):** Bar ohne Kontofilter passt, mit Filter auf dem
   Girokonto kommt Bar (Import-Konto gesperrt), auch richtig. Nicht so schnell wie Quick Add: die Zuletzt-Chips zeigen die
   üblichen Bar-Buchungen nicht, neu ledger-sre0f (Chips aus dem gewählten Konto, fünf mit Memo, Entscheidungen in der Task).
-  Learn: Abgleichsregel in CLAUDE.md geschärft (9f19b85f). Eine neue Regel stand oben, sie soll ans Ende
+  Learn: Abgleichsregel in CLAUDE.md geschärft (44f7ec40). Eine neue Regel stand oben, sie soll ans Ende
   (categorization-m47g8, für „Regel anlegen“ und „Neue Regel“). Sichtpunkt 6 entschieden: der Satz lautet wörtlich
   „Vorbelegt bei „+ Buchung“ ohne Kontofilter“, der Name „Quick-Add-Konto“ bleibt (ledger-wj0b8). Am Handy standen mit
   „Zu prüfen“ leere Tagesköpfe und ein Tag zweimal (ledger-pnjz3, Roman: nie leere Blöcke, jeder Tag einmal).
 - **Work-Lauf 2026-11-14 mittags:** categorization-m47g8 (neue Regeln bekommen die niedrigste Priorität und stehen am Ende,
-  2efcf3c0), ledger-pnjz3 (Tagesgruppen je Kalendertag; Ursache: die Spalte `date` mischt Kinds, im Browser trennte das einen
-  Tag in zwei Gruppen mit demselben React-Key, React ließ alte Köpfe im DOM stehen; d9a1a5b5) und ledger-wj0b8 (Satz in den
-  Einstellungen, a4dd439d). Alle drei Verifier PASS in Iteration 1, Gate auf dem zusammengeführten Stand VERIFY: PASS
-  (dotnet 5013, node 340). Review-Lauf d40409da~1..ddd1ba7e mit 4 Agents, 6 Funde behoben in 7ffac40c..99782788: die
+  81370005), ledger-pnjz3 (Tagesgruppen je Kalendertag; Ursache: die Spalte `date` mischt Kinds, im Browser trennte das einen
+  Tag in zwei Gruppen mit demselben React-Key, React ließ alte Köpfe im DOM stehen; b704d198) und ledger-wj0b8 (Satz in den
+  Einstellungen, db4a89a1). Alle drei Verifier PASS in Iteration 1, Gate auf dem zusammengeführten Stand VERIFY: PASS
+  (dotnet 5013, node 340). Review-Lauf da5a4ec7~1..9bc7fb47 mit 4 Agents, 6 Funde behoben in 1fb9152e..f7053a68: die
   Prioritätsprüfung lehnte die 0 und negativen Werte ab, die der Server jetzt selbst vergibt; eine neue Regel konnte nach
   einem Neuladen doppelt in der Liste stehen; beide Ansichten holen ihre Tagesgruppen über `dayGroups` (Richtung getestet);
   ein Handler-Test war gegen parallele Tests nicht stabil. Kann-Sammlungen ledger und categorization ergänzt. Gate:
-  VERIFY: PASS (dotnet 5016, node 340). Deployt 2026-11-14 (5a0d5394), Health-Check grün. Für Romans Blick: am Handy mit
+  VERIFY: PASS (dotnet 5016, node 340). Deployt 2026-11-14 (07597132), Health-Check grün. Für Romans Blick: am Handy mit
   „Zu prüfen“ und ungefiltert keine leeren Tagesköpfe, jeder Tag einmal; eine neue Regel steht am Ende des Tabs Regeln.
   Vorschlag: `/architecture-review ledger` (17 erledigte Tasks seit dem letzten Bestandsreview).
 - **Work-Lauf 2026-11-14 abends:** ledger-sre0f (Zuletzt-Chips in „Neue Buchung“ aus dem gewählten Konto: je offenem
   Kassenbuch-Konto ohne Import-Konto die letzten fünf Vorlagen aus dem Kassenbuch, gleich wer gebucht hat, eine Abfrage
   mit `ROW_NUMBER`, der Client filtert beim Kontowechsel ohne neue Anfrage, ein Tipp setzt das Memo genau, Überträge
-  bleiben Vorlagen; 50b7f07b). Verifier PASS in Iteration 1. Review-Lauf 814e1002~1..d021f49a mit backend-code-quality,
-  frontend-architecture und qa-milestone-reviewer, 5 Funde behoben in 511db775..9465fd5c: zwei Chips mit gleichem Text
+  bleiben Vorlagen; c96e5bb4). Verifier PASS in Iteration 1. Review-Lauf dacc87d3~1..92a54960 mit backend-code-quality,
+  frontend-architecture und qa-milestone-reviewer, 5 Funde behoben in d9c9baa8..a836c099: zwei Chips mit gleichem Text
   teilten sich einen React-Key, jetzt aus Konto, Payee, Ziel, Betrag und Richtung; Abfrage-Test für Gelöschte und die
   Grenze; Endpoint-Zeile ohne Abhängigkeit von der geteilten DB. Kann-Sammlung ledger 123 bis 125. Gate: VERIFY: PASS
   (dotnet 5031, node 340). Nicht gepusht, nicht deployt. Entschieden (Roman): Einnahmen stehen im Chip mit „+“ vor dem Betrag.
@@ -2088,18 +2088,18 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **Work-Lauf 2026-11-14/15 nachts, Roman offline:** Schnitt 8 Kassenbuch ordnen nach Prototyp Version 17, drei Tasks
   nacheinander. ledger-d9z3n (Handy unter 1024 px: Auswahlfeld „Konto“, freie Suche statt Payee- und Memo-Filter,
   „Filter (n)“ mit Filter-Sheet, gesetzte Filter als Chips mit „×“, „Filter löschen“ außer Konto, Betragsfilter als Höhe
-  ohne Vorzeichen mit Umschalter „Alle | Ausgaben | Einnahmen“ nach Romans Regel, ADR 0095; a2b25490, Verifier PASS in
+  ohne Vorzeichen mit Umschalter „Alle | Ausgaben | Einnahmen“ nach Romans Regel, ADR 0095; 7874dcdc, Verifier PASS in
   Iteration 2). ledger-cnaz3 (PC ab 1024 px: Kopf mit Konto, Saldo, „Abrufen“, „n durchgehen“, Filterleiste mit Suche
   rechts, Tabelle ohne Status und Prüf-Knopf, Panel immer da und ab zwei gewählten als Zusammenfassung, Strg-, Umschalt-
-  Klick, Umschalt+↑↓, L, „/“, ADR 0096; 35f75369, Verifier PASS in Iteration 3: zweimal traf eine Sammelaktion eine
+  Klick, Umschalt+↑↓, L, „/“, ADR 0096; 0aa4c90b, Verifier PASS in Iteration 3: zweimal traf eine Sammelaktion eine
   Buchung ohne Häkchen, jetzt wählt kein Weg eine nicht geladene oder ausgegraute Buchung). ledger-zfj78 (Detail: Payee
   als Kopf, Prüf-Knopf statt Schalter, Knopfzeile Aufteilen und Lena, aufklappbare Historie mit Betrag als DS-Baustein
-  `HistoryList`, „Buchung löschen“ nur mit rotem Rand; fe9159d1, Verifier PASS in Iteration 2). Review-Lauf
-  61bf6bd2..6acc9f6e mit 4 Agents, 37 Funde behoben in 1eaf9006..148a6a11, darunter: die Suche nahm `%` und `_` als
+  `HistoryList`, „Buchung löschen“ nur mit rotem Rand; 1d887de5, Verifier PASS in Iteration 2). Review-Lauf
+  873f5e17..db8b2a66 mit 4 Agents, 37 Funde behoben in 9bffa949..b3767232, darunter: die Suche nahm `%` und `_` als
   Platzhalter (bei „alle zeigen“ am Payee zu viele Treffer), ein alter Client ohne Richtung bekam 500, das Ausgrauen
   kannte Suche und Betrag nicht, die gelbe Prüfkante verschwand in der Ankerzeile, negativer Saldo ohne Rot. Kann-Sammlung
   ledger 126 bis 144, budgeting-h9c3w (Historie im Budget auf `HistoryList`). Gate auf main: VERIFY: PASS (dotnet 5101,
-  node 339). Deployt 2026-11-15 (1f40983e) mit ledger-sre0f, Health-Check grün, keine Fehler im Log.
+  node 339). Deployt 2026-11-15 (ec65f450) mit ledger-sre0f, Health-Check grün, keine Fehler im Log.
 - **Für Romans Blick (nachts selbst entschieden oder offen), Route `#/ledger`, am Handy 412 px und am PC 1440 px:**
   - Rückfragen aus dem Review, unverändert gelassen:
     (1) Eine gewählte Buchung, die beim Nachladen aus dem geladenen Fenster rutscht, bleibt gewählt (ledger-ct3cx); die
@@ -2125,7 +2125,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Punkte in der Seite „BB Prüfliste“ (https://claude.ai/artifact/L6YCruuxKW9SjWJf7hsJjW). Roman setzt je Punkt „Passt“,
   „Passt nicht“ oder „Später“ mit Notiz; Claude liest die Urteile per `ArtifactData` aus der Sammlung `checks` (Punkte in
   `items`, Schlüssel = Punkt-Id) und trägt neue Punkte nach jedem Lauf dort ein, statt sie nur hier aufzuzählen.
-- **Work-Lauf 2026-11-15 nachmittags, Roman online:** Schnitt 9 design-system-gcpws (Liste mit Panel überall), 86ceeb32.
+- **Work-Lauf 2026-11-15 nachmittags, Roman online:** Schnitt 9 design-system-gcpws (Liste mit Panel überall), 6a2e3b9b.
   Panel ab 1024 px überall dieselbe Hülle mit `clamp(380px, 30vw, 520px)` aus `panelWidthFor`, eine Tastenregel
   `ListKeys.actionFor` für Kassenbuch, Regeln, Budget, Kategorien und Targets prüfen (.NET-Aufzählung gegen Orakel,
   Browser-Tasten-Sweep, `[fokus]`-Test), Gruppe in „Kategorie bearbeiten“ als kurze Auswahl, Wächter gegen feste
@@ -2133,29 +2133,29 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   G13 in der Prüfliste, Iteration 2 PASS. Gate im Worktree: VERIFY: PASS (dotnet 5123, node 348). Nicht gepusht, nicht
   deployt. Abweichungen: Budget-Tabelle ab rund 1340 px (G11), Panel unter dem Seitenkopf (G12).
   Vorher am Tag: Review-Rückfragen q-roman (Historie „BB“), q-farbe („nicht in YNAB“ Gelb), q-wort („Filter löschen“)
-  umgesetzt (ea612c26). Logo design-system-x1abn zurückgestellt (Roman), später eigener Durchgang.
+  umgesetzt (f44a05ee). Logo design-system-x1abn zurückgestellt (Roman), später eigener Durchgang.
   Neu im Backlog: design-system-m4e7q (Modal: Esc ohne Fokus, Fokus zurück), ledger-fp4wn (Auswahl außerhalb des
   geladenen Fensters mitzählen, Roman q-fenster), ledger-zqst5 (Suche und Filter am Handy haften, Roman q-sticky).
-- **Review-Lauf 98eaf680..5e45b028 (2026-11-15):** gcpws mit 4 Agents, Fixes in 84859355..5e45b028, darunter: Esc in
-  einem Feld von „Neue Buchung“ verlässt erst das Feld, das nächste Esc schließt das Formular (Roman, 5e45b028). Kann-Zeilen
-  c2a1e54c, Protokoll e4b15d01. Gate auf main: VERIFY: PASS (dotnet 5128, node 348).
-- **Work-Lauf ledger-pkrwd (Payee einer Buchung entfernen), 69c4b537:** „Payee entfernen“ in der Payee-Auswahl, derselbe
+- **Review-Lauf 15cced3e..b4728873 (2026-11-15):** gcpws mit 4 Agents, Fixes in 346cc2d8..b4728873, darunter: Esc in
+  einem Feld von „Neue Buchung“ verlässt erst das Feld, das nächste Esc schließt das Formular (Roman, b4728873). Kann-Zeilen
+  6a9162cd, Protokoll 05ddcb02. Gate auf main: VERIFY: PASS (dotnet 5128, node 348).
+- **Work-Lauf ledger-pkrwd (Payee einer Buchung entfernen), fc235a4f:** „Payee entfernen“ in der Payee-Auswahl, derselbe
   Befehl `setEntryPayee` mit Ziel `None`, `EntryPayeeChangedInBb` jetzt Schema-Version 2 (Version 1 bleibt lesbar), PUT mit
   `payee_id` und `payee_name` null (Probelauf gegen Budget „Test“ grün). Verifier: Iteration 1 FAIL (Flow-Test fand den
   abgehenden Toast nach dem Merge von main, Timing, kein App-Fehler), Iteration 2 PASS. Platzhalter bleibt „ohne Payee“ klein
   wie in der Übersicht. Sichtpunkte pk1 bis pk3 in der Prüfliste. Nicht gepusht, nicht deployt.
-- **Review-Lauf e4b15d01..74f6cfb0 (2026-11-15, ledger-pkrwd):** 4 Agents, 14 Funde behoben in 8126b479..74f6cfb0:
+- **Review-Lauf 05ddcb02..8a221ee6 (2026-11-15, ledger-pkrwd):** 4 Agents, 14 Funde behoben in 37490c90..8a221ee6:
   V2-Codec verlangt `newPayee` (ein fehlendes Feld war still „Payee entfernt“), „Rückgängig“ auch nach dem ersten Payee,
   „ohne Payee“ überall gleich gedämpft (Liste, Detail, Karte, Übersicht, Rolle `ListRoles.primaryMissing`). Gate: VERIFY:
   PASS (dotnet 5148, node 348). Sichtpunkte pk1 bis pk4 in der Prüfliste.
 - **Verfeinerung Schnitt 10 (2026-11-18):** Bestandsaufnahme gegen Prototyp Version 17 in budgeting-wnkgj, Romans Antworten
   w01 bis w11 (ohne w07) übernommen, Teilung in A bis D. Aus q-sheet A neu ledger-npqcb (Filter-Sheet ersetzt den Inhalt).
 - **Work-Lauf 2026-11-18/19 (Roman offline):** erledigt budgeting-ht88a (Targets prüfen: neutraler Kopfsatz, Gelb nur an
-  „Gibst du mehr aus?“ und den Balken, 84d00032), budgeting-h2brj (Wochentag als Auswahlfeld, DS `Input.requiredSelectField`,
-  2614ff75), ledger-npqcb (Filter-Sheet am Handy ersetzt den Inhalt, 67a5e637), budgeting-yarty (Budget-Historie: Feld „Zeigen“,
-  Zeilen nach §7.11 über `HistoryList`, auch im Tab Historie, 0aeae9ee). Verifier: ht88a und npqcb in Iteration 1, h2brj und
+  „Gibst du mehr aus?“ und den Balken, 1ad667c3), budgeting-h2brj (Wochentag als Auswahlfeld, DS `Input.requiredSelectField`,
+  c201d534), ledger-npqcb (Filter-Sheet am Handy ersetzt den Inhalt, 47e6b45e), budgeting-yarty (Budget-Historie: Feld „Zeigen“,
+  Zeilen nach §7.11 über `HistoryList`, auch im Tab Historie, edecd45e). Verifier: ht88a und npqcb in Iteration 1, h2brj und
   yarty in Iteration 2, beide Male nur, weil das README-Delta veraltete Nachbar-Bullets stehen ließ (Kandidat für `learn`).
-  Review-Lauf cae73bff..649d0799 (review-frontend, review-design, review-tests): behoben in c4e4ed42..aa8aba83, darunter Esc in
+  Review-Lauf 3574a5b6..e22de46e (review-frontend, review-design, review-tests): behoben in b05af169..147bc530, darunter Esc in
   Targets prüfen nach Neuladen unter offener Wochentag-Auswahl (Regressionstest). Gate: VERIFY: PASS (dotnet 5163, node 348).
   Nicht gepusht, nicht deployt.
 - **Für Roman (offen nach dem Lauf):** [human-eye] je Task neben der Skizze (Screenshots im Scratchpad der Sitzung, Pfade im
@@ -2167,13 +2167,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **Bestandsreview ledger (2026-11-19):** 79 Befunde, Bericht `.agentheim/knowledge/reviews/2026-11-19-ledger.md`. G1, G2,
   G3, G5 verfeinert und in 10 Tasks gebaut (Roman, 2026-11-19: Bob-Commit nach Mitternacht abgelehnt, alte Kontostände
   bleiben mit rotem Hinweis, Lena-Filter heißt „Lena“, leerer Zustand mit „Abrufen“, „Abbrechen“ im Formular-Fuß als Outline,
-  DS-Optik übernommen). G6 und G7 in der Kann-Sammlung. Erledigt: ledger-b7k2q (Bob-Grenzen, ADR 0097, 796769a7),
-  ledger-hme9k (eine Ebene in Durchgehen und Detail, 4c0981a6), ledger-y8xrr (Liste behält Stand nach eigenen Aktionen,
-  79064eff), ledger-awf5b (Betragsfilter mit Komma, afe65c28), ledger-ef068 (Liste nach DS, 84ac0575), ledger-gy77x (Knöpfe nach
-  DS, 33fc7ad5), ledger-pfhdq (Lade-Nummern, alte Kontostände mit Hinweis, 0013587d), ledger-rb3xw (Begriffe und leerer
-  Zustand, efc5e826), ledger-zf6zg („Neue Buchung“ nach DS, dc2a1f38), ledger-pz028 (State aufgeräumt, c43782cb). Verifier:
-  b7k2q in Iteration 2 (fehlendes ADR), alle anderen in Iteration 1. Review-Lauf eb03979d^..7c10d418 (alle vier Agents): 17 Funde
-  behoben in 8f76aee0..01ebcf1a, darunter Rumpfgrenze mit Umlauten belegt; entschieden (Roman): „Abrufen“ mit eigenem Symbol
+  DS-Optik übernommen). G6 und G7 in der Kann-Sammlung. Erledigt: ledger-b7k2q (Bob-Grenzen, ADR 0097, e212a69b),
+  ledger-hme9k (eine Ebene in Durchgehen und Detail, a237e628), ledger-y8xrr (Liste behält Stand nach eigenen Aktionen,
+  c018f4b5), ledger-awf5b (Betragsfilter mit Komma, 0f612800), ledger-ef068 (Liste nach DS, b2f36813), ledger-gy77x (Knöpfe nach
+  DS, 889470db), ledger-pfhdq (Lade-Nummern, alte Kontostände mit Hinweis, 04213377), ledger-rb3xw (Begriffe und leerer
+  Zustand, 369611f9), ledger-zf6zg („Neue Buchung“ nach DS, b6d4572a), ledger-pz028 (State aufgeräumt, eb48f36a). Verifier:
+  b7k2q in Iteration 2 (fehlendes ADR), alle anderen in Iteration 1. Review-Lauf a0b9922c^..8ee1b2e1 (alle vier Agents): 17 Funde
+  behoben in 33898b8f..d11d1424, darunter Rumpfgrenze mit Umlauten belegt; entschieden (Roman): „Abrufen“ mit eigenem Symbol
   `Icons.fetch`, Lena-Marke am Handy „Lena“. Gate: VERIFY: PASS (dotnet 5214, node 351). Nicht gepusht, nicht deployt.
 - **Für Roman (offen nach dem Lauf):** [human-eye] am Galaxy (412 px, Touch) und PC für ledger-hme9k, -ef068, -gy77x, -pfhdq,
   -rb3xw, -zf6zg und die Review-Fixes (Bilder im Scratchpad der Sitzung unter `shots/<task>/` und `shots/review-fixes/`,
@@ -2192,10 +2192,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   -pz5wv letzte Aktion, -mf2bg Kategorie am Feld), Memo-Block im Detail (design-system-x045q), Budget (budgeting-gtrgk,
   -y1kkr Rückgängig nach Verschiebung, ADR 0099, -p3sk0, -sx9v5), Regeln (categorization-t6j00), Einstellungen und
   Abrufen (banking-import-vwhfm, -ns4re). Am PC: Rückmeldung am Ort ohne Toast, der eine Toast nur für Meldungen ohne
-  Ort. Review-Lauf 624bf480..8ac5411b: 4 Agents, 31 Funde behoben in 3d1f6915..79fb7b52 (darunter: alte Bestätigung
+  Ort. Review-Lauf 6adb5e91..9451e60d: 4 Agents, 31 Funde behoben in 68b0578e..f6e311ab (darunter: alte Bestätigung
   tauchte nach Seitenwechsel in der Leiste auf, Hintergrund-Spiegeln verdrängte ein Rückgängig, „YNAB-Token ungültig:
   kein Token gespeichert“, fehlender Test zur neuen Befehls-Id beim Rückgängig einer Verschiebung). Gate auf
-  79fb7b52: VERIFY: PASS (dotnet 5479, node 357). Deployt 2026-11-20 (ca803f49, ab 1f40983e, also mit den Läufen vom 19.11.), Health-Check grün; nicht nach GitHub gepusht. Kann-Sammlungen ledger,
+  f6e311ab: VERIFY: PASS (dotnet 5479, node 357). Deployt 2026-11-20 (c0b31775, ab ec65f450, also mit den Läufen vom 19.11.), Health-Check grün; nicht nach GitHub gepusht. Kann-Sammlungen ledger,
   design-system, budgeting (neu: budgeting-k7m3q), banking-import, categorization ergänzt.
 - **Nächster Schritt:** Romans Blick in die Prüfliste https://claude.ai/artifact/L6YCruuxKW9SjWJf7hsJjW, neue Gruppen
   16 bis 19 (Durchgehen, Kassenbuch, andere Seiten, nachts entschieden; mit Bildern) und weiter offen 14 und 15. Teil D budgeting-wnkgj fertig verfeinern, sobald Roman w07 beantwortet hat. Verfeinern bei
@@ -2263,10 +2263,10 @@ Baut ein Schnitt eine Seite um, gilt die Zeile „Browser-Tests beim Umbau“ al
 7. ✓ `ledger-ea70s` Ein Erfassen, Quick Add entfällt (2026-11-14) (nimmt `design-system-taytp` und `ledger-yhemh` auf)
 8. ✓ Kassenbuch ordnen (2026-11-15): `ledger-d9z3n` (Handy, unter 1024 px), `ledger-cnaz3` (PC) und
    `ledger-zfj78` (Detail); `ledger-ayjzq` (Sicht „Für mich“) bleibt eigene Task
-9. ✓ `design-system-gcpws` Liste mit Panel überall, generischer Tastentest (86ceeb32, 2026-11-15)
+9. ✓ `design-system-gcpws` Liste mit Panel überall, generischer Tastentest (6a2e3b9b, 2026-11-15)
 10. Budget angleichen, geteilt (Roman, 2026-11-18): `budgeting-ht88a` Targets prüfen (Gelb), `budgeting-h2brj` Wochentag als
     Auswahlfeld, `budgeting-yarty` Budget-Historie, alle drei in todo; `budgeting-wnkgj` (Rest von Teil D, neu geschnitten 2026-12-23) ist entschieden, bereit zum Promoten
-11. ✓ `design-system-x1abn` Logo und Icon (ae1080ca, 2026-12-17)
+11. ✓ `design-system-x1abn` Logo und Icon (c02b5166, 2026-12-17)
 
 Eigenständig bleiben `banking-import-q7vd2` (confirmTan-Fehlerzweig) und `ledger-nb4tv` (ETF-Konto).
 Die Zeilen darunter sind die Quelle der Schnitte.

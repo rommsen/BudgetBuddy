@@ -106,7 +106,7 @@ ohne die Codezeile ergibt 0; eine Codezeile mit angehängtem Kommentar (`let x =
 // Kommentar dahinter`) zählt weiterhin mit, weil ihr getrimmter Anfang kein `//` ist.
 
 `src/Client/Components/Ledger/View.fs` ist im Diff dieser Aufgabe unverändert (per
-`git diff b5cbd85 -- src/Client/Components/Ledger/View.fs` geprüft, leer).
+`git diff 91c0f16 -- src/Client/Components/Ledger/View.fs` geprüft, leer).
 
 **Mutationsproben (dokumentiert, nicht committet):**
 

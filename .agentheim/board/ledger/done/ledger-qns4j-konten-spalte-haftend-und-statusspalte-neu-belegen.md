@@ -130,7 +130,7 @@ REASONS:
 - Minor: `flagStatusBadge` ("Lena?") and `deletedStatusIcon` (Text = "") do not carry the full meaning ("Rückfrage Lena", "in YNAB gelöscht") to assistive tech. Check `standards/frontend/styleguide.md` and add a title or aria-label if the Badge component supports one.
 - Non-blocking: AC1 to AC4 are now measured in a real rendered table, the mocked page renders, the screenshot-route.mjs change only adds `export`, `ledger-account-strip` is defined in styles.css. No dash punctuation in the added lines.
 
-SUGGESTED_FIX: Make the AC6 measurement stable: wait until every header cell has settled non-zero widths (or poll the widths) before asserting. Then redo the falsification run against 94846b3 and confirm the failure message names the status width. Make "Zu prüfen"+"Markiert" fit in 128px (shorter label or symbol with an accessible name), and add that combination to the fixture and to the AC5 row-height and overflow assertions.
+SUGGESTED_FIX: Make the AC6 measurement stable: wait until every header cell has settled non-zero widths (or poll the widths) before asserting. Then redo the falsification run against e68c09a and confirm the failure message names the status width. Make "Zu prüfen"+"Markiert" fit in 128px (shorter label or symbol with an accessible name), and add that combination to the fixture and to the AC5 row-height and overflow assertions.
 
 ITERATION_HINT: likely-fixable
 
@@ -231,7 +231,7 @@ Lesevorgang) macht das Verhalten reproduzierbar deterministisch, was für diese
 Aufgabe ausreicht.
 
 **Falsifizierung neu und ehrlich durchgeführt (Verifier-Befund Iteration 2, Punkt
-2).** `git show 94846b3:src/Client/Components/Ledger/View.fs` und
+2).** `git show e68c09a:src/Client/Components/Ledger/View.fs` und
 `...:src/Client/styles.css` temporär über die Arbeitskopie kopiert (reiner Lesevorgang,
 keine Git-Schreiboperation), mit der jetzt gefixten Testdatei gegen diesen echten
 Vorzustand gelaufen: alle neun Tests scheitern, mit sprechenden, dem jeweiligen
@@ -260,7 +260,7 @@ Symbol-Umbau von "Markiert" bleibt selbst diese Kombination innerhalb der 128px
 (nicht eigens mit einem AC-Test belegt, da außerhalb des Umfangs, kein
 Über-Engineering betrieben).
 
-**Schreibstil-Prüfung.** `git diff 94846b3 -- <alle sieben geänderten Dateien> |
+**Schreibstil-Prüfung.** `git diff e68c09a -- <alle sieben geänderten Dateien> |
 grep '^+' | grep -E '—|–'` und eine gezielte Suche nach gängigen
 ae/oe/ue-Transliterationen (fuer, ueber, kuerz, traegt, gegenueber, ...) auf denselben
 Zeilen: mehrere echte Treffer in eigens verfasstem Text dieser Iteration gefunden
@@ -285,7 +285,7 @@ Iteration vor Eskalation). Neu gegenüber Iteration 2: `Icons.flag`
 zweier `page.locator(...).evaluateAll(...)`-Aufrufe plus
 `waitForStableHeaderWidths` unmittelbar vor der Messung (behebt die
 AC6-Flakiness, `ledger-status-column.test.mjs`), neue Falsifizierung gegen
-`94846b3` mit sprechenden Fehlermeldungen, zwei neue `dotnet test`-Fälle plus
+`e68c09a` mit sprechenden Fehlermeldungen, zwei neue `dotnet test`-Fälle plus
 Erweiterungen bestehender Fälle (`LedgerViewTests.fs`), Schreibstil-Korrekturen.
 Build/Test/Build(npm)/test:scripts grün, AC6-Test zehnmal isoliert wiederholt
 ohne Fehlschlag.

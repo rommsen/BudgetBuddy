@@ -58,7 +58,7 @@ ist genau der Einstand des Geldmarkt-ETF; die Aktienkäufe ins Direkt-Depot steh
 Extra-Konto. Die Anfangsbuchung des Direkt-Depots entfällt (Roman). Alle Papiere tragen heute die Marke „neu“; sie
 zählen in der Bewertung nicht, bis Roman sie einordnet, deshalb hängt diese Task an ledger-qj7tk.
 
-Verfeinert 2026-12-21 abends gegen `main` (e45b8653): Anfangsbuchung des Direkt-Depots aus dem Text genommen (entfällt
+Verfeinert 2026-12-21 abends gegen `main` (81b4d515): Anfangsbuchung des Direkt-Depots aus dem Text genommen (entfällt
 seit dem Nachtrag vom Vormittag). Am Code geprüft: „Papier einordnen“ stellt das neue Konto in die Sicht
 „Übertragsziele“ (`classifySecurity`), „Neue Buchung“ bietet es damit als Übertragsziel an; die Bewertung eines
 Budget-Kontos ohne Basis und ohne Übertrag ergibt 0 (`Ledger.Depot.valueAccount`, Zweig `PriceEffectOnly` ohne Basis).

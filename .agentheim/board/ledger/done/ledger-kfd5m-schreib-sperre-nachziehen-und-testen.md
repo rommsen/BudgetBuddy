@@ -26,7 +26,7 @@ Die Schreib-Sperre (`Ledger.CommandHandlers.WriteGuard.exclusive`, ADR 0055 Punk
 Dazu prüft nur die Kategorie (Einzel und Auswahl) per Test, dass ihre Sperre wirkt. Ein entferntes `WriteGuard.exclusive` bei Memo, Split, Lena-Flag oder Lena-Auswahl fiele heute keinem Test auf.
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft.
+Am Code vom 2026-11-07 (main f41969c) geprüft.
 
 **Ohne Sperre, unter `WriteGuard.exclusive` legen** (`src/Server/Ledger/CommandHandlers.fs`):
 - `addCashExpense` (:671), für Quick Add (`Server.Api` :509) und Bob (`BotApi.liveDeps`, `AddCashExpense`, :566)

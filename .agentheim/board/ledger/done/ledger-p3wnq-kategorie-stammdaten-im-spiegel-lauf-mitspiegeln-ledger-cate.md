@@ -212,7 +212,7 @@ bewusst nicht beanstandet, daran nichts ändern.**
   hätte vier Kriterien gebrochen, gilt nur für eine Fassung ohne den inneren `try`. Kein
   aktueller Defekt, aber es heißt: **Fehler im `Error`-Zweig und im `Ok`-Zweig sind vom Testnetz
   nicht unterscheidbar, abgedeckt ist nur ihre beobachtbare Wirkung.**
-- **Kriterium 1 unabhängig bestätigt:** `git diff f33ff51 HEAD -- src/Server/Ledger/Events.fs`
+- **Kriterium 1 unabhängig bestätigt:** `git diff 344d84a HEAD -- src/Server/Ledger/Events.fs`
   ist leer; kein `+`-Treffer für `CategoryRef`, `decodePayload` oder `SchemaVersion` im ganzen
   Diff.
 - **Schema und Upsert:** `CREATE TABLE IF NOT EXISTS ledger_categories` im bestehenden

@@ -8,8 +8,8 @@ schreibe, lehnt `CLAUDE.md` und `.claude/` als reservierte Pfade ab, weil sie de
 Design-Agenten steuern. Das ist eine gewollte Sperre. Den Text muss deshalb Roman in einen
 Chat des Design-Projekts geben; der Agent pflegt seine Anweisungsdatei dann selbst.
 
-Alles hier stammt aus dem Abgleich vom 2026-09-18 (Repo-Commits `ac8661c`, `fad1ed9`,
-`cb3b29e`, `095dd71`, `6b0cda2`).
+Alles hier stammt aus dem Abgleich vom 2026-09-18 (Repo-Commits `44cd0b4`, `ff73d37`,
+`3a4f579`, `40e4e41`, `8d925bf`).
 
 ---
 

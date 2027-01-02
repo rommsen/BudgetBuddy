@@ -44,7 +44,7 @@ der geladenen Liste (über die Route geöffnet, Filter), gilt der Anhang: Leiste
   Toast; Fehler beim Löschen rot unter „Buchung löschen“ im Panel. Den Toast „Gelöscht“ mit Rückgängig gibt es am PC nur,
   wenn die Buchung nicht in der geladenen Liste steht (dort, wo am Handy die Leiste steht).
 
-### Zuordnung je Toast (State.fs, Stand d6e9cb95)
+### Zuordnung je Toast (State.fs, Stand c0307af0)
 | Zeile | Heute | Mit R3 (Handy und PC) |
 |---|---|---|
 | 3633 | „Buchung gelöscht, auch in YNAB“ mit Rückgängig | Zeile am Platz; nicht in der Liste: Leiste „✓ Gelöscht“ / Payee / „Rückgängig“, am PC Toast |

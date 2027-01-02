@@ -37,13 +37,13 @@ Markup 1:1 aus der Skizze (Klassen, Struktur, `data-testid`, Baustein laut `data
 
 **Kopf und Bankvergleich**
 - [ ] Kopf wie heute: „Kassenbuch“, Zeile am PC „<Konto> · <Stand> · Bewertet am <Datum> · Abgerufen <Zeit>“ (`ledger-header-line`, `ledger-header-balance`), am Handy nur „Abgerufen <Zeit>“ (`ledger-header-handy`); Knöpfe „Abrufen“ und „Buchung“ wie heute. Kein „n durchgehen“ auf dem Tab „Positionen“.
-- [ ] Ist auf einem Konto im Budget ein Kauf oder Verkauf nicht zugeordnet: `Card.bankDeviation` (`ledger-bank-deviation`) mit „Weicht um <Betrag mit Vorzeichen> von der Bank ab“ und drei Zeilen: „Bank, Kurswert <Kurszeit>“, „Stand, bewertet am <Datum>“, „Davon Kursänderung, erwartet“ (Betrag mit Vorzeichen in `text-text-secondary`). Abweichung = Kurswert − Stand − Kursänderung seit der Bewertung. Am PC unter dem Kopf mit `min-w-[340px]`, am Handy unter dem Feld „Konto“ in voller Breite. Zustand ohne eigene Ansicht: das Markup steht in der Skizzenfassung vom 19.12. (`git show 8d0890f4:design/skizzen/ledger-qj7tk/direkt-depot.html`), damals beim Direkt-Depot.
+- [ ] Ist auf einem Konto im Budget ein Kauf oder Verkauf nicht zugeordnet: `Card.bankDeviation` (`ledger-bank-deviation`) mit „Weicht um <Betrag mit Vorzeichen> von der Bank ab“ und drei Zeilen: „Bank, Kurswert <Kurszeit>“, „Stand, bewertet am <Datum>“, „Davon Kursänderung, erwartet“ (Betrag mit Vorzeichen in `text-text-secondary`). Abweichung = Kurswert − Stand − Kursänderung seit der Bewertung. Am PC unter dem Kopf mit `min-w-[340px]`, am Handy unter dem Feld „Konto“ in voller Breite. Zustand ohne eigene Ansicht: das Markup steht in der Skizzenfassung vom 19.12. (`git show 7015f898:design/skizzen/ledger-qj7tk/direkt-depot.html`), damals beim Direkt-Depot.
 - [ ] Sonst `ledger-valuation-gap` (`neu: Card.valuationGap`): Rand `border-border-subtle`, Kopf „Kurswert heute <Betrag mit Vorzeichen> gegenüber dem Stand“ in `text-text-secondary` 14 px, Zeilen „Kurswert, <Kurszeit>“ und „Stand, bewertet am <Datum>“; dritte Zeile im Budget „Mit der nächsten Bewertung nach „Zu verteilen““ mit Betrag (grün `text-success-soft` bei Plus, `text-error` bei Minus), außerhalb „Nächste Bewertung, ohne Budget-Wirkung“ mit dem Monat in `text-text-secondary`. Gleiche Lage wie `Card.bankDeviation`.
 
 **Tabs, Feld „Konto“, Hinweis**
 - [ ] Tab „Positionen“ zwischen „Buchungen“ und „Regeln“ (`ledger-tabs`), nur bei einem Wertpapierkonto.
 - [ ] Am Handy `ledger-account-field` (`Input.selectFieldWithAmount`) mit Kontoname und Stand wie heute.
-- [ ] Nur bei einem Konto im Budget, Markup wie im Bankvergleich aus der Fassung 8d0890f4: `depot-unassigned-trade` (`neu: Card.unassignedTrade`): Rand `border-attention/20` auf `bg-surface-app`, Radius 10 px; „Kauf oder Verkauf nicht zugeordnet“ in `text-attention` 14 px, darunter der Satz mit Papier, Stückdifferenz und Bewertungsdatum 12 px `text-text-muted`; rechts (am Handy darunter) „Zur Buchung ›“ als `Button.quietAccentText` (`depot-unassigned-trade-jump`), springt zur Buchung im Tab „Buchungen“.
+- [ ] Nur bei einem Konto im Budget, Markup wie im Bankvergleich aus der Fassung 7015f898: `depot-unassigned-trade` (`neu: Card.unassignedTrade`): Rand `border-attention/20` auf `bg-surface-app`, Radius 10 px; „Kauf oder Verkauf nicht zugeordnet“ in `text-attention` 14 px, darunter der Satz mit Papier, Stückdifferenz und Bewertungsdatum 12 px `text-text-muted`; rechts (am Handy darunter) „Zur Buchung ›“ als `Button.quietAccentText` (`depot-unassigned-trade-jump`), springt zur Buchung im Tab „Buchungen“.
 
 **Positionen ab 1280 px (Tabelle)**
 - [ ] `depot-positions` (`Table.wrapper` mit `table-sticky-thead`), Spalten „Position · WKN“, „Stück × Kurs · Zeit“ (176 px), „Wert · Einstand“ (132 px), „Gewinn/Verlust“ (132 px), Köpfe `ListRoles.columnHeader`.
@@ -61,7 +61,7 @@ Markup 1:1 aus der Skizze (Klassen, Struktur, `data-testid`, Baustein laut `data
 **Panel ohne gewählte Position (ab 1024 px)**
 - [ ] Kopf „<Konto> · im Budget“ bzw. „· außerhalb des Budgets“, Stand (`overview-balance`), darunter „Stand der Bewertung vom <Datum>“.
 - [ ] Kacheln wie heute „Eingänge im <Monat>“ und „Ausgaben im <Monat>“, dazu zweite Reihe „Einstand“ (`overview-cost`) und „Gewinn/Verlust“ (`overview-gain`, Farbe wie in der Tabelle), alle `Detail.overviewTile`.
-- [ ] „Braucht dich“: „Zu prüfen“ und „Ohne Kategorie“ wie heute; bei offenen Punkten „Kauf oder Verkauf“ mit „nicht zugeordnet ›“ (`overview-unassigned-trade`, nur im Budget, Markup aus 8d0890f4) und je neue Position ihr Name mit „neu ›“ (`overview-new-position`, nur im Auffangkonto), beide `Detail.overviewPickRow` in `text-attention`; ohne offene Punkte „Käufe und Verkäufe“ mit „✓ zugeordnet“ (`overview-depot-done`, `Detail.overviewCheckRow`).
+- [ ] „Braucht dich“: „Zu prüfen“ und „Ohne Kategorie“ wie heute; bei offenen Punkten „Kauf oder Verkauf“ mit „nicht zugeordnet ›“ (`overview-unassigned-trade`, nur im Budget, Markup aus 7015f898) und je neue Position ihr Name mit „neu ›“ (`overview-new-position`, nur im Auffangkonto), beide `Detail.overviewPickRow` in `text-attention`; ohne offene Punkte „Käufe und Verkäufe“ mit „✓ zugeordnet“ (`overview-depot-done`, `Detail.overviewCheckRow`).
 - [ ] „Abruf“ mit Bank und Depot-Kürzel „ING, Depot ····<letzte vier>“ und Zeit (`overview-fetch-row`); „<n> gelöschte Buchung zeigen“ wie heute.
 
 **Detail einer Position (Panel ab 1024 px, darunter Sheet)**
@@ -97,7 +97,7 @@ Markup 1:1 aus der Skizze (Klassen, Struktur, `data-testid`, Baustein laut `data
 ## Notes
 Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
 
-Verfeinert 2026-12-20 gegen `main` (728ae694): nach dem YNAB-Rückbau geprüft. Die Skizze enthält keine entfernten
+Verfeinert 2026-12-20 gegen `main` (e2e7e714): nach dem YNAB-Rückbau geprüft. Die Skizze enthält keine entfernten
 Elemente („wartet auf YNAB“, „Erneut senden“); die Test-Ids für Kopf, Bankvergleich, Feld „Konto“, Tabs und Panel aus
 „Aus der Skizze“ (`ledger-header-line`, `ledger-header-balance`, `ledger-header-handy`, `ledger-bank-deviation`,
 `ledger-account-field`, `ledger-tabs`, `overview-balance`, `overview-fetch-row`, `sidebar-account-hint`) stehen in
@@ -111,9 +111,9 @@ Budget-Grenze): Skizze geändert. Direkt-Depot mit `ledger-valuation-gap` (Varia
 Dialog mit neuem Satz zu „Neues Budget-Konto“; Ansicht `position-umhaengen` heißt jetzt `neues-papier` (auch in
 `vergleich.mjs`, Zustand `kassenbuch-depot-neues-papier`). `Card.bankDeviation` für ein Depot-Konto, `Card.unassignedTrade`
 und `overview-unassigned-trade` gelten nur noch im Budget (etwa ein Sparplan-Kauf auf dem Geldmarkt-ETF, der noch nicht
-als Übertrag gesetzt ist) und haben keine eigene Ansicht; Markup aus 8d0890f4.
+als Übertrag gesetzt ist) und haben keine eigene Ansicht; Markup aus 7015f898.
 
-Verfeinert 2026-12-21 abends gegen `main` (e45b8653), nach ledger-nwd34: alle Abhängigkeiten erledigt. Auf dem Server
+Verfeinert 2026-12-21 abends gegen `main` (81b4d515), nach ledger-nwd34: alle Abhängigkeiten erledigt. Auf dem Server
 fehlte die ganze Leseseite (kein Endpoint für Positionen und für „Papier einordnen“), dafür der Abschnitt „Lesesicht und
 Endpoints“, abgetrennt als ledger-be7st (Lesesicht und Endpoints der Depot-Ansicht). Entscheidungen Roman: „Zur Buchung ›“ nur bei genau einem Kauf-Kandidaten (Toleranz 2 %), sonst kein Knopf;
 Satz ohne Basis „noch nicht bewertet“. Gefunden am Code: `deviatingAccountIds` (`src/Client/Components/Ledger/State.fs`)
@@ -121,7 +121,7 @@ macht heute jedes Depot-Konto mit Lücke zu „weicht ab“, das Auffangkonto al
 Der Bankvergleich selbst (`Card.bankDeviation` im Kopf) zeigt bei Wertpapierkonten künftig `Card.valuationGap` bzw. bei
 nicht zugeordnetem Kauf die Abweichung abzüglich Kursänderung, wie oben.
 
-Server-Seite fertig mit ledger-be7st (43d484bc, Review-Fixes 76aaccfe und d8419207): `LedgerApi.getDepotAccountView`
+Server-Seite fertig mit ledger-be7st (5e00fbda, Review-Fixes cbdac4d7 und 005157fe): `LedgerApi.getDepotAccountView`
 (Typ `DepotAccountView` in `src/Shared/Domain.fs`; `TotalValue`, `TotalCost`, `TotalGain` sind `option`, fehlen bei
 gemischten Währungen) und `LedgerApi.classifySecurity` (`SecurityClassificationInput` mit `ClassifyAsWealth` oder
 `ClassifyIntoNewAccount`, Ablehnung als `string list`). Die Sicht liefert auch `PriceChangeSinceValuation` für die Zeile

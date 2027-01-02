@@ -1,6 +1,6 @@
 # Bestandsreview budgeting, 2026-12-05
 
-Lauf: `/architecture-review budgeting`, Stand `main` 3eb38bae. Letztes Bestandsreview des BC am 2026-11-07, seitdem 32 erledigte Tasks.
+Lauf: `/architecture-review budgeting`, Stand `main` ef0c9402. Letztes Bestandsreview des BC am 2026-11-07, seitdem 32 erledigte Tasks.
 Agents: review-backend (security, semantik Server), review-frontend (semantik Client), review-tests, review-design.
 Code: 201 Dateien aus den Commits der erledigten Tasks.
 ADRs: die im BC-INDEX gelisteten und die mit `scope: global`, 31 gültige.

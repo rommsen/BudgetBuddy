@@ -66,8 +66,8 @@ Kein Gedankenstrich in Kommentaren und Doku (globale Schreibregel).
 
 ## Merge-conflict note (iteration 1)
 
-Geschwister-Task: infrastructure-shsvf (Gate übersetzt den Client einmal: verify.sh reicht dist/public aus Schritt 3 per BB_GUARD_DIST an Schritt 6 weiter), integriert als 3dac6b7.
-Neue Basis: 3dac6b74ef4a72b518e06452b800369819db02da.
+Geschwister-Task: infrastructure-shsvf (Gate übersetzt den Client einmal: verify.sh reicht dist/public aus Schritt 3 per BB_GUARD_DIST an Schritt 6 weiter), integriert als be00f2f.
+Neue Basis: be00f2fd63fce7b5caad5c60aec7f4f8810807e7.
 Auflöse-Liste: verify.sh (Konflikt nur im Kopfkommentar, Zeilen zu Schritt 2 und 3).
 Änderung des Geschwisters an verify.sh: 13 Einfügungen, 3 Löschungen.
 Gesicherter Diff vor dem Merge: /Users/romansachse/src/BudgetBuddy/.agentheim/salvage/infrastructure-d1dwb-merge-conflict.patch

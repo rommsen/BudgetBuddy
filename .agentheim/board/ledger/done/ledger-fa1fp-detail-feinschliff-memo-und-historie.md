@@ -54,8 +54,8 @@ bearbeiten (Detail zeigt "Kein Memo"), die Tafeln sehen "Memo hinzufügen" vor (
 
 ## Merge-conflict note (iteration 1)
 
-**Sibling:** ledger-y54gr (Lena fragen in der Auswahl-Leiste), integriert als 96659fe.
-**Neue Basis:** 96659fe (main).
+**Sibling:** ledger-y54gr (Lena fragen in der Auswahl-Leiste), integriert als fa1cdb5.
+**Neue Basis:** fa1cdb5 (main).
 **Konfliktdateien (Allow-List):** `src/Server/Api.fs`, `src/Server/Ledger/CommandHandlers.fs`, `src/Shared/Api.fs`.
 **Zusätzlich nötig:** y54gr-Tests brauchen das neue Pflichtfeld `MemoWriteBackFailure = None`; `/styleguide` ruft `MultiSelect.barMobile`/`barDesktop` mit den zwei neuen `LenaAction`-Argumenten; Kopfkommentar in `MultiSelect.fs` berichtigen.
 **Gesichert:** `.agentheim/salvage/ledger-fa1fp-merge-conflict.patch`.
@@ -74,7 +74,7 @@ Alle fünf Punkte sind gebaut, nichts abgespalten.
 
 **MultiSelect-Kopfkommentar:** erledigt. y54gr hat den Kommentar in `MultiSelect.fs` selbst berichtigt, die Merge-Fassung (ohne Gedankenstrich, nennt Geprüft, Kategorie setzen und Lena) gilt; ich ändere die Datei nicht.
 
-**Auflösung des Merge-Konflikts (Iteration 2, Basis 96659fe):** In `src/Shared/Api.fs`, `src/Server/Api.fs` und `src/Server/Ledger/CommandHandlers.fs` hatten beide Seiten direkt hinter dem Flag-Block angefügt; beide Absichten bleiben vollständig erhalten (Memo-Member `setEntryMemo`/`retryMemoWriteBack`, `memoPush`, Memo-Abschnitt der Befehle neben `setLenaFlagBatch`/`restoreFlagBatch`, `flagBatchPush` und dem Lena-Sammelabschnitt). Nachgezogen: `MemoWriteBackFailure = None` im neuen Record-Literal von `LedgerLenaFlagBatchClientTests.fs`; `/styleguide` ruft die Leisten über `demoBarMobile`/`demoBarDesktop` mit den zwei neuen `MultiSelect.LenaAction`-Argumenten (`demoLena`, `demoWithdraw`) auf. Die Hinweisleiste bleibt: `MemoNotice` steht hinter `FlagNotice`.
+**Auflösung des Merge-Konflikts (Iteration 2, Basis fa1cdb5):** In `src/Shared/Api.fs`, `src/Server/Api.fs` und `src/Server/Ledger/CommandHandlers.fs` hatten beide Seiten direkt hinter dem Flag-Block angefügt; beide Absichten bleiben vollständig erhalten (Memo-Member `setEntryMemo`/`retryMemoWriteBack`, `memoPush`, Memo-Abschnitt der Befehle neben `setLenaFlagBatch`/`restoreFlagBatch`, `flagBatchPush` und dem Lena-Sammelabschnitt). Nachgezogen: `MemoWriteBackFailure = None` im neuen Record-Literal von `LedgerLenaFlagBatchClientTests.fs`; `/styleguide` ruft die Leisten über `demoBarMobile`/`demoBarDesktop` mit den zwei neuen `MultiSelect.LenaAction`-Argumenten (`demoLena`, `demoWithdraw`) auf. Die Hinweisleiste bleibt: `MemoNotice` steht hinter `FlagNotice`.
 
 **Hinweis zur Zusammenführung mit y54gr:** `LedgerEntryView` und `Entry` haben ein neues Pflichtfeld `MemoWriteBackFailure`. Neue Record-Literale in y54gr-Tests (`FlagWriteBackFailure = None`) brauchen die Zeile `MemoWriteBackFailure = None`. Bestehende Tests habe ich ergänzt (15 Dateien). Zwei bestehende Tests angepasst: `LedgerDetailTests.fs` (Memo-Zeile lebt in `memoField`, Kategorie-Form). Die YNAB-Beobachtungssätze der Historie ("In YNAB in 2 Split-Zeilen aufgeteilt") blieben unverändert.
 

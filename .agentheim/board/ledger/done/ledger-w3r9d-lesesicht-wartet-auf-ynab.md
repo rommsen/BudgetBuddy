@@ -105,7 +105,7 @@ Zeile ohne die Bauer bauen, per `grep LinkedToYnab` suchen und mitziehen.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Angelegt am 2026-12-06, verfeinert am 2026-12-07 am Code (Stand 55e78f43).
+- Angelegt am 2026-12-06, verfeinert am 2026-12-07 am Code (Stand 42858a3e).
 - Feldform: Pflicht-Bool `AwaitsYnab` je Buchung, vom Server gerechnet. Grund: eine Wahrheit beim Server, der die
   Sperren für Betrag und Payee im Befehl ohnehin braucht und `AmountLockReason` schon rechnet. Ein Feld am Rahmen gäbe
   zwei Wahrheiten und einen neuen Ladezug; `LinkedToYnab` umzudeuten hieße, das Feld falsch zu benennen. `bool option`
@@ -173,7 +173,7 @@ Mechanisch: rund 180 Testaufrufe bekommen `true` als Ziel, die `LedgerEntryView`
 
 **Fixtures:** `buildEntryFixture` in `scripts/ledger-filter-bar.mjs` und `scripts/ledger-status-column.mjs` setzen `AwaitsYnab: !(overrides.LinkedToYnab ?? <Vorgabe>)` vor `...overrides`. Alle übrigen Stellen in `scripts/*.mjs` bauen ihre Zeilen über diese beiden Bauer (geprüft per `grep -rn LinkedToYnab scripts/`). `scripts/remoting-roundtrip.test.mjs` wurde rot: Der echte Server dort hat kein YNAB-Ziel, die nicht verknüpfte „Bäckerei Probe“ wartet nicht mehr, ihr Betrag ist im Detail änderbar, und `getByRole("button", { name: /^Betrag/ }).first()` traf „Betrag bearbeiten“ statt des Filters. Der Selektor schließt das jetzt aus (`/^Betrag(?! bearbeiten)/`), mit Kommentar.
 
-**Mit YNAB-Ziel unverändert:** alle bestehenden Tests und Browser-Tests grün. Screenshots der Zeile „Nicht in YNAB und zu prüfen“ (Zustand `kassenbuch` aus `scripts/layout-states.mjs`) samt offenem Detail, vorher (Bundle vom Stand 1ec4d202) und nachher:
+**Mit YNAB-Ziel unverändert:** alle bestehenden Tests und Browser-Tests grün. Screenshots der Zeile „Nicht in YNAB und zu prüfen“ (Zustand `kassenbuch` aus `scripts/layout-states.mjs`) samt offenem Detail, vorher (Bundle vom Stand a9ddf8e5) und nachher:
 - /private/tmp/claude-501/s/006986525880/scratchpad/shots-w3r9d/vorher-zeile-412.png, /private/tmp/claude-501/s/006986525880/scratchpad/shots-w3r9d/nachher-zeile-412.png
 - /private/tmp/claude-501/s/006986525880/scratchpad/shots-w3r9d/vorher-detail-412.png, /private/tmp/claude-501/s/006986525880/scratchpad/shots-w3r9d/nachher-detail-412.png
 - /private/tmp/claude-501/s/006986525880/scratchpad/shots-w3r9d/vorher-zeile-1280.png, /private/tmp/claude-501/s/006986525880/scratchpad/shots-w3r9d/nachher-zeile-1280.png

@@ -1,6 +1,6 @@
 # Bestandsreview banking-import, 2026-12-12
 
-Lauf: `/architecture-review banking-import`, Stand `main` c9b903a8. Zweites Bestandsreview des BC (36 erledigte Tasks, das erste am 2026-12-03).
+Lauf: `/architecture-review banking-import`, Stand `main` ecdc2e1f. Zweites Bestandsreview des BC (36 erledigte Tasks, das erste am 2026-12-03).
 Agents: review-backend (security, semantik Server), review-frontend (semantik Client), review-tests, review-design.
 Code: Die Liste aus den Commits der erledigten Tasks hat 160 Dateien, darunter viele Ledger- und DS-Dateien, die nur am Rand berührt wurden. Geprüft wurde eine Kernliste von 55 Pfaden (Bankverbindung, Comdirect, ING/FinTS, Duplikatprüfung, Abruf-Sheet, Karten Comdirect und ING, die zugehörigen Tests); in geteilten Dateien (`Api.fs`, `Shared/*.fs`, `Ledger/Persistence.fs`) nur die Teile zum Import.
 ADRs: 0002, 0012, 0071, 0075, 0077, 0083, 0087, 0093, 0098, 0102, 0105, 0106, 0110, 0111, 0112.

@@ -239,7 +239,7 @@ it can be promoted. Herkunft: nicht blockierender Hinweis des Verifiers von ledg
 
 ## Nachtrag 2026-11-20
 - Expecto braucht wieder 65 s statt 14 s. Messung und Hebel stehen in infrastructure-x7p2e (eigene Task, von Roman bestellt). Die Annahme bei pgpb6 („nur noch rund 14 s wert“) ist damit überholt.
-- Der Layout-Sweep läuft nur noch bei 412 und 1440 px (512a1cf0, Romans Entscheidung): test:scripts 204 statt 288 s.
+- Der Layout-Sweep läuft nur noch bei 412 und 1440 px (39cb9ce6, Romans Entscheidung): test:scripts 204 statt 288 s.
 
 ## Outcome
 
@@ -299,7 +299,7 @@ Dazu ein erster Lauf vor dem Feinschliff: `VERIFY: PASS`, 386 s (Lastschnitt 4,8
 - Zahlen je Sweep-Datei richtiggestellt (35 und 13).
 - Gate auf dem Stand von Iteration 2: `VERIFY: PASS`, 339 s, dotnet 6720 grün, node 441 grün, test:scripts 249 s; `uptime` vorher 4,50 5,93 5,70, nachher 7,16 7,08 6,28. `npm run check:readme-delta -- --bc infrastructure` Exit 0, „ganz nachlesen“: keine Einträge.
 
-**Hinweis zum Vorgehen:** Ein Befehl für die Messkopie lief nach einem gescheiterten `cd` im Haupt-Repo an: `git init` (Re-Init, ändert nichts) und `git add` expliziter Pfade auf sauberem Baum, `git commit` scheiterte mit „nothing to commit“. Danach geprüft: `git status` sauber, nichts gestaged, `HEAD` unverändert (efb8ae73).
+**Hinweis zum Vorgehen:** Ein Befehl für die Messkopie lief nach einem gescheiterten `cd` im Haupt-Repo an: `git init` (Re-Init, ändert nichts) und `git add` expliziter Pfade auf sauberem Baum, `git commit` scheiterte mit „nothing to commit“. Danach geprüft: `git status` sauber, nichts gestaged, `HEAD` unverändert (f1ed5093).
 
 **README-Delta:** `npm run check:readme-delta -- --bc infrastructure` endet mit Exit 0, „ganz nachlesen“: keine Einträge.
 

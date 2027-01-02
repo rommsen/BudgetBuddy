@@ -136,7 +136,7 @@ module FeedbackSlot =
   „+“, Breiten 320, 390, 412, 900), „kassenbuch-3-geprueft“ (drei Wische, eine Meldung „3 geprüft“, Breite 412),
   „uebersicht-meldung“ (390, 412). Anpassen: Zustände, die auf `[data-toast-action="true"]` warten (Zeilen 477,
   1694, 1710, 1951), warten unter 1024 px auf `[data-feedback-action="true"]` in der Leiste, ab 1024 px wie heute;
-  „kassenbuch-kategorie-toast“ (1681, Regression c819eeb: Toast hinter dem Detail-Sheet) prüft die Meldung am Handy
+  „kassenbuch-kategorie-toast“ (1681, Regression 77a4744: Toast hinter dem Detail-Sheet) prüft die Meldung am Handy
   nach dem Schließen des Sheets in der Leiste und bekommt eine PC-Breite (1280), an der der Toast über dem Panel liegt;
   der Gegenbeweis (`layout-invariants.test.mjs` Zeile 178) läuft dann bei 1280. Die Zustände, die „+ Buchung“ über
   `.ledger-capture-fab` öffnen (Zeilen 1480 bis 1591), nehmen `[data-testid="ledger-capture-fab"]`. Der Gegenbeweis
@@ -163,7 +163,7 @@ module FeedbackSlot =
 | Mehrere Toasts zugleich, gestapelt | ändert sich: eine Meldung, die neue ersetzt, gleiche Wische fassen zusammen |
 | Auto-Dismiss nach 5 s, ✕ | am Handy gestrichen (Roman, 2026-11-19); am PC bleibt |
 | Sanfter Abgang (220 ms) | am PC bleibt; am Handy wird die Meldung ersetzt, Eingang `msgIn` |
-| Toast über offenem Sheet (`toast-layer` 90, Regression c819eeb) | am PC bleibt; am Handy ändert sich (Leiste unter dem Sheet, bis ledger-gwr9j, Entscheidung Roman) |
+| Toast über offenem Sheet (`toast-layer` 90, Regression 77a4744) | am PC bleibt; am Handy ändert sich (Leiste unter dem Sheet, bis ledger-gwr9j, Entscheidung Roman) |
 | „Rückgängig“ an jedem Toast mit `ToastActionKind` (16 Arten), „Erneut senden“ (`RetryBudgetMove`) | bleibt, in der Leiste bzw. im Toast |
 | Toast am PC über Auswahl- und Tastenleiste (`toast-above-bar`) | bleibt |
 | PWA-Hinweis „Neue Version verfügbar.“ mit „Neu laden“, ohne Zeitlimit | bleibt, im selben Platz; eine neue Meldung ersetzt ihn (gilt als Schließen) |
@@ -276,7 +276,7 @@ Ein Meldungsplatz statt der Toast-Liste (Regel R3, ADR 0098). Die Seiten senden 
   - `kassenbuch-kategorie-toast`: Am Handy wird die Leiste nach dem Schließen geprüft, dazu kommt 1280.
   - `.ledger-capture-fab` → `getByTestId("ledger-capture-fab")`.
   - `closeLedgerSheet` klickt erneut, falls `Viewport.swallowNextClick` (350 ms nach einer Picker-Wahl) den ersten Klick schluckt. Vorher hat die Einblend-Animation des Toasts das verdeckt.
-- Regression c819eeb: Der Gegenbeweis läuft jetzt bei `uebersicht-meldung` @ 1280, mit Toast über dem offenen Dialog „Angepinnt“. Bei `kassenbuch-kategorie-toast` @ 1280 liegt nichts über dem Toast, das Panel ist keine Ebene darüber. Dort kann der Gegenbeweis nicht anschlagen. Am Handy gibt es den Fall nicht mehr (Entscheidung Roman: Leiste unter dem Sheet).
+- Regression 77a4744: Der Gegenbeweis läuft jetzt bei `uebersicht-meldung` @ 1280, mit Toast über dem offenen Dialog „Angepinnt“. Bei `kassenbuch-kategorie-toast` @ 1280 liegt nichts über dem Toast, das Panel ist keine Ebene darüber. Dort kann der Gegenbeweis nicht anschlagen. Am Handy gibt es den Fall nicht mehr (Entscheidung Roman: Leiste unter dem Sheet).
 - Doktrin Punkt 8 (lokal zurückgedreht, rot gesehen, wiederhergestellt):
   - ledger-at63w (Abstandshalter unter der Liste, heute `--feedback-bar-height` in `shellOffset`): `pb-24 md:pb-8` ohne die Variable eingesetzt. `kassenbuch` @ 390 meldete Invariante 5 und 12: „Füllbuchung 40 … am Ende gescrollt: von der Meldungsleiste verdeckt“.
   - design-system-vf94m (Toast mit Aktion unten über dem schwebenden Knopf): `Toast.single` am Handy sichtbar gemacht (`flex … inset-x-4 bottom-[94px]`). `kassenbuch-meldung` @ 412 meldete Invariante 12: „div "Bauhaus geprüftRückgängig": Toast am Handy“.

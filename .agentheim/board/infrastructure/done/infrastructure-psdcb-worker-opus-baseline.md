@@ -29,7 +29,7 @@ prior_art: []
 Migrationsschritt M0. Zielbild: `.agentheim/knowledge/research/harness-audit/zielbild.md`. Promote und work erst nach ausdrücklichem Ja des Owners.
 Conductor-Task: bleibt im Backlog, kein Worker. Der Owner begleitet den Schritt. Die Baseline-Läufe startet der Conductor; das Skript selbst kann ein Worker bauen, falls der Task gesplittet wird.
 
-Stand 2026-10-29 (Conductor): `.claude/settings.json` mit Opus-env und `scripts/baseline-replay.sh` sind angelegt und per `--dry-run` geprüft (ledger-ssmp3: f1862dd -> cfb05ff, design-system-j6dnj: 7b82ca8 -> 897b13c, ledger-ybm5x: db6edad -> a0a8cab; unbekannte Id und Pfad außerhalb `replay-*` brechen mit Exit 1 ab). Offen: die drei Baseline-Läufe. Die env wirkt erst in einer neuen Claude-Code-Session.
+Stand 2026-10-29 (Conductor): `.claude/settings.json` mit Opus-env und `scripts/baseline-replay.sh` sind angelegt und per `--dry-run` geprüft (ledger-ssmp3: 3a1b967 -> 2e4dc82, design-system-j6dnj: 9c9b34e -> 53c2ec2, ledger-ybm5x: 7853199 -> 8fcfdb8; unbekannte Id und Pfad außerhalb `replay-*` brechen mit Exit 1 ab). Offen: die drei Baseline-Läufe. Die env wirkt erst in einer neuen Claude-Code-Session.
 
 ### Ablauf der Baseline-Läufe (nach Souls infrastructure-j3208, angepasst)
 Läuft in einer neuen Session (env greift beim Start), in der Hauptsession durch den Conductor, nicht über `/agentheim:work`. Je Referenz-Task nacheinander:

@@ -41,7 +41,7 @@ Beide Orte zeigen unter dem Kontonamen denselben Hinweis wie die Seitenleiste, a
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`; die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta`). Dazu einmal die Sweeps.
 
 ## Notes
-Verfeinert am 2026-12-22. Zeilennummern gelten für Stand 457cb440.
+Verfeinert am 2026-12-22. Zeilennummern gelten für Stand d5472e81.
 Nach dem Bau ein Punkt für die Prüfliste: Übersicht und Kontowahl am Handy, mit einem Konto, das abweicht. Abweichung vom üblichen Ablauf: keine Skizze (Entscheidung Roman).
 
 ## Outcome

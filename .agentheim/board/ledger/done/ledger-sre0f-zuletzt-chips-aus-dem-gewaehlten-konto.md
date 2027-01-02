@@ -83,7 +83,7 @@ Buchungen je Konto aus dem Kassenbuch, das den YNAB-Stand spiegelt.
 
 ## Notes
 Verfeinert 2026-11-14 nach Romans Entscheidungen (oben unter „What“). Abgleich mit Quick Add vor ledger-ea70s
-(Version 9645bb72~1): `recentQuickAddTemplates 5` aus `YnabClient.getAccountTransactions` (90 Tage) des
+(Version d6b3682b~1): `recentQuickAddTemplates 5` aus `YnabClient.getAccountTransactions` (90 Tage) des
 Quick-Add-Kontos, Schlüssel Payee, Richtung, Betrag, Kategorie, Memo der neuesten Buchung, Chip „Payee · Betrag €“.
 Heute: `loadCapturedEntryIds` (nur `CashExpenseAdded` mit Actor `UserInBb`/`QuickAdd`), drei Vorlagen über alle Konten,
 ohne Memo. Die Vorbelegung lädt bei jedem Öffnen von „Neue Buchung“ neu (`RunLoadCaptureDefaults`), eine eben erfasste

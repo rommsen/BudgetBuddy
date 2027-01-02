@@ -81,7 +81,7 @@ Die Sperrgründe im Client bilden „<Wort>, <Feld> lässt sich nicht ändern“
 ändern“ und „Zusammengelegt, die Buchung lässt sich nicht aufteilen“. Eine Funktion je Seite (Shared oder Client)
 liefert das Wort, keine verstreuten Literale.
 
-**Betroffene Stellen** (Bestandsaufnahme 2026-12-12, Zeilen auf `main` 7336f0b9):
+**Betroffene Stellen** (Bestandsaufnahme 2026-12-12, Zeilen auf `main` e8d011fb):
 - Server `Ledger/CommandHandlers.fs`: „Die Buchung ist in YNAB gelöscht“ in 1409, 2150, 2222, 3761, 4003, 4664, 5221,
   5307, 5445, 5499, als `SkipDeletedInYnab` 2570 und als `discardDeletedText` 3347; `amountDeletedReason` 4313 („In
   YNAB gelöscht, der Betrag …“). `entryDeleteDeletedText` 3051 („Die Buchung ist schon gelöscht“) und

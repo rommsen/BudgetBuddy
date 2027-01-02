@@ -19,7 +19,7 @@ Ziele:
 | # | Eintrag | Ziel | Begründung, Fundstelle |
 |---|---|---|---|
 | F1 | `bot-api-token-live.md` | R | Caddy-Matching steht in `docs/bot-api.md:22`. Es fehlt: Token ist live, nicht neu erzeugen. Diff R1. |
-| F2 | `deploy-hook-sudo.md` | R, X | Prüfweg nach dem Deploy fehlt im Repo, Diff R2. Der null-Fallback für neue Remoting-Felder steht im neuen CLAUDE.md-Entwurf (a2pcg, Laufzeitfallen). Die sudo-Geschichte ist erledigt (9a55d70), X. |
+| F2 | `deploy-hook-sudo.md` | R, X | Prüfweg nach dem Deploy fehlt im Repo, Diff R2. Der null-Fallback für neue Remoting-Felder steht im neuen CLAUDE.md-Entwurf (a2pcg, Laufzeitfallen). Die sudo-Geschichte ist erledigt (19d87b0), X. |
 | F3 | `firefox-http-error-0.md` | X | Steht in den Tickets y6atr, k9tq7, dmw83, awstw. Der Hinweis "Roman schickt die Konsole" hängt an awstw (todo). |
 | F4 | `handoff-mod.md` | X | Gehört zum Mod unter `~/.claude/mods/handoff`, nicht zu BudgetBuddy. |
 

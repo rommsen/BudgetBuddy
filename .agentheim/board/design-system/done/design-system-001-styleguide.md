@@ -6,7 +6,7 @@ type: chore
 context: design-system
 created: 2026-06-13
 completed: 2026-06-13
-commit: c611e98
+commit: 064add2
 depends_on: []
 blocks: [ynab-002]
 tags: [styleguide, design-system, tokens, components, patterns, documentation, gate, frontend]

@@ -2,7 +2,7 @@
 //
 // Wächter für infrastructure-kjbhs: Auf docker-host gibt es kein sudo, `/opt/repos` und
 // `/opt/stacks` gehören dem Deploy-Nutzer. Trotzdem bekam Code, der dort läuft, zweimal
-// sudo: 9a55d706 (Post-receive-Hook kopierte compose.yaml mit sudo) und e1dea7ab
+// sudo: 19d87b0a (Post-receive-Hook kopierte compose.yaml mit sudo) und 202cc3a9
 // (scripts/setup-deploy-remote.sh legte Bare-Repo und compose.yaml mit sudo an). Beide
 // Fehler zeigten sich erst beim Lauf auf dem Host.
 //

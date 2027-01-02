@@ -23,7 +23,7 @@ Was heute passiert:
 - **Dreifach kopiert.** Kontoauflösung des Quick-Add-Kontos, Vorzeichen und Request-Bau stehen in `addManualTransaction` (`Api.fs:433`) und als Kopie bei Bob (`src/Server/BotApi.fs:374` `bookWithinLimit`, `:536` `ResolveTarget`, `:551` `Push`). Eine Änderung an einer Kopie vergisst die andere.
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft.
+Am Code vom 2026-11-07 (main f41969c) geprüft.
 
 1. **Reine Funktion für den Push einer Buchung** (aus `entryPush`, `Api.fs:1381` bis `:1418`) in `Ledger.CommandHandlers` oder einem eigenen Modul: aus `Entry`, den Konten und den Verknüpfungen entweder der Request (`ManualTransactionRequest` plus ImportId plus Flag-Farbe) und das YNAB-Konto, oder der Grund `pushNotPossibleReason`. `entryPush` in `Api.fs` bindet danach nur noch Token, Budget und `YnabClient.createTransactionWithFlag` an.
 2. **Gemeinsamer Barbuchungs-Befehl** in `Ledger.CommandHandlers` für Quick Add und Bob. Er nimmt eine fachliche Eingabe (Konto, Datum, Betrag mit Richtung, Payee, Memo, Kategorie als `CategoryRef option`), bildet daraus `CashExpenseInput` **und** den YNAB-Request aus denselben Werten und ruft `addCashExpense` (mit der Sperre aus ledger-kfd5m). So können Kassenbuch und YNAB-Request nicht mehr auseinanderlaufen. Vorzeichen, Trimmen von Payee und Memo und das Weglassen leerer Werte stehen nur noch dort.

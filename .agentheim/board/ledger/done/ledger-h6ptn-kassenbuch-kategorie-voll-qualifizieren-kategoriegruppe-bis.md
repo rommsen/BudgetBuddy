@@ -292,14 +292,14 @@ ITERATION_HINT: likely-fixable
 
 ## Merge-conflict note (iteration 2)
 
-Sibling: ledger-h4qtx (Payee-Vorschläge falten wie der Payee-Filter), bereits auf main integriert (5b969f0).
-New base SHA: 3a635a4363e31c5b56627a61592ef8c9beb33317
+Sibling: ledger-h4qtx (Payee-Vorschläge falten wie der Payee-Filter), bereits auf main integriert (429f6ba).
+New base SHA: 9492b69399b61ad9602ae9c5e405bf09722b2caf
 Resolution allow-list: src/Tests/LedgerPageTests.fs
 
 Konflikt: beide Tasks legen `pageTestAccountAG` mit derselben Guid (...00000000002a) an; h4qtx zusätzlich AH, AI, AJ (...2b bis ...2d). Die h6ptn-Testgruppe braucht ein eigenes, noch freies Konto (z. B. AK, ...2e) statt AG.
 
 ```
-5b969f0 chore(ledger): Payee-Vorschläge gruppieren über dieselbe Faltung wie der Payee-Filter [ledger-h4qtx]
+429f6ba chore(ledger): Payee-Vorschläge gruppieren über dieselbe Faltung wie der Payee-Filter [ledger-h4qtx]
 
  src/Tests/LedgerPageTests.fs | 139 +++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 139 insertions(+)

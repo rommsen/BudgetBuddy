@@ -19,7 +19,7 @@ Roman (2026-11-10, Blick auf ledger-m7mye): "hier brauche ich ne validation msg 
 Heute zeigt das Sheet bzw. der Dialog "Betrag" bei leerem Feld oder 0 einen Toast
 "Bitte einen Betrag größer als 0 eingeben" (`State.fs:2357`, `AmountSaveRejected`). Der Styleguide §5 sagt:
 Pflichtfeld-Hinweis über `Input.group*` bzw. `ErrorDisplay.inline'`, Toast nur für flüchtiges Feedback nach
-einer Aktion. Die Task ledger-m7mye hatte den Toast vorgegeben; der Review-Lauf 01b989fc..8561beb8 hat es als
+einer Aktion. Die Task ledger-m7mye hatte den Toast vorgegeben; der Review-Lauf 3ec60cf9..9437d630 hat es als
 Frage in die Kann-Sammlung gelegt (ledger-k4n2s Punkt 35), Roman hat entschieden.
 
 ## What

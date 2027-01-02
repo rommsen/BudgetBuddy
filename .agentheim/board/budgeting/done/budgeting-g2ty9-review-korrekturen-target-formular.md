@@ -15,7 +15,7 @@ prior_art: [budgeting-r3wq8, budgeting-k8wq3, budgeting-xp46a]
 ---
 
 ## Why
-Die Reviews zu budgeting-r3wq8 (c6bd8bf) haben Befunde im Target-Formular gefunden. budgeting-xp46a baut gerade in denselben Dateien, deshalb kommen diese Befunde hierher und werden zusammen mit den Befunden der Reviews zu budgeting-xp46a behoben, sobald xp46a integriert ist.
+Die Reviews zu budgeting-r3wq8 (0601068) haben Befunde im Target-Formular gefunden. budgeting-xp46a baut gerade in denselben Dateien, deshalb kommen diese Befunde hierher und werden zusammen mit den Befunden der Reviews zu budgeting-xp46a behoben, sobald xp46a integriert ist.
 
 ## What
 **Aus den Reviews zu budgeting-r3wq8**
@@ -25,7 +25,7 @@ Die Reviews zu budgeting-r3wq8 (c6bd8bf) haben Befunde im Target-Formular gefund
 - F4: Betrag und Datum sind beim Speichern gleich gesperrt: `DateField` bekommt `ReadOnly` (Textfeld `readOnly`, Kalender-Knopf `aria-disabled`), dazu sieht der gesperrte Kalender-Knopf gesperrt aus (`disabled:opacity-50 disabled:cursor-not-allowed`, kein Hover). Zustand in `/styleguide` 8a gezeigt (`DateField.fs:171-173`).
 - F5 (kann): Der Satz "Target ändern geht nur im laufenden Monat." erscheint nicht während eines Monatswechsels im laufenden Monat (`TargetEditView.fs:43`). Der Hinweis unter dem Betragsfeld hängt per `aria-describedby` und `aria-invalid` am Feld (`TargetEditView.fs:90-93`, auch Tab Geld).
 
-**Aus den Reviews zu budgeting-xp46a (24c4a48)**
+**Aus den Reviews zu budgeting-xp46a (574f41d)**
 - X1 (MUSS, Client): Am Handy können zwei Rückfragen gleichzeitig offen sein. Steht die Wechsel-Warnung an der Stelle des Speichern-Knopfs, bleiben "Target pausieren" und "Target entfernen" bedienbar, ein Tipp öffnet zusätzlich `confirmDanger` (im Browser nachgewiesen, zwei `alertdialog` im Sheet). Höchstens eine Rückfrage im Tab: `removeTargetLocked` beachtet `ConfirmingChange`, `askRemoveTarget` wirkt bei offener Warnung nicht, der Pause-Knopf ist dann gesperrt; umgekehrt liefert `canSaveTarget` bei `ConfirmingRemove` false. Getestet als Aufzählung aller Reihenfolgen im echten `update` (Doktrin Punkt 20), Regressionskommentar.
 - X2 (Client): Ändert ein stilles Neulesen bei offener Warnung das gezeigte Target so, dass keine Verluste mehr bleiben oder `FormUnchanged` gilt, schließt die Warnung (`confirmTargetChange` bei `None`, oder in `syncTargetForm`). Sonst bleibt "Wechseln" wirkungslos und Speichern gesperrt.
 - X3 (DS, Client): `Segmented.Segment` bekommt `Disabled` (gedämpft, `disabled`), gezeigt in `/styleguide`; `rhythmChoice` übergibt `targetFieldsLocked model`.

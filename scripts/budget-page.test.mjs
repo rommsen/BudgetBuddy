@@ -336,7 +336,7 @@ test("[scroll] Panel: 30 Buchungen bei 700 px Höhe scrollen im Tab, das Panel b
   }
 });
 
-// Fix 5850313 (budgeting-p4n6r): beim Schließen verschwand der Inhalt sofort, während das Sheet noch
+// Fix 264909b (budgeting-p4n6r): beim Schließen verschwand der Inhalt sofort, während das Sheet noch
 // ausfuhr, und das ausfahrende Sheet blieb bedienbar. Die Ausfahrt selbst ist Animation (Doktrin Punkt 5);
 // hier bleibt, dass das Sheet sofort aus der Fokusfolge fällt (`inert`) und dabei seinen Inhalt behält.
 // Dass danach die Auswahl weg ist, prüft BudgetPageTests ("Schließen beendet die Auswahl").

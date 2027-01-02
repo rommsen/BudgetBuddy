@@ -548,7 +548,7 @@ Der Test "Kommt die Absage erst nach dem Seitenwechsel, nennt ein Toast den Grun
 - Fällt die gewählte Kategorie während eines Aufrufs beim Neu-Lesen weg, geht der Tab und `moveRunning` wird falsch, bevor die Antwort da ist. Das Feld dieser Kategorie gibt es dann nicht mehr, ein Wert für eine andere Kategorie ist nicht betroffen. Nicht in der Aufzählung.
 
 
-## Outcome (Review-Funde zu d0a794d)
+## Outcome (Review-Funde zu 617f00e)
 
 `./verify.sh` im Worktree `.worktrees/review-c5w2n`: `VERIFY: PASS` (dotnet 3483 grün, 10 opt-in übersprungen, node 466 grün). Delta: `npm run check:readme-delta -- --bc budgeting` Exit 0. Ungeprüft: Teil C wurde nicht im Browser angesehen. Abgesichert sind dort nur Gate, Wächter und die Tests zu C2, keine Screenshots. Die Sichtprüfung liegt bei Roman.
 

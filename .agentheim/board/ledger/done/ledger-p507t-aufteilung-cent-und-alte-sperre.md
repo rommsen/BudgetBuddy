@@ -36,7 +36,7 @@ Entscheidung Roman, 2026-12-22, Nachtrag in ADR 0058 (Split-Schreibweg nach YNAB
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`; die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta`).
 
 ## Notes
-Verfeinert am 2026-12-22. Zeilennummern gelten für Stand 457cb440.
+Verfeinert am 2026-12-22. Zeilennummern gelten für Stand d5472e81.
 Ob es gespeicherte Aufteilungen mit 1 Cent Abweichung gibt, ist nicht geprüft. Die Task ändert solche Buchungen nicht. Der Fixture-Feldname der Sperren steht in `scripts/`, bei einer Änderung mitziehen.
 
 ## Outcome

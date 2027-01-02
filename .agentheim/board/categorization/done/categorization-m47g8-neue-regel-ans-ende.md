@@ -16,7 +16,7 @@ prior_art: [categorization-msep5, categorization-n3sxw]
 
 ## Why
 Romans Blick nach dem Deploy vom 2026-11-14: „Regel anlegen“ legt die Regel oben an, sie soll wieder unten stehen.
-Seit categorization-msep5 (342217df) vergibt der Server die Priorität so, dass jede neue Regel vorn steht. Regeln
+Seit categorization-msep5 (5a876c16) vergibt der Server die Priorität so, dass jede neue Regel vorn steht. Regeln
 laufen von oben nach unten, die erste passende gewinnt; eine neue Regel sticht damit alle älteren aus.
 
 ## What

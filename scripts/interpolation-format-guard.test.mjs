@@ -1,7 +1,7 @@
 // scripts/interpolation-format-guard.test.mjs
 //
 // Wächter gegen Formatangaben in interpolierten Strings (infrastructure-rm6zb): der echte Stand von `src/Client/`
-// und `src/Shared/` ist sauber, und eine eingepflanzte Formatangabe macht ihn rot (Gegenbeweis). Anlass: Fix af94b183.
+// und `src/Shared/` ist sauber, und eine eingepflanzte Formatangabe macht ihn rot (Gegenbeweis). Anlass: Fix de68d4b7.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

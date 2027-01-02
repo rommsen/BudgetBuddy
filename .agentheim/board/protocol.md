@@ -45,7 +45,7 @@ Newest entries on top.
 **Lost-result escalations:** 0
 **Dispatches:** budgeting-sctz7: 1, budgeting-wht0m: 1
 **Commits:** 14
-**Review:** nach jeder Task review-backend, review-frontend, review-design, review-tests und review-complexity. budgeting-sctz7: 19 behoben, 3 verworfen. budgeting-wht0m: 17 behoben, 0 verworfen, 1 Rückfrage in der Prüfliste. Nichts Kritisches. Endstand 4dabfb7d: VERIFY: PASS (dotnet 8277, node 611), Sweeps 64/64
+**Review:** nach jeder Task review-backend, review-frontend, review-design, review-tests und review-complexity. budgeting-sctz7: 19 behoben, 3 verworfen. budgeting-wht0m: 17 behoben, 0 verworfen, 1 Rückfrage in der Prüfliste. Nichts Kritisches. Endstand 27b676cb: VERIFY: PASS (dotnet 8277, node 611), Sweeps 64/64
 **Bestandsreview:** seit Bestandsreview: budgeting (2026-12-22) zwölf erledigte Tasks des BC, /architecture-review budgeting vorgeschlagen
 **Vision-conformance:** none — batch aligns with vision
 **Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
@@ -56,10 +56,10 @@ Newest entries on top.
 ## 2027-01-01 19:15 -- Review-Lauf: budgeting-wht0m
 
 **Type:** Review / Review-Lauf
-**Bereich:** f5a3d853 (70 Dateien, 510 neue Zeilen Produktivcode)
+**Bereich:** f10ba577 (70 Dateien, 510 neue Zeilen Produktivcode)
 **Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
 **Funde:** behoben 17, verworfen 0, Rückfrage 1 (Prüfliste), Ticket 0, Kann-Sammlung 4
-**Commits:** 581dde2b f6b16e9b 4dabfb7d
+**Commits:** 88c1bd10 cdc61085 27b676cb
 **Verworfen:** keine
 **Rückfrage:** ob „Minus ausgleichen“ Summe und Rest nennt, wenn die erwarteten Einnahmen nur teilweise reichen
 **Verifikation:** VERIFY: PASS (dotnet 8277, node 611), Sweeps 64/64. Davor zwei rote Läufe: `Money.coveredWord` als Wert auf Modulebene (aus den Review-Fixes), dann ein Fokus-Wettlauf aus budgeting-sctz7, beide behoben
@@ -110,10 +110,10 @@ Newest entries on top.
 ## 2027-01-01 17:11 -- Review-Lauf: budgeting-sctz7
 
 **Type:** Review / Review-Lauf
-**Bereich:** cf456070 (50 Dateien, 1520 neue Zeilen Produktivcode)
+**Bereich:** d704cfb2 (50 Dateien, 1520 neue Zeilen Produktivcode)
 **Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
 **Funde:** behoben 19, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 6
-**Commits:** 63444f13 037ad62f 
+**Commits:** c5106731 9d07548d 
 **Verworfen:** zweiter Typ für dieselbe Einnahme (ändert das Verhalten, Muster der Steckbriefe), Hinweis zum ersetzten Entwurf der Karte (ein Formularplatz ist gewollt), Satz „Keine weiteren Eingänge.“ ohne jeden Eingang (steht so in der Task)
 **Verifikation:** VERIFY: PASS (dotnet 8254, node 610), Sweeps 64/64
 
@@ -214,7 +214,7 @@ Newest entries on top.
 **Lost-result escalations:** 0
 **Dispatches:** banking-import-k8j3r: 1, banking-import-ckk0h: 1
 **Commits:** 10
-**Review:** review-backend, review-frontend, review-design und review-tests über beide Tasks, 11 Funde behoben (zwei echte Fehler mit Regressionstest), eine Rückfrage an Roman, Endstand d1543515 mit VERIFY: PASS und Sweeps 64/64
+**Review:** review-backend, review-frontend, review-design und review-tests über beide Tasks, 11 Funde behoben (zwei echte Fehler mit Regressionstest), eine Rückfrage an Roman, Endstand db7202fc mit VERIFY: PASS und Sweeps 64/64
 **Vision-conformance:** none — batch aligns with vision
 **Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
 **Carry-over:** none — working tree clean
@@ -224,14 +224,14 @@ Newest entries on top.
 ## 2027-01-01 12:08 -- Review-Lauf: banking-import-k8j3r, banking-import-ckk0h
 
 **Type:** Review / Review-Lauf
-**Bereich:** 6e6a84bf..91d4dc2e (19 Dateien, 43 neue Zeilen Produktivcode)
+**Bereich:** 3de82405..0b425a25 (19 Dateien, 43 neue Zeilen Produktivcode)
 **Agents:** review-backend, review-frontend, review-design, review-tests
 **Funde:** behoben 11, verworfen 0, Rückfrage 1, Ticket 0, Kann-Sammlung 2
-**Commits:** 4ae03582 (halb gelieferter Depotbestand galt im Sidecar als ganzer), 04785c61 (Karte ING liest nach einem Speichern ohne Antwort nach), 00dcc64e (Vertragsdatei, Consors-Test ohne Datenbank), d1543515 (Kommentare, README, Outcomes)
+**Commits:** ae65bdd4 (halb gelieferter Depotbestand galt im Sidecar als ganzer), ee2a7873 (Karte ING liest nach einem Speichern ohne Antwort nach), 2cb5d21b (Vertragsdatei, Consors-Test ohne Datenbank), db7202fc (Kommentare, README, Outcomes)
 **Rückfrage:** Wort im Kartenkopf bei offener Wahl mit vorbelegten Häkchen (Prüfliste, Gruppe 97)
 **Kann-Sammlung:** banking-import 20 und 21
 **Verworfen:** keine
-**Verifikation:** VERIFY: PASS (dotnet 8182, node 607), Sweeps 64/64, Sidecar 123 Tests im Docker-Image, alles auf d1543515
+**Verifikation:** VERIFY: PASS (dotnet 8182, node 607), Sweeps 64/64, Sidecar 123 Tests im Docker-Image, alles auf db7202fc
 
 ---
 

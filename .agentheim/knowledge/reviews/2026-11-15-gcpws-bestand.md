@@ -1,6 +1,6 @@
 # Bestandsaufnahme design-system-gcpws (Liste mit Panel überall, generischer Tastentest)
 
-Stand: main `dc27d768`, 2026-11-15. Nur gelesen, nichts im Repo geändert.
+Stand: main `e85c1d1b`, 2026-11-15. Nur gelesen, nichts im Repo geändert.
 
 Bilder: `gcpws-inventar/bb/bb-<breite>-<ansicht>.png` (BB, 1024, 1280, 1440, 1920 px, Höhe 900) und
 `gcpws-inventar/proto/proto-<breite>-<ansicht>.png` (Prototyp Version 17; 1280 nur für die Panel-Ansichten).

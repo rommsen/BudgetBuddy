@@ -164,7 +164,7 @@ let private displayTests =
             Expect.equal (ends TakeMode None) (Some UncoveredMinus, Some UncoveredMinus) "von, keine offene Summe"
             Expect.equal (ends GiveMode (Some (eur 172.9m))) (Some UncoveredMinus, Some (CoveredMinus (eur 172.9m))) "nach, der Rest ist gedeckt"
 
-        // budgeting-kyxjj: „Zu verteilen danach“ war in der Vorschau immer neutral, im Tab Geld im Minus rot (Fix 002a1f69).
+        // budgeting-kyxjj: „Zu verteilen danach“ war in der Vorschau immer neutral, im Tab Geld im Minus rot (Fix 528f44b4).
         testCase "Targets anwenden urteilt über Zu verteilen danach, nicht über das des Monats" <| fun () ->
             let verdict openIncome amount = Components.Budget.Targets.targetsVerdict (page (monthWith 982.1m openIncome)) (eur amount)
             Expect.equal (verdict (Some (eur 182.9m)) -182.9m) (CoveredMinus (eur 182.9m)) "genau gedeckt"

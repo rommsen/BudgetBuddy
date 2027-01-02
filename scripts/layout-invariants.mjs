@@ -387,7 +387,7 @@ function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, ch
       if (!hit.ok) report(5, el, `verdeckt von ${hit.hit ? describe(hit.hit) : "nichts"}`);
     }
     // Texte nebeneinander in einer Zeile (Kinder eines waagerechten Flex-Behälters) überdecken sich nicht, etwa
-    // Payee und Betrag (budgeting-m1bce, Fix 66a7c32).
+    // Payee und Betrag (budgeting-m1bce, Fix a1c7c60).
     // Der sichtbare Text eines Kinds: jede Textzeile, beschnitten von jedem Behälter bis zum Kind, der abschneidet
     // (eine gekürzte Zeile zählt nur bis zu ihrer Ellipse).
     const contentRect = (el) => {

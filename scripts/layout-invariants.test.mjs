@@ -195,14 +195,14 @@ test("[layout] Gegenbeweis Invariante 5: ein Sheet, das unten aus dem Bild ragt,
 });
 
 test("[layout] Gegenbeweis Invariante 5: ein Toast hinter dem offenen Dialog meldet seinen Knopf als verdeckt", async () => {
-  // Regression c819eeb: der Toast nach dem Kategoriewechsel lag hinter dem Detail-Sheet. Seit design-system-gkded steht
+  // Regression 77a4744: der Toast nach dem Kategoriewechsel lag hinter dem Detail-Sheet. Seit design-system-gkded steht
   // der Toast nur ab 1024 px; am PC liegt er über einem offenen Dialog (Pins speichern scheitert im Dialog „Angepinnt“).
   const hits = await brokenFinds("uebersicht-meldung", PC_WIDTH, 5, ".toast-layer { z-index: 0 !important; }");
   assert.ok(hits.some((v) => v.selector.startsWith("button") && v.value.startsWith("verdeckt")), hits.map(formatViolation).join("\n"));
 });
 
 test("[layout] Gegenbeweis Invariante 5: ein Betrag, der über den Payee rückt, meldet die Überdeckung", async () => {
-  // budgeting-m1bce (Fix 66a7c32): Payee und Betrag einer Buchung überlappten am Handy.
+  // budgeting-m1bce (Fix a1c7c60): Payee und Betrag einer Buchung überlappten am Handy.
   const hits = await brokenFinds("budget-buchungen", HANDY_WIDTH, 5, '[data-testid="detail-entry"] .font-mono { margin-left: -60px; }');
   assert.ok(hits.some((v) => v.value.startsWith("Text überdeckt") && v.value.includes("Ein Empfänger")), hits.map(formatViolation).join("\n"));
 });

@@ -22,7 +22,7 @@ Hauptaktion. Teal ist zugleich `Button.secondary`, aktiver Zustand und Navigatio
 ADR 0049 erlaubt je Zeile höchstens einen farbigen Akzent. Eine Budget-Zeile kann aber zugleich
 im Minus stehen und `fehlt` tragen.
 
-Commit eaccedd hat `text-secondary` und `text-muted` angehoben, sie erreichen auf den Flächen
+Commit 5c4ca3e hat `text-secondary` und `text-muted` angehoben, sie erreichen auf den Flächen
 mindestens 4,5:1. Das ist der Stand, auf dem diese Farbrollen festgelegt wurden.
 
 ## Decision
@@ -87,7 +87,7 @@ Die Farbrollen dieses ADR und der Nachtrag „Ausnahme Seite Targets prüfen“ 
 - ADR 0049, ADR 0082 (Nachtrag zu Punkt 1)
 - docs/ux/budget/konzept.md, Abschnitt Farben
 - standards/frontend/styleguide.md, Abschnitt 2
-- Commit eaccedd (Text-Tokens)
+- Commit 5c4ca3e (Text-Tokens)
 
 ## Nachtrag 2026-12-14: In der Budget-Liste überzogen statt fehlt (budgeting-c9z7h)
 Punkt 4 gilt in der Budget-Liste nicht mehr: eine überzogene Kategorie trägt „überzogen“ in Rot neben der roten Pille

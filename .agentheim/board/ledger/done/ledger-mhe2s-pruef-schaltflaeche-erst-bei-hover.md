@@ -57,7 +57,7 @@ Entscheidung Roman 2026-10-20:
 ## Merge-conflict note (iteration 1)
 
 - Geschwister: ledger-qh9qx (Spalten stufenweise ausblenden) und ledger-r72re (Sortierung im Lesepfad), beide auf main integriert.
-- Neue Basis: 0b535e3 (main), danach 85bb351 (Batch-Start ledger-rfq5p).
+- Neue Basis: b1ec713 (main), danach c08ac74 (Batch-Start ledger-rfq5p).
 - Auflösungsliste: `src/Tests/Tests.fsproj` (beide `<Compile>`-Zeilen behalten: `LedgerReviewButtonVisibilityTests.fs` und `LedgerVisibleColumnsTests.fs`).
 - Zusätzlich aus dem Verifier-Bericht (kein FAIL-Grund): der bestehende `///`-Doc-Block von `reviewMarkButton` steht jetzt über `reviewMarkTooltip`; zurück vor `reviewMarkButton` setzen.
 

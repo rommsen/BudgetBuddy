@@ -108,7 +108,7 @@ Entscheidungen Conductor 2026-11-19, nach Empfehlung:
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-Urteile (geprüft an HEAD f98a8ce6):
+Urteile (geprüft an HEAD d89f035c):
 - Befund 2 (State.fs:1997 `CategoriesLoaded` ohne Lade-Nummer): bestätigt. Verschärft durch `State.fs:1171`: der
   Sammelweg „Kategorie setzen“ schickt `LoadCategories`, und der Root-Zweig (`src/Client/State.fs:819`) prüft nicht, ob
   schon ein Abruf läuft; es können zwei Abrufe zugleich laufen.

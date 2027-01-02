@@ -15,7 +15,7 @@ prior_art: [budgeting-dyn8g, budgeting-r7t3k, budgeting-p4n6r]
 ---
 
 ## Why
-Die vier Review-Agenten (qa-milestone-reviewer, backend-code-quality, frontend-architecture, design-quality) sind am 2026-11-03 über die Sitzung e166866..093d37c gelaufen. Roman hat beauftragt, die Findings selbstständig zu beheben. Diese Task sammelt alle Findings, die keine Entscheidung von Roman brauchen. Was Roman entscheiden muss, steht in budgeting-v6m3z und infrastructure-n2w8q.
+Die vier Review-Agenten (qa-milestone-reviewer, backend-code-quality, frontend-architecture, design-quality) sind am 2026-11-03 über die Sitzung e5cfd86..0f2f2a9 gelaufen. Roman hat beauftragt, die Findings selbstständig zu beheben. Diese Task sammelt alle Findings, die keine Entscheidung von Roman brauchen. Was Roman entscheiden muss, steht in budgeting-v6m3z und infrastructure-n2w8q.
 
 ## What
 **Frontend, Verhalten**

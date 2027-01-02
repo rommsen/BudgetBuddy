@@ -7,7 +7,7 @@ This diary tracks the development progress of BudgetBuddy.
 ## 2026-10-29 15:30 - Hotfix: Bot-Handler verschluckte alle /api/-Anfragen
 
 **What I did:**
-Produktion lieferte für jeden Fable.Remoting-Aufruf 200 mit leerem Rumpf (Client: "JSON.parse: unexpected end of data", Settings, Konten und Lauf-Status nicht ladbar). Ursache: `BotApi.handler` rief für Pfade außerhalb von /bot `next ctx` auf. Im `choose` von `Api.webApp` steht er vor den Remoting-Handlern, `next ctx` beendete dort die Anfrage. Jetzt `skipPipeline`. Der Fehler steckte seit b4b5cc3 (2026-10-28) im Code; der Testhelfer wertete den Aufruf von `next` als "weitergereicht" und hielt ihn so fest.
+Produktion lieferte für jeden Fable.Remoting-Aufruf 200 mit leerem Rumpf (Client: "JSON.parse: unexpected end of data", Settings, Konten und Lauf-Status nicht ladbar). Ursache: `BotApi.handler` rief für Pfade außerhalb von /bot `next ctx` auf. Im `choose` von `Api.webApp` steht er vor den Remoting-Handlern, `next ctx` beendete dort die Anfrage. Jetzt `skipPipeline`. Der Fehler steckte seit 416c3a1 (2026-10-28) im Code; der Testhelfer wertete den Aufruf von `next` als "weitergereicht" und hielt ihn so fest.
 
 **Files Modified:**
 - `src/Server/BotApi.fs` - fremde Pfade geben `skipPipeline` zurück statt `next ctx`
@@ -2038,17 +2038,17 @@ Der Verifier der dritten Iteration fand bei veraltetem Spiegel-Status 18px (1440
 Ein `work`-Lauf über vier Wellen mit je drei parallelen Workern in eigenen Worktrees, 12 Aufgaben aus zwei Kontexten (ledger, design-system). 11 sind verifiziert und integriert, eine (`ledger-j8xq4`, Filterleiste) ist nach drei Verifikationsrunden an Roman eskaliert. Jeder Erfolg lief durch einen frischen Verifier; 5 Aufgaben bestanden im ersten Anlauf, 6 brauchten zwei oder drei Runden. Die Funde der Verifier waren durchweg echt: sessionweite Force-Import-Sperre verloren (na3rq), "Unknown"-Payee-Fallback vergessen (jkb0f), Regressionstests, die vor dem Fix nicht rot waren (na3rq, qns4j), Quelltext-Greps ohne Aussagekraft (qns4j), ein wackeliger Browsertest (qns4j), Screenshots, die jeder Testlauf ins Repo schrieb (h6ptn), und ein fest geratener Sticky-Versatz (j8xq4).
 
 **Integriert (Commit, Iterationen):**
-- `ledger-mshd8` (afc26de, 1): SyncFlow lädt die Session nach gescheitertem YNAB-Import neu.
-- `ledger-jkb0f` (2b92387, 2): Kassenbuch-Ereignis beim Comdirect-Push folgt dem gesendeten Request; neue reine Module `MemoFormatting`, `PayeeFormatting`; Kategorie-Namen-Resolver.
-- `ledger-na3rq` (682623e, 3): `PushOutcomeClassification.classifyPushOutcomes` für beide Push-Pfade; Force-Import schließt die Session nicht mehr trotz gescheitertem Kassenbuch-Schreiben.
-- `ledger-xk9wq` (bd0a1ab, 1): abgeleitete Indextabelle `ledger_entry_split_categories`, der Kategorie-Filter findet Split-Kategorien.
-- `design-system-thtpp` (ee9a2c7, 2): Tailwind-Klassen-Wächter (`scripts/tailwind-class-guard.mjs`, läuft in `dotnet test`), sechs tote Klassen behoben, ADR 0041.
-- `ledger-qns4j` (91a7a2e, 3): Konten-Spalte haftet beim Scrollen, Statusspalte zeigt Status statt Herkunft bei 128px; Browsertest gegen gemockte API.
-- `ledger-h4qtx` (5b969f0, 1): Payee-Vorschläge falten wie der Payee-Filter, ADR 0042.
-- `design-system-w4n9r` (3a635a4, 2): automatischer Test für den Design-System-Export; das Skript prüft sein Bundle selbst.
-- `ledger-h6ptn` (383d97b, 2): Kategorie in der PC-Tabelle voll qualifiziert; Merge-Konflikt mit h4qtx (doppeltes Testkonto AG) über die Konfliktleiter gelöst.
-- `ledger-f8q2x` (2834413, 1): `getLedgerPayeeSuggestions` im ledger-README dokumentiert.
-- `ledger-nnn47` (242fb91, 1): Platzhalter-Zählung in `LedgerViewTests` ohne Kommentarzeilen.
+- `ledger-mshd8` (e6a1ac3, 1): SyncFlow lädt die Session nach gescheitertem YNAB-Import neu.
+- `ledger-jkb0f` (c062e30, 2): Kassenbuch-Ereignis beim Comdirect-Push folgt dem gesendeten Request; neue reine Module `MemoFormatting`, `PayeeFormatting`; Kategorie-Namen-Resolver.
+- `ledger-na3rq` (a203500, 3): `PushOutcomeClassification.classifyPushOutcomes` für beide Push-Pfade; Force-Import schließt die Session nicht mehr trotz gescheitertem Kassenbuch-Schreiben.
+- `ledger-xk9wq` (f8aea02, 1): abgeleitete Indextabelle `ledger_entry_split_categories`, der Kategorie-Filter findet Split-Kategorien.
+- `design-system-thtpp` (e6a09b6, 2): Tailwind-Klassen-Wächter (`scripts/tailwind-class-guard.mjs`, läuft in `dotnet test`), sechs tote Klassen behoben, ADR 0041.
+- `ledger-qns4j` (c9e1bba, 3): Konten-Spalte haftet beim Scrollen, Statusspalte zeigt Status statt Herkunft bei 128px; Browsertest gegen gemockte API.
+- `ledger-h4qtx` (429f6ba, 1): Payee-Vorschläge falten wie der Payee-Filter, ADR 0042.
+- `design-system-w4n9r` (9492b69, 2): automatischer Test für den Design-System-Export; das Skript prüft sein Bundle selbst.
+- `ledger-h6ptn` (bff492d, 2): Kategorie in der PC-Tabelle voll qualifiziert; Merge-Konflikt mit h4qtx (doppeltes Testkonto AG) über die Konfliktleiter gelöst.
+- `ledger-f8q2x` (173a389, 1): `getLedgerPayeeSuggestions` im ledger-README dokumentiert.
+- `ledger-nnn47` (e76738d, 1): Platzhalter-Zählung in `LedgerViewTests` ohne Kommentarzeilen.
 
 **Eskaliert:**
 - `ledger-j8xq4` (Filterleiste und Summenzeile): Funktion, Handy-Beleg und Sticky-Leiste stehen, aber die ResizeObserver-Messung folgt während eines laufenden Spiegel-Laufs dem falschen DOM-Knoten. Worktree `.worktrees/ledger-j8xq4` bleibt, Diff und Buchführungsblöcke liegen unter `.agentheim/salvage/ledger-j8xq4-escalated-iter3.*`.
@@ -5322,7 +5322,7 @@ Fixed a regression where Amazon Order Links (ExternalLinks) were lost when the P
     - Increased payee column width from `w-48` to `w-52` to accommodate the icon
 
 **Rationale:**
-The previous commit (b44542f) that added transfer payees to the ComboBox accidentally removed the ExternalLinks rendering. Users could no longer click on Amazon transactions to see the original order. The backend was still calculating the links correctly, they just weren't being displayed.
+The previous commit (3c4627f) that added transfer payees to the ComboBox accidentally removed the ExternalLinks rendering. Users could no longer click on Amazon transactions to see the original order. The backend was still calculating the links correctly, they just weren't being displayed.
 
 **Technical Details:**
 - ExternalLinks (Amazon order deep links, PayPal activity links) are still generated in `RulesEngine.fs`

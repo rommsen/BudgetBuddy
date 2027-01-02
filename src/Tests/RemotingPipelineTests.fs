@@ -2,7 +2,7 @@ module RemotingPipelineTests
 
 // Pipeline-Test über die echte Giraffe-Pipeline (infrastructure-am805, Souls E7).
 //
-// Der /api-Ausfall vom 2026-10-29 (Fix 2a5c229) rutschte durch, weil kein Test
+// Der /api-Ausfall vom 2026-10-29 (Fix 1ad2512) rutschte durch, weil kein Test
 // `Api.webApp()` als Ganzes fuhr: der Bot-Handler stand im `choose` vor Fable.Remoting
 // und rief für fremde Pfade `next ctx` auf. Damit war jede /api-Anfrage mit 200 und
 // leerem Rumpf erledigt. Dieser Test startet `Api.webApp()` in einem In-Process-Testhost

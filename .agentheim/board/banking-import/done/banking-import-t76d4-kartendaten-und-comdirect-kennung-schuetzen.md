@@ -16,7 +16,7 @@ prior_art: []
 
 ## Why
 Bestandsreview banking-import vom 2026-12-12, Gruppe G1 (`.agentheim/knowledge/reviews/2026-12-12-banking-import.md`).
-Das Repo ist öffentlich. `src/Tests/ComdirectDecoderTests.fs` trägt seit `78549e5a` (19.05.2026) zwei Memos aus echten
+Das Repo ist öffentlich. `src/Tests/ComdirectDecoderTests.fs` trägt seit `6a45dbc0` (19.05.2026) zwei Memos aus echten
 Comdirect-Kartenzahlungen: ein maskiertes Kartennummer-Fragment (erste sechs und letzte vier Ziffern), eine
 Händler-Telefonnummer, echte Händler und Tage (CLAUDE.md, Security-Fallen). Ein Wächter, der so etwas findet, fehlt.
 Dazu speichert `saveComdirectCredentialsWith` (`src/Server/Api.fs:218` und `:220`) Benutzername und Client-ID der
@@ -85,7 +85,7 @@ echten Schlüsseln und falschem Passwort bei der Comdirect an (test-doctrine.md 
 
 ## Notes
 - Verfeinert am 2026-12-12. Quelle: Bestandsreview `.agentheim/knowledge/reviews/2026-12-12-banking-import.md`, G1.
-- **Entscheidung Roman, 2026-12-12: Die Git-Historie wird nicht umgeschrieben.** Das Fragment kam mit `78549e5a`
+- **Entscheidung Roman, 2026-12-12: Die Git-Historie wird nicht umgeschrieben.** Das Fragment kam mit `6a45dbc0`
   (19.05.2026) ins Repo, das seit damals öffentlich ist. Ein Umschreiben würde rund 2400 Commit-Hashes ändern, die
   Hash-Verweise in Board, Protokoll und CLAUDE.md brechen und den Deploy-Remote betreffen; die PR-Refs auf GitHub und
   schon gezogene Kopien erreicht es nicht. Bereinigt wird nur der heutige Stand.

@@ -82,7 +82,7 @@ Entscheidungen Conductor 2026-11-19, nach Empfehlung:
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-Urteile (geprüft an HEAD f98a8ce6):
+Urteile (geprüft an HEAD d89f035c):
 - Befund 6 (State.fs:3632 eigener `getSettings`-Aufruf, Fehler geschluckt 3643): bestätigt. Angepasst: nur die
   Root-Settings liefern denselben Wert; `LedgerBookingDefaults.QuickAddAccountId` ist ein anderer (Guid des
   Kassenbuch-Kontos statt `YnabAccountId`).

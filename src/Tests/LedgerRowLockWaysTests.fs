@@ -116,7 +116,7 @@ let private walk (group: LockGroup) (depth: int) : Set<string> * Set<string> =
     let callsFor (entryId: Guid) (calls: Call list) = calls |> List.filter (fun c -> c.Entry = entryId) |> List.length
     let rec go (left: int) (path: string list) (model: Model) (pending: Call list) =
         // Das `->` der ersten Schleife schaltet die impliziten Yields der ganzen Liste ab: ohne `yield` verwarf die
-        // zweite Schleife beide Antworten, die Aufzählung stellte nie eine zu (Review a3f7eb1d..982bdf79, FS0020).
+        // zweite Schleife beide Antworten, die Aufzählung stellte nie eine zu (Review 9bce4247..1dcf9e83, FS0020).
         let events =
             [ for s in group.Starts -> s.Name, s.Msg, Some s, None
               for i, call in List.indexed pending do

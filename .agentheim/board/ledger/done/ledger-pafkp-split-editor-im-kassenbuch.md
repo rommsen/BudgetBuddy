@@ -204,8 +204,8 @@ technische Frage; Vorgabe ist nur, dass der Lesepfad die Sperrgründe liefert.
 
 ## Merge-conflict note (iteration 1)
 
-Geschwister: ledger-w29y6 (Kategorie setzen für die Auswahl), auf main integriert als d8e4f14.
-Neue Basis: d8e4f14. Auflösungsliste: `src/Client/Components/Ledger/State.fs` (Esc-Kette in
+Geschwister: ledger-w29y6 (Kategorie setzen für die Auswahl), auf main integriert als cb26878.
+Neue Basis: cb26878. Auflösungsliste: `src/Client/Components/Ledger/State.fs` (Esc-Kette in
 `EscapePressed` und Nachlauf in `update`: `BatchCategoryPickerOpen` gegen `SplitEditor`),
 `src/Server/Api.fs` (`categoryBatchPush` gegen `budgetAccountsCache`/`budgetAccounts`).
 Beide Absichten bleiben erhalten.

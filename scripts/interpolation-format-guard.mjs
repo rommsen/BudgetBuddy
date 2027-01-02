@@ -2,7 +2,7 @@
 //
 // Wächter gegen Formatangaben in interpolierten Strings (infrastructure-rm6zb): Fable übersetzt `{ausdruck:Format}`
 // in `$"…"` nicht. `$"{today.Month:D2}"` ergibt im Client `"%P(D2)"`, unter .NET aber `"11"`, die .NET-Tests bleiben
-// grün. Anlass war Fix af94b183: der Monat der Übersicht ging als `'%P(D4)-%P(D2)-01'` an den Server.
+// grün. Anlass war Fix de68d4b7: der Monat der Übersicht ging als `'%P(D4)-%P(D2)-01'` an den Server.
 //
 // Erkannt werden `$"…"`, `$@"…"`, `@$"…"` und `$"""…"""`. Ein Loch `{…}` trägt eine Formatangabe, wenn darin auf
 // oberster Ebene ein `:` steht, also nicht in `(…)`, `[…]`, `{…}` und nicht in einem String- oder Zeichenliteral im

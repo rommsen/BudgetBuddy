@@ -2097,7 +2097,7 @@ export const STATES = [
   },
   // Die Navbar ist `h-16` (4rem): bei 20 px Grundschrift wächst sie, Filterleiste, Tabellenkopf und Konten-Spalte haften
   // trotzdem darunter (`--nav-height` in styles.css). Seit infrastructure-s4w7k trägt der Zustand drei frühere mit:
-  // ledger-qh9qx (Fix 38f2118, bis dahin `kassenbuch-alle-konten`): in der Gesamtsicht mit Konto-Spalte blendet die
+  // ledger-qh9qx (Fix 1cf8406, bis dahin `kassenbuch-alle-konten`): in der Gesamtsicht mit Konto-Spalte blendet die
   // Tabelle in schmalen Fenstern stufenweise Spalten aus (Memo, dann Konto), statt Payee, Kategorie und Memo
   // zusammenzudrücken; die große Schrift macht das Fenster schmal. ledger-qns4j (AC1, AC2, bis dahin
   // `kassenbuch-viele-konten`): bei vielen Konten haftet die Konten-Spalte und scrollt in sich, späte Konten werden nicht
@@ -2614,7 +2614,7 @@ export const STATES = [
   // ledger-p5y9s (R3 Platz 1, Entscheidung Roman 2026-11-19): nach dem Kategoriewechsel steht „✓ Geändert“ mit
   // „Rückgängig“ unter „Kategorie“, im Sheet am Handy wie im Panel am PC, ohne Toast. Vorher
   // `kassenbuch-kategorie-toast`: am PC stand der Toast 5 s über „Historie“ (Ausnahme der Invariante 5, entfällt).
-  // Regression c819eeb (Toast über dem Panel) prüft seit design-system-gkded `uebersicht-meldung` am PC.
+  // Regression 77a4744 (Toast über dem Panel) prüft seit design-system-gkded `uebersicht-meldung` am PC.
   {
     name: "kassenbuch-kategorie-rueckgaengig",
     route: "/ledger",
@@ -2898,7 +2898,7 @@ export const STATES = [
     },
   },
   // categorization-cgq35, categorization-n3sxw: die Regeln, Prioritätspfeile am Handy, lange Namen.
-  // Bug design-system-ytgnc (Fix 26dc663e): die Regelkarte schneidet ihren Inhalt ab (`overflow-hidden`), das Leuchten
+  // Bug design-system-ytgnc (Fix bb13fb41): die Regelkarte schneidet ihren Inhalt ab (`overflow-hidden`), das Leuchten
   // einer Zeile lag als Ring außen und war abgeschnitten. Seit dem Fix trägt die Karte `Feedback.flashInside`, die Zeile
   // leuchtet innen (`feedbackFlashInset`). Bis infrastructure-b2d9t prüfte das `[flow:regel-anlegen]`.
   {
@@ -3270,7 +3270,7 @@ export const STATES = [
   },
   // design-system-gkded: auf der Übersicht steht eine Meldung ohne Ort in der Leiste, „+ Buchung“ rund und ruhig daneben
   // (§7.14, „Zu tun“ hat Einträge). Am PC ist der Dialog „Angepinnt“ offen und der Toast liegt über ihm (Regression
-  // c819eeb am PC: der Toast lag hinter der offenen Ebene, Gegenbeweis in layout-invariants.test.mjs). Seit budgeting-p3sk0
+  // 77a4744 am PC: der Toast lag hinter der offenen Ebene, Gegenbeweis in layout-invariants.test.mjs). Seit budgeting-p3sk0
   // steht ein Speicherfehler der Pins am Ort; die Meldung kommt deshalb vom Abbrechen eines Abrufs, das scheitert
   // (`cancelSync` ohne Mock, am PC mit Verzögerung, damit der Dialog vorher offen ist).
   {

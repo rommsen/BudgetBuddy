@@ -102,7 +102,7 @@ Wiederherstellen folgt in ledger-r8b3k, der Fall ohne YNAB-Ziel in ledger-n2c7d.
   Bankimports; gibt es heute schon).
 - Modell: `.agentheim/knowledge/research/ledger-gegenbuchung-in-bb-taktisches-modell-2026-12-07.md` (Ist-Befund mit
 `datei:zeile`, Ereignisse, Invarianten, Spiegel-Stufe, Szenarien S1 bis S16, Risiken M1 bis M7, Tests in Abschnitt 6).
-Der Worker liest es ganz. Zeilennummern gelten für `main` bei 23197a8c, Funktionen per Namen suchen.
+Der Worker liest es ganz. Zeilennummern gelten für `main` bei 44d0b1a7, Funktionen per Namen suchen.
 
 Entschieden von Roman am 2026-12-07:
 - F1: Die Gegenbuchung sieht aus wie YNABs: Payee „Transfer : <Konto der anderen Seite>“, Memo der Ursprungsbuchung,

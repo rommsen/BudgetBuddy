@@ -6,7 +6,7 @@ created: 2026-06-11
 completed: 2026-06-11
 captured: retroaktiv 2026-06-12 — Arbeit lief außerhalb von agentheim (Session feature/ux-wow)
 related_adrs: [0003, 0004]
-commits: [37a00b5, 320327e]
+commits: [0cceecb, 04ef2d5]
 branch: feature/ux-wow
 ---
 

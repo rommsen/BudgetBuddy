@@ -68,7 +68,7 @@ Push, das Kassenbuch bekommt `EntryPushToYnabFailed`, und Bob liest „YNAB-Toke
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Angelegt am 2026-12-06, verfeinert am 2026-12-07 am Code (Stand 5d5852a0).
+- Angelegt am 2026-12-06, verfeinert am 2026-12-07 am Code (Stand 50764326).
 - Heute ohne Ziel: `botPushOn` liefert ohne Token `Unauthorized`, der Kern schreibt `EntryPushToYnabFailed`, Bob
   bekommt 200 mit `pushed_to_ynab: false` und `push_error: "YNAB-Token ungültig (HTTP 401)"`.
 - `Api.ynabPushWith` ist hier nicht nutzbar: `BotApi.fs` kompiliert vor `Api.fs`. `YnabTarget.readWith` kompiliert

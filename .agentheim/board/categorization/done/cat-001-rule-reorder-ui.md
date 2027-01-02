@@ -6,7 +6,7 @@ type: feature
 context: categorization
 created: 2026-06-16
 completed: 2026-06-16
-commit: 9112013
+commit: e52b113
 depends_on: [design-system-001]
 blocks: []
 tags: [frontend, rules, ui, priority]

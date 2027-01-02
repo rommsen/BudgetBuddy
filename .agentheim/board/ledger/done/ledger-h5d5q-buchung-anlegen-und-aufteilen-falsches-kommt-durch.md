@@ -39,7 +39,7 @@ Geht am Handy die Antwort verloren, bleibt das Formular offen, und ein zweiter T
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`; die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta`). Sichtbare UI-Änderung, also dazu einmal die Sweeps.
 
 ## Notes
-Verfeinert am 2026-12-22. Zeilennummern gelten für Stand 457cb440.
+Verfeinert am 2026-12-22. Zeilennummern gelten für Stand d5472e81.
 Die Id entsteht in einem Effekt oder kommt als Parameter, nicht in `update`. Fehlertext und roter Rand nutzen den vorhandenen Baustein `DateField`, keine neue Skizze.
 
 ## Outcome

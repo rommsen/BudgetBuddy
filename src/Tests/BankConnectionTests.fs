@@ -555,7 +555,7 @@ let adapterTests =
         testCase "Disconnected ohne Zugangsdaten: deutscher Grund, kein Login" <| fun () ->
             let probe = Probe(Disconnected)
             let ports = probe.Build()
-            // Review 624bf480: es stand „Comdirect-Zugangsdaten ungültig: Comdirect-Zugangsdaten fehlen“ da.
+            // Review 6adb5e91: es stand „Comdirect-Zugangsdaten ungültig: Comdirect-Zugangsdaten fehlen“ da.
             match testConnectionWith [] ports with
             | Error error ->
                 Expect.equal

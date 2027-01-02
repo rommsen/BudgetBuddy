@@ -6,7 +6,7 @@ type: bug
 context: design-system
 created: 2026-06-18
 completed: 2026-06-18
-commit: 895e56e
+commit: 98b4c6b
 depends_on: [design-system-001]
 blocks: []
 tags: [frontend, toast, mobile, layout, design-system]
@@ -16,7 +16,7 @@ prior_art: []
 ---
 
 ## Why
-Nach design-system-004 (18cf474, deployt) wirkt der Toast auf Mobile **immer noch fremd**
+Nach design-system-004 (d6dc94d, deployt) wirkt der Toast auf Mobile **immer noch fremd**
 (Roman, Screenshots 2026-06-18). Der sanfte Abgang stimmt — aber die **Platzierung/Integration**
 auf dem Gerät tut es nicht: der Toast sitzt nicht sauber im Layout. Toasts sind das primäre
 Feedback-Signal des Flows; solange sie „aufgeklebt" wirken, bleibt der Eindruck billig.
@@ -52,7 +52,7 @@ spannt die Höhe, und das Insetting/Deckkraft passt nicht. Die mobile Platzierun
 überschreiben) — z.B. eine `inset-x`-basierte, symmetrisch eingerückte Box oben, mit klar
 deckender Fläche über dem Hero.
 
-- **Folge-Task zu** design-system-004 (18cf474; Live-Feedback) — Motion/Lifecycle dort ist ok, nur Platzierung/Integration offen. ADR 0007 (`related_adrs`) hält die Platzierungs-Entscheidung; ggf. dort präzisieren.
+- **Folge-Task zu** design-system-004 (d6dc94d; Live-Feedback) — Motion/Lifecycle dort ist ok, nur Platzierung/Integration offen. ADR 0007 (`related_adrs`) hält die Platzierungs-Entscheidung; ggf. dort präzisieren.
 - **Gate:** UI-Task → `design-system-001` (done + reviewt, nicht blockierend). Nur DS-Tokens; KEINE arbitrary `text-[Npx]` / raw Tailwind-Palette (vgl. cat-001-Verifikation).
 - **Quelle:** Roman-Screenshots 2026-06-18 (Mobile, Samsung-Browser, Tailscale-Host).
 

@@ -102,13 +102,13 @@ Spiegel und Anzeige arbeiten zusammen.
   `dotnet build` ohne Warnungen, `dotnet test` grün, `npm run build` grün.
 
 **Zwei Fehler, die erst diese Abnahme gefunden hat, beide behoben**
-1. **Die Seite lud beim Direktaufruf nichts** (Commit `68b9f58`). `init` schrieb die Seite
+1. **Die Seite lud beim Direktaufruf nichts** (Commit `ec2ab04`). `init` schrieb die Seite
    aus der URL schon in `CurrentPage` und schickte danach `UrlChanged` für dieselbe Seite;
    dessen Gleichheits-Guard griff immer. Über die Navigation lief alles, per F5 oder Deep
    Link nichts. Betroffen war auch `Rules`. Zusätzlich lud ein Spiegel-Lauf nur Buchungen
    und Lauf-Status nach, nicht die Konten — auf einem leeren Kassenbuch passierte damit
    nach dem Erstlauf gar nichts.
-2. **Die Erstbefüllung holte nur zwölf Monate** (Commit `3d655c0`). YNABs
+2. **Die Erstbefüllung holte nur zwölf Monate** (Commit `0ed6443`). YNABs
    `GET /budgets/{id}/transactions` liefert ohne `since_date` nur ein rollendes Fenster:
    2508 Buchungen ab 2025-09-08 statt 13.863 ab 2018-12-29. Drei von sieben Kontoständen
    waren dadurch falsch, weil die Anfangssalden der älteren Konten außerhalb des Fensters

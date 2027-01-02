@@ -74,7 +74,7 @@ Entscheidungen Conductor 2026-11-19, nach Empfehlung:
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-Urteile (geprüft an HEAD f98a8ce6):
+Urteile (geprüft an HEAD d89f035c):
 - Befund 1 (State.fs:3510, 3542, 3574, 3601, 3992 schicken `LoadEntries`): bestätigt, Zeilen stimmen. `LoadEntries`
   (1700) ruft `rebuildEntries` (202), das `resetEntries` setzt (Auswahl, Seiten, Generation). Weitere Sender von
   `LoadEntries` im Client sind nur die zwei Fehlerknöpfe in `View.fs` (2906, 4015).

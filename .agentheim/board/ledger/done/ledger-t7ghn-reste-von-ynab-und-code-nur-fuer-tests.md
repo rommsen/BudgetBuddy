@@ -39,7 +39,7 @@ Samt ihren Tests entfallen: Endpunkt und Abfrage `getLedgerEntriesForAccount`, N
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`; die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta`).
 
 ## Notes
-Verfeinert am 2026-12-22. Zeilennummern gelten für Stand 457cb440.
+Verfeinert am 2026-12-22. Zeilennummern gelten für Stand d5472e81.
 Remoting: Ein noch offener alter Client kann die Antworten nach dem Deploy nicht lesen, bis er neu lädt. Beim Deploy nennen.
 
 ## Outcome

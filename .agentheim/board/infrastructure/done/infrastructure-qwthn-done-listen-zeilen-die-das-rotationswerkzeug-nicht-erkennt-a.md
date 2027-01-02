@@ -69,7 +69,7 @@ mehrzeiliger Eintrag), und dann braucht jede ihre eigene Behandlung.
 
 ## Notes
 Gefunden bei den Rotations-Checks am Ende des `work`-Laufs vom 2026-09-19 (neun Aufgaben,
-Commits `440086b` bis `a13357d`). Die Prüfung lief zweimal, beim verfrühten ersten
+Commits `0dc4f04` bis `ff5ec0b`). Die Prüfung lief zweimal, beim verfrühten ersten
 Sitzungsende und am tatsächlichen; beide Male dieselben Zahlen bis auf die in diesem Lauf
 hinzugekommenen Done-Einträge.
 

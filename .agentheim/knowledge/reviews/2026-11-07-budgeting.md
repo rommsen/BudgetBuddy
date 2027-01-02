@@ -1,6 +1,6 @@
 # Bestandsreview budgeting, 2026-11-07
 
-- Lauf: `/architecture-review budgeting`, erster Bestandsreview des BC, Stand `6f5d458` (nach budgeting-m3x7f)
+- Lauf: `/architecture-review budgeting`, erster Bestandsreview des BC, Stand `1617376` (nach budgeting-m3x7f)
 - Agents: backend-code-quality (security, semantik Server), frontend-architecture (semantik Client), qa-milestone-reviewer (tests), design-quality (design)
 - Code: 159 Dateien aus den Commits der erledigten budgeting-Tasks (27 Server und Shared, 56 Client, 76 Tests und Skripte)
 - Ausgenommen: die Funde aus dem Review zu budgeting-m3x7f, die parallel behoben wurden

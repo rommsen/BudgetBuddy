@@ -15,7 +15,7 @@ prior_art: [budgeting-afd8h]
 ---
 
 ## Why
-Sammel-Task aus den vier Reviews des work-Laufs vom 2026-10-30 (Umfang `fc24d9d~1..5d7b09f`). Der Owner will keine vielen Klein-Tasks, deshalb liegt alles zum Verschieben hier. Es geht um echtes Geld: Ein Abbruch oder eine alte Momentaufnahme kann Budget still aus Zu verteilen ziehen oder einen falschen Betrag vorbelegen.
+Sammel-Task aus den vier Reviews des work-Laufs vom 2026-10-30 (Umfang `7dc357e~1..26f38de`). Der Owner will keine vielen Klein-Tasks, deshalb liegt alles zum Verschieben hier. Es geht um echtes Geld: Ein Abbruch oder eine alte Momentaufnahme kann Budget still aus Zu verteilen ziehen oder einen falschen Betrag vorbelegen.
 
 Die Befunde stammen aus dem Lesen des Codes. Jeder Bugfix startet mit einem Regressionstest, der vor dem Fix rot ist. Bleibt der Test grün, war der Befund falsch: dann entfällt der Fix und das Outcome nennt das.
 

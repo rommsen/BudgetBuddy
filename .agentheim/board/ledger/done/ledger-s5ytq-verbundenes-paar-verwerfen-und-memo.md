@@ -15,7 +15,7 @@ prior_art: [ledger-g4d0b, ledger-xbgv2, ledger-g6x1m, ledger-n2c7d]
 ---
 
 ## Why
-Zwei Funde aus `/code-review 6af28b74..HEAD` (2026-12-13), beide nach ledger-g4d0b und ledger-xbgv2. Seitdem kann die
+Zwei Funde aus `/code-review df5c520e..HEAD` (2026-12-13), beide nach ledger-g4d0b und ledger-xbgv2. Seitdem kann die
 andere Seite eines Übertrags eine Buchung sein, die schon vorher im Kassenbuch stand (verbunden beim Setzen, oder ein
 Import, der BBs Gegenbuchung ersetzt hat). Zwei Wege behandeln sie noch wie BBs eigene Gegenbuchung:
 

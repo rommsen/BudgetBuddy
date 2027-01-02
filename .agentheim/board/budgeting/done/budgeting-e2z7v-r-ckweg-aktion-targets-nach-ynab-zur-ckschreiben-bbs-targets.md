@@ -78,8 +78,8 @@ ITERATION_HINT: likely-fixable
 
 ## Merge-conflict note (iteration 2)
 
-- Geschwister: budgeting-sn2sn (Kategorie deaktivieren und Reihenfolge, Commit f5501a3e) hat `BudgetCategory` um das Optionsfeld `Deactivated` erweitert, `applyDeactivation` in `QueryHandlers.budgetMonthWithLedger` eingebaut und in `src/Shared/Budgeting.fs` und `src/Server/Budgeting/Domain.fs` Regeln und Typen ergänzt.
-- Neue Basis: f5501a3e6995cd05b5e5436c36b6ead27afa9e5d (`main`, mit ledger-p3vq8, budgeting-pscgb, ledger-qvjvs, budgeting-sn2sn).
+- Geschwister: budgeting-sn2sn (Kategorie deaktivieren und Reihenfolge, Commit 80cb813f) hat `BudgetCategory` um das Optionsfeld `Deactivated` erweitert, `applyDeactivation` in `QueryHandlers.budgetMonthWithLedger` eingebaut und in `src/Shared/Budgeting.fs` und `src/Server/Budgeting/Domain.fs` Regeln und Typen ergänzt.
+- Neue Basis: 80cb813f29cc505207d8a5a42a39a42633964d96 (`main`, mit ledger-p3vq8, budgeting-pscgb, ledger-qvjvs, budgeting-sn2sn).
 - Allow-list: `src/Server/Budgeting/Domain.fs`, `src/Server/Budgeting/QueryHandlers.fs`, `src/Shared/Budgeting.fs` und 14 Testdateien (`BudgetGeneralHistoryClientTests`, `BudgetHistoryClientTests`, `BudgetHistoryTests`, `BudgetPageTests`, `BudgetingTests`, `MonthStartClientTests`, `MoveMoneyClientTests`, `MoveMoneyTests`, `TargetChangeClientTests`, `TargetCheckClientTests`, `TargetPauseClientTests`, `TargetPauseTests`, `TargetsApplyClientTests`, `TargetsApplyTests`). Meist dasselbe Muster: beide Seiten haben ein Optionsfeld an `BudgetCategory`-Fixtures gehängt (`TargetInYnab = None` gegen `Deactivated = None`).
 - Rung-1-Patch: `.agentheim/salvage/budgeting-e2z7v-merge-conflict.patch`.
 

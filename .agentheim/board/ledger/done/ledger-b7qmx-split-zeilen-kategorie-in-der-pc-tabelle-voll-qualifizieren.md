@@ -29,8 +29,8 @@ Listenzeile selbst bleibt unverändert bei "N Split-Zeilen"
 (`categoryLabel`/`categoryLabelQualified`, `src/Client/Components/Ledger/View.fs`): sie
 fasst ohnehin mehrere Ziele zusammen, eine Qualifizierung dort wäre nicht sinnvoll lesbar.
 
-Befund bei der Verfeinerung (Stand 2026-10-24): `ledger-q1hw2` ist gebaut (Commit 2d4f5c0,
-Fix a009eb9) und rendert Split-Zeilen im Detail bereits einzeln, heute unqualifiziert. Die
+Befund bei der Verfeinerung (Stand 2026-10-24): `ledger-q1hw2` ist gebaut (Commit 925f79f,
+Fix e7a9e0f) und rendert Split-Zeilen im Detail bereits einzeln, heute unqualifiziert. Die
 Feldzeile "Split" (`detail-split`) steht in `detailContent`
 (`src/Client/Components/Ledger/View.fs`) und baut ihre Zeilen aus `splitLineTexts entry`;
 das ruft `splitTargetLabel` je `TransactionSplit` auf (`ToCategory` zeigt nur den

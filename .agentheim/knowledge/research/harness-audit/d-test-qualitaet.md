@@ -1,6 +1,6 @@
 # Test-Qualität in BudgetBuddy
 
-Datum: 2026-10-29. Stand: `main` (ed3a6ab). Rein lesende Analyse, keine Code-Änderung, kein Testlauf.
+Datum: 2026-10-29. Stand: `main` (d3a6a7a). Rein lesende Analyse, keine Code-Änderung, kein Testlauf.
 
 ## Vorbemerkung zur Methode
 
@@ -255,7 +255,7 @@ Der Bot ist der am besten abgesicherte Teil der Suite. Konstantzeit-Vergleich de
 
 | Fund | Ursache | Beleg |
 |---|---|---|
-| infra-001 | Disposal-Race: geteilte `SqliteConnection` für parallele Dapper-Operationen, dazu Versionskonflikt Microsoft.Data.Sqlite | `protocol/2026-06.md:450-454`, Commit 82b5cef, Kommentar `Tests.fsproj` |
+| infra-001 | Disposal-Race: geteilte `SqliteConnection` für parallele Dapper-Operationen, dazu Versionskonflikt Microsoft.Data.Sqlite | `protocol/2026-06.md:450-454`, Commit 49db005, Kommentar `Tests.fsproj` |
 | ledger-zmbf1 | Reihenfolgeabhängigkeit: Replay-Test lief ohne Schema-Initialisierung und war nur grün, wenn vorher ein anderer Test das Schema anlegte | `protocol.md:2745`, `:3330` |
 | ynab-r9k4t | Zeitzone: Decoder verschob Kalendertage um den lokalen Offset; Test auf UTC-Maschine blind, daher `TZ=Europe/Berlin` in `test.runsettings` | `protocol/2026-09.md:2004`, `test.runsettings` |
 | ledger-wj6pd | Playwright misst Zeilenhöhen zeitweise als 0 px, einzeln grün, im Verbund rot | `protocol.md:493`, `:606` |

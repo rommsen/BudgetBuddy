@@ -53,7 +53,7 @@ Heute fehlen die Kontostände an State.fs:3388, 3452, 3505, 4688, 4758, 5640, 56
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`; die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta`).
 
 ## Notes
-Verfeinert am 2026-12-22. Zeilennummern gelten für Stand 457cb440.
+Verfeinert am 2026-12-22. Zeilennummern gelten für Stand d5472e81.
 Kein neues sichtbares Element. Beim Durchgehen mit vielen Karten auf die Zahl der Abfragen je Karte achten: Eine reine Kategorieänderung lädt keine Kontostände.
 
 ## Verifier note (iteration 2)

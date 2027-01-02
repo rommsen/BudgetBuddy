@@ -18,7 +18,7 @@ prior_art: [infrastructure-x7p2e]
 Roman (2026-11-21): nach dem Work-Lauf in der Nacht vom 20. auf den 21.11. („Hat wieder die ganze Nacht gedauert. Warum?“)
 soll das Gate ohne Flakes laufen. In dieser Nacht war etwa die Hälfte von rund 25 Gate-Läufen nur an Flakes rot; jeder
 rote Lauf kostet einen weiteren (6 bis 8 min). Der häufigste Flake (Layout-Zustand `targets-pruefen-nicht-neu-gelesen`)
-ist schon behoben (118819ea, ein Wettlauf zwischen Test und App). Übrig sind die vier unten, bisher Zeile in der
+ist schon behoben (9c5b15da, ein Wettlauf zwischen Test und App). Übrig sind die vier unten, bisher Zeile in der
 Kann-Sammlung infrastructure, jetzt eigenes Ticket, weil sie jeden Lauf bremsen.
 
 ## What
@@ -39,7 +39,7 @@ Hochsetzen von Zeitgrenzen ohne Begründung, kein Ausschluss aus dem Gate.
 3. **`[flow:design-system-export]`** (`scripts/export-design-system-run.test.mjs`) unter Last rot: Ursache klären
    (verify.sh nennt `vite preview` mit fest 5 s Start), Start abwarten statt fester Zeit.
 4. **`regeln-panel @ 1440 px`** (Layout-Sweep, einmal rot: `[data-testid="rule-form"]` ragt unten aus dem Bild,
-   1001,493 bis 1400,905 bei 1440 × 900): prüfen, ob Wettlauf im Zustand (wie 118819ea) oder echter Layout-Fehler.
+   1001,493 bis 1400,905 bei 1440 × 900): prüfen, ob Wettlauf im Zustand (wie 9c5b15da) oder echter Layout-Fehler.
 
 ## Acceptance criteria
 - [ ] Je Flake die Ursache im Outcome, belegt (Reproduktion, Log oder Codestelle).
@@ -79,7 +79,7 @@ Alle vier Flakes sind reproduziert oder an einer Codestelle belegt und determini
 ### 4. `regeln-panel @ 1440 px`
 
 - **Ursache:** Das ist ein Wettlauf im Sweep und kein Layout-Fehler. Das Popover rückt beim Öffnen per `scrollIntoView` (FilterPopover `viewRevealed`) ins Bild. Das Panel scrollt sofort um 87 px. Die letzten 5 px scrollt das Dokument, das hier 937 px hoch ist. Dieses Scrollen ist wegen `scroll-behavior: smooth` am `html` (`styles.css`) animiert, und `settle` erkennt es nicht, weil es keine Web-Animation ist. Messung im Leerlauf: direkt nach dem Öffnen steht das Popover bei 493 bis 905, genau der Wert aus der Meldung im Gate. Danach steht es bei 488 bis 900. Mit `scroll-behavior: auto` steht es sofort bei 488 bis 900. Der Endzustand ist ganz im Bild.
-- **Gleiche Ursache, zweiter Zustand:** Im Gate-Lauf 1 dieser Task war `targets-pruefen-nicht-neu-gelesen @ 412 px` rot („Neu laden“ bei y −219, also mitten in `window.scrollTo(0, 0)`, das weich scrollt). Im Last-Lauf 4 auf main-HEAD ohne diese Änderung war derselbe Zustand wieder rot (y −312). Die Behebung aus 118819ea reichte also nicht.
+- **Gleiche Ursache, zweiter Zustand:** Im Gate-Lauf 1 dieser Task war `targets-pruefen-nicht-neu-gelesen @ 412 px` rot („Neu laden“ bei y −219, also mitten in `window.scrollTo(0, 0)`, das weich scrollt). Im Last-Lauf 4 auf main-HEAD ohne diese Änderung war derselbe Zustand wieder rot (y −312). Die Behebung aus 9c5b15da reichte also nicht.
 - **Behebung:** In `runState` (`scripts/layout-invariants.mjs`) setzt der Sweep nach dem Laden der Seite `html { scroll-behavior: auto !important; }` für alle Zustände. Wohin die App scrollt, entscheidet weiter die App. Nur die Animation fällt weg, und Bewegung prüft der Sweep ohnehin nicht. Der Sweep allein (`layout-invariants.test.mjs`): pass 28, fail 0.
 
 ### Testzahlen
@@ -103,4 +103,4 @@ Damit gibt es fünf PASS ab Lauf 2 ohne einen roten Lauf dazwischen (2, 3, 4, 6,
 - Ein Laufzeit-Wächter, der Schreibzugriffe auf die gemeinsame DB von Listen außerhalb von `TestGroups.InMemoryDb` meldet. Heute fängt das nur ein roter Replay-Test.
 - `BankImportTests.fs` „Automatisch abrufen: der jüngste Abruf aus der Historie“ schreibt `sync_sessions` in der gemeinsamen DB außerhalb der Gruppe. Das ist heute kein Flake, gehört aber laut ADR 0100 in die Gruppe.
 - AC14 schreibt weiter 1000 Buchungen in die gemeinsame DB (ADR 0100 Punkt 3). Eine eigene DB bräuchte eine injizierbare Verbindung für `appendAndApply` und `getLedgerEntriesPage`.
-- Der Workaround aus 118819ea in `targets-pruefen-nicht-neu-gelesen` (zwei Frames, dann nach oben scrollen) ist mit Punkt 4 vielleicht entbehrlich und kann geprüft werden.
+- Der Workaround aus 9c5b15da in `targets-pruefen-nicht-neu-gelesen` (zwei Frames, dann nach oben scrollen) ist mit Punkt 4 vielleicht entbehrlich und kann geprüft werden.

@@ -24,7 +24,7 @@ Was heute passiert:
 ADR 0070 hat den Stand "in YNAB geändert" für das ungesendete Ziel bewusst gewählt, mit der Begründung "Es kommt kein neuer Stand dazu. Das Schema von `budget_movement_results` bleibt." Seit ADR 0084 gibt es die Tabelle nicht mehr, `AssignmentWriteBackWithdrawn` ist ein eigenes Ereignis. Der Grund für den gemeinsamen Stand ist entfallen.
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft.
+Am Code vom 2026-11-07 (main f41969c) geprüft.
 
 1. **Eigener Stand für "von BB zurückgezogen"** in `LineOutcome` (`src/Shared/Budgeting.fs:322`). `lineOutcomeOf Withdrawn` (`Events.fs:332`) liefert ihn, `SupersededInYnab` bleibt `ChangedInYnab`. Der Lesepfad (`src/Server/Budgeting/Persistence.fs:249`) übernimmt ihn.
 2. **Geschlossen bleibt geschlossen.** `isOpenLine` (`src/Server/Budgeting/Domain.fs:177`) und `planRetry` (`src/Server/Budgeting/Assignments.fs:229`) behandeln den neuen Stand wie `ChangedInYnab`: nicht offen, verloren. Die Bedingung `target.Latest = Some ChangedInYnab` (`Assignments.fs:238`) prüft beide Stände (oder `isLost target`).

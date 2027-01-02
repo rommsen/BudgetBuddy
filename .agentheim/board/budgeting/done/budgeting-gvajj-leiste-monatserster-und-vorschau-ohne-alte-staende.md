@@ -24,7 +24,7 @@ Was heute passiert:
 - **README sagt "Kein Schreiben".** `getTargetCheck` liest BBs Targets über `targetRulesBestEffort` (`src/Server/Budgeting/QueryHandlers.fs:315`), das eine fällige Target-Übernahme aus YNAB ausführt und `TargetTakenOverFromYnab` anhängt. Die README unter **Target-Prüfung** sagt "Kein Schreiben, kein Gedächtnis".
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft.
+Am Code vom 2026-11-07 (main f41969c) geprüft.
 
 1. **Neulesen nach Target-Änderung.** `TargetChangeAnswered` mit `Ok` (`State.fs:483`) und `TargetChangeCallLost` (`State.fs:495`, Ausgang offen) beginnen eine neue Prüfung der Leiste (`beginMonthStartCheck`, `MonthStart.fs:207`) und schicken `monthStartCheckCmd` (`State.fs:189`). Der geladene Stand bleibt bis zur Antwort stehen, die Generation verwirft eine ältere Antwort (`applyMonthStartCheck`, `MonthStart.fs:215`). Das gilt für Antworten aus dem Inspektor und von der Seite Targets prüfen.
 2. **Kommender Monat.** Das Feld Targets prüfen zeigt im kommenden Monat den Zustand nach "Entscheidung Roman". Die Regel steht in einer reinen Funktion (`monthStartFields` oder `figuresOf` bekommt die Monatsart), die View ruft sie nur auf.

@@ -197,7 +197,7 @@ Ab 1024 px hat jede Liste mit Detail dieselbe Panel-Hülle mit 30 % der Fensterb
   - F6: Inhalt von Targets prüfen bleibt BB.
   - F8: „Neue Buchung“ auf der Übersicht bleibt ein Dialog.
   - Der Budget-Panelinhalt kommt in budgeting-wnkgj.
-- Schon vor diesem Schnitt in BB und bleibt (CLAUDE.md, BB gilt): der Hinweis „Name und Gruppe werden nach YNAB übertragen.“ (wie bisher unter dem Feld Gruppe, im Prototyp unter „Aktiv“) und der Zusatz „Nur in BB, YNAB bleibt unverändert.“ am Schalter (Entscheidungen Roman in budgeting-t7dka und e83f2d00..ad18f0c9).
+- Schon vor diesem Schnitt in BB und bleibt (CLAUDE.md, BB gilt): der Hinweis „Name und Gruppe werden nach YNAB übertragen.“ (wie bisher unter dem Feld Gruppe, im Prototyp unter „Aktiv“) und der Zusatz „Nur in BB, YNAB bleibt unverändert.“ am Schalter (Entscheidungen Roman in budgeting-t7dka und 89db34b6..3122aa3d).
 
 README-Delta mit `npm run check:readme-delta -- --bc design-system` geprüft: Exit 0, „Ganz nachlesen: keine Einträge“, kein `--keep`.
 

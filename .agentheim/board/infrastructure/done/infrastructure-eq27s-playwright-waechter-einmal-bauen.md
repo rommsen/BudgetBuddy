@@ -39,7 +39,7 @@ Risiken für den Worker: Produktions-Bundle statt Entwicklungsmodus (Minifizieru
 
 Wo die Wächter-Regel überall steht (nach der Änderung prüfen und anpassen): `CLAUDE.md` (README-Deltas, `npm run test:scripts`), `standards/frontend/styleguide.md` Zeile 159 und 379, `.claude/rules/design-tokens.md`. Die BC-README von infrastructure bekommt einen Eintrag für den Wächter-Lauf.
 
-Erfasst am 2026-10-27 aus dem work-Lauf ledger-rjhwp. Seitdem steht in `package.json` vorläufig `node --test --test-concurrency=1 scripts/*.test.mjs` (Commit 00c3057).
+Erfasst am 2026-10-27 aus dem work-Lauf ledger-rjhwp. Seitdem steht in `package.json` vorläufig `node --test --test-concurrency=1 scripts/*.test.mjs` (Commit 49e80c3).
 
 ## Verifier note (iteration 1)
 

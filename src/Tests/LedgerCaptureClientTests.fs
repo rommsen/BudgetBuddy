@@ -365,7 +365,7 @@ let submitTests =
 
         // Bug ledger-vf6z5: der Betragsfehler stand gesammelt am Formularende, das Feld bekam weder Fokus noch
         // Markierung (Styleguide §5, Vorbild Sheet "Betrag" aus ledger-q42pg).
-        // Review a3f7eb1d..982bdf79: ein leeres Feld meldete „Betrag nicht lesbar, etwa 12,50“, obwohl nichts
+        // Review 9bce4247..1dcf9e83: ein leeres Feld meldete „Betrag nicht lesbar, etwa 12,50“, obwohl nichts
         // getippt war. Leer heißt jetzt „Betrag fehlt“, unlesbar bleibt beim Satz mit dem Beispiel.
         testCase "ein leerer oder unlesbarer Betrag schickt keinen Aufruf, nur Fokus und die passende Meldung ins Bild" <| fun () ->
             for text, expected in

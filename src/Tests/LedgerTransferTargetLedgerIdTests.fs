@@ -89,7 +89,7 @@ let private affected : (string * int list * (LedgerAccountId -> LedgerEventBody)
     "EntryDeletedInBb", [ 1; 2 ], deletedWith >> EntryDeletedInBb
 ]
 
-/// Version 1 der vier Partner-Typen wörtlich, wie der Encoder vor ADR 0118 sie schrieb (Stand 197e90a2), mit der
+/// Version 1 der vier Partner-Typen wörtlich, wie der Encoder vor ADR 0118 sie schrieb (Stand a374cd99), mit der
 /// YNAB-Guid `guid 1` als Ziel. Unabhängig vom heutigen Encoder: ein Umbenennen eines Feldes im Decoder wird so rot.
 let private literalV1 : (string * string * (LedgerAccountId -> LedgerEventBody)) list =
     let fill (json: string) =

@@ -99,8 +99,8 @@ braucht. Übernommen aus ledger-r8b3k (R2 = A: die mit weggenommene Seite kommt 
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Abgeteilt aus ledger-n2c7d am 2026-12-09 (Roman). Verfeinert am 2026-12-09 am Code nach ledger-n2c7d (35dd23df,
-  60e78725).
+- Abgeteilt aus ledger-n2c7d am 2026-12-09 (Roman). Verfeinert am 2026-12-09 am Code nach ledger-n2c7d (299e6e14,
+  0d532013).
 - Beim Verfeinern entschieden, Roman kann widersprechen: (1) keine Version 3 von `EntryRestoredInBb`, Grund in „What“;
   (2) andere Seite unbekannt lehnt ab statt allein wiederherzustellen oder eine neue Gegenbuchung anzulegen (das Modell
   von 2026-12-07 sah dafür `TransferCounterpartAddedInBb` vor; verworfen, weil eine vom Spiegel gelöschte alte andere

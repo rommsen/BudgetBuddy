@@ -25,7 +25,7 @@ Was heute passiert:
 - **Englisches Zahlenformat in den Settings.** Die Auswahl des Quick-Add-Kontos zeigt den Kontostand per `sprintf "%s (%.2f %s)"` als "Bar (1234.50 EUR)" (`src/Client/Components/Settings/View.fs:297`).
 
 ## What
-Am Code vom 2026-11-07 (main 7423fb0) geprüft.
+Am Code vom 2026-11-07 (main f41969c) geprüft.
 
 1. **Kontostand-Leiste**: Die Karten bekommen einen Zustand je Betrag statt eines erfundenen Nullwerts: geladen (Betrag), lädt (Platzhalter), gescheitert (kein Betrag, Hinweis). Die Entscheidung steckt in einer reinen Funktion (Umbau von `buildAccountCards` oder eine neue daneben); `accountStrip` (`View.fs:1000`) und die Handy-Leiste (`View.fs:3312`) rufen sie nur auf. Bei Fehler ein Hinweis mit "Erneut laden" (`LoadBalances`). Aussehen siehe "Entscheidung Roman". Nur Bausteine aus `src/Client/DesignSystem/` (etwa `Loading.skeleton`, `ErrorDisplay`), Werte aus `standards/frontend/styleguide.md`.
 2. **Kategorien ohne YNAB-Einrichtung**: In beiden Zweigen von `State.fs:736`/`:737` wird `Ledger.Categories` zu `Failure` mit konkretem Satz (Vorschlag: "YNAB ist in den Settings nicht eingerichtet" bzw. "Kein Standard-Budget in den Settings gewählt") und `CategoriesAwaitSettings = false`. Der Picker zeigt Failure schon heute (ledger-dmw83).

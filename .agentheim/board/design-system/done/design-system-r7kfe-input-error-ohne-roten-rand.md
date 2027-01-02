@@ -21,7 +21,7 @@ da“.
 
 ## What
 Ursprünglicher Fund (Review-Lauf zu budgeting-q8m4z): `border-error` im Tailwind-Layer verliert gegen `.input-field`
-ohne Layer in `src/Client/styles.css`. Für Textfelder ist das seit banking-import-n4z2a (de10daf5, deployt) behoben:
+ohne Layer in `src/Client/styles.css`. Für Textfelder ist das seit banking-import-n4z2a (c121e79f, deployt) behoben:
 `Input.text` und alles mit `State = Error` (auch `DateField`) bekommen `input-invalid-edge`.
 
 Offen sind die Betragsfelder. `Input.amountFieldClass` (`src/Client/DesignSystem/Input.fs`) setzt bei ungültiger
@@ -52,7 +52,7 @@ Eingabe nur `input-invalid` (Ziffern rot). Nur `amountFieldEndClass` (Sheet „M
 - [ ] Der Sweep besucht „Neue Buchung“ mit ungültigem Betrag bei 412 px und 1440 px. Vor dem Fix ist die Invariante
       dort rot, danach grün. Das Outcome nennt den roten Lauf.
 - [ ] Der Sweep besucht mindestens einen Zustand mit ungültigem Textfeld (`State = Error`). Er ist grün und belegt
-      den Fix aus de10daf5.
+      den Fix aus c121e79f.
 - [ ] Alle ungültigen Betragsfelder (Aufrufer von `amountFieldClass` mit `invalid = true`) tragen `aria-invalid="true"`.
 - [ ] Styleguide §5 (Zeile Input) und `/styleguide` zeigen den roten Rand am ungültigen Betragsfeld.
 - [ ] Prüfliste: Punkt nach (a), „Neue Buchung“ mit leerem Betrag am Handy und am PC, roter Rand sichtbar. [human-eye]
@@ -88,7 +88,7 @@ Ungültige Betragsfelder haben jetzt rote Ziffern und einen roten Rand, auch mit
 
 Nach dem Fix meldet Invariante 14 in allen 262 Läufen nichts (`/private/tmp/claude-501/s/738755980063/scratchpad/r7kfe/green-14.txt`).
 
-**Bestand der besuchten Felder mit aria-invalid** (Lauf, der jedem solchen Feld per CSS einen grünen Rand gibt): `budget-ausgleichen` (390, 412, 1280), `einstellungen-fehler` (`select`, 412, 1440), `einstellungen-ing-fehler` (Textfeld Passwort mit `State = Error`, 412, 1280), `kassenbuch-aufteilen-ungueltig`, `kassenbuch-betrag-eingabefehler`, `kassenbuch-erfassen-feldfehler`, `kassenbuch-filter-betrag` (412) und `kassenbuch-erfassen-panel-feldfehler` (1440). Damit ist das dritte Kriterium erfüllt: `einstellungen-ing-fehler` ist ein Zustand mit ungültigem Textfeld, er war schon vor dem Fix grün und belegt de10daf5. `kassenbuch-filter-betrag` war vor dem Fix ebenfalls grün, weil der Betragsfilter den Rand über `State = Input.Error` schon hatte. Zuweisen, Holen und Abgeben und das Target-Formular besucht der Sweep nicht mit ungültigem Betrag. Sie hängen an derselben Klasse.
+**Bestand der besuchten Felder mit aria-invalid** (Lauf, der jedem solchen Feld per CSS einen grünen Rand gibt): `budget-ausgleichen` (390, 412, 1280), `einstellungen-fehler` (`select`, 412, 1440), `einstellungen-ing-fehler` (Textfeld Passwort mit `State = Error`, 412, 1280), `kassenbuch-aufteilen-ungueltig`, `kassenbuch-betrag-eingabefehler`, `kassenbuch-erfassen-feldfehler`, `kassenbuch-filter-betrag` (412) und `kassenbuch-erfassen-panel-feldfehler` (1440). Damit ist das dritte Kriterium erfüllt: `einstellungen-ing-fehler` ist ein Zustand mit ungültigem Textfeld, er war schon vor dem Fix grün und belegt c121e79f. `kassenbuch-filter-betrag` war vor dem Fix ebenfalls grün, weil der Betragsfilter den Rand über `State = Input.Error` schon hatte. Zuweisen, Holen und Abgeben und das Target-Formular besucht der Sweep nicht mit ungültigem Betrag. Sie hängen an derselben Klasse.
 
 **Gegenbeweise** (`scripts/layout-invariants.test.mjs`): (1) Im gültigen Zustand `kassenbuch-erfassen-panel` bekommt das Betragsfeld `aria-invalid="true"` ohne Fehlerklasse. Gemeldet werden „ohne Fokus“ und „mit Fokus“, ohne das Attribut bleibt der Zustand grün. (2) Im Zustand `kassenbuch-erfassen-panel-feldfehler` setzt CSS nur mit Fokus den Akzentrand. Gemeldet wird nur „mit Fokus“, ohne das CSS bleibt der Zustand grün.
 

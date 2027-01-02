@@ -15,7 +15,7 @@ prior_art: [budgeting-g2ty9, budgeting-xp46a]
 ---
 
 ## Why
-Die Reviews zu budgeting-g2ty9 (Commit bd78ffc) melden zwei Muss-Befunde. Sollte und Kann gehen gesammelt in einen eigenen Backlog-Eintrag.
+Die Reviews zu budgeting-g2ty9 (Commit d4be601) melden zwei Muss-Befunde. Sollte und Kann gehen gesammelt in einen eigenen Backlog-Eintrag.
 
 ## What
 

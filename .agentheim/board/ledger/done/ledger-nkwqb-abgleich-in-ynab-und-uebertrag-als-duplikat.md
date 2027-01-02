@@ -15,7 +15,7 @@ prior_art: [ledger-t7v2q, ledger-r7h2w, ledger-z6sya, ledger-f8bjm]
 ---
 
 ## Why
-Romans Test nach dem Deploy 57461f98 (2026-11-13): Das Girokonto zeigt in BB um den Betrag einer Buchung zu wenig,
+Romans Test nach dem Deploy ab2cf9ff (2026-11-13): Das Girokonto zeigt in BB um den Betrag einer Buchung zu wenig,
 YNAB stimmt.
 
 Ablauf, belegt an einer Kopie der Produktions-DB und lesend an der YNAB-API (Ids und Rohdaten nur im Scratchpad):

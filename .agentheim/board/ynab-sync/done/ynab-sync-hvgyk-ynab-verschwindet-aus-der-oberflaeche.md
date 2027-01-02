@@ -19,7 +19,7 @@ Roman (2026-12-10): mit dem Schalter `ynab-sync-t62zr` verschwinden alle sichtba
 erst danach. Roman drückt „Ohne YNAB weiter“ erst, wenn diese Task gebaut ist (Fahrplan, Stand 2026-12-12).
 
 ## What
-Bestandsaufnahme am Code vom 2026-12-12 (Stand 7336f0b9, Suche nach „YNAB“ in String-Literalen von `src/Client`,
+Bestandsaufnahme am Code vom 2026-12-12 (Stand e8d011fb, Suche nach „YNAB“ in String-Literalen von `src/Client`,
 `src/Server`, `src/Shared`). Drei Gruppen:
 
 1. **Kommt ohne YNAB nicht vor** (etwa 60 % der Treffer): Texte nach einem gescheiterten Zurückschreiben („… nicht in
@@ -123,7 +123,7 @@ Codes; ob „Lena fragen“ ohne YNAB-App noch Sinn ergibt (eigene Frage, siehe 
       YNAB braucht, und keine Karte wirkt leer. [human-eye]
 
 ## Notes
-- Die Zeilenangaben sind vom Stand 7336f0b9; ledger-k2p9w (Löschung nach Ursache) läuft vorher und verschiebt
+- Die Zeilenangaben sind vom Stand e8d011fb; ledger-k2p9w (Löschung nach Ursache) läuft vorher und verschiebt
   Zeilen im Kassenbuch. „in YNAB gelöscht“ nennt nach k2p9w mit Schalter schon „gelöscht“, hier nichts mehr zu tun.
 - Offen für später, nicht hier: „Lena fragen“ setzt ein Flag in YNAB, das Lena in der YNAB-App sieht (ADR 0056). Ohne
   YNAB bleibt das Flag nur in BB. Ob und wie Lena dann fragt, ist eine eigene Produktfrage (Kandidat für die

@@ -15,7 +15,7 @@ prior_art: [budgeting-x4k7p, budgeting-t6p8z, budgeting-v6m3z, budgeting-k8wq3]
 ---
 
 ## Why
-Die vier Review-Agenten (qa-milestone-reviewer, backend-code-quality, frontend-architecture, design-quality) sind am 2026-11-04 über budgeting-t6p8z (ad6a4fe), budgeting-v6m3z (6e6f000) und budgeting-k8wq3 (9ac3d6b) gelaufen. Roman hat beauftragt, die Befunde selbstständig zu beheben. Diese Task sammelt alle Befunde mit Schwere "muss" und "sollte" sowie billige "kann"-Punkte. Befunde zu den Zeilen der Historie (Stand bei Pause- und Target-Zeilen, Betrag über eine reine Funktion, Überschrift) übernimmt budgeting-h7q4v, das diese Zeilen ohnehin umbaut. Der Mehrschritt-Pfad beim Target-Schreiben (ADR 0080 Punkt 4) gehört zu budgeting-xp46a.
+Die vier Review-Agenten (qa-milestone-reviewer, backend-code-quality, frontend-architecture, design-quality) sind am 2026-11-04 über budgeting-t6p8z (817f5f2), budgeting-v6m3z (71b39f6) und budgeting-k8wq3 (4695be0) gelaufen. Roman hat beauftragt, die Befunde selbstständig zu beheben. Diese Task sammelt alle Befunde mit Schwere "muss" und "sollte" sowie billige "kann"-Punkte. Befunde zu den Zeilen der Historie (Stand bei Pause- und Target-Zeilen, Betrag über eine reine Funktion, Überschrift) übernimmt budgeting-h7q4v, das diese Zeilen ohnehin umbaut. Der Mehrschritt-Pfad beim Target-Schreiben (ADR 0080 Punkt 4) gehört zu budgeting-xp46a.
 
 ## What
 **MUSS, Target ändern (k8wq3, Client)**

@@ -1247,7 +1247,7 @@ let quietMutedLink (testId: string) (text: string) (onClick: unit -> unit) =
 
 /// `quietText` mit `ariaLabel`, wenn derselbe Text mehrfach auf der Seite steht und erst das Label sagt, worauf er
 /// wirkt ("Umbenennen" je Gruppe der Seite Kategorien). Der Akzent bleibt der Hauptaktion (Styleguide §2, §7.14,
-/// Entscheidung Roman im Review-Lauf e83f2d00..ad18f0c9, Abweichung von Prototyp Version 17).
+/// Entscheidung Roman im Review-Lauf 89db34b6..3122aa3d, Abweichung von Prototyp Version 17).
 let quietTextFor (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
     textButton false testId (Some ariaLabel) text onClick
 

@@ -35,7 +35,7 @@ Conductor-Task: bleibt im Backlog, kein Worker. Der Owner begleitet den Schritt.
 Inhalt:
 - Domäne: Kassenbuch und Spiegel, "BB entscheidet, YNAB wird nachgezogen", Comdirect-Import mit Reference-Dedup und `rules.yml`, Budget, Lena fragen (`lena_flag_color`, ADR 0056), Bob unter `/bot/` mit `preview`/`commit` (ADR 0066), Verweis auf context-map und BC-READMEs.
 - Security-Fallen: öffentliches Repo (per `gh repo view` geprüft: PUBLIC), Bob-Grenzen nach ADR 0068 (500 € je Buchung, 500 €/10 Commits je Berliner Tag, 31 Tage, 10 Anfragen/min, kein Flag), Secrets nie an den Client mit offenem Bug `infrastructure-s1r95`, Live-Dienste nur hinter `RUN_INTEGRATION_TESTS`, `USE_MEMORY_DB`.
-- Laufzeitfallen: Fable.Remoting-Pflichtfelder brechen Playwright-Fixtures, Giraffe `skipPipeline` statt `next ctx` (2a5c229, `src/Tests/RemotingPipelineTests.fs`), `[<CLIMutable>]` und `OptionHandler<'T>`, Milliunits `int64` und `Encode.int`, Validierung an der API-Grenze (vm8zz Punkt 5), Performance-Hinweis für Listen (vm8zz Punkt 9). vm8zz Punkt 6 steckt im Dapper-Bullet.
+- Laufzeitfallen: Fable.Remoting-Pflichtfelder brechen Playwright-Fixtures, Giraffe `skipPipeline` statt `next ctx` (1ad2512, `src/Tests/RemotingPipelineTests.fs`), `[<CLIMutable>]` und `OptionHandler<'T>`, Milliunits `int64` und `Encode.int`, Validierung an der API-Grenze (vm8zz Punkt 5), Performance-Hinweis für Listen (vm8zz Punkt 9). vm8zz Punkt 6 steckt im Dapper-Bullet.
 - Architektur (eine Zeile pro Schicht, Rules, Test-Doktrin, Styleguide als UI-Gate plus Route `/styleguide`), Dev-Kommandos, Gate `./verify.sh`, Ablauf (agentheim, Worktree-Skripte, scoped Commits, git-guard, Push/`git push deploy`/`deploy-rules.sh --clear` nur auf Auftrag bzw. nach Rückfrage, laut gfxn4 für den Auto-Mode-Klassifikator hier), Override (C) wörtlich, Lernen mit `learn`-Auslöser, Sprache, README-Deltas wörtlich.
 
 Weggelassen, je mit Grund:
@@ -50,7 +50,7 @@ Weggelassen, je mit Grund:
 - Tech Stack Tabelle: in der Architektur-Zeile zusammengefasst.
 - Design-System-API-Referenz (Button bis PageHeader): aus `src/Client/DesignSystem/` und `standards/frontend/styleguide.md` ablesbar.
 
-Geprüft per grep/ls: alle genannten Pfade, Skripte, npm-Skripte, `Api.webApp`, `skipPipeline`, `OptionHandler`, `Encode.int`, `BOT_MAX_AMOUNT_EUR`, `RUN_INTEGRATION_TESTS`, `USE_MEMORY_DB`, `DATA_DIR`-Default, Port 5081, Remote `deploy`, Commit 2a5c229, `infrastructure-s1r95`, die vier Review-Agents. Keine Gedankenstriche im Text.
+Geprüft per grep/ls: alle genannten Pfade, Skripte, npm-Skripte, `Api.webApp`, `skipPipeline`, `OptionHandler`, `Encode.int`, `BOT_MAX_AMOUNT_EUR`, `RUN_INTEGRATION_TESTS`, `USE_MEMORY_DB`, `DATA_DIR`-Default, Port 5081, Remote `deploy`, Commit 1ad2512, `infrastructure-s1r95`, die vier Review-Agents. Keine Gedankenstriche im Text.
 
 Nicht prüfbar: der globale `learn`-Skill existiert noch nicht (`~/.claude/skills/` enthält ihn nicht), die Zeile nennt ihn als Auslöser wie im Souls-Entwurf. `/architecture-review` liegt nicht im Repo (`.claude/commands/` hat nur `blogpost.md`); der Name steht unverändert aus Override (C). Dass ein neues Pflichtfeld auch ältere Clients bricht, stammt aus Dispatch und Memory, nicht aus einem Test.
 

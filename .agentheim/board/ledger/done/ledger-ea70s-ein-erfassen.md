@@ -122,7 +122,7 @@ Liegt der Scratchpad nicht mehr vor: der Conductor liest den Prototyp neu (`Arti
 ## Notes
 Verfeinert 2026-11-13 mit Roman: ohne Filter immer das Quick-Add-Konto (Bar), nach dem Anlegen schließen, alle vier
 gestapelten Picker in diesem Schnitt. Nimmt auf: design-system-taytp (Kategorie-Picker vereinheitlichen; seine Funde zum
-SyncFlow und zum Split im Import sind mit dem SyncFlow in 613eee26 entfallen, die zu Quick Add mit dieser Task) und
+SyncFlow und zum Split im Import sind mit dem SyncFlow in 49c5c6ed entfallen, die zu Quick Add mit dieser Task) und
 ledger-yhemh (Memo unter Datum). Der Fund aus taytp zu ADR 0011 (positive Available-Beträge grün laut ADR, neutral in Code
 und Styleguide) ist eine Doku-Frage und geht in die Kann-Sammlung design-system.
 Bestand (Explore, 2026-11-13): Quick Add `QuickAddPage.fs`, Root `src/Client/State.fs:273-293, 827-855, 1112-1137`,

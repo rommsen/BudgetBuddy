@@ -1,6 +1,6 @@
 # Bestandsreview banking-import, 2026-12-03
 
-Lauf: `/architecture-review banking-import`, Stand `main` 5bc5d611. Erstes Bestandsreview des BC (24 erledigte Tasks).
+Lauf: `/architecture-review banking-import`, Stand `main` e0bdc4ff. Erstes Bestandsreview des BC (24 erledigte Tasks).
 Agents: review-backend (security, semantik Server), review-frontend (semantik Client), review-tests, review-design.
 Code: 149 Dateien aus den Commits der erledigten Tasks (33 Server/Shared, 25 Client, 91 Tests und Skripte).
 ADRs: 0002, 0003, 0012, 0040, 0063, 0071, 0075, 0077, 0083, 0086, 0087, 0093, 0098, 0102, 0103, 0105.

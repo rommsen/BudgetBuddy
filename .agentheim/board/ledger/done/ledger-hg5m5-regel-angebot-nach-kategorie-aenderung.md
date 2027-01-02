@@ -15,7 +15,7 @@ prior_art: [ledger-k2rbn]
 ---
 
 ## Why
-Bis zum Import direkt (banking-import-d0fey, 613eee26) legte Roman Regeln an der Importzeile im Sync an,
+Bis zum Import direkt (banking-import-d0fey, 49c5c6ed) legte Roman Regeln an der Importzeile im Sync an,
 vorbelegt aus der Buchung. Mit dem SyncFlow ist das weggefallen. Entschieden (Roman, 2026-11-11): alle
 Funktionen der heutigen Prüfung bleiben, „Regel aus der Buchung“ kommt mit Schnitt 6. Wer eine Kategorie von
 Hand ändert, wiederholt das oft für denselben Payee.

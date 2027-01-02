@@ -1055,7 +1055,7 @@ let reducerTests =
             Expect.isEmpty (dispatched searchCmd @ dispatched amountCmd) "keine neue Abfrage"
         }
 
-        // Regression Review a3f7eb1d..982bdf79 (ledger-s1weh): der Eintrag aus „Zu tun“ ließ die Eingabefelder
+        // Regression Review 9bce4247..1dcf9e83 (ledger-s1weh): der Eintrag aus „Zu tun“ ließ die Eingabefelder
         // stehen. Der Entwurf wich vom leeren Filter ab, `isInputActive` blieb wahr und hielt „Neu laden“ zurück.
         test "Ein Eintrag aus „Zu tun“ leert die Eingabefelder wie „Alle Filter löschen“" {
             let search, _, _ = Components.Ledger.State.update (SetSearchDraft "abc") (freshModel ())

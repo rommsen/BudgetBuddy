@@ -35,7 +35,7 @@ Zwei Befunde in Befundform, wörtlich aus dem Bericht `.agentheim/knowledge/revi
 
 ## Notes
 
-Refinement 2026-12-05: abgespalten aus ledger-mmh7k (Kassenbuch zeigt nach einer Änderung den alten Stand), weil die Lade-Nummern einen anderen Mechanismus und andere Dateien betreffen (Wurzel `src/Client/State.fs`, `Overview/State.fs`). Beide Befunde am Code auf `main` (8651c6d5) nachgelesen, sie gelten.
+Refinement 2026-12-05: abgespalten aus ledger-mmh7k (Kassenbuch zeigt nach einer Änderung den alten Stand), weil die Lade-Nummern einen anderen Mechanismus und andere Dateien betreffen (Wurzel `src/Client/State.fs`, `Overview/State.fs`). Beide Befunde am Code auf `main` (340a9407) nachgelesen, sie gelten.
 
 - Die README ledger sagt heute schon „Antworten auf überholte Anfragen verwirft die Übersicht (Anfrage-Nummer je Strang)“; für Konten, Stände und Lena-Farbe stimmt das im Code nicht. Nach der Task trifft der Satz zu. README_DELTA: die Lade-Nummer der Konten bei **Lade-Nummer** (`BalancesGeneration`) ergänzen.
 - Testdateien: `LedgerBackgroundRefreshTests.fs` (`syncNavAccounts`), `OverviewTests.fs`, `LedgerPageTests.fs`.
