@@ -321,15 +321,15 @@ let specialPatternTests =
 
         testCase "Amazon order ID with Comdirect line prefix generates deep link" <| fun () ->
             // Comdirect adds 2-digit line prefixes like 01, 02, etc.
-            // This test verifies we extract order ID correctly from "01305-0831755-7604349"
-            let transaction = createTransaction "TX1" (Some "Amazon.de") "01305-0831755-7604349 AMZN Mktp DE" -29.99m
+            // This test verifies we extract order ID correctly from "01305-1234567-7654321"
+            let transaction = createTransaction "TX1" (Some "Amazon.de") "01305-1234567-7654321 AMZN Mktp DE" -29.99m
             let links = detectSpecialTransaction transaction
 
             Expect.isNonEmpty links "Should detect Amazon transaction"
             let amazonLink = links |> List.find (fun l -> l.Url.Contains("amazon.de"))
             Expect.stringContains amazonLink.Url "order-details" "Should link to order details"
-            Expect.stringContains amazonLink.Url "orderID=305-0831755-7604349" "Should extract order ID without prefix"
-            Expect.stringContains amazonLink.Label "305-0831755-7604349" "Label should contain order ID without prefix"
+            Expect.stringContains amazonLink.Url "orderID=305-1234567-7654321" "Should extract order ID without prefix"
+            Expect.stringContains amazonLink.Label "305-1234567-7654321" "Label should contain order ID without prefix"
 
         testCase "Amazon without order ID generates history link" <| fun () ->
             let transaction = createTransaction "TX1" (Some "AMAZON PAYMENTS") "Generic purchase" -29.99m
@@ -716,6 +716,9 @@ let sameTextTests =
             for patternType in [ Contains; Exact ] do
                 Expect.isTrue (fetchMatches Payee patternType "Beispiel Laden" transaction) $"Payee, %A{patternType}"
                 Expect.isTrue (fetchMatches Payee patternType " Beispiel  Laden" transaction) $"Muster mit Leerraum, %A{patternType}"
+                Expect.isTrue (fetchMatches Payee patternType "Beispiel Laden " transaction) $"Leerzeichen am Ende, %A{patternType}"
+            let longer = createTransaction "TX-2" (Some "Beispielladen") "Karte" -10m
+            Expect.isTrue (fetchMatches Payee Contains "Beispiel " longer) "das Leerzeichen am Ende ist keine Wortgrenze"
 
         testCase "ein Regex-Muster bleibt, wie es ist" <| fun () ->
             let transaction = createTransaction "TX-3" (Some "Laden") "Beispiel   4711" -10m
@@ -753,12 +756,26 @@ let sameTextTests =
                 Expect.equal (fetchMatches field patternType pattern transaction) expected $"Abruf: {pattern}"
                 Expect.equal (formMatches Server.BankImport.comdirectScheme field patternType pattern transaction) expected $"Formular: {pattern}"
 
-        testCase "ein Ref: im Text der Bank bleibt, nur der Zusatz von BB fällt weg" <| fun () ->
+        // Bug: bei „Payee & Memo“ blieb das Leerzeichen zwischen beiden stehen, „Exakt“ griff ohne Memo oder ohne Payee nie.
+        testCase "ohne Memo oder ohne Payee bleibt kein Leerzeichen am Rand" <| fun () ->
+            let withoutMemo = { createTransaction "ERF-6/1" (Some "Laden") "" -10m with Reference = "ERF-6/1" }
+            for field, patternType, pattern, transaction, expected in
+                [ Combined, Exact, "Laden", withoutMemo, true
+                  Memo, PatternType.Regex, "^$", withoutMemo, true
+                  Memo, Contains, "Ref", withoutMemo, false ] do
+                Expect.equal (fetchMatches field patternType pattern transaction) expected $"Abruf: {pattern}"
+                Expect.equal (formMatches Server.BankImport.comdirectScheme field patternType pattern transaction) expected $"Formular: {pattern}"
+            // Ohne Payee gibt es kein Regel-Angebot (ledger-hg5m5), deshalb ohne `formMatches`.
+            let withoutPayee = createTransaction "ERF-7/1" None "Beispiel 4711" -10m
+            Expect.isTrue (fetchMatches Combined Exact "Beispiel 4711" withoutPayee) "Abruf ohne Payee"
+            Expect.equal (patternMatchesEntry "Beispiel 4711" Exact Combined "" "Beispiel 4711") (Ok true) "Formular ohne Payee"
+
+        testCase "ein Ref: weiter vorn im Text der Bank bleibt, auch ein Zusatz ohne Reference" <| fun () ->
             for text in [ "Kunde Ref: 77 Miete"; "Miete, Ref: 77 Mai"; "Ref: 77" ] do
                 let transaction = { createTransaction "ERF-3/1" (Some "Laden") text -10m with Reference = "ERF-3/1" }
                 Expect.isTrue (fetchMatches Memo Exact text transaction) $"Abruf: {text}"
                 Expect.isTrue (formMatches Server.BankImport.comdirectScheme Memo Exact text transaction) $"Formular: {text}"
-            for text in [ "Kunde Ref: 77 Miete"; "Ref: 77"; "Miete (Ref: 77)"; "Miete, Ref:" ] do
+            for text in [ "Kunde Ref: 77 Miete"; "Ref: 77"; "Miete (Ref: 77)"; "Miete, Ref:"; "Miete, Ref: " ] do
                 Expect.equal (patternMatchesEntry text Exact Memo "Laden" text) (Ok true) $"ohne Zusatz unverändert: {text}"
 
         testCase "ein ING-Umsatz mit mehrfachem Leerraum im Memo wird beim Abruf und im Formular gleich getroffen" <| fun () ->

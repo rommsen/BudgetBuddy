@@ -8,8 +8,8 @@ open System
 open Shared.Domain
 open Server.MemoFormatting
 
-/// Was im gespeicherten Memo vor der Reference steht. `DuplicateDetection.withoutReference` trennt dort wieder ab.
-let [<Literal>] ReferenceSeparator = ", Ref: "
+/// Was im gespeicherten Memo vor der Reference steht.
+let [<Literal>] private ReferenceSeparator = ", Ref: "
 
 /// Das Memo mit Reference: `<Memo>, Ref: <Reference>`, Leerraum im Memo zusammengezogen. Wird es länger als
 /// `memoLimit`, kürzt es das Memo von vorne (`...` davor), die Reference bleibt ganz: über sie findet die
@@ -29,6 +29,15 @@ let buildMemoWithReference (memo: string) (reference: string) : string =
         else
             let truncatedMemo = compressedMemo.Substring(compressedMemo.Length - availableForMemo)
             $"...{truncatedMemo}{suffix}"
+
+/// Das Memo ohne den Zusatz `, Ref: <Reference>` aus `buildMemoWithReference`. Der Zusatz steht am Ende, ein früheres `Ref:`
+/// gehört zum Text der Bank und bleibt. Endet ein Memo ohne Zusatz von selbst auf diese Form, fällt dieses Ende weg: am
+/// Text ist das nicht zu unterscheiden.
+let withoutReference (memo: string) : string =
+    match memo.LastIndexOf(ReferenceSeparator, StringComparison.Ordinal) with
+    | start when start >= 0 && not (String.IsNullOrWhiteSpace (memo.Substring(start + ReferenceSeparator.Length))) ->
+        memo.Substring(0, start)
+    | _ -> memo
 
 /// Ein Umsatz, vorbereitet für das Kassenbuch: seine TransactionId, die `import_id` nach dem Schema der Quelle, der
 /// Payee (`PayeeFormatting.resolvePayeeName`: Regel vor Bank, sonst `Unknown`) und das Memo nach dem Schema der Quelle.

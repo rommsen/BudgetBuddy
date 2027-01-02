@@ -26,14 +26,6 @@ let extractReference (memo: string option) : string option =
         else
             None
 
-/// Das Memo ohne den Zusatz `, Ref: <reference>`, den der Comdirect-Import anhängt: der Text, den die Regeln beim Abruf
-/// gesehen haben. Der Zusatz steht am Ende, ein früheres `Ref:` gehört zum Text der Bank und bleibt. Endet ein Memo ohne
-/// Zusatz von selbst auf diese Form, fällt dieses Ende weg: am Text ist das nicht zu unterscheiden.
-let withoutReference (memo: string) : string =
-    match memo.LastIndexOf(ImportPreparation.ReferenceSeparator, StringComparison.Ordinal) with
-    | start when start >= 0 && (extractReference (Some (memo.Substring start))).IsSome -> memo.Substring(0, start)
-    | _ -> memo
-
 // ============================================
 // Duplicate Detection Logic
 // ============================================

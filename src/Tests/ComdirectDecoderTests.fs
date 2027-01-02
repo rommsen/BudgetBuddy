@@ -160,22 +160,22 @@ let lineNumberPrefixTests =
             let result = removeLineNumberPrefixes "   "
             Expect.equal result "" "Should trim whitespace"
 
-        testCase "real-world example: REWE payment" <| fun () ->
-            let input = "01REWE Jens Wechsler oHG//OSNABRUECK/DE"
+        testCase "Kartenzahlung mit Ort und Land hinter Schrägstrichen" <| fun () ->
+            let input = "01REWE Erika Beispiel oHG//MUSTERSTADT/DE"
             let result = removeLineNumberPrefixes input
-            Expect.equal result "REWE Jens Wechsler oHG//OSNABRUECK/DE" "Should handle real REWE memo"
+            Expect.equal result "REWE Erika Beispiel oHG//MUSTERSTADT/DE" "nur die Nummer fällt weg"
 
-        testCase "real-world example: Brinkhege payment" <| fun () ->
-            let input = "01Brinkhege Treffpunkt (Rewe)//OSNABRUECK/DE"
+        testCase "Kartenzahlung mit Klammern im Händlernamen" <| fun () ->
+            let input = "01Beispiel Treffpunkt (Rewe)//MUSTERSTADT/DE"
             let result = removeLineNumberPrefixes input
-            Expect.equal result "Brinkhege Treffpunkt (Rewe)//OSNABRUECK/DE" "Should handle real Brinkhege memo"
+            Expect.equal result "Beispiel Treffpunkt (Rewe)//MUSTERSTADT/DE" "nur die Nummer fällt weg"
 
         testCase "removes prefix before Amazon order number starting with digits" <| fun () ->
             // This test prevents regression of the bug where Comdirect line prefix "01"
             // was not removed before Amazon order numbers (which start with digits),
-            // causing "01028-8901796-9573138" to appear in YNAB memos instead of "028-8901796-9573138".
-            Expect.equal (removeLineNumberPrefixes "01028-8901796-9573138 AMZN Mktp DE") "028-8901796-9573138 AMZN Mktp DE" "Should remove prefix before digit-starting order number"
-            Expect.equal (removeLineNumberPrefixes "01305-0831755-7604349 AMZN Mktp DE") "305-0831755-7604349 AMZN Mktp DE" "Should remove prefix before another order number"
+            // causing "01028-1234567-7654321" to appear in YNAB memos instead of "028-1234567-7654321".
+            Expect.equal (removeLineNumberPrefixes "01028-1234567-7654321 AMZN Mktp DE") "028-1234567-7654321 AMZN Mktp DE" "Should remove prefix before digit-starting order number"
+            Expect.equal (removeLineNumberPrefixes "01305-1234567-7654321 AMZN Mktp DE") "305-1234567-7654321 AMZN Mktp DE" "Should remove prefix before another order number"
 
         // ----- Zeilen fester Breite (categorization-sr0zs) -----
         // Bug: BB entfernte nur die erste Nummer und solche nach einem Umbruch. Im Memo stand „Z02ahlung“, eine Regel auf
@@ -205,8 +205,17 @@ let lineNumberPrefixTests =
             let rest = "07" + "Beispiel".PadRight 35 + "03Ende"
             Expect.equal (removeLineNumberPrefixes ("01" + "Beitrag".PadRight 35 + rest)) ("Beitrag".PadRight 35 + rest) "07 ist nicht 02"
 
+        testCase "nach einer vollen Zeile folgt genau ein Zeichen" <| fun () ->
+            Expect.equal (removeLineNumberPrefixes ("01" + "Beitrag".PadRight 35 + "0")) ("Beitrag".PadRight 35 + "0") "zu kurz für eine Nummer"
+
+        // Bug: aus „4711 Beispiel“ wurde „11 Beispiel“.
         testCase "ein Text ohne Zeilennummer behält seine Ziffern am Anfang" <| fun () ->
             Expect.equal (removeLineNumberPrefixes "4711 Beispiel") "4711 Beispiel" "keine Zeilennummer"
+
+        // Bug: die Zeilennummer stand mitten in der Bestellnummer, BB erkannte sie nicht.
+        testCase "eine Amazon-Bestellnummer über die Zeilengrenze wird erkannt" <| fun () ->
+            let memo = removeLineNumberPrefixes ("01" + "AMZN Mktp DE".PadRight 24 + "305-1234567" + "02-7654321 Beispiel")
+            Expect.equal (Server.RulesEngine.extractAmazonOrderIdFromText memo) (Some "305-1234567-7654321") "die ganze Nummer"
 
         // ----- isCardPaymentMemo -----
 
@@ -225,12 +234,21 @@ let lineNumberPrefixTests =
         // payee_name="Unknown" to YNAB — which YNAB then converted to a transfer.
 
         testCase "extractCardMerchant: extracts merchant from Beispiel Buchladen GmbH memo" <| fun () ->
-            let memo = "Beispiel Buchladen GmbH, Musterstadt N02L 03Karte Nr. 0000 00XX XXXX 0000 04Kartenzahlung 05comdirect Visa-Debitkarte 062026-03-11 00:00:00"
+            let memo = "Beispiel Buchladen GmbH, Musterstadt N02L 03Karte Nr. 0000 00XX XXXX 0000 04Kartenzahlung 05comdirect Visa-Debitkarte 062026-01-01 00:00:00"
             Expect.equal (extractCardMerchant memo) (Some "Beispiel Buchladen GmbH") "Should extract merchant before first comma"
 
         testCase "extractCardMerchant: extracts merchant from Muster Café memo" <| fun () ->
-            let memo = "Muster Café, Beispielhausen DE 02Karte Nr. 0000 00XX XXXX 0000 03Kartenzahlung 04comdirect Visa-Debitkarte 052026-02-04 00:00:00"
+            let memo = "Muster Café, Beispielhausen DE 02Karte Nr. 0000 00XX XXXX 0000 03Kartenzahlung 04comdirect Visa-Debitkarte 052026-01-01 00:00:00"
             Expect.equal (extractCardMerchant memo) (Some "Muster Café") "Should extract merchant before first comma"
+
+        // Bug: im Payee stand die Zeilennummer, wenn der Händlername über die Zeilengrenze ging.
+        testCase "eine Kartenzahlung ohne Payee bekommt den Händler aus dem Memo ohne Zeilennummern" <| fun () ->
+            let text = "01" + "Beispiel Buchladen am Alten Marktpl" + "02" + "atz, Musterstadt Kartenzahlung"
+            let json =
+                $"""{{"values":[{{"bookingDate":"2026-12-30","amount":{{"value":"-10.00","unit":"EUR"}},"reference":"ERF-5/1","remittanceInfo":"{text}"}}]}}"""
+            match Thoth.Json.Net.Decode.fromString (transactionsDecoderWith ignore) json with
+            | Ok [ transaction ] -> Expect.equal transaction.Payee (Some "Beispiel Buchladen am Alten Marktplatz") "der ganze Name"
+            | other -> failtest $"ein Umsatz erwartet: {other}"
 
         testCase "extractCardMerchant: returns None for SEPA memo without card pattern" <| fun () ->
             let memo = "AMAZON PAYMENTS EUROPE S.C.A. LU, Bestellung 123-456"

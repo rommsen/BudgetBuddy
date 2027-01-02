@@ -137,3 +137,8 @@ und im Fahrplan. Das Repo ist öffentlich: Beispiele in Code, Tests und Doku ble
 **Gegenprobe vor dem Deploy** (Conductor, 2027-01-02, 98 Regeln gegen 541 importierte Buchungen seit Oktober, Rohtext aus den gespeicherten Memos
 nachgebildet): 522 wie damals, 15 damals ohne Kategorie und jetzt richtig, 4 damals falsch und jetzt richtig, keine neu falsch oder verloren. Der neue
 Prüftext allein ändert bei den heutigen Regeln keine Zuordnung, die 19 kommen von den Regeln, die seitdem angelegt oder bereinigt wurden.
+
+**Nach dem Review (2027-01-02)**
+- `withoutReference` steht jetzt in `src/Server/ImportPreparation.fs` neben `buildMemoWithReference`, die Reihenfolge im fsproj ist wieder die alte.
+- Bug behoben: Ohne Memo oder ohne Payee blieb bei „Payee & Memo“ ein Leerzeichen am Rand, „Exakt“ griff dann nie (bestand schon vorher).
+- Der Test zur Bestellnummer über die Zeilengrenze steht in `ComdirectDecoderTests`, der zweite aus `OrderIdMatcherTests` ist gelöscht (er war auch ohne den Fix grün).

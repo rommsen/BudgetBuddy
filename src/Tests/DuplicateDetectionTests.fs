@@ -252,7 +252,7 @@ let ledgerDuplicateTests =
         // Regressionstest (aus den früheren `matchesByImportId`-Tests): Comdirect-TransactionIds enthalten „/“. Früher
         // fiel der Teil ab dem „/“ in der Duplikatprüfung weg, kein Umsatz fand seine import_id.
         test "eine Comdirect-TransactionId mit Schrägstrich findet ihre import_id im Kassenbuch" {
-            for comdirectId in [ "3I2C21XS1ZXDAP9P/33825"; "CT5C21XS1QDXBSSR/1"; "812C21XO44C45GZB/71930" ] do
+            for comdirectId in [ "ERF0000000000001/12345"; "ERF0000000000002/1"; "ERF0000000000003/54321" ] do
                 let tx = { bankTx with Id = TransactionId comdirectId; Reference = "andere" }
                 let hit = candidate (day.AddDays 9.0) -1m None None [ generateImportId (TransactionId comdirectId) ]
                 let status, _ = detectDuplicateInLedger comdirectReferenceOf generateImportId [ hit ] tx
@@ -267,15 +267,15 @@ let ledgerDuplicateTests =
                 $"""{{"values":[{{"bookingDate":"2026-11-20","amount":{{"value":"-4.20","unit":"EUR"}},"reference":"ERF-4/1","remittanceInfo":"{remittance}"}}]}}"""
             match Thoth.Json.Net.Decode.fromString (Server.ComdirectClient.transactionsDecoderWith ignore) json with
             | Ok [ transaction ] ->
-                let plan known candidates =
+                let plan candidates =
                     match Server.RulesEngine.classifyTransactions day [] [ transaction ] with
-                    | Ok classified -> Server.BankImport.planImport Server.BankImport.comdirectScheme day known candidates classified
+                    | Ok classified -> Server.BankImport.planImport Server.BankImport.comdirectScheme day Map.empty candidates classified
                     | Error errors -> failtest $"ohne Regeln kein Fehler: {errors}"
                 let booked memo importIds = candidate (day.AddDays 9.0) -1m None memo importIds
                 for name, hit in
                     [ "Reference", booked (Some "Beitrag Z02ahlung Mai, Ref: ERF-4/1") []
                       "import_id", booked (Some "Beitrag Z02ahlung Mai") [ "BB:ERF4/1" ] ] do
-                    let result = plan Map.empty [ hit ]
+                    let result = plan [ hit ]
                     Expect.isEmpty result.ToBook $"{name}: keine zweite Buchung"
                     Expect.equal result.SafeDuplicatesSkipped 1 $"{name}: sicheres Duplikat"
             | other -> failtest $"ein Umsatz erwartet: {other}"

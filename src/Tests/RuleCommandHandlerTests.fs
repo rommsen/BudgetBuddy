@@ -474,7 +474,7 @@ let testRuleTests =
                 (Ok false)
                 "trifft nicht"
 
-        // categorization-sr0zs: der Test liest den Text wie der Abruf, auch ein aus BB kopiertes Memo samt „, Ref: …“.
+        // Bug (categorization-sr0zs): `testRule` las den Text roh und meldete für ein aus BB kopiertes Memo „passt nicht“.
         testCase "der Text wird bereinigt wie beim Abruf: ein Leerzeichen, ohne den Zusatz , Ref: …" <| fun () ->
             for text in [ "Beispiel   4711"; "Beispiel 4711, Ref: ERF-1/1" ] do
                 Expect.equal (Server.Api.rulesApi.testRule ("Beispiel 4711", Exact, Memo, text) |> run) (Ok true) text

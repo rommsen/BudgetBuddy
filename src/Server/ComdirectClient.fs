@@ -96,8 +96,6 @@ let [<Literal>] private RemittanceLineLength = 37
 /// am Anfang einer Zeile steht (gezählt am Rohtext) und die erwartete laufende Nummer ist (01, 02, 03 …). Ab der ersten
 /// Abweichung bleibt der Rest, wie er ist. Die Zeilen hängen ohne Zeichen dazwischen aneinander, sonst zerfiele ein Wort
 /// über die Zeilengrenze (categorization-sr0zs).
-/// Zwei Formen ohne dieses Raster: Bei Umbrüchen fällt die Nummer am Anfang jeder Zeile weg, und ein Text, der mit einer
-/// anderen Nummer als 01 direkt vor einem Buchstaben beginnt, verliert nur diese.
 let internal removeLineNumberPrefixes (text: string) : string =
     let isLineStart (number: int) (start: int) =
         start + 2 <= text.Length && text.Substring(start, 2) = number.ToString "00"
@@ -109,10 +107,12 @@ let internal removeLineNumberPrefixes (text: string) : string =
             [ text.Substring start ]
     let withoutNumbers =
         if text.Contains '\n' then
+            // Kein Raster: am Zeilenanfang fallen zwei Ziffern vor Buchstabe oder Ziffer weg, ohne Blick auf die laufende Nummer.
             System.Text.RegularExpressions.Regex.Replace(text, @"(^|\n)\d{2}(?=[A-Za-zÄÖÜäöüß0-9])", "$1")
         elif isLineStart 1 0 then
             linesFrom 1 0 |> String.concat ""
         else
+            // Beginnt nicht mit 01: nur zwei Ziffern direkt vor einem Buchstaben am Anfang fallen weg.
             System.Text.RegularExpressions.Regex.Replace(text, @"^\d{2}(?=[A-Za-zÄÖÜäöüß])", "")
     withoutNumbers.Trim()
 

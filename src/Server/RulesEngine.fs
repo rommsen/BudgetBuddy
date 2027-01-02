@@ -127,7 +127,8 @@ let detectSpecialTransaction (transaction: BankTransaction) : ExternalLink list 
 /// Compiles a rule into a CompiledRule with a Regex pattern.
 /// Purpose: Pre-compiles regex patterns for performance during classification.
 /// Returns: Ok with CompiledRule or Error with failure reason.
-/// Leerraum im Muster zählt bei „Enthält“ und „Exakt“ wie im Text der Buchung (`getMatchText`) als ein Leerzeichen.
+/// Leerraum im Muster zählt bei „Enthält“ und „Exakt“ wie im Text der Buchung (`getMatchText`) als ein Leerzeichen, am Rand
+/// fällt er weg. Ein Leerzeichen am Ende ist also keine Wortgrenze, dafür braucht es ein Regex-Muster.
 let compileRule (rule: Rule) : Result<CompiledRule, string> =
     try
         let pattern =
@@ -183,12 +184,12 @@ let compileRules (rules: Rule list) : Result<CompiledRule list, string list> =
 /// Mehrfacher Leerraum zählt als ein Leerzeichen, wie im gespeicherten Memo. Sonst griffe ein daraus kopiertes Muster beim
 /// Abruf nicht (categorization-sr0zs).
 let getMatchText (transaction: BankTransaction) (targetField: TargetField) : string =
-    let payee = transaction.Payee |> Option.defaultValue "" |> compressWhitespace
-    let memo = compressWhitespace transaction.Memo
+    let payee = transaction.Payee |> Option.defaultValue ""
     match targetField with
     | Payee -> payee
-    | Memo -> memo
-    | Combined -> payee + " " + memo
+    | Memo -> transaction.Memo
+    | Combined -> payee + " " + transaction.Memo
+    |> compressWhitespace
 
 /// Classifies a single transaction using compiled rules.
 /// Purpose: Finds the first matching rule by priority order.
@@ -218,7 +219,7 @@ let entryProbe (payee: string) (memo: string) : BankTransaction = {
     BookingDate = DateTime.MinValue
     Amount = { Amount = 0m; Currency = "EUR" }
     Payee = Option.ofObj payee
-    Memo = Option.ofObj memo |> Option.defaultValue "" |> DuplicateDetection.withoutReference
+    Memo = Option.ofObj memo |> Option.defaultValue "" |> ImportPreparation.withoutReference
     Reference = ""
     RawData = ""
 }
