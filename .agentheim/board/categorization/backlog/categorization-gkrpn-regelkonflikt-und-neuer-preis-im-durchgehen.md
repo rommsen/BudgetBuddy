@@ -45,6 +45,10 @@ Neuer Preis
 - [ ] Im Detail des Kassenbuchs steht dasselbe Angebot an der Stelle von „Regel für … anlegen?“ (`Detail.offerRow`), nie beide zugleich.
 - [ ] GIVEN das Angebot „Auf 9,99 € ändern?“ steht offen WHEN sich der Betrag der Buchung ändert THEN verschwindet es, und eine späte Antwort zum
       alten Betrag zählt nicht (Review von categorization-a008q: `RuleOffer` bindet heute nur an Buchung, Kategorie und Payee).
+- [ ] Das Preisangebot kommt auch, wenn die Buchung keinen Payee hat und die Regel auf das Memo passt. Das Angebot für eine neue Regel
+      verlangt weiter einen Payee.
+- [ ] GIVEN der neue Betrag stößt auf einen offenen Konflikt (`PrecedenceUndecided`) WHEN „Ändern“ oder „Rückgängig“ getippt wird THEN steht der
+      Satz des Servers an derselben Stelle, der Betrag bleibt, wie er war, und BB entscheidet keinen Vorrang von selbst.
 - [ ] Intakt: Gibt keine Regel die Kategorie und weicht kein Betrag ab, bleibt das Angebot „Regel für … anlegen?“ wie heute.
 
 Rahmen
@@ -55,4 +59,10 @@ Rahmen
 ## Notes
 - Erst die Kategorie setzen, dann den Vorrang: Scheitert der zweite Schritt, ist die Entscheidung über Geld trotzdem da.
 - Die gewählte Kategorie ist Romans Entscheidung und kein Treffer der Regel (`EntryRecategorized`).
+- Aus dem Review von categorization-k57rh: `ruleOfferCheckFor` und `ruleOfferStays` verlangen heute `detailShows`. Auf der Karte ist das nur mit
+  offenen „Details“ wahr, sie fragt sonst gar nicht. `RuleOfferChecked` wirft die Daten von `AdjustAmount` noch weg, `RuleOffer` braucht
+  dafür einen eigenen Fall mit Regel, altem und neuem Betrag.
+- `getRuleConflicts` stellt den Gewinner nach vorn. Die Antwort von `setRulePrecedence` ist das `Previous` für `undoRulePrecedence`.
+- Nach „Ändern“ und nach einer Wahl ist der Stand der Seite „Regeln“ alt, bis sie neu lädt. Sie lädt bei jedem Betreten.
+- `Form.conflictQuestion` passt hier nicht: Die Skizze zeigt Knöpfe ohne Kreis, die sofort wirken (`ReviewCard.conflict`).
 - Außerhalb dieser Task: nach einer Korrektur die Regel nennen und ihre Änderung anbieten (Vision, „Dazu an der Buchung“).
