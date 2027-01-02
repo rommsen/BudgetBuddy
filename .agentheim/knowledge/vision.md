@@ -1,5 +1,9 @@
 # Vision: BudgetBuddy
 
+> **Revision 2027-01-02, Sparrate.** BB soll beantworten, wie viel die Familie spart und wie sich Gebundenes und Freies dazu verhalten (Roman).
+> Jede Kategorie bekommt dafür eine **Verwendung**, unabhängig von ihrer Gruppe, und „Reports“ einen vierten Tab. Abschnitt „Sparrate · Sind
+> wir auf einem guten Weg?“. Gebaut ist davon nichts.
+>
 > **Revision 2027-01-01, Regeln.** Die Regeln bekommen eine eigene Zielbeschreibung (Roman): Man sieht je Kategorie, was auf ihr landet, BB
 > sagt, welche Regel nicht mehr wirkt, und schlägt neue vor. Die Prioritätenliste entfällt, ein Betrag wird Teil einer Regel. Abschnitt
 > „Regeln · Sehen, was sie tun“. Bis das gebaut ist, beschreibt das README von `categorization` das heutige Verhalten.
@@ -225,6 +229,27 @@ Dazu an der Buchung: Korrigiert Roman eine Kategorie, die eine Regel vergeben ha
 Woran man merkt, dass es gelungen ist: „Was landet alles auf Essen?“ ist in ein paar Sekunden beantwortet, und keine Regel ist kaputt, ohne
 dass BB es sagt.
 
+**Sparrate · Sind wir auf einem guten Weg?** (neu 2027-01-02, Kontext `budgeting`, noch nicht gebaut).
+Ratgeber nennen Prozentwerte, aber im Budget nach Töpfen ist nicht zu sehen, wo die Familie steht: Alles hat eine Kategorie, Rücklagen sehen
+aus wie Sparen, und in einer Kreditrate stecken Tilgung und Zinsen zugleich. Roman müsste es von Hand ausrechnen. Die Prüffrage für
+Gespartes: Ist das Geld weg, oder gehört es uns noch in anderer Form? Zinsen sind weg. Tilgung, Bausparen und Depot gehören uns noch. Eine
+Rücklage zählt als gespart, bis sie ausgegeben ist.
+
+1. **Verwendung je Kategorie**: Vermögensaufbau, gebunden oder frei. Drei feste Werte, unabhängig von der Kategoriegruppe, die Gruppen
+   bleiben, wie sie sind. Eine Kategorie ohne Wert steht unter „Noch nicht eingeordnet“.
+2. **Davon Vermögen**: ein fester Betrag im Monat an einer Kategorie, in der beides steckt (Kreditrate mit Tilgung, Bausparen und Zinsen). Von
+   Hand, etwa einmal im Jahr aus dem Jahresauszug. Buchungen werden dafür nicht aufgeteilt.
+3. **Außerhalb von BB**: ein Monatsbetrag von Hand für das, was nie über ein Konto in BB läuft (betriebliche Altersvorsorge).
+4. **Report** als vierter Tab unter „Reports“: die letzten zwölf Monate und daneben das Jahr davor. Gespart (Vermögen aufgebaut und auf den
+   Konten geblieben), gebunden, frei und noch nicht eingeordnet, jeweils als Betrag und als Anteil an den Einnahmen. Jede Zeile klappt ihre
+   Kategorien auf, größte zuerst.
+
+Zum ersten Einordnen geht Roman einmal eine Liste aller Kategorien durch. Ein Versuch von Hand mit den Zahlen von 2026 hat gezeigt, dass die
+drei Werte tragen und dass die Aufteilung der Kreditrate das Ergebnis am stärksten verändert.
+
+Woran man merkt, dass es gelungen ist: „Wie viel sparen wir?“ ist mit einem Blick beantwortet, ohne Tabelle, und Roman schaut ein paar Mal im
+Jahr hinein.
+
 ## Non-goals
 - ~~**YNAB abschalten an einem Datum.** Es ist die Richtung, kein Termin. Abgeschaltet wird
   erst, wenn BB alles führt, was Roman braucht.~~ Seit 2026-12-04 Termin: Ab dem 2. Februar
@@ -270,6 +295,8 @@ dass BB es sagt.
   verschachtelten Bedingungen mit Und/Oder, keine eigene Statistikseite.
 - **Steckbriefe** (2026-12-14): kein Vergleichsportal und keine Tarifempfehlung, keine automatische Kündigung, keine
   zweite Pflege von Kosten und Rhythmus neben dem Target, keine Erkennung wiederkehrender Abbuchungen.
+- **Sparrate** (2027-01-02): keine Rentenplanung und keine Rentenlücke, vorerst kein hinterlegtes Ziel und keine Ampel, keine Kachel auf der
+  Übersicht, kein Urteil über einen einzelnen Monat, keine selbst benannten Verwendungen.
 
 ### Die Scope-Formel (erweitert 2026-10-25)
 **In-Scope = eine Fähigkeit, die bis Dezember 2026 in YNAB lag, in BB führen (nachgezogen wird YNAB seit ADR 0119 nicht mehr). Oder eine Fähigkeit, die YNAB nicht hat und die das Kassenbuch
@@ -359,7 +386,20 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - **Stille Regel**: eine Regel ohne aktuelle Treffer. Sie bleibt, gedämpft, mit dem Datum des letzten Treffers.
 - **Regeln prüfen**: die gerechnete Antwort auf „Passen meine Regeln noch?“ mit den Gruppen „Neue Regel?“, „Anpassen?“ und „Löschen?“.
 
+**Sparrate** (`budgeting`, neu 2027-01-02, noch nicht gebaut):
+- **Verwendung**: wofür das Geld einer Kategorie da ist. Drei Werte: **Vermögensaufbau** (gehört uns danach noch), **gebunden** (ließe sich in
+  drei Monaten nicht einfach abstellen), **frei** (der Rest). Nicht dasselbe wie die Kategoriegruppe.
+- **Davon Vermögen**: der Teil einer gebundenen oder freien Kategorie, der Vermögen aufbaut, als Betrag im Monat.
+- **Gespart**: Vermögen aufgebaut plus auf den Konten geblieben (das Netto aus „Einnahmen und Ausgaben“).
+- **Sparrate**: Gespart geteilt durch die Einnahmen desselben Zeitraums. Nicht die monatliche Rate in einen Sparplan oder Bausparvertrag.
+
 ## Open questions
+- **Sparrate, Verkäufe:** Was zählt, wenn Geld aus einem Depot außerhalb des Budgets zurückkommt? Der Report „Einnahmen und Ausgaben“ zählt es
+  nicht als Einnahme, die Ausgabe daraus aber schon. (open since 2027-01-02)
+- **Sparrate, Einmaliges:** Ein Verkaufserlös, der als Gutschrift auf einer Kategorie steht (Auto), und ein Sparplan für die Kinder: gespart
+  oder nicht? (open since 2027-01-02)
+- **Sparrate, Jahr davor:** „Davon Vermögen“ ändert sich jedes Jahr. Gilt für das Vorjahr der alte Wert, und merkt BB sich dafür, ab wann ein
+  Wert gilt? Ebenso für die Beträge außerhalb von BB. (open since 2027-01-02)
 - ~~**Regeln prüfen, Ort:** eigene Seite wie „Targets prüfen“ oder ein Bereich oben auf der Seite „Regeln“?~~ Gelöst 2027-01-02
   (`categorization-xy7vk`): eigene Seite, erreichbar über eine Zeile über der Liste.
 - ~~**Regeln prüfen, Gedächtnis:** „Targets prüfen“ merkt sich nichts (ADR 0082). Soll ein abgelehnter Vorschlag für eine neue Regel

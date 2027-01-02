@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 16:02 -- Brainstorm: Sparrate
+
+**Type:** Brainstorm
+**Outcome:** vision extended
+**BCs identified:** none (gehört zu budgeting)
+**Summary:** BB soll zeigen, wie viel die Familie spart. Jede Kategorie bekommt eine Verwendung (Vermögensaufbau, gebunden, frei), unabhängig von ihrer Gruppe, dazu „davon Vermögen“ für die Kreditrate und ein Monatsbetrag für das, was außerhalb von BB läuft. Gezeigt wird es in einem vierten Tab unter „Reports“, letzte zwölf Monate neben dem Jahr davor, vorerst ohne Ziel und ohne Kachel auf der Übersicht. Drei offene Fragen stehen in der Vision.
+**ADRs written:** none
+**Foundation tasks emitted:** skipped, das Projekt hat seine Grundlagen
+
+---
+
 ## 2027-01-02 15:20 -- Batch started: [categorization-gkrpn]
 
 **Type:** Work / Batch start

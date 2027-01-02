@@ -2478,6 +2478,10 @@ jede Arbeit bremst.
 - Report „Ausgabenentwicklung“ (Roman, 2026-12-26): wofür mehr und weniger ausgegeben wurde als in denselben Monaten davor, mit
   Ursache. Als `budgeting-cjv3s` (Lesesicht) und `budgeting-s0shb` (Seite) verfeinert, die Lesesicht in
   `todo/`, die Seite im Backlog, bis die Lesesicht fertig ist. Skizze unter `design/skizzen/budgeting-s0shb/`.
+- Sparrate (Roman, 2027-01-02, Vision „Sparrate · Sind wir auf einem guten Weg?“), noch kein Ticket: je Kategorie eine Verwendung
+  (Vermögensaufbau, gebunden, frei), dazu „davon Vermögen“ für die Kreditrate und ein Monatsbetrag für das, was außerhalb von BB läuft, und
+  ein vierter Tab unter „Reports“ mit den letzten zwölf Monaten und dem Jahr davor. Der vierte Tab braucht einen Nachtrag zu ADR 0115. „Gebunden“ beantwortet
+  auch, was bei der Idee „Feste Kosten“ (nächster Punkt) als fest gilt: beim Verfeinern zusammen ansehen.
 - Ideen für weitere Reports (Roman, 2026-12-26), nur festgehalten, kein Ticket:
   - Feste Kosten: was das Leben je Monat fest kostet, Jahresbeiträge als Zwölftel, daneben der bewegliche Rest und wie viele
     Monate das Geld im Budget die festen Kosten deckt. Offen: was als fest gilt (Vorschlag: Kategorien mit laufendem
