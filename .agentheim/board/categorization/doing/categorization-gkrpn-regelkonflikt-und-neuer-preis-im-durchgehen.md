@@ -1,7 +1,7 @@
 ---
 id: categorization-gkrpn
 title: "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
-status: todo
+status: doing
 type: feature
 context: categorization
 created: 2027-01-02

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 15:20 -- Batch started: [categorization-gkrpn]
+
+**Type:** Work / Batch start
+**Tasks:** categorization-gkrpn - "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
+**Parallel:** scoped — builder named a008q, k57rh, gkrpn; die ersten beiden sind fertig
+
+---
+
 ## 2027-01-02 15:20 -- Modeling / Promoted: categorization-gkrpn - "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
 
 **Type:** Modeling / Promote
