@@ -310,7 +310,9 @@ let rulesValidationTests =
                     TargetField = Combined
                     CategoryId = YnabCategoryId (Guid.NewGuid())
                     PayeeOverride = None
+                    Amount = None
                     Enabled = true
+                    Precedence = []
                 }
                 let result = validateNewRule request
                 Expect.isOk result "Should return Ok for valid request"
@@ -324,7 +326,9 @@ let rulesValidationTests =
                     TargetField = Combined
                     CategoryId = YnabCategoryId (Guid.NewGuid())
                     PayeeOverride = None
+                    Amount = None
                     Enabled = true
+                    Precedence = []
                 }
                 let result = validateNewRule request
                 Expect.isError result "Should return Error for empty name"
@@ -338,7 +342,9 @@ let rulesValidationTests =
                     TargetField = Combined
                     CategoryId = YnabCategoryId (Guid.NewGuid())
                     PayeeOverride = None
+                    Amount = None
                     Enabled = true
+                    Precedence = []
                 }
                 let result = validateNewRule request
                 Expect.isError result "Should return Error for empty pattern"
@@ -352,7 +358,9 @@ let rulesValidationTests =
                     TargetField = Combined
                     CategoryId = YnabCategoryId (Guid.NewGuid())
                     PayeeOverride = None
+                    Amount = None
                     Enabled = true
+                    Precedence = []
                 }
                 let result = validateNewRule request
                 match result with
@@ -360,7 +368,8 @@ let rulesValidationTests =
                 | _ -> failtest "Expected Error"
             }
 
-            test "sammelt alle Fehler auf Deutsch, auch den leeren Payee-Override" {
+            test "sammelt alle Fehler auf Deutsch, auch den leeren Payee-Override, den Betrag und doppelte Antworten" {
+                let other = RuleId (Guid.NewGuid())
                 let request = {
                     Name = ""
                     Pattern = ""
@@ -368,16 +377,39 @@ let rulesValidationTests =
                     TargetField = Combined
                     CategoryId = YnabCategoryId (Guid.NewGuid())
                     PayeeOverride = Some "   "
+                    Amount = Some { Amount = 0m; Currency = "EUR" }
                     Enabled = true
+                    Precedence =
+                        [ { Against = other; Outcome = PrecedenceOutcome.Wins }
+                          { Against = other; Outcome = PrecedenceOutcome.Loses } ]
                 }
                 Expect.equal
                     (validateNewRule request)
-                    (Error [ "Regelname ist erforderlich"; "Muster ist erforderlich"; "Payee-Override darf nicht leer sein" ])
-                    "alle drei Fehler"
+                    (Error [
+                        "Regelname ist erforderlich"
+                        "Muster ist erforderlich"
+                        "Payee-Override darf nicht leer sein"
+                        "Der Betrag der Regel muss größer als 0 sein."
+                        "Je Regel ist nur eine Antwort zum Vorrang möglich." ])
+                    "alle Fehler"
+            }
+
+            // categorization-a008q (ADR 0128 Punkt 4): größer als 0, auf den Cent, in Euro.
+            test "der Betrag einer Regel ist größer als 0, auf den Cent und in Euro" {
+                let euro amount : Money option = Some { Amount = amount; Currency = "EUR" }
+                for amount in [ None; euro 0.01m; euro 8.99m; euro 8.990m ] do
+                    Expect.isNone (validateRuleAmount amount) $"%A{amount} ist gültig"
+                for amount in [ euro 0m; euro -8.99m ] do
+                    Expect.equal (validateRuleAmount amount) (Some "Der Betrag der Regel muss größer als 0 sein.") $"%A{amount}"
+                Expect.equal (validateRuleAmount (euro 8.995m)) (Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen.") "drei Stellen"
+                Expect.equal
+                    (validateRuleAmount (Some { Amount = 8.99m; Currency = "USD" }))
+                    (Some "Der Betrag der Regel ist in Euro.")
+                    "fremde Währung"
             }
         ]
 
-        // Doktrin Punkt 4: dieselben Ablehnungsfälle wie die Vorlage `validateNewRule`, dazu Stelle und Kategorie.
+        // Doktrin Punkt 4: dieselben Ablehnungsfälle wie die Vorlage `validateNewRule`, dazu die Kategorie.
         testList "validateRuleRestore" [
             let validRule : Rule = {
                 Id = RuleId (Guid.NewGuid())
@@ -388,46 +420,49 @@ let rulesValidationTests =
                 CategoryId = YnabCategoryId (Guid.NewGuid())
                 CategoryName = "Lebensmittel"
                 PayeeOverride = None
-                Priority = 3
+                Amount = None
                 Enabled = true
                 CreatedAt = DateTime(2026, 1, 1)
                 UpdatedAt = DateTime(2026, 1, 1)
             }
-            let restore rule position = validateRuleRestore { Rule = rule; Position = position }
+            let restore rule = validateRuleRestore { Rule = rule }
 
-            test "eine gültige Regel an Stelle 0 ist Ok" {
-                Expect.isOk (restore validRule 0) "gültig"
+            test "eine gültige Regel ist Ok" {
+                Expect.isOk (restore validRule) "gültig"
             }
 
             test "ein leerer Name wird abgelehnt" {
-                Expect.equal (restore { validRule with Name = "" } 0) (Error [ "Regelname ist erforderlich" ]) "Name"
+                Expect.equal (restore { validRule with Name = "" }) (Error [ "Regelname ist erforderlich" ]) "Name"
             }
 
             test "ein leeres Muster wird abgelehnt" {
-                Expect.equal (restore { validRule with Pattern = "" } 0) (Error [ "Muster ist erforderlich" ]) "Muster"
+                Expect.equal (restore { validRule with Pattern = "" }) (Error [ "Muster ist erforderlich" ]) "Muster"
             }
 
             test "ein leerer Payee-Override wird abgelehnt" {
                 Expect.equal
-                    (restore { validRule with PayeeOverride = Some " " } 0)
+                    (restore { validRule with PayeeOverride = Some " " })
                     (Error [ "Payee-Override darf nicht leer sein" ])
                     "Payee-Override"
             }
 
-            test "eine negative Stelle wird abgelehnt" {
-                Expect.equal (restore validRule -1) (Error [ "Die Stelle darf nicht negativ sein" ]) "Stelle"
+            test "ein Betrag 0 wird abgelehnt" {
+                Expect.equal
+                    (restore { validRule with Amount = Some { Amount = 0m; Currency = "EUR" } })
+                    (Error [ "Der Betrag der Regel muss größer als 0 sein." ])
+                    "Betrag"
             }
 
             test "eine leere Kategorie wird abgelehnt" {
                 Expect.equal
-                    (restore { validRule with CategoryId = YnabCategoryId Guid.Empty } 0)
+                    (restore { validRule with CategoryId = YnabCategoryId Guid.Empty })
                     (Error [ "Kategorie ist erforderlich" ])
                     "Kategorie"
             }
 
             test "ein leerer Kategoriename wird abgelehnt" {
                 Expect.equal
-                    (restore { validRule with CategoryName = "  " } 0)
+                    (restore { validRule with CategoryName = "  " })
                     (Error [ "Kategoriename ist erforderlich" ])
                     "Kategoriename"
             }
@@ -438,15 +473,16 @@ let rulesValidationTests =
                         Name = ""
                         Pattern = ""
                         PayeeOverride = Some " "
+                        Amount = Some { Amount = -1m; Currency = "EUR" }
                         CategoryId = YnabCategoryId Guid.Empty
                         CategoryName = "" }
                 Expect.equal
-                    (restore broken -1)
+                    (restore broken)
                     (Error [
                         "Regelname ist erforderlich"
                         "Muster ist erforderlich"
                         "Payee-Override darf nicht leer sein"
-                        "Die Stelle darf nicht negativ sein"
+                        "Der Betrag der Regel muss größer als 0 sein."
                         "Kategorie ist erforderlich"
                         "Kategoriename ist erforderlich" ])
                     "alle sechs Fehler"
@@ -462,8 +498,9 @@ let rulesValidationTests =
                 TargetField = None
                 CategoryId = None
                 PayeeOverride = payeeOverride
-                Priority = Some 50000
+                Amount = RuleAmountChange.Set { Amount = 1.234m; Currency = "EUR" }
                 Enabled = None
+                Precedence = []
             }
 
             test "ein leerer neuer Override wird abgelehnt, alle Fehler kommen gesammelt" {
@@ -471,13 +508,13 @@ let rulesValidationTests =
                     (validateRuleChange (change (PayeeOverrideChange.Set " ")))
                     (Error [
                         "Regelname ist erforderlich"
-                        "Priorität darf höchstens 10000 sein"
-                        "Payee-Override darf nicht leer sein" ])
+                        "Payee-Override darf nicht leer sein"
+                        "Der Betrag der Regel hat höchstens zwei Nachkommastellen." ])
                     "alle drei Fehler"
             }
 
             test "Entfernen und Behalten brauchen keinen Wert" {
-                let onlyName payeeOverride = { change payeeOverride with Name = Some "x"; Priority = None }
+                let onlyName payeeOverride = { change payeeOverride with Name = Some "x"; Amount = RuleAmountChange.Remove }
                 Expect.isOk (validateRuleChange (onlyName PayeeOverrideChange.Remove)) "Entfernen"
                 Expect.isOk (validateRuleChange (onlyName PayeeOverrideChange.Keep)) "Behalten"
             }
@@ -493,30 +530,12 @@ let rulesValidationTests =
                     TargetField = Some Combined
                     CategoryId = Some (YnabCategoryId (Guid.NewGuid()))
                     PayeeOverride = PayeeOverrideChange.Keep
-                    Priority = Some 50
+                    Amount = RuleAmountChange.Keep
                     Enabled = Some true
+                    Precedence = []
                 }
                 let result = validateRuleChange request
                 Expect.isOk result "Should return Ok for valid update request"
-            }
-
-            // Bug (Review nach categorization-m47g8): Der Server vergibt neuen Regeln die niedrigste Priorität
-            // minus 1, also auch 0 oder negativ. Die Prüfung ließ nur 0 bis 10000 zu und hätte eine Änderung,
-            // die die vorhandene Priorität mitschickt, abgelehnt.
-            test "eine Priorität 0 oder negativ, wie sie der Server neuen Regeln gibt, ist gültig" {
-                for priority in [ 0; -3 ] do
-                    let request = {
-                        Id = RuleId (Guid.NewGuid())
-                        Name = None
-                        Pattern = None
-                        PatternType = None
-                        TargetField = None
-                        CategoryId = None
-                        PayeeOverride = PayeeOverrideChange.Keep
-                        Priority = Some priority
-                        Enabled = None
-                    }
-                    Expect.isOk (validateRuleChange request) $"Priorität {priority} muss gültig sein"
             }
 
             test "returns Ok when all optional fields are None" {
@@ -528,8 +547,9 @@ let rulesValidationTests =
                     TargetField = None
                     CategoryId = None
                     PayeeOverride = PayeeOverrideChange.Keep
-                    Priority = None
+                    Amount = RuleAmountChange.Keep
                     Enabled = None
+                    Precedence = []
                 }
                 let result = validateRuleChange request
                 Expect.isOk result "Should return Ok when all optional fields are None"
@@ -544,8 +564,9 @@ let rulesValidationTests =
                     TargetField = None
                     CategoryId = None
                     PayeeOverride = PayeeOverrideChange.Keep
-                    Priority = None
+                    Amount = RuleAmountChange.Keep
                     Enabled = None
+                    Precedence = []
                 }
                 let result = validateRuleChange request
                 Expect.isError result "Should return Error when Name is Some empty"
@@ -560,28 +581,14 @@ let rulesValidationTests =
                     TargetField = None
                     CategoryId = None
                     PayeeOverride = PayeeOverrideChange.Keep
-                    Priority = None
+                    Amount = RuleAmountChange.Keep
                     Enabled = None
+                    Precedence = []
                 }
                 let result = validateRuleChange request
                 Expect.isError result "Should return Error when Pattern is Some empty"
             }
 
-            test "returns Error when Priority is Some and out of range" {
-                let request = {
-                    Id = RuleId (Guid.NewGuid())
-                    Name = None
-                    Pattern = None
-                    PatternType = None
-                    TargetField = None
-                    CategoryId = None
-                    PayeeOverride = PayeeOverrideChange.Keep
-                    Priority = Some 50000
-                    Enabled = None
-                }
-                let result = validateRuleChange request
-                Expect.isError result "Should return Error when Priority is out of range"
-            }
         ]
     ]
 

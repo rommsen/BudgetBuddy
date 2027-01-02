@@ -1331,9 +1331,9 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
             | Components.Ledger.Types.LeaveReview -> Cmd.ofMsg (NavigateTo Overview)
             // „Regel anlegen“ an einer Buchung (ledger-hg5m5): das Formular der Seite „Regeln“, vorbelegt; die Auswahl
             // der Kategorie braucht die Kategorien dieser Seite.
-            | Components.Ledger.Types.OpenRuleForEntry (entryId, payee, memo, categoryId) ->
+            | Components.Ledger.Types.OpenRuleForEntry (entryId, entry, categoryId) ->
                 Cmd.batch [
-                    Cmd.ofMsg (RulesMsg (Components.Rules.Types.EntryRuleRequested (entryId, payee, memo, categoryId)))
+                    Cmd.ofMsg (RulesMsg (Components.Rules.Types.EntryRuleRequested (entryId, entry, categoryId)))
                     Cmd.ofMsg (RulesMsg Components.Rules.Types.LoadCategories)
                 ]
             // „Jeden Monat erwarten“ an einer Buchung (budgeting-sctz7): das Formular der Einstellungen, an der Buchung gezeigt.

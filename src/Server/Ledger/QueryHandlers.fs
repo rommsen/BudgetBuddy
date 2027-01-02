@@ -1602,16 +1602,22 @@ let getLedgerBookingDefaultsWith
         return bookingDefaultsOf today importId quickAddId captured recent
     }
 
-/// Die Kategorie einer Regel für diesen Payee (Payee-Text, Memo leer), wie beim Import die erste
-/// passende aktive Regel. Ungültige Regeln liefern keine. Rein.
-let ruleCategoryForPayee (rules: Rule list) (payee: string) : YnabCategoryId option =
-    Server.RulesEngine.ruleCategoryFor rules payee ""
+/// Die Kategorie, die die Regeln für diesen Payee geben (Memo leer). Beim Erfassen steht noch kein Betrag fest: es zählen
+/// nur Regeln ohne Betrag, ein Konflikt gibt keine Kategorie (ADR 0128). Ungültige Regeln liefern keine. Rein.
+let ruleCategoryForPayee (ruleSet: Server.RulesEngine.RuleSet) (payee: string) : YnabCategoryId option =
+    match Server.RulesEngine.compileRuleSet ruleSet with
+    | Error _ -> None
+    | Ok rules ->
+        match Server.RulesEngine.classify rules (Server.RulesEngine.entryProbe payee "" Server.RulesEngine.noAmount) with
+        | Server.RulesEngine.DecidedBy rule -> Some rule.CategoryId
+        | Server.RulesEngine.NoRuleMatches
+        | Server.RulesEngine.Conflict _ -> None
 
 /// Die vorbelegte Kategorie zum Payee beim Erfassen: die Kategorie, die dieser Payee zuletzt
 /// hatte, sonst die passende Regel, sonst keine. Leerer Payee: keine.
 let getBookingCategoryForPayeeWith
     (lastCategory: string -> Async<Guid option>)
-    (rules: unit -> Async<Rule list>)
+    (rules: unit -> Async<Server.RulesEngine.RuleSet>)
     (payee: string)
     : Async<YnabCategoryId option> =
     async {

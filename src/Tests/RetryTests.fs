@@ -168,7 +168,7 @@ let tests =
                     // ledger-g6jy5: die Schlange von „Fragen an dich“; ledger-fkbqw: neue Fragen beim Tipp auf eine Nachricht.
                     "getOpenQuestionEntries"; "getOpenQuestionEntries"
                     // ledger-hg5m5: das Urteil „passt schon“ für das Regel-Angebot.
-                    "ruleCategoryFor" ]
+                    "ruleVerdictFor" ]
                   // ledger-xk67j: der Report „Vermögen“ liest nur.
                   "Components/Reports/WealthState.fs", [ "getWealth" ]
                   // budgeting-s0shb: der Report „Ausgabenentwicklung“ liest nur.

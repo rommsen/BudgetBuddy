@@ -244,7 +244,7 @@ type private Lauf(ingAccounts: IngImportAccount list) =
             { Gate = this.Gate
               Ing = fintsNotSetUp
               Consors = this.Consors
-              Sources = { Bank = this.Comdirect.Port; LoadRules = fun () -> async.Return [] }
+              Sources = { Bank = this.Comdirect.Port; LoadRules = fun () -> async.Return { Server.RulesEngine.RuleSet.Rules = []; Precedences = [] } }
               Sessions = this.Sessions.Build()
               LoadSettings = fun () -> async.Return { Comdirect = this.ComdirectSettings; DaysToFetch = 14 }
               Target = (targetOf comdirectYnab).Target comdirectYnab

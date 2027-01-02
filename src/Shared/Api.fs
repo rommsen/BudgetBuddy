@@ -104,33 +104,48 @@ type BookingSettingsApi = {
 /// API contract for categorization rules management.
 /// Purpose: CRUD operations for rules engine and pattern testing.
 type RulesApi = {
-    /// Retrieves all rules ordered by priority.
-    /// Returns: Complete list (never fails - returns empty list if no rules).
+    /// Alle Regeln, in der Reihenfolge, in der sie angelegt wurden. Die Seite sortiert selbst.
     getAllRules: unit -> Async<Rule list>
 
     /// Creates a new categorization rule after validation.
     /// Purpose: Validates pattern compiles and category exists before persistence.
-    /// Returns: Created rule or RulesError (ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed, DatabaseError).
+    /// Returns: Created rule or RulesError (ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed, PrecedenceUndecided, DatabaseError).
+    /// PrecedenceUndecided: eine andere Regel mit anderer Kategorie passt auf dieselben Buchungen (ADR 0128 Punkt 6).
     createRule: NewRule -> Async<RulesResult<Rule>>
 
     /// Updates an existing rule.
-    /// Purpose: Applies partial updates while maintaining rule priority order.
-    /// Returns: Updated rule or RulesError (RuleNotFound, ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed, DatabaseError).
+    /// Purpose: Applies partial updates. Fragt wie das Anlegen nach dem Vorrang, außer wenn sich nur der Name ändert.
+    /// Returns: Updated rule or RulesError (RuleNotFound, ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed, PrecedenceUndecided, DatabaseError).
     updateRule: RuleChange -> Async<RulesResult<Rule>>
 
     /// Deletes a rule permanently.
     /// Returns: Unit on success, also for an unknown id, or RulesError (DatabaseError).
     deleteRule: RuleId -> Async<RulesResult<unit>>
 
-    /// Reorders rules by updating their priorities.
-    /// Purpose: Affects which rule matches first during categorization.
-    /// Returns: Unit on success, unknown ids are ignored, or RulesError (DatabaseError).
-    reorderRules: RuleId list -> Async<RulesResult<unit>>
-
-    /// Legt eine gelöschte Regel an ihrer alten Stelle wieder an („Rückgängig“, categorization-n3sxw).
-    /// Purpose: Die Regel kommt mit allen Feldern zurück, die übrigen rücken in einem Schritt nach.
-    /// Returns: Alle Regeln in der neuen Reihenfolge oder RulesError (ValidationFailed, InvalidPattern, DatabaseError).
+    /// Legt eine gelöschte Regel wieder an („Rückgängig“, categorization-n3sxw). Ihr Vorrang gilt wieder.
+    /// Purpose: Die Regel kommt mit allen Feldern und derselben Id zurück.
+    /// Returns: Alle Regeln wie `getAllRules` oder RulesError (ValidationFailed, InvalidPattern, DatabaseError).
     restoreRule: RuleRestore -> Async<RulesResult<Rule list>>
+
+    /// Was die Regeln getroffen haben, aus den Ereignissen des Kassenbuchs (ADR 0128 Punkt 9). Liest nur.
+    getRuleHits: unit -> Async<RuleHits>
+
+    /// Alle gespeicherten Vorränge zwischen vorhandenen Regeln.
+    getRulePrecedences: unit -> Async<RulePrecedence list>
+
+    /// Setzt für einen Gewinner den Vorrang gegen die genannten Regeln, eine Gegenrichtung dreht er um.
+    /// Parameters: (winner, losers)
+    /// Returns: Was vorher zwischen diesen Paaren galt (für `undoRulePrecedence`) oder RulesError (ValidationFailed,
+    /// RuleNotFound, DatabaseError).
+    setRulePrecedence: RuleId * RuleId list -> Async<RulesResult<RulePrecedence list>>
+
+    /// Nimmt ein `setRulePrecedence` zurück und stellt den Stand davor wieder her.
+    /// Returns: Unit oder RulesError (ValidationFailed, DatabaseError).
+    undoRulePrecedence: PrecedenceUndo -> Async<RulesResult<unit>>
+
+    /// Die Buchungen ohne Kategorie in der Schlange zum Durchgehen, auf die Regeln mit verschiedenen Kategorien passen
+    /// (ADR 0128 Punkt 8). Entscheidet allein der Betrag, fehlt die Buchung. Liest nur.
+    getRuleConflicts: unit -> Async<EntryRuleConflict list>
 
     /// Tests if a pattern matches input text without persisting.
     /// Purpose: Allows users to validate regex before creating rule.
@@ -138,19 +153,17 @@ type RulesApi = {
     /// Returns: True if pattern matches test input, false otherwise.
     testRule: string * PatternType * TargetField * string -> Async<RulesResult<bool>>
 
-    /// Greift ein Muster auf eine Buchung mit diesem Payee und Memo (categorization-enp54)?
+    /// Greift ein Muster auf diese Buchung (categorization-enp54)?
     /// Purpose: Das Urteil „Greift auf diese Buchung“ im Regel-Formular aus einer Buchung. Payee und Memo bleiben
-    /// getrennt und werden je „Suchen in“ gelesen wie beim Import (`RulesEngine.classify`). Liest nur.
-    /// Parameters: (pattern, patternType, targetField, payee, memo)
-    /// Returns: True bei Treffer, false ohne; ein ungültiges Muster als RulesError.InvalidPattern.
-    testRuleOnEntry: string * PatternType * TargetField * string * string -> Async<RulesResult<bool>>
+    /// getrennt und werden je „Suchen in“ gelesen wie beim Import, der Betrag zählt mit. Liest nur.
+    /// Returns: True bei Treffer, false ohne; InvalidPattern bei einem ungültigen Muster, ValidationFailed bei einem
+    /// ungültigen Betrag der Regel.
+    testRuleOnEntry: RulePatternCheck -> Async<RulesResult<bool>>
 
-    /// Die Kategorie, die die Regeln einer Buchung mit diesem Payee und Memo geben würden (ledger-hg5m5).
-    /// Purpose: Das Urteil „passt schon“ für das Regel-Angebot nach einer Kategorie-Änderung, mit derselben Engine
-    /// wie beim Import: die erste passende aktive Regel. Liest nur.
-    /// Parameters: (payee, memo)
-    /// Returns: Die Kategorie der Regel, ohne Payee oder ohne Treffer None.
-    ruleCategoryFor: string * string -> Async<YnabCategoryId option>
+    /// Das Urteil der Regeln, nachdem eine Buchung von Hand diese Kategorie bekam (ledger-hg5m5, ADR 0128).
+    /// Purpose: Ob BB eine neue Regel oder einen neuen Betrag anbietet, mit derselben Engine wie beim Import. Liest nur.
+    /// Parameters: (Buchung, gewählte Kategorie)
+    ruleVerdictFor: RuleSubject * YnabCategoryId -> Async<RuleVerdict>
 }
 
 // ============================================

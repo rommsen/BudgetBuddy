@@ -21,7 +21,7 @@ let createTestRule (patternType: PatternType) (targetField: TargetField) : Rule 
         CategoryId = YnabCategoryId (Guid.NewGuid())
         CategoryName = "Test Category"
         PayeeOverride = Some "Test Payee Override"
-        Priority = 1
+        Amount = None
         Enabled = true
         CreatedAt = DateTime.UtcNow
         UpdatedAt = DateTime.UtcNow
@@ -53,7 +53,7 @@ let typeConversionTests =
         testList "PatternType Conversions" [
             testCase "Regex roundtrip" <| fun () ->
                 let rule = createTestRule Regex Payee
-                Rules.insertRule rule |> Async.RunSynchronously
+                Rules.insertRule rule [] |> Async.RunSynchronously
                 let retrieved = Rules.getRuleById rule.Id |> Async.RunSynchronously
                 match retrieved with
                 | None -> failtest "Rule not found after insert"
@@ -61,7 +61,7 @@ let typeConversionTests =
 
             testCase "Contains roundtrip" <| fun () ->
                 let rule = createTestRule Contains Payee
-                Rules.insertRule rule |> Async.RunSynchronously
+                Rules.insertRule rule [] |> Async.RunSynchronously
                 let retrieved = Rules.getRuleById rule.Id |> Async.RunSynchronously
                 match retrieved with
                 | None -> failtest "Rule not found after insert"
@@ -69,7 +69,7 @@ let typeConversionTests =
 
             testCase "Exact roundtrip" <| fun () ->
                 let rule = createTestRule Exact Payee
-                Rules.insertRule rule |> Async.RunSynchronously
+                Rules.insertRule rule [] |> Async.RunSynchronously
                 let retrieved = Rules.getRuleById rule.Id |> Async.RunSynchronously
                 match retrieved with
                 | None -> failtest "Rule not found after insert"
@@ -79,7 +79,7 @@ let typeConversionTests =
         testList "TargetField Conversions" [
             testCase "Payee roundtrip" <| fun () ->
                 let rule = createTestRule Regex Payee
-                Rules.insertRule rule |> Async.RunSynchronously
+                Rules.insertRule rule [] |> Async.RunSynchronously
                 let retrieved = Rules.getRuleById rule.Id |> Async.RunSynchronously
                 match retrieved with
                 | None -> failtest "Rule not found after insert"
@@ -87,7 +87,7 @@ let typeConversionTests =
 
             testCase "Memo roundtrip" <| fun () ->
                 let rule = createTestRule Regex Memo
-                Rules.insertRule rule |> Async.RunSynchronously
+                Rules.insertRule rule [] |> Async.RunSynchronously
                 let retrieved = Rules.getRuleById rule.Id |> Async.RunSynchronously
                 match retrieved with
                 | None -> failtest "Rule not found after insert"
@@ -95,7 +95,7 @@ let typeConversionTests =
 
             testCase "Combined roundtrip" <| fun () ->
                 let rule = createTestRule Regex Combined
-                Rules.insertRule rule |> Async.RunSynchronously
+                Rules.insertRule rule [] |> Async.RunSynchronously
                 let retrieved = Rules.getRuleById rule.Id |> Async.RunSynchronously
                 match retrieved with
                 | None -> failtest "Rule not found after insert"
@@ -223,7 +223,7 @@ let connectionDisposalRegressionTests =
                 async {
                     let rule = createTestRule Contains Payee
                     let rule = { rule with Name = sprintf "concurrent-%d" i }
-                    do! Rules.insertRule rule
+                    do! Rules.insertRule rule []
                     let! retrieved = Rules.getRuleById rule.Id
                     match retrieved with
                     | Some r -> Expect.equal r.PatternType Contains "PatternType should round-trip under concurrency"

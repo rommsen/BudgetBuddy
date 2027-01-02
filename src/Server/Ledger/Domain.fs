@@ -460,6 +460,25 @@ type DatedAmount = {
     IsTransfer: bool
 }
 
+/// Was eine gezählte Buchung den Kategorisierungs-Regeln zeigt (categorization-a008q, ADR 0128): Text, Betrag und Tag.
+[<RequireQualifiedAccess>]
+type RuleCheckEntry = {
+    Day: DateTime
+    Payee: string option
+    Memo: string option
+    Amount: Money
+}
+
+/// Eine Kategorisierung durch eine Regel, aus dem Ereignis `EntryCategorizedByRule`.
+[<RequireQualifiedAccess>]
+type RuleCategorization = {
+    EntryId: EntryId
+    RuleId: RuleId
+    /// Die Kategorie, die die Regel gab. `None` bei einer Aufteilung.
+    Category: CategoryRef option
+    OccurredAt: DateTime
+}
+
 // ============================================
 // Übertrag über die Budget-Grenze (budgeting-wbvzn, ADR 0117 Punkt 8)
 // ============================================

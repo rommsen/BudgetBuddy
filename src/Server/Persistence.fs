@@ -35,7 +35,8 @@ type OptionHandler<'T>() =
 do
     SqlMapper.AddTypeHandler(OptionHandler<string>())
     SqlMapper.AddTypeHandler(OptionHandler<DateTime>())
-    // Nullbare Milliunits der früheren Target-Änderungen (budgeting-k8wq3), gelesen von der Budget-Migration.
+    // Nullbare Milliunits: der Betrag einer Regel (ADR 0128) und die früheren Target-Änderungen (budgeting-k8wq3),
+    // gelesen von der Budget-Migration.
     SqlMapper.AddTypeHandler(OptionHandler<int64>())
 
 // ============================================
@@ -246,12 +247,30 @@ let initializeDatabaseOn (conn: SqliteConnection) =
             priority INTEGER NOT NULL DEFAULT 0,
             enabled INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
+            updated_at TEXT NOT NULL,
+            amount_milliunits INTEGER
         );
 
         CREATE INDEX IF NOT EXISTS idx_rules_priority ON rules(priority DESC);
+
+        CREATE TABLE IF NOT EXISTS rule_precedence (
+            winner_rule_id TEXT NOT NULL,
+            loser_rule_id TEXT NOT NULL,
+            CHECK (winner_rule_id <> loser_rule_id)
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_rule_precedence_pair
+            ON rule_precedence(min(winner_rule_id, loser_rule_id), max(winner_rule_id, loser_rule_id));
     """, conn)
     cmd1.ExecuteNonQuery() |> ignore
+
+    // categorization-a008q (ADR 0128): der Betrag als Bedingung einer Regel. Bestehende Regeln bekommen keinen. `priority`
+    // bleibt stehen, gelesen wird sie nur noch einmal beim Umstieg auf den Vorrang (`Rules.PrecedenceMigration`).
+    try
+        use cmdRuleAmount = new SqliteCommand("ALTER TABLE rules ADD COLUMN amount_milliunits INTEGER", conn)
+        cmdRuleAmount.ExecuteNonQuery() |> ignore
+    with :? SqliteException as ex when ex.Message.Contains("duplicate column name") ->
+        ()
 
     // Settings table
     use cmd2 = new SqliteCommand("""
@@ -408,7 +427,7 @@ module Rules =
         category_id: string
         category_name: string
         payee_override: string option
-        priority: int
+        amount_milliunits: int64 option
         enabled: int
         created_at: string
         updated_at: string
@@ -448,18 +467,25 @@ module Rules =
             CategoryId = YnabCategoryId categoryId
             CategoryName = row.category_name
             PayeeOverride = row.payee_override
-            Priority = row.priority
+            Amount = row.amount_milliunits |> Option.map Shared.Budgeting.euroOfMilliunits
             Enabled = row.enabled = 1
             CreatedAt = DateTime.Parse row.created_at
             UpdatedAt = DateTime.Parse row.updated_at
         }
 
+    /// Die Regeln, wie sie angelegt wurden. Eine wiederhergestellte steht hinten, ihr `CreatedAt` bleibt.
     let getAllRules () : Async<Rule list> =
         async {
-            let conn = getConnection()
-            let! rows = conn.QueryAsync<RuleRow>("SELECT * FROM rules ORDER BY priority DESC, rowid ASC") |> Async.AwaitTask
+            use conn = getConnection()
+            let! rows = conn.QueryAsync<RuleRow>("SELECT * FROM rules ORDER BY rowid") |> Async.AwaitTask
             return rows |> Seq.map rowToRule |> Seq.toList
         }
+
+    /// Die Regeln in der Reihenfolge, in der sie bis ADR 0128 geprüft wurden. Nur der Umstieg auf den Vorrang liest sie.
+    let loadRulesByFormerPriorityOn (conn: SqliteConnection) (transaction: SqliteTransaction) : Rule list =
+        conn.Query<RuleRow>("SELECT * FROM rules ORDER BY priority DESC, rowid ASC", transaction = transaction)
+        |> Seq.map rowToRule
+        |> Seq.toList
 
     let getRuleById (RuleId ruleId: RuleId) : Async<Rule option> =
         async {
@@ -475,11 +501,11 @@ module Rules =
     let private insertRuleSql =
         """INSERT INTO rules
            (id, name, pattern, pattern_type, target_field, category_id, category_name,
-            payee_override, priority, enabled, created_at, updated_at)
+            payee_override, amount_milliunits, enabled, created_at, updated_at)
            VALUES (@id, @name, @pattern, @pattern_type, @target_field, @category_id,
-                   @category_name, @payee_override, @priority, @enabled, @created_at, @updated_at)"""
+                   @category_name, @payee_override, @amount_milliunits, @enabled, @created_at, @updated_at)"""
 
-    let private insertRuleParameters (rule: Rule) =
+    let private ruleParameters (rule: Rule) =
         let (RuleId ruleId) = rule.Id
         let (YnabCategoryId categoryId) = rule.CategoryId
         {|
@@ -491,105 +517,108 @@ module Rules =
             category_id = categoryId.ToString()
             category_name = rule.CategoryName
             payee_override = rule.PayeeOverride
-            priority = rule.Priority
+            amount_milliunits = rule.Amount |> Option.map Shared.Budgeting.toMilliunits
             enabled = if rule.Enabled then 1 else 0
             created_at = rule.CreatedAt.ToString("O")
             updated_at = rule.UpdatedAt.ToString("O")
         |}
 
-    let insertRule (rule: Rule) : Async<unit> =
+    // ---- Vorrang (ADR 0128 Punkt 5) ----
+
+    [<CLIMutable>]
+    type RulePrecedenceRow = {
+        winner_rule_id: string
+        loser_rule_id: string
+    }
+
+    let private rowToPrecedence (row: RulePrecedenceRow) : RulePrecedence =
+        { Winner = RuleId (Guid.Parse row.winner_rule_id); Loser = RuleId (Guid.Parse row.loser_rule_id) }
+
+    let private ruleIdText (RuleId ruleId) = ruleId.ToString()
+
+    /// Löscht den Vorrang eines Paars, gleich in welcher Richtung.
+    let private clearPrecedenceOn (conn: SqliteConnection) (transaction: SqliteTransaction) (a: RuleId, b: RuleId) : unit =
+        conn.Execute(
+            """DELETE FROM rule_precedence
+               WHERE (winner_rule_id = @a AND loser_rule_id = @b) OR (winner_rule_id = @b AND loser_rule_id = @a)""",
+            {| a = ruleIdText a; b = ruleIdText b |},
+            transaction)
+        |> ignore
+
+    /// Schreibt den Vorrang eines Paars, eine Gegenrichtung fällt weg.
+    let writePrecedenceOn (conn: SqliteConnection) (transaction: SqliteTransaction) (precedence: RulePrecedence) : unit =
+        clearPrecedenceOn conn transaction (precedence.Winner, precedence.Loser)
+        conn.Execute(
+            "INSERT INTO rule_precedence (winner_rule_id, loser_rule_id) VALUES (@winner, @loser)",
+            {| winner = ruleIdText precedence.Winner; loser = ruleIdText precedence.Loser |},
+            transaction)
+        |> ignore
+
+    /// Die Vorränge zwischen vorhandenen Regeln. Zeilen einer gelöschten Regel bleiben stehen und fehlen hier, bis
+    /// „Rückgängig“ die Regel zurückbringt.
+    let getPrecedences () : Async<RulePrecedence list> =
         async {
-            let conn = getConnection()
-            do! (conn.ExecuteAsync(insertRuleSql, insertRuleParameters rule) |> Async.AwaitTask |> Async.Ignore)
+            use conn = getConnection()
+            let! rows =
+                conn.QueryAsync<RulePrecedenceRow>(
+                    """SELECT winner_rule_id, loser_rule_id FROM rule_precedence
+                       WHERE winner_rule_id IN (SELECT id FROM rules) AND loser_rule_id IN (SELECT id FROM rules)""")
+                |> Async.AwaitTask
+            return rows |> Seq.map rowToPrecedence |> Seq.toList
         }
 
-    /// Vergibt die Prioritäten nach der Reihenfolge von `ids` (die erste bekommt die höchste) innerhalb der
-    /// übergebenen Transaktion. Gemeinsamer Schritt von `restoreRuleAt` und `updatePriorities`.
-    let private writePriorities (conn: SqliteConnection) (transaction: SqliteTransaction) (ids: string list) : Async<unit> =
-        async {
-            for i, id in List.indexed ids do
-                do! (conn.ExecuteAsync(
-                        "UPDATE rules SET priority = @priority WHERE id = @id",
-                        {| id = id; priority = ids.Length - i |},
-                        transaction
-                     ) |> Async.AwaitTask |> Async.Ignore)
-        }
-
-    /// Legt eine Regel an der Stelle `position` (ab 0, Prüfreihenfolge) wieder an und vergibt allen Regeln die
-    /// Prioritäten neu, in einer Transaktion: scheitert ein Schritt, bleibt alles wie vorher. Eine Stelle hinter
-    /// dem Ende hängt die Regel unten an. Die Antwort ist die ganze Liste, gelesen in derselben Transaktion: ein
-    /// Lesefehler kommt so vor dem Commit und kann keine gespeicherte Regel als gescheitert melden.
-    let restoreRuleAt (rule: Rule) (position: int) : Async<Rule list> =
+    /// Ersetzt, was zwischen `winner` und `losers` gilt, durch `next`, in einer Transaktion. Die Antwort ist der Stand davor.
+    let replacePrecedences (winner: RuleId) (losers: RuleId list) (next: RulePrecedence list) : Async<RulePrecedence list> =
         async {
             use conn = getConnection()
             conn.Open()
             use transaction = conn.BeginTransaction()
-
-            let! ids =
-                conn.QueryAsync<string>("SELECT id FROM rules ORDER BY priority DESC, rowid ASC", transaction = transaction)
-                |> Async.AwaitTask
-            let (RuleId ruleId) = rule.Id
-            let ids = List.ofSeq ids
-            let order = List.insertAt (min position ids.Length) (ruleId.ToString()) ids
-
-            // Die Priorität aus `rule` ist nur vorläufig, `writePriorities` vergibt sie gleich danach neu.
-            do! (conn.ExecuteAsync(insertRuleSql, insertRuleParameters rule, transaction)
-                 |> Async.AwaitTask |> Async.Ignore)
-
-            do! writePriorities conn transaction order
-
             let! rows =
-                conn.QueryAsync<RuleRow>("SELECT * FROM rules ORDER BY priority DESC, rowid ASC", transaction = transaction)
+                conn.QueryAsync<RulePrecedenceRow>(
+                    """SELECT winner_rule_id, loser_rule_id FROM rule_precedence
+                       WHERE (winner_rule_id = @winner AND loser_rule_id IN @losers)
+                          OR (loser_rule_id = @winner AND winner_rule_id IN @losers)""",
+                    {| winner = ruleIdText winner; losers = losers |> List.map ruleIdText |},
+                    transaction)
                 |> Async.AwaitTask
-            let rules = rows |> Seq.map rowToRule |> Seq.toList
-
+            let previous = rows |> Seq.map rowToPrecedence |> Seq.toList
+            for loser in losers do
+                clearPrecedenceOn conn transaction (winner, loser)
+            for precedence in next do
+                writePrecedenceOn conn transaction precedence
             transaction.Commit()
-            return rules
+            return previous
         }
 
-    /// Die Priorität unter der niedrigsten vorhandenen, ohne Regel 0. Ganze Zahlen, auch 0 oder negativ:
-    /// `reorderRules` und `restoreRule` vergeben ohnehin alle Prioritäten neu (`writePriorities`).
-    let priorityBelow (lowest: int option) : int =
-        match lowest with
-        | Some priority -> priority - 1
-        | None -> 0
+    // ---- Regel und Vorrang zusammen speichern ----
 
-    /// Die Priorität einer neuen Regel: kleiner als jede vorhandene, sie steht damit am Ende und wird nach allen
-    /// älteren geprüft (categorization-m47g8).
-    let nextPriority () : Async<int> =
+    let private saveWithPrecedence (sql: string) (parameters: obj) (precedences: RulePrecedence list) : Async<unit> =
         async {
-            let conn = getConnection()
-            let! lowest = conn.ExecuteScalarAsync<Nullable<int>>("SELECT MIN(priority) FROM rules") |> Async.AwaitTask
-            return priorityBelow (Option.ofNullable lowest)
+            use conn = getConnection()
+            conn.Open()
+            use transaction = conn.BeginTransaction()
+            do! conn.ExecuteAsync(sql, parameters, transaction) |> Async.AwaitTask |> Async.Ignore
+            for precedence in precedences do
+                writePrecedenceOn conn transaction precedence
+            transaction.Commit()
         }
 
-    let updateRule (rule: Rule) : Async<unit> =
-        async {
-            let conn = getConnection()
-            let (RuleId ruleId) = rule.Id
-            let (YnabCategoryId categoryId) = rule.CategoryId
-            do! (conn.ExecuteAsync(
-                """UPDATE rules
-                   SET name = @name, pattern = @pattern, pattern_type = @pattern_type,
-                       target_field = @target_field, category_id = @category_id,
-                       category_name = @category_name, payee_override = @payee_override,
-                       priority = @priority, enabled = @enabled, updated_at = @updated_at
-                   WHERE id = @id""",
-                {|
-                    id = ruleId.ToString()
-                    name = rule.Name
-                    pattern = rule.Pattern
-                    pattern_type = patternTypeToString rule.PatternType
-                    target_field = targetFieldToString rule.TargetField
-                    category_id = categoryId.ToString()
-                    category_name = rule.CategoryName
-                    payee_override = rule.PayeeOverride
-                    priority = rule.Priority
-                    enabled = if rule.Enabled then 1 else 0
-                    updated_at = rule.UpdatedAt.ToString("O")
-                |}
-            ) |> Async.AwaitTask |> Async.Ignore)
-        }
+    /// Legt eine Regel an und speichert den Vorrang aus ihren Antworten, in einer Transaktion: scheitert ein Schritt,
+    /// steht beides nicht da.
+    let insertRule (rule: Rule) (precedences: RulePrecedence list) : Async<unit> =
+        saveWithPrecedence insertRuleSql (ruleParameters rule) precedences
+
+    /// Ändert eine Regel und speichert den Vorrang aus ihren Antworten, in einer Transaktion wie `insertRule`.
+    let updateRule (rule: Rule) (precedences: RulePrecedence list) : Async<unit> =
+        saveWithPrecedence
+            """UPDATE rules
+               SET name = @name, pattern = @pattern, pattern_type = @pattern_type,
+                   target_field = @target_field, category_id = @category_id,
+                   category_name = @category_name, payee_override = @payee_override,
+                   amount_milliunits = @amount_milliunits, enabled = @enabled, updated_at = @updated_at
+               WHERE id = @id"""
+            (ruleParameters rule)
+            precedences
 
     let deleteRule (RuleId ruleId: RuleId) : Async<unit> =
         async {
@@ -598,21 +627,6 @@ module Rules =
                 "DELETE FROM rules WHERE id = @Id",
                 {| Id = ruleId.ToString() |}
             ) |> Async.AwaitTask |> Async.Ignore)
-        }
-
-    let updatePriorities (ruleIds: RuleId list) : Async<unit> =
-        async {
-            let conn = getConnection()
-            conn.Open()
-            use transaction = conn.BeginTransaction()
-
-            try
-                do! writePriorities conn transaction (ruleIds |> List.map (fun (RuleId ruleId) -> ruleId.ToString()))
-
-                transaction.Commit()
-            with ex ->
-                transaction.Rollback()
-                raise ex
         }
 
 // ============================================
@@ -822,9 +836,9 @@ module Settings =
 
     // ---- YNAB-Einstellungen einmal löschen (ynab-sync-km6rx, ynab-sync-h9s8f, ADR 0119 Punkt 4) ----
 
-    /// Löscht einmal `keys` aus `settings` und setzt die Marke `name` in `settings_migrations`, beides in einer
-    /// Transaktion. Mit gesetzter Marke ändert ein weiterer Aufruf nichts. Liefert, ob dieser Lauf gelöscht hat.
-    let private removeSettingsOnceOn (name: string) (keys: string list) (conn: SqliteConnection) (appliedAt: DateTime) : bool =
+    /// Führt `work` einmal aus und setzt die Marke `name` in `settings_migrations`, beides in einer Transaktion. Mit
+    /// gesetzter Marke läuft `work` nicht, die Antwort ist dann `None`.
+    let runOnceOn (name: string) (conn: SqliteConnection) (appliedAt: DateTime) (work: SqliteTransaction -> 'T) : 'T option =
         if conn.State <> Data.ConnectionState.Open then conn.Open()
         conn.Execute("CREATE TABLE IF NOT EXISTS settings_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
         |> ignore
@@ -836,17 +850,23 @@ module Settings =
                 tx) > 0L
         if isDone then
             tx.Rollback()
-            false
+            None
         else
-            for key in keys do
-                conn.Execute("DELETE FROM settings WHERE key = @key", {| key = key |}, tx) |> ignore
+            let result = work tx
             conn.Execute(
                 "INSERT INTO settings_migrations (name, applied_at) VALUES (@name, @at)",
                 {| name = name; at = appliedAt.ToString("O") |},
                 tx)
             |> ignore
             tx.Commit()
-            true
+            Some result
+
+    /// Löscht einmal `keys` aus `settings`, hinter der Marke `name`. Liefert, ob dieser Lauf gelöscht hat.
+    let private removeSettingsOnceOn (name: string) (keys: string list) (conn: SqliteConnection) (appliedAt: DateTime) : bool =
+        runOnceOn name conn appliedAt (fun tx ->
+            for key in keys do
+                conn.Execute("DELETE FROM settings WHERE key = @key", {| key = key |}, tx) |> ignore)
+        |> Option.isSome
 
     /// Die Schlüssel, die ynab-sync-km6rx einmal löscht: das YNAB-Token (Secret) und das Standard-Budget.
     let ynabSecretKeys = [ "ynab_token"; "ynab_default_budget_id" ]

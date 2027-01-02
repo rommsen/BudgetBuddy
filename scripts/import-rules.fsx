@@ -16,6 +16,10 @@
 //
 // Any other argument ends the script with exit code 1 and the usage.
 //
+// The order in rules.yml has no meaning (ADR 0128). If two imported rules with different
+// categories match the same booking, BB leaves it without a category until Roman decides
+// which rule wins.
+//
 // Requirements:
 //   - rules.yml in project root
 //   - the database under DATA_DIR with BB's category list
@@ -133,9 +137,9 @@ let insertRule (conn: SqliteConnection) (tx: SqliteTransaction) (rule: Rule) : u
     conn.Execute(
         """INSERT INTO rules
            (id, name, pattern, pattern_type, target_field, category_id, category_name,
-            payee_override, priority, enabled, created_at, updated_at)
+            payee_override, enabled, created_at, updated_at)
            VALUES (@id, @name, @pattern, @pattern_type, @target_field, @category_id,
-                   @category_name, @payee_override, @priority, @enabled, @created_at, @updated_at)""",
+                   @category_name, @payee_override, @enabled, @created_at, @updated_at)""",
         {|
             id = ruleId.ToString()
             name = rule.Name
@@ -145,7 +149,6 @@ let insertRule (conn: SqliteConnection) (tx: SqliteTransaction) (rule: Rule) : u
             category_id = categoryId.ToString()
             category_name = rule.CategoryName
             payee_override = (rule.PayeeOverride |> Option.defaultValue null)
-            priority = rule.Priority
             enabled = if rule.Enabled then 1 else 0
             created_at = rule.CreatedAt.ToString("O")
             updated_at = rule.UpdatedAt.ToString("O")
@@ -233,7 +236,6 @@ printfn "---------------------------------------------------"
 let mutable imported = 0
 let mutable skippedExists = 0
 let mutable skippedNoMatch = 0
-let mutable priority = yamlRules.Length  // Start with high priority, descend
 
 for yamlRule in yamlRules do
     // Check if rule already exists
@@ -256,7 +258,7 @@ for yamlRule in yamlRules do
                 CategoryId = cat.Id
                 CategoryName = cat.Name
                 PayeeOverride = None
-                Priority = priority
+                Amount = None
                 Enabled = true
                 CreatedAt = DateTime.UtcNow
                 UpdatedAt = DateTime.UtcNow
@@ -265,7 +267,6 @@ for yamlRule in yamlRules do
             insertRule conn tx rule
             printfn "   [OK]   %s -> %s (%s/%s)" yamlRule.Match yamlRule.Category cat.GroupName cat.Name
             imported <- imported + 1
-            priority <- priority - 1
 
 tx.Commit()
 

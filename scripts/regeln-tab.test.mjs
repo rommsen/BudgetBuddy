@@ -1,8 +1,8 @@
 // scripts/regeln-tab.test.mjs
 //
 // categorization-n3sxw, categorization-eap1c: die Unterseite „Regeln“ des Kassenbuchs. Hier steht nur, was der Browser
-// misst: der Fokus beim Tipp auf einen Umschalter, der Scrollstand der Buchungen nach „Regeln“ und zurück und drei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
-// echten DOM auftreten: Klick und Enter auf einem Prioritätspfeil, Leertaste auf der Zeile, Mausdruck auf den Auslöser
+// misst: der Fokus beim Tipp auf einen Umschalter, der Scrollstand der Buchungen nach „Regeln“ und zurück und zwei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
+// echten DOM auftreten: Leertaste auf der Zeile, Mausdruck auf den Auslöser
 // des Kategorie-Popovers. Liste, Formular, Muster-Test, Löschen mit Rückgängig und Tasten im Modell prüfen die
 // .NET-Tests (`src/Tests/RulesListTests.fs`), Trefferflächen, Picker im Sheet und die Zeile „gelöscht“ am Platz der
 // Layout-Sweep (Zustände `regeln`, `regeln-panel`, `regeln-sheet-picker`, `regeln-geloescht`). Eine Regel über das
@@ -45,7 +45,7 @@ const rule = (n, name, category) => ({
   CategoryId: W("YnabCategoryId", guid(category)),
   CategoryName: `Kategorie ${category}`,
   PayeeOverride: null,
-  Priority: 10 - n,
+  Amount: null,
   Enabled: true,
   CreatedAt: TIME,
   UpdatedAt: TIME,
@@ -61,15 +61,10 @@ async function openLedger(width, height, touch) {
   const rules = [rule(1, "Regel eins", 1), rule(2, "Regel zwei", 2)];
   await page.route("**/api/RulesApi/getAllRules", (r) => json(r, rules));
   await page.route("**/api/RulesApi/testRule", (r) => json(r, { Ok: false }));
-  const reordered = [];
-  await page.route("**/api/RulesApi/reorderRules", (r) => {
-    reordered.push(JSON.parse(r.request().postData()));
-    json(r, { Ok: null });
-  });
   await page.goto(`http://127.0.0.1:${port}/#/ledger`, { waitUntil: "load" });
   await page.getByText("Bauhaus", { exact: true }).locator("visible=true").first().waitFor();
   await settle(page);
-  return { context, page, reordered };
+  return { context, page };
 }
 
 const rulesButton = (page) => page.getByRole("button", { name: "Regeln", exact: true });
@@ -125,35 +120,9 @@ test("[scroll] Nach Regeln und zurück stehen die Buchungen am selben Scrollstan
   }
 });
 
-const panelForm = (page) => page.locator('[data-testid="rule-form"]');
 /// Wartet auf das Ende des nächsten `type`-Ereignisses und zwei Bilder danach: was der Klick auslöst, ist dann gerendert.
 const afterNext = (page, type) =>
   page.evaluate((t) => new Promise((done) => window.addEventListener(t, () => requestAnimationFrame(() => requestAnimationFrame(done)), { once: true, capture: true })), type);
-
-// Bug categorization-cgq35: ein Klick auf den gesperrten Prioritätspfeil fiel zur Zeile durch und öffnete die Regel,
-// ebenso eine Taste auf dem Pfeil. Abwehr: `stopPropagation` um die Pfeile in der Tabelle (`ruleTable`). Ein gesperrter
-// Knopf bekommt kein click, gewartet wird darum auf das pointerup.
-test("[tastatur] Am PC verschiebt Enter auf einem Prioritätspfeil die Regel, weder die Taste noch ein Klick auf den gesperrten Pfeil öffnen sie", async () => {
-  const { context, page, reordered } = await openLedger(1440, 900, false);
-  try {
-    await rulesButton(page).click();
-    const row = (name) => page.locator('[data-testid="rule-row"]:visible').filter({ hasText: name }).first();
-    await row("Regel eins").waitFor();
-
-    const released = afterNext(page, "pointerup");
-    await row("Regel eins").getByRole("button", { name: "Priorität erhöhen" }).click({ force: true });
-    await released;
-    assert.equal(await panelForm(page).count(), 0, "der Klick auf den gesperrten Pfeil öffnet die Regel nicht");
-
-    await row("Regel eins").getByRole("button", { name: "Priorität senken" }).focus();
-    await Promise.all([page.waitForResponse("**/api/RulesApi/reorderRules"), page.keyboard.press("Enter")]);
-    await page.locator('[data-testid="rule-row"]:visible').first().filter({ hasText: "Regel zwei" }).waitFor();
-    assert.equal(reordered.length, 1, "verschoben");
-    assert.equal(await panelForm(page).count(), 0, "Enter auf dem Pfeil öffnet die Regel nicht");
-  } finally {
-    await context.close();
-  }
-});
 
 // Bug categorization-f955d: die Zeile reagierte nur auf Enter, nicht auf die Leertaste. Heute trägt jede Zeile einen
 // echten Knopf „Regel bearbeiten: …“, am PC in der Tabelle, am Handy in der Karte.

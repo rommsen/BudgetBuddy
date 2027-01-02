@@ -1118,13 +1118,13 @@ let payeeCategoryTests =
           CategoryId = category
           CategoryName = "Regel-Kategorie"
           PayeeOverride = None
-          Priority = 1
+          Amount = None
           Enabled = true
           CreatedAt = now
           UpdatedAt = now }
     let ruleCategory = YnabCategoryId (Guid.NewGuid())
     let categoryFor last rules payee =
-        Ledger.QueryHandlers.getBookingCategoryForPayeeWith (fun _ -> async.Return last) (fun () -> async.Return rules) payee
+        Ledger.QueryHandlers.getBookingCategoryForPayeeWith (fun _ -> async.Return last) (fun () -> async.Return { Server.RulesEngine.RuleSet.Rules = rules; Precedences = [] }) payee
         |> Async.RunSynchronously
     let (YnabCategoryId foodId) = food.CategoryId
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
@@ -1142,6 +1142,14 @@ let payeeCategoryTests =
 
         testCase "eine abgeschaltete Regel zählt nicht" <| fun () ->
             Expect.isNone (categoryFor None [ { rule "Bäcker" ruleCategory with Enabled = false } ] "Bäckerei Lange") "leer"
+
+        // categorization-a008q (ADR 0128): beim Erfassen steht noch kein Betrag fest, und BB rät bei einem Konflikt nicht.
+        testCase "eine Regel mit Betrag zählt beim Erfassen nicht, zwei Regeln mit verschiedenen Kategorien geben keine" <| fun () ->
+            let withAmount = { rule "Bäcker" ruleCategory with Amount = Some { Amount = 8.99m; Currency = "EUR" } }
+            Expect.isNone (categoryFor None [ withAmount ] "Bäckerei Lange") "nur mit Betrag"
+            let other = YnabCategoryId (Guid.NewGuid())
+            Expect.equal (categoryFor None [ withAmount; rule "Lange" other ] "Bäckerei Lange") (Some other) "die ohne Betrag"
+            Expect.isNone (categoryFor None [ rule "Bäcker" ruleCategory; rule "Lange" other ] "Bäckerei Lange") "Konflikt"
 
         testCase "die letzte Kategorie ist die der jüngsten Buchung dieses Payees" <| fun () ->
             setup ()

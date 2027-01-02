@@ -200,7 +200,7 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
             Gate = this.ImportGate
             Ing = fintsNotSetUp
             Consors = fintsNotSetUp
-            Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return [] }
+            Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return { Server.RulesEngine.RuleSet.Rules = []; Precedences = [] } }
             Sessions = Unchecked.defaultof<_>
             LoadSettings = fun () -> failwith "der ING-Abruf liest keine Comdirect-Einstellungen"
             Target = Unchecked.defaultof<_>
@@ -1296,7 +1296,7 @@ let liveProbeTests =
                     let ports : IngImportPorts = {
                         Import = {
                             Gate = new SemaphoreSlim(1, 1)
-                            Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return [] }
+                            Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return { Server.RulesEngine.RuleSet.Rules = []; Precedences = [] } }
                             Ing = fintsNotSetUp
                             Consors = fintsNotSetUp
                             Sessions = Unchecked.defaultof<_>

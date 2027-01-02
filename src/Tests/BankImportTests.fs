@@ -89,7 +89,7 @@ let private ruleFor (pattern: string) (categoryId: Guid) : Rule =
       CategoryId = YnabCategoryId categoryId
       CategoryName = "Alltag: Lebensmittel"
       PayeeOverride = None
-      Priority = 0
+      Amount = None
       Enabled = true
       CreatedAt = DateTime(2026, 1, 1)
       UpdatedAt = DateTime(2026, 1, 1) }
@@ -154,6 +154,7 @@ type private Probe(initial: BankConnectionState) =
     /// Die Kandidaten je Aufruf von `BookImports` mit mindestens einem Kandidaten.
     member val Booked = ResizeArray<Ledger.CommandHandlers.ImportCandidate list>()
     member val Rules : Rule list = [] with get, set
+    member val Precedences : RulePrecedence list = [] with get, set
     /// Scheitert das Auflösen des Ziels, mit diesem Satz. Ohne Angabe löst es auf.
     member val ResolveFailure : string option = None with get, set
     /// Das Kassenbuch-Konto des Import-Kontos, je Probe eigenes.
@@ -235,7 +236,7 @@ type private Probe(initial: BankConnectionState) =
           Consors = fintsNotSetUp
           Sources =
             { Bank = { comdirectBankPort connection (fun () -> now) with DescribeError = fun error -> $"Bankfehler: %A{error}" }
-              LoadRules = fun () -> async.Return this.Rules }
+              LoadRules = fun () -> async.Return { Server.RulesEngine.RuleSet.Rules = this.Rules; Precedences = this.Precedences } }
           Sessions = sessions
           LoadSettings = fun () -> async.Return this.Settings
           Target =
@@ -1326,6 +1327,30 @@ let bookingTests =
             let ruleEntry = Ledger.Persistence.loadEntry (Booking.entryOf ruleRef |> Option.get) |> run |> Option.get
             Expect.equal ruleEntry.Payee (Some "Rewe (Regel)") "der Payee der Regel bleibt"
 
+        // categorization-a008q (ADR 0128): bei einem Konflikt rät BB nicht, mit Vorrang nennt das Ereignis den Gewinner.
+        testCase "zwei Regeln mit verschiedenen Kategorien: ohne Vorrang bleibt die Buchung ohne Kategorie, mit Vorrang gilt der Gewinner" <| fun () ->
+            let garden, food = ruleFor "Baumarkt" (Guid.NewGuid()), ruleFor "Markt" (Guid.NewGuid())
+            for precedences, winner in
+                [ [], None
+                  [ { Winner = garden.Id; Loser = food.Id } ], Some garden
+                  [ { Winner = food.Id; Loser = garden.Id } ], Some food ] do
+                let probe = Probe(connected)
+                let reference = uniqueRef "konflikt"
+                probe.Rules <- [ food; garden ]
+                probe.Precedences <- precedences
+                probe.FetchAnswer <- Ok [ bankTransaction reference "Baumarkt Nord" "Einkauf" ]
+                let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+                let entryId = Booking.entryOf reference |> Option.get
+                let entry = Ledger.Persistence.loadEntry entryId |> run |> Option.get
+                Expect.equal (entry.Category |> Option.map (fun c -> c.CategoryId)) (winner |> Option.map (fun rule -> rule.CategoryId)) "Kategorie"
+                match winner with
+                | None ->
+                    Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 } "zählt als ohne Kategorie"
+                    Expect.equal (Booking.typesOf entryId) [ "EntryImportedFromComdirect" ] "kein Regel-Ereignis"
+                | Some rule ->
+                    Expect.equal counts { emptyFetchCounts with NewEntries = 1; ByRule = 1 } "per Regel"
+                    Expect.equal (Booking.eventsOf entryId |> List.last).Actor (Ledger.Events.Rule rule.Id) "das Ereignis nennt die Regel"
+
         testCase "drei neue Umsätze: je Buchung Entstehung und Kategorisierung" <| fun () ->
             let probe = Probe(connected)
             let ruleRef, orderRef, plainRef = uniqueRef "regel", uniqueRef "bestellung", uniqueRef "nichts"
@@ -1749,7 +1774,7 @@ let private fakeScheme : ImportScheme =
       OriginOf = fun tx -> Ledger.Domain.FromComdirect $"O:{tx.Reference}" }
 
 let private classified (transactions: BankTransaction list) : SyncTransaction list =
-    match Server.RulesEngine.classifyTransactions now.UtcDateTime [] transactions with
+    match Server.RulesEngine.classifyTransactions now.UtcDateTime { Rules = []; Precedences = [] } transactions with
     | Ok txs -> txs
     | Error errors -> failtestf "Klassifizieren gescheitert: %A" errors
 

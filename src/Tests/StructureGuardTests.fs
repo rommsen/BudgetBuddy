@@ -789,7 +789,7 @@ let private apiWirings =
       @"\baddLedgerBooking\s*=\s*fun\s+request\s*->\s*decideNow\s+user\s+\(fun\s+by\s*->\s*addLedgerBookingWith\s+liveLedgerBookingPorts\s+\(liveBerlinDay\s*\(\)\)\s+by\s+request\)"
       @"\bliveLedgerBookingPorts\s*:\s*LedgerBookingPorts\s*=\s*\{\s*Setting\s*=\s*Persistence\.Settings\.getSetting\s+NewEntryId\s*=\s*Ledger\.Events\.newEntryId\s*\}"
       @"\bgetLedgerBookingDefaultsWith\s+Persistence\.Settings\.getSetting\s+liveBerlinZone\.Value\s+DateTime\.UtcNow\b"
-      @"\bgetBookingCategoryForPayeeWith\s+Ledger\.Persistence\.loadLastPayeeCategory\s+Persistence\.Rules\.getAllRules\s+payee\b"
+      @"\bgetBookingCategoryForPayeeWith\s+Ledger\.Persistence\.loadLastPayeeCategory\s+RuleQueries\.loadRuleSet\s+payee\b"
       // Kategorien verwalten (budgeting-pscgb, budgeting-w6s2a, budgeting-tehy1): `categoryApiWith` und die Befehle sind
       // auf eigener Datenbank getestet (CategoryAdminTests). Hier bleibt die Seite der laufenden App auf der Datenbank der
       // Anwendung, mit dem Kassenbuch für BBs Verfügbar beim Deaktivieren, Guids von BB, der echten Uhr und dem Berliner
@@ -1069,7 +1069,7 @@ let hostedServiceGuardTests =
                   "addLedgerBooking = fun request ->\n        decideNow user (fun by -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) by request)\n"
                   "let liveLedgerBookingPorts : LedgerBookingPorts = {\n    Setting = Persistence.Settings.getSetting\n    NewEntryId = Ledger.Events.newEntryId\n}\n"
                   "Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow\n"
-                  "Ledger.QueryHandlers.getBookingCategoryForPayeeWith\n            Ledger.Persistence.loadLastPayeeCategory\n            Persistence.Rules.getAllRules\n            payee\n"
+                  "Ledger.QueryHandlers.getBookingCategoryForPayeeWith\n            Ledger.Persistence.loadLastPayeeCategory\n            RuleQueries.loadRuleSet\n            payee\n"
                   "|> Remoting.fromContext (fun ctx -> categoryApi (requestUser ctx) berlinZone)\n"
                   "    getCategories = fun () ->\n        categoryPickerWith\n            Persistence.getConnection\n            liveLedgerInputPort\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow\n            liveBerlinZone.Value\n\n"
                   "let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =\n    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort\n\n"
@@ -1156,7 +1156,7 @@ let hostedServiceGuardTests =
                   "addLedgerBookingWith liveLedgerBookingPorts", "addLedgerBookingWith fakeBookingPorts", "Erfassen mit anderen Ports"
                   "(liveBerlinDay ()) by request", "DateTime.UtcNow by request", "Erfassen mit UTC-Tag"
                   "getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value", "getLedgerBookingDefaultsWith Persistence.Settings.getSetting TimeZoneInfo.Utc", "Vorbelegung in UTC"
-                  "Persistence.Rules.getAllRules\n            payee", "(fun () -> async.Return [])\n            payee", "Kategorie zum Payee ohne Regeln" ] do
+                  "RuleQueries.loadRuleSet\n            payee", "(fun () -> async.Return emptyRules)\n            payee", "Kategorie zum Payee ohne Regeln" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingApiWirings $"// {real}") "nur im Kommentar"
 
@@ -1740,6 +1740,35 @@ let settingRemovalWiringTests =
                 Expect.isFalse (isWired $"{call}\n{init}\n{run}") "vor dem Anlegen der Datenbank"
                 Expect.isFalse (isWired $"{init}\n{run}\n{call}") "nach app.Run"
                 Expect.isFalse (isWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
+    ]
+
+// ============================================================================
+// Umstieg der Regeln auf den Vorrang beim Start (categorization-a008q, ADR 0128)
+// ============================================================================
+
+/// `Program.fs` schreibt den Vorrang aus der bisherigen Reihenfolge nach dem Anlegen des Kassenbuchs (er liest Buchungen)
+/// und vor `app.Run`. Das Verhalten (Marke, zweiter Start) prüft `RulePrecedenceMigrationTests.fs`, hier nur der Anschluss.
+let isRulePrecedenceSeedWired (program: string) : bool =
+    Regex.IsMatch(
+        fst (lex program),
+        @"Ledger\.Persistence\.initializeLedgerSchema\s*\(\s*\)[\s\S]*?Server\.Rules\.PrecedenceMigration\.seedStoredPrecedence\s*\(\s*\)[\s\S]*?app\.Run\s*\(")
+
+[<Tests>]
+let rulePrecedenceSeedWiringTests =
+    testList "Struktur-Wächter: der Serverstart übernimmt den Vorrang der Regeln" [
+        testCase "Program.fs übernimmt den Vorrang nach dem Anlegen des Kassenbuchs" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isRulePrecedenceSeedWired program) "sonst wird jedes bisher entschiedene Paar zum Konflikt"
+
+        testCase "Gegenbeweis: fehlender, zu früher, zu später oder auskommentierter Aufruf wird erkannt" <| fun () ->
+            let init = "Ledger.Persistence.initializeLedgerSchema()"
+            let call = "Server.Rules.PrecedenceMigration.seedStoredPrecedence ()"
+            let run = "app.Run()"
+            Expect.isTrue (isRulePrecedenceSeedWired $"{init}\n{call}\n{run}") "richtig"
+            Expect.isFalse (isRulePrecedenceSeedWired $"{init}\n{run}") "fehlt"
+            Expect.isFalse (isRulePrecedenceSeedWired $"{call}\n{init}\n{run}") "vor dem Anlegen des Kassenbuchs"
+            Expect.isFalse (isRulePrecedenceSeedWired $"{init}\n{run}\n{call}") "nach app.Run"
+            Expect.isFalse (isRulePrecedenceSeedWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
     ]
 
 // ============================================================================

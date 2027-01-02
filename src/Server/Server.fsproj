@@ -80,7 +80,9 @@
     <Compile Include="Factsheets/Persistence.fs" />
     <Compile Include="Factsheets/QueryHandlers.fs" />
     <Compile Include="Factsheets/CommandHandlers.fs" />
+    <Compile Include="Rules/QueryHandlers.fs" />
     <Compile Include="Rules/CommandHandlers.fs" />
+    <Compile Include="Rules/PrecedenceMigration.fs" />
     <Compile Include="BotApi.fs" />
     <Compile Include="Api.fs" />
     <Compile Include="StaticFiles.fs" />

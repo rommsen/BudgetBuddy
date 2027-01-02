@@ -1,6 +1,6 @@
 /// Die Seite „Regeln“ `#/ledger/rules`, eine Unterseite des Kassenbuchs (categorization-eap1c, Liste und Formular aus
-/// categorization-n3sxw, Prototyp Version 17 `rulesView()`): Kopf mit „Zurück“, Hinweis, Liste nach Priorität mit
-/// Pfeilen, am PC Tabelle mit Panel rechts (ab 1024 px), am Handy Karte mit Sheet.
+/// categorization-n3sxw, Prototyp Version 17 `rulesView()`): Kopf mit „Zurück“, Liste nach Name, am PC Tabelle mit Panel
+/// rechts (ab 1024 px), am Handy Karte mit Sheet.
 module Components.Rules.View
 
 open Feliz
@@ -48,7 +48,6 @@ let summaryText (rules: Rule list) =
         let noun = if total = 1 then "Regel" else "Regeln"
         $"{total} {noun}, {active} aktiv"
 
-let priorityHint = "Regeln werden von oben nach unten geprüft. Die erste passende, aktive Regel gewinnt."
 let emptyPanelText = "Regel wählen oder eine neue anlegen."
 let testHintText = "Text eingeben, um das Muster zu prüfen."
 
@@ -147,12 +146,6 @@ let categoryLoadState (categories: RemoteData<YnabCategory list>) : CategoryPick
 // Liste
 // ============================================
 
-let private moveArrows (testId: string) (index: int) (total: int) (rule: Rule) (dispatch: Msg -> unit) =
-    [ Button.orderArrow $"{testId}-up" "Priorität erhöhen" (chevronUp SM Default) (index > 0) (fun () ->
-          dispatch (MoveRequested (rule.Id, Up)))
-      Button.orderArrow $"{testId}-down" "Priorität senken" (chevronDown SM Default) (index < total - 1) (fun () ->
-          dispatch (MoveRequested (rule.Id, Down))) ]
-
 /// Die Zeile „gelöscht“ am Platz der Regel (`Feedback.removedRowIn`): „Rückgängig“ bzw. „Erneut“ holt sie zurück.
 let private removedRowView (removed: RemovedRule) (dispatch: Msg -> unit) =
     let restore : Feedback.Act = { Label = "Rückgängig"; OnClick = fun () -> dispatch RestoreRequested }
@@ -177,17 +170,16 @@ let private faultLine (text: string) =
         prop.children [ ErrorDisplay.inline' text ]
     ]
 
-/// Die leuchtende Regel kommt ins Bild, falls sie außerhalb liegt (eine neue Regel steht am Ende).
+/// Die leuchtende Regel kommt ins Bild, falls sie außerhalb liegt.
 let private scrollIntoViewIfFlashed (flashed: bool) : IReactProperty =
     prop.ref (fun (element: Browser.Types.Element) ->
         if flashed && not (isNull element) then element?scrollIntoView (createObj [ "block" ==> "nearest" ]))
 
-/// PC: Tabelle mit #, Name, Muster, Art, Kategorie, Status und den Pfeilen (Prototyp `rhead`/`rrow`).
+/// PC: Tabelle mit Name, Muster, Art, Kategorie und Status (Prototyp `rhead`/`rrow`).
 let private ruleTable (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
-    let total = rules.Length
     let selected = selectedId model
     let headCell (text: string) = Html.span [ prop.className "truncate"; prop.title text; prop.text text ]
-    let grid = "grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_64px_88px] items-center gap-3 px-3.5"
+    let grid = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_64px] items-center gap-3 px-3.5"
     Html.div [
         prop.custom ("data-testid", "rules-table")
         prop.className ($"overflow-hidden rounded-xl border {Borders.default'} {Backgrounds.dark} " + Feedback.flashInside)
@@ -195,15 +187,13 @@ let private ruleTable (model: Model) (rules: Rule list) (dispatch: Msg -> unit) 
             Html.div [
                 prop.className $"{grid} h-[34px] border-b {Borders.subtle} {ListRoles.groupHeader}"
                 prop.children [
-                    headCell "#"; headCell "Name"; headCell "Muster"; headCell "Art"; headCell "Kategorie"; headCell "Status"
-                    Html.span []
+                    headCell "Name"; headCell "Muster"; headCell "Art"; headCell "Kategorie"; headCell "Status"
                 ]
             ]
             for row in listRows rules model.Removed do
                 match row with
                 | RemovedRow removed -> removedRowView removed dispatch
-                | RuleRow (number, rule) ->
-                    let index = number - 1
+                | RuleRow rule ->
                     let isSelected = selected = Some rule.Id
                     let flashed = model.Flashed = Some rule.Id
                     let fault = faultAt model.Fault rule.Id
@@ -222,7 +212,6 @@ let private ruleTable (model: Model) (rules: Rule list) (dispatch: Msg -> unit) 
                                 )
                                 prop.onClick (fun _ -> dispatch (RuleChosen rule.Id))
                                 prop.children [
-                                    Html.span [ prop.className ListRoles.date; prop.text (string number) ]
                                     Html.button [
                                         prop.type' "button"
                                         prop.className $"truncate text-left font-medium {Colors.textPrimary}"
@@ -238,11 +227,6 @@ let private ruleTable (model: Model) (rules: Rule list) (dispatch: Msg -> unit) 
                                         prop.className (if rule.Enabled then $"{ListRoles.secondary}" else $"{ListRoles.muted}")
                                         prop.text (if rule.Enabled then "aktiv" else "inaktiv")
                                     ]
-                                    Html.span [
-                                        prop.className "flex justify-end"
-                                        prop.onClick (fun e -> e.stopPropagation ())
-                                        prop.children (moveArrows "rule-move" index total rule dispatch)
-                                    ]
                                 ]
                             ]
                             match fault with
@@ -253,10 +237,9 @@ let private ruleTable (model: Model) (rules: Rule list) (dispatch: Msg -> unit) 
         ]
     ]
 
-/// Handy: Karte mit einer Zeile je Regel (Prototyp `rulesView()`): Nummer, Name, Bedingung, Kategorie, rechts die
-/// Pfeile übereinander. Die Zeile „gelöscht“ ist eine Zeile der Karte.
+/// Handy: Karte mit einer Zeile je Regel (Prototyp `rulesView()`): Name, Bedingung, Kategorie. Die Zeile
+/// „gelöscht“ ist eine Zeile der Karte.
 let private ruleCard (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
-    let total = rules.Length
     let selected = selectedId model
     Html.div [
         prop.custom ("data-testid", "rules-card")
@@ -265,8 +248,7 @@ let private ruleCard (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
             for row in listRows rules model.Removed do
                 match row with
                 | RemovedRow removed -> removedRowView removed dispatch
-                | RuleRow (number, rule) ->
-                    let index = number - 1
+                | RuleRow rule ->
                     let flashed = model.Flashed = Some rule.Id
                     let fault = faultAt model.Fault rule.Id
                     Html.div [
@@ -289,7 +271,6 @@ let private ruleCard (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
                                         prop.ariaLabel $"Regel bearbeiten: {rule.Name}"
                                         prop.onClick (fun _ -> dispatch (RuleChosen rule.Id))
                                         prop.children [
-                                            Html.span [ prop.className $"w-[18px] shrink-0 {ListRoles.date}"; prop.text (string number) ]
                                             Html.span [
                                                 prop.className "flex min-w-0 flex-col gap-0.5"
                                                 prop.children [
@@ -306,11 +287,6 @@ let private ruleCard (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
                                                 ]
                                             ]
                                         ]
-                                    ]
-                                    Html.div [
-                                        // 8 px zwischen den Pfeilen (§7.15), wie in `Button.orderNameRow`.
-                                        prop.className "flex shrink-0 flex-col gap-2 pr-1"
-                                        prop.children (moveArrows "rule-move" index total rule dispatch)
                                     ]
                                 ]
                             ]
@@ -802,7 +778,6 @@ let private content (model: Model) (dispatch: Msg -> unit) : ReactElement =
                         // Container: Karte oder Tabelle hängt an der Breite neben dem Panel (design-system-gcpws).
                         prop.className "@container flex flex-col gap-3 md:pr-6"
                         prop.children [
-                            Html.p [ prop.className $"{FontSizes.sm} {Colors.textSecondary}"; prop.text priorityHint ]
                             match model.StaleLoad with
                             | Some reason -> staleLoadNotice reason dispatch
                             | None -> Html.none

@@ -986,7 +986,7 @@ Dazu gilt:
 - **Gelöschtes in einer Liste** hinterlässt am Platz eine Zeile (`Feedback.removedRow`, „„Regel drei“ gelöscht ·
   Rückgängig“) bis zur nächsten Aktion. Solange das Löschen läuft, steht dort „wird gelöscht …“ ohne Knopf, damit die
   Liste nicht springt; scheitert das Zurückholen, wird die Zeile rot mit Grund und „Erneut“, bricht es ab, gelb (`Feedback.removedRowIn`).
-  Die Zeile trägt keine Nummer, die Einträge danach rücken auf (Regeln, categorization-t6j00).
+  In einer nummerierten Liste trägt die Zeile keine Nummer, die Einträge danach rücken auf (categorization-t6j00).
   Im Kassenbuch steht sie nach „Buchung löschen“ am Platz der Buchung, auch am PC und auch dann, wenn das Nachladen die
   Buchung aus der Liste nimmt; ohne Payee heißt sie „Buchung gelöscht“ (`Feedback.removedRowUnnamed`). Steht die Buchung
   nicht in der geladenen Liste, meldet die Leiste bzw. am PC der Toast (ledger-k68sd).

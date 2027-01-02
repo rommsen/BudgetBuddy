@@ -16,7 +16,6 @@ let createRule
     (patternType: PatternType)
     (targetField: TargetField)
     (categoryId: Guid)
-    (priority: int)
     (enabled: bool)
     : Rule =
     {
@@ -28,7 +27,7 @@ let createRule
         CategoryId = YnabCategoryId categoryId
         CategoryName = "Test Category"
         PayeeOverride = None
-        Priority = priority
+        Amount = None
         Enabled = enabled
         CreatedAt = DateTime.UtcNow
         UpdatedAt = DateTime.UtcNow
@@ -50,6 +49,16 @@ let createTransaction
         RawData = "{}"
     }
 
+let private rulesOnly (rules: Rule list) : RuleSet = { Rules = rules; Precedences = [] }
+
+/// Die Entscheidung der Regeln über einen Umsatz, mit gespeichertem Vorrang.
+let private decisionWith (precedences: RulePrecedence list) (rules: Rule list) (transaction: BankTransaction) : RuleDecision =
+    match compileRuleSet { Rules = rules; Precedences = precedences } with
+    | Ok compiled -> classify compiled transaction
+    | Error errors -> failtest $"Regeln übersetzen: {errors}"
+
+let private decision = decisionWith []
+
 // ============================================
 // Pattern Compilation Tests
 // ============================================
@@ -58,7 +67,7 @@ let createTransaction
 let patternCompilationTests =
     testList "Pattern Compilation Tests" [
         testCase "Exact pattern compiles with anchors and escaping" <| fun () ->
-            let rule = createRule (Guid.NewGuid()) "Exact Rule" "Test.Pattern" Exact Payee (Guid.NewGuid()) 1 true
+            let rule = createRule (Guid.NewGuid()) "Exact Rule" "Test.Pattern" Exact Payee (Guid.NewGuid()) true
             let result = compileRule rule
 
             match result with
@@ -71,7 +80,7 @@ let patternCompilationTests =
                 failtest $"Should compile successfully: {e}"
 
         testCase "Contains pattern compiles with escaping" <| fun () ->
-            let rule = createRule (Guid.NewGuid()) "Contains Rule" "REWE" Contains Memo (Guid.NewGuid()) 1 true
+            let rule = createRule (Guid.NewGuid()) "Contains Rule" "REWE" Contains Memo (Guid.NewGuid()) true
             let result = compileRule rule
 
             match result with
@@ -83,7 +92,7 @@ let patternCompilationTests =
                 failtest $"Should compile successfully: {e}"
 
         testCase "Regex pattern compiles as-is" <| fun () ->
-            let rule = createRule (Guid.NewGuid()) "Regex Rule" @"REWE\s+\d+" Regex Memo (Guid.NewGuid()) 1 true
+            let rule = createRule (Guid.NewGuid()) "Regex Rule" @"REWE\s+\d+" Regex Memo (Guid.NewGuid()) true
             let result = compileRule rule
 
             match result with
@@ -95,7 +104,7 @@ let patternCompilationTests =
                 failtest $"Should compile successfully: {e}"
 
         testCase "Invalid regex pattern returns error" <| fun () ->
-            let rule = createRule (Guid.NewGuid()) "Invalid Rule" @"[invalid(regex" Regex Memo (Guid.NewGuid()) 1 true
+            let rule = createRule (Guid.NewGuid()) "Invalid Rule" @"[invalid(regex" Regex Memo (Guid.NewGuid()) true
             let result = compileRule rule
 
             match result with
@@ -104,7 +113,7 @@ let patternCompilationTests =
                 Expect.stringContains e "lässt sich nicht übersetzen" "Error should mention compilation failure"
 
         testCase "Pattern matching is case-insensitive" <| fun () ->
-            let rule = createRule (Guid.NewGuid()) "Case Rule" "amazon" Contains Memo (Guid.NewGuid()) 1 true
+            let rule = createRule (Guid.NewGuid()) "Case Rule" "amazon" Contains Memo (Guid.NewGuid()) true
             let result = compileRule rule
 
             match result with
@@ -117,9 +126,9 @@ let patternCompilationTests =
 
         testCase "compileRules collects all errors" <| fun () ->
             let rules = [
-                createRule (Guid.NewGuid()) "Valid" "REWE" Contains Memo (Guid.NewGuid()) 1 true
-                createRule (Guid.NewGuid()) "Invalid1" "[invalid" Regex Memo (Guid.NewGuid()) 2 true
-                createRule (Guid.NewGuid()) "Invalid2" "(unclosed" Regex Memo (Guid.NewGuid()) 3 true
+                createRule (Guid.NewGuid()) "Valid" "REWE" Contains Memo (Guid.NewGuid()) true
+                createRule (Guid.NewGuid()) "Invalid1" "[invalid" Regex Memo (Guid.NewGuid()) true
+                createRule (Guid.NewGuid()) "Invalid2" "(unclosed" Regex Memo (Guid.NewGuid()) true
             ]
 
             let result = compileRules rules
@@ -132,9 +141,9 @@ let patternCompilationTests =
 
         testCase "compileRules succeeds with all valid rules" <| fun () ->
             let rules = [
-                createRule (Guid.NewGuid()) "Rule1" "REWE" Contains Memo (Guid.NewGuid()) 1 true
-                createRule (Guid.NewGuid()) "Rule2" "EDEKA" Contains Memo (Guid.NewGuid()) 2 true
-                createRule (Guid.NewGuid()) "Rule3" "Amazon" Exact Payee (Guid.NewGuid()) 3 true
+                createRule (Guid.NewGuid()) "Rule1" "REWE" Contains Memo (Guid.NewGuid()) true
+                createRule (Guid.NewGuid()) "Rule2" "EDEKA" Contains Memo (Guid.NewGuid()) true
+                createRule (Guid.NewGuid()) "Rule3" "Amazon" Exact Payee (Guid.NewGuid()) true
             ]
 
             let result = compileRules rules
@@ -153,130 +162,221 @@ let patternCompilationTests =
 
 [<Tests>]
 let classificationTests =
-    testList "Transaction Classification Tests" [
-        testCase "Classify matches Payee field" <| fun () ->
-            let categoryId = Guid.NewGuid()
-            let rule = createRule (Guid.NewGuid()) "Payee Rule" "REWE" Contains Payee categoryId 1 true
-            let transaction = createTransaction "TX1" (Some "REWE Supermarkt") "Shopping" -50.0m
+    testList "Regeln auf einen Umsatz anwenden" [
+        testCase "eine Regel trifft je nach „Suchen in“ Payee, Memo oder beides" <| fun () ->
+            let rule field = createRule (Guid.NewGuid()) "Regel" "Markt" Contains field (Guid.NewGuid()) true
+            let inPayee = createTransaction "TX1" (Some "Markt Nord") "Einkauf" -50.0m
+            let inMemo = createTransaction "TX2" (Some "Laden") "Markt am Samstag" -50.0m
+            for field, transaction, hits in
+                [ Payee, inPayee, true; Payee, inMemo, false
+                  Memo, inPayee, false; Memo, inMemo, true
+                  Combined, inPayee, true; Combined, inMemo, true ] do
+                let rule = rule field
+                Expect.equal (decision [ rule ] transaction) (if hits then DecidedBy rule else NoRuleMatches) $"%A{field}, {transaction.Memo}"
 
-            let result = compileRules [rule]
-            match result with
-            | Ok compiled ->
-                let classification = classify compiled transaction
-                match classification with
-                | Some (matchedRule, matchedCategoryId) ->
-                    Expect.equal matchedRule.Id rule.Id "Should match the rule"
-                    Expect.equal matchedCategoryId (YnabCategoryId categoryId) "Should return correct category"
-                | None ->
-                    failtest "Should classify the transaction"
-            | Error e ->
-                let errors = String.concat ", " e
-                failtest $"Rules should compile: {errors}"
+        testCase "ohne Regel, ohne Treffer oder mit ausgeschalteter Regel trifft keine" <| fun () ->
+            let transaction = createTransaction "TX1" (Some "Laden") "Markt" -50.0m
+            let other = createRule (Guid.NewGuid()) "Andere" "Kiosk" Contains Memo (Guid.NewGuid()) true
+            let disabled = createRule (Guid.NewGuid()) "Aus" "Markt" Contains Memo (Guid.NewGuid()) false
+            for rules in [ []; [ other ]; [ disabled ] ] do
+                Expect.equal (decision rules transaction) NoRuleMatches $"%A{rules |> List.map (fun r -> r.Name)}"
+    ]
 
-        testCase "Classify matches Memo field" <| fun () ->
-            let categoryId = Guid.NewGuid()
-            let rule = createRule (Guid.NewGuid()) "Memo Rule" "Shopping" Contains Memo categoryId 1 true
-            let transaction = createTransaction "TX1" (Some "Store") "Shopping at REWE" -50.0m
+// ============================================
+// Vorrang und Betrag (categorization-a008q, ADR 0128)
+// ============================================
 
-            let result = compileRules [rule]
-            match result with
-            | Ok compiled ->
-                let classification = classify compiled transaction
-                match classification with
-                | Some (matchedRule, _) ->
-                    Expect.equal matchedRule.Id rule.Id "Should match the rule"
-                | None ->
-                    failtest "Should classify the transaction"
-            | Error e ->
-                let errors = String.concat ", " e
-                failtest $"Rules should compile: {errors}"
+let private euro (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
-        testCase "Classify matches Combined field (payee + memo)" <| fun () ->
-            let categoryId = Guid.NewGuid()
-            let rule = createRule (Guid.NewGuid()) "Combined Rule" "REWE" Contains Combined categoryId 1 true
-            let transaction1 = createTransaction "TX1" (Some "REWE Supermarkt") "Shopping" -50.0m
-            let transaction2 = createTransaction "TX2" (Some "Store") "Shopping at REWE" -50.0m
+/// Eine aktive „Enthält“-Regel auf den Payee. `age` in Tagen: die größere Zahl ist die ältere Regel.
+let private payeeRule (name: string) (pattern: string) (category: Guid) (age: int) : Rule =
+    { createRule (Guid.NewGuid()) name pattern Contains Payee category true with CreatedAt = DateTime(2026, 6, 1).AddDays(-float age) }
 
-            let result = compileRules [rule]
-            match result with
-            | Ok compiled ->
-                let classification1 = classify compiled transaction1
-                let classification2 = classify compiled transaction2
+let private wins (winner: Rule) (loser: Rule) : RulePrecedence = { Winner = winner.Id; Loser = loser.Id }
 
-                match classification1, classification2 with
-                | Some _, Some _ ->
-                    () // Both should match
-                | _ ->
-                    failtest "Both transactions should match with Combined field"
-            | Error e ->
-                let errors = String.concat ", " e
-                failtest $"Rules should compile: {errors}"
+let private conflictIds (decision: RuleDecision) : Set<RuleId> =
+    match decision with
+    | Conflict rules -> rules |> List.map (fun rule -> rule.Id) |> Set.ofList
+    | other -> failtest $"Konflikt erwartet: %A{other}"
 
-        testCase "Priority ordering - first matching rule wins" <| fun () ->
-            let categoryId1 = Guid.NewGuid()
-            let categoryId2 = Guid.NewGuid()
-            let rule1 = createRule (Guid.NewGuid()) "High Priority" "REWE" Contains Memo categoryId1 1 true
-            let rule2 = createRule (Guid.NewGuid()) "Low Priority" "REWE" Contains Memo categoryId2 2 true
+[<Tests>]
+let precedenceTests =
+    let garden, food, drugs = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+    let baumarkt = payeeRule "Baumarkt" "baumarkt" garden 1
+    let markt = payeeRule "Markt" "markt" food 2
+    let nord = payeeRule "Nord" "nord" drugs 3
+    let booking = createTransaction "TX" (Some "Baumarkt Nord") "Einkauf" -37.90m
+    let idsOf (rules: Rule list) = rules |> List.map (fun rule -> rule.Id) |> Set.ofList
 
-            let transaction = createTransaction "TX1" (Some "Store") "REWE Supermarkt" -50.0m
+    testList "Vorrang und Betrag" [
+        testCase "zwei Regeln mit verschiedenen Kategorien ohne Vorrang sind ein Konflikt, in jeder Reihenfolge" <| fun () ->
+            for rules in [ [ baumarkt; markt ]; [ markt; baumarkt ] ] do
+                Expect.equal (decision rules booking |> conflictIds) (idsOf rules) "beide"
 
-            let result = compileRules [rule1; rule2]
-            match result with
-            | Ok compiled ->
-                let classification = classify compiled transaction
-                match classification with
-                | Some (matchedRule, matchedCategoryId) ->
-                    Expect.equal matchedRule.Id rule1.Id "Should match first rule (highest priority)"
-                    Expect.equal matchedCategoryId (YnabCategoryId categoryId1) "Should use first rule's category"
-                | None ->
-                    failtest "Should classify the transaction"
-            | Error e ->
-                let errors = String.concat ", " e
-                failtest $"Rules should compile: {errors}"
+        testCase "der gespeicherte Vorrang entscheidet, umgekehrt umgekehrt" <| fun () ->
+            Expect.equal (decisionWith [ wins baumarkt markt ] [ markt; baumarkt ] booking) (DecidedBy baumarkt) "Baumarkt"
+            Expect.equal (decisionWith [ wins markt baumarkt ] [ markt; baumarkt ] booking) (DecidedBy markt) "Markt"
 
-        testCase "Disabled rules are skipped" <| fun () ->
-            let categoryId = Guid.NewGuid()
-            let disabledRule = createRule (Guid.NewGuid()) "Disabled" "REWE" Contains Memo categoryId 1 false
-            let transaction = createTransaction "TX1" (Some "Store") "REWE Supermarkt" -50.0m
+        testCase "von drei passenden Regeln gewinnt die, die beide anderen schlägt" <| fun () ->
+            let rules = [ baumarkt; markt; nord ]
+            let twoWins = [ wins baumarkt markt; wins baumarkt nord ]
+            Expect.equal (decisionWith twoWins rules booking) (DecidedBy baumarkt) "schlägt beide"
+            Expect.equal (decisionWith [ wins baumarkt markt ] rules booking |> conflictIds) (idsOf rules) "nur eine geschlagen"
 
-            let result = compileRules [disabledRule]
-            match result with
-            | Ok compiled ->
-                let classification = classify compiled transaction
-                match classification with
-                | Some _ ->
-                    failtest "Should not match disabled rule"
-                | None ->
-                    () // Expected - no match
-            | Error e ->
-                let errors = String.concat ", " e
-                failtest $"Rules should compile: {errors}"
+        testCase "schlagen sich drei Regeln im Kreis, ist es ein Konflikt mit allen dreien" <| fun () ->
+            let rules = [ baumarkt; markt; nord ]
+            let circle = [ wins baumarkt markt; wins markt nord; wins nord baumarkt ]
+            Expect.equal (decisionWith circle rules booking |> conflictIds) (idsOf rules) "alle drei"
 
-        testCase "No rules return None" <| fun () ->
-            let transaction = createTransaction "TX1" (Some "Store") "REWE Supermarkt" -50.0m
-            let result = compileRules []
+        testCase "gleiche Kategorie ist kein Konflikt, es gewinnt die mit Betrag, dann die ältere" <| fun () ->
+            let older, younger = payeeRule "Alt" "markt" food 9, payeeRule "Neu" "nord" food 1
+            Expect.equal (decision [ younger; older ] booking) (DecidedBy older) "die ältere"
+            let withAmount = { younger with Amount = Some (euro 37.90m) }
+            Expect.equal (decision [ older; withAmount ] booking) (DecidedBy withAmount) "die mit Betrag"
 
-            match result with
-            | Ok compiled ->
-                let classification = classify compiled transaction
-                Expect.isNone classification "Should return None with no rules"
-            | Error e ->
-                let errors = String.concat ", " e
-                failtest $"Empty rules should compile: {errors}"
+        testCase "eine inaktive Regel nimmt nicht teil, auch nicht mit Vorrang" <| fun () ->
+            let off = { baumarkt with Enabled = false }
+            Expect.equal (decisionWith [ wins off markt ] [ off; markt ] booking) (DecidedBy markt) "nur Markt"
 
-        testCase "No matching rules return None" <| fun () ->
-            let categoryId = Guid.NewGuid()
-            let rule = createRule (Guid.NewGuid()) "Rule" "EDEKA" Contains Memo categoryId 1 true
-            let transaction = createTransaction "TX1" (Some "Store") "REWE Supermarkt" -50.0m
+        testCase "bei gleichem Muster schlägt die Regel mit Betrag die ohne, auch gegen einen gespeicherten Vorrang" <| fun () ->
+            let spiele = payeeRule "Appshop" "appshop  zahlung" garden 5
+            let video = { payeeRule "Videoabo" "Appshop Zahlung" food 1 with Amount = Some (euro 8.99m) }
+            let paid amount = createTransaction "TX" (Some "APPSHOP ZAHLUNG") "" amount
+            for precedences in [ []; [ wins spiele video ] ] do
+                Expect.equal (decisionWith precedences [ spiele; video ] (paid -8.99m)) (DecidedBy video) "8,99 €"
+                Expect.equal (decisionWith precedences [ spiele; video ] (paid -9.99m)) (DecidedBy spiele) "9,99 €"
 
-            let result = compileRules [rule]
-            match result with
-            | Ok compiled ->
-                let classification = classify compiled transaction
-                Expect.isNone classification "Should return None when no rules match"
-            | Error e ->
-                let errors = String.concat ", " e
-                failtest $"Rules should compile: {errors}"
+        testCase "eine vom Betrag geschlagene Regel gewinnt auch nicht über den Vorrang gegen eine dritte" <| fun () ->
+            let withAmount = { payeeRule "Mit Betrag" "markt" drugs 1 with Amount = Some (euro 37.90m) }
+            let rules = [ markt; withAmount; baumarkt ]
+            let precedences = [ wins markt withAmount; wins markt baumarkt ]
+            Expect.equal (decisionWith precedences rules booking |> conflictIds) (idsOf rules) "keine schlägt jede andere"
+
+        testCase "ein anderes Muster, eine andere Art oder ein anderes „Suchen in“ entscheidet der Betrag nicht" <| fun () ->
+            let withAmount = { payeeRule "Mit Betrag" "markt" food 1 with Amount = Some (euro 37.90m) }
+            for other in
+                [ payeeRule "Anderer Text" "baumarkt" garden 2
+                  { payeeRule "Andere Art" "markt" garden 2 with PatternType = PatternType.Regex }
+                  { payeeRule "Anderes Feld" "markt" garden 2 with TargetField = Combined } ] do
+                Expect.equal (decision [ withAmount; other ] booking |> conflictIds) (idsOf [ withAmount; other ]) other.Name
+
+        testCase "der Betrag gilt auf den Cent und ohne Vorzeichen" <| fun () ->
+            let video = { payeeRule "Videoabo" "appshop" food 1 with Amount = Some (euro 8.99m) }
+            for amount, hits in [ -8.99m, true; 8.99m, true; -8.990m, true; -8.98m, false; -9.00m, false ] do
+                let expected = if hits then DecidedBy video else NoRuleMatches
+                Expect.equal (decision [ video ] (createTransaction "TX" (Some "Appshop") "" amount)) expected $"{amount}"
+
+        testCase "beim Abruf bleibt ein Konflikt ohne Kategorie, ohne Regel und ohne Spur" <| fun () ->
+            match classifyTransactions DateTime.UtcNow (rulesOnly [ baumarkt; markt ]) [ booking ] with
+            | Ok [ result ] ->
+                Expect.equal (result.Status, result.CategoryId, result.MatchedRuleId, result.PayeeOverride) (Pending, None, None, None) "ohne Kategorie"
+                Expect.isEmpty result.ReviewSteps "keine Spur"
+            | other -> failtest $"ein Umsatz erwartet: %A{other}"
+    ]
+
+[<Tests>]
+let undecidedCollisionTests =
+    let garden, food = Guid.NewGuid(), Guid.NewGuid()
+    let baumarkt = payeeRule "Baumarkt" "baumarkt" garden 1
+    let markt = payeeRule "Markt" "markt" food 2
+    let on (day: int) (payee: string) = { createTransaction "TX" (Some payee) "" -10m with BookingDate = DateTime(2026, 12, day) }
+    let bookings = [ on 3 "Baumarkt Süd"; on 12 "Baumarkt Nord"; on 20 "Wochenmarkt"; on 7 "Baumarkt West" ]
+    let collisions precedences others (rule: Rule) =
+        match compileRule rule, compileRules others with
+        | Ok rule, Ok others -> undecidedCollisions (precedenceSet precedences) others (bookings |> List.map ruleProbeOf) rule
+        | _ -> failtest "Regeln übersetzen"
+
+    testList "Offene Konflikte beim Speichern" [
+        testCase "je Paar Name, Kategorie, Zahl der gemeinsamen Buchungen, Payee und Tag der jüngsten" <| fun () ->
+            Expect.equal
+                (collisions [] [ markt ] baumarkt)
+                [ { RuleId = markt.Id; RuleName = "Markt"; CategoryId = markt.CategoryId; CategoryName = markt.CategoryName
+                    SharedEntries = 3; LatestPayee = Some "Baumarkt Nord"; LatestDate = DateTime(2026, 12, 12) } ]
+                "Markt"
+
+        testCase "kein Konflikt bei gleicher Kategorie, inaktiver Regel, gespeichertem Vorrang, gleichem Muster mit Betrag oder ohne gemeinsame Buchung" <| fun () ->
+            let withAmount = { payeeRule "Mit Betrag" "BAUMARKT" food 1 with Amount = Some (euro 10m) }
+            for label, precedences, other in
+                [ "gleiche Kategorie", [], { markt with CategoryId = baumarkt.CategoryId }
+                  "inaktiv", [], { markt with Enabled = false }
+                  "Vorrang", [ wins baumarkt markt ], markt
+                  "Vorrang umgekehrt", [ wins markt baumarkt ], markt
+                  "Betrag bei gleichem Muster", [], withAmount
+                  "keine gemeinsame Buchung", [], payeeRule "Kino" "kino" food 1
+                  "dieselbe Regel", [], { baumarkt with CategoryId = markt.CategoryId } ] do
+                Expect.isEmpty (collisions precedences [ other ] baumarkt) label
+
+        testCase "ein Betrag, den keine gemeinsame Buchung hat, ergibt keinen Konflikt" <| fun () ->
+            Expect.isEmpty (collisions [] [ { markt with Amount = Some (euro 11m) } ] baumarkt) "11 €"
+            Expect.isNonEmpty (collisions [] [ { markt with Amount = Some (euro 10m) } ] baumarkt) "10 €, anderes Muster"
+    ]
+
+[<Tests>]
+let conflictOfEntryTests =
+    let garden, food = Guid.NewGuid(), Guid.NewGuid()
+    let baumarkt = payeeRule "Baumarkt" "baumarkt" garden 1
+    let markt = payeeRule "Markt" "markt" food 2
+    let booking = createTransaction "TX" (Some "Baumarkt Nord") "" -10m
+    let conflict precedences rules =
+        match compileRuleSet { Rules = rules; Precedences = precedences } with
+        | Ok compiled -> conflictFor compiled booking |> Option.map (fun (rules, winner) -> rules |> List.map (fun r -> r.Name), winner)
+        | Error errors -> failtest $"Regeln übersetzen: {errors}"
+
+    testList "Konflikt an einer Buchung ohne Kategorie" [
+        testCase "ohne Vorrang stehen alle passenden Regeln da, ohne Gewinner" <| fun () ->
+            Expect.equal (conflict [] [ baumarkt; markt ]) (Some ([ "Markt"; "Baumarkt" ], None)) "die ältere zuerst"
+
+        testCase "ein inzwischen gespeicherter Vorrang nimmt die Buchung nicht heraus, der Gewinner steht vorn" <| fun () ->
+            Expect.equal (conflict [ wins baumarkt markt ] [ baumarkt; markt ]) (Some ([ "Baumarkt"; "Markt" ], Some baumarkt.Id)) "Baumarkt vorn"
+
+        testCase "kein Konflikt, wenn der Betrag entscheidet, nur eine Kategorie in Frage kommt oder nur eine Regel passt" <| fun () ->
+            let exact = { payeeRule "Mit Betrag" "markt" garden 1 with Amount = Some (euro 10m) }
+            for label, rules in
+                [ "Betrag", [ exact; markt ]
+                  "eine Kategorie", [ markt; { baumarkt with CategoryId = markt.CategoryId } ]
+                  "eine Regel", [ markt ]
+                  "keine", [] ] do
+                Expect.isNone (conflict [] rules) label
+    ]
+
+[<Tests>]
+let verdictTests =
+    let streaming, games = Guid.NewGuid(), Guid.NewGuid()
+    let appshop = payeeRule "Appshop" "appshop" games 5
+    let video = { payeeRule "Videoabo" "appshop" streaming 1 with Amount = Some (euro 8.99m) }
+    let verdictOn rules amount category =
+        verdictFor (rulesOnly rules) { Payee = "Appshop Zahlung"; Memo = ""; Amount = euro amount } (YnabCategoryId category)
+
+    testList "Urteil nach einer Kategorie-Änderung" [
+        testCase "gibt die Regel die Kategorie schon, passt es" <| fun () ->
+            Expect.equal (verdictOn [ appshop; video ] -8.99m streaming) RuleVerdict.AlreadyFits "Videoabo"
+            Expect.equal (verdictOn [ appshop; video ] -9.99m games) RuleVerdict.AlreadyFits "Appshop"
+
+        testCase "weicht nur der Betrag genau einer Regel ab, nennt das Urteil Regel, alten und neuen Betrag ohne Vorzeichen" <| fun () ->
+            for amount in [ -9.99m; 9.99m ] do
+                Expect.equal
+                    (verdictOn [ appshop; video ] amount streaming)
+                    (RuleVerdict.AdjustAmount (video.Id, "Videoabo", euro 8.99m, euro 9.99m))
+                    $"{amount}"
+
+        testCase "sonst bietet BB eine neue Regel an" <| fun () ->
+            let second = { payeeRule "Zweites Abo" "zahlung" streaming 2 with Amount = Some (euro 4.99m) }
+            for label, rules, amount, category in
+                [ "keine Regel", [], -9.99m, streaming
+                  "andere Kategorie", [ appshop ], -9.99m, streaming
+                  "zwei Regeln mit anderem Betrag", [ video; second ], -9.99m, streaming
+                  "die Regel ist aus", [ { video with Enabled = false } ], -9.99m, streaming
+                  "anderes Muster", [ { video with Pattern = "kino" } ], -9.99m, streaming
+                  "Betrag 0 ergibt keine gültige Regel", [ video ], 0m, streaming
+                  "eine kaputte Regel", [ video; { video with Pattern = "("; PatternType = PatternType.Regex } ], -9.99m, streaming ] do
+                Expect.equal (verdictOn rules amount category) RuleVerdict.OfferNewRule label
+
+        testCase "eine Regel auf das Memo sieht das Memo der Buchung, Memo null zählt wie leer" <| fun () ->
+            let miete = createRule (Guid.NewGuid()) "Miete" "miete" Contains Memo streaming true
+            let verdict memo = verdictFor (rulesOnly [ miete ]) { Payee = "Vermieter"; Memo = memo; Amount = euro -500m } (YnabCategoryId streaming)
+            Expect.equal (verdict "Miete Mai") RuleVerdict.AlreadyFits "Memo"
+            // Bug: Memo `null` (Remoting-Aufruf ohne Memo) ließ eine Memo-Regel mit `ArgumentNullException` werfen.
+            Expect.equal (verdict null) RuleVerdict.OfferNewRule "Memo null"
     ]
 
 // ============================================
@@ -381,13 +481,13 @@ let classifyTransactionsTests =
     testList "classifyTransactions Integration Tests" [
         testCase "Auto-categorizes matching transactions" <| fun () ->
             let categoryId = Guid.NewGuid()
-            let rule = createRule (Guid.NewGuid()) "Groceries" "REWE" Contains Payee categoryId 1 true
+            let rule = createRule (Guid.NewGuid()) "Groceries" "REWE" Contains Payee categoryId true
             let transactions = [
                 createTransaction "TX1" (Some "REWE Supermarkt") "Shopping" -50.0m
                 createTransaction "TX2" (Some "EDEKA") "Shopping" -30.0m
             ]
 
-            let result = classifyTransactions DateTime.UtcNow [rule] transactions
+            let result = classifyTransactions DateTime.UtcNow (rulesOnly [rule]) transactions
 
             match result with
             | Ok syncTransactions ->
@@ -407,12 +507,12 @@ let classifyTransactionsTests =
 
         testCase "NeedsAttention for Amazon transactions even if categorized" <| fun () ->
             let categoryId = Guid.NewGuid()
-            let rule = createRule (Guid.NewGuid()) "Amazon" "AMAZON" Contains Payee categoryId 1 true
+            let rule = createRule (Guid.NewGuid()) "Amazon" "AMAZON" Contains Payee categoryId true
             let transactions = [
                 createTransaction "TX1" (Some "AMAZON PAYMENTS EU") "Order" -29.99m
             ]
 
-            let result = classifyTransactions DateTime.UtcNow [rule] transactions
+            let result = classifyTransactions DateTime.UtcNow (rulesOnly [rule]) transactions
 
             match result with
             | Ok syncTransactions ->
@@ -431,7 +531,7 @@ let classifyTransactionsTests =
                 createTransaction "TX1" (Some "PAYPAL *STORE") "Payment" -15.50m
             ]
 
-            let result = classifyTransactions DateTime.UtcNow [] transactions
+            let result = classifyTransactions DateTime.UtcNow (rulesOnly []) transactions
 
             match result with
             | Ok syncTransactions ->
@@ -446,12 +546,12 @@ let classifyTransactionsTests =
                 failtest $"Should classify transactions: {errors}"
 
         testCase "Propagates rule compilation errors" <| fun () ->
-            let rule = createRule (Guid.NewGuid()) "Invalid" "[invalid" Regex Memo (Guid.NewGuid()) 1 true
+            let rule = createRule (Guid.NewGuid()) "Invalid" "[invalid" Regex Memo (Guid.NewGuid()) true
             let transactions = [
                 createTransaction "TX1" (Some "Store") "Shopping" -50.0m
             ]
 
-            let result = classifyTransactions DateTime.UtcNow [rule] transactions
+            let result = classifyTransactions DateTime.UtcNow (rulesOnly [rule]) transactions
 
             match result with
             | Ok _ ->
@@ -462,14 +562,14 @@ let classifyTransactionsTests =
         testCase "Uses PayeeOverride from matched rule" <| fun () ->
             let categoryId = Guid.NewGuid()
             let rule = {
-                createRule (Guid.NewGuid()) "REWE" "REWE" Contains Payee categoryId 1 true
+                createRule (Guid.NewGuid()) "REWE" "REWE" Contains Payee categoryId true
                 with PayeeOverride = Some "REWE Grocery Store"
             }
             let transactions = [
                 createTransaction "TX1" (Some "REWE Filiale 123") "Shopping" -50.0m
             ]
 
-            let result = classifyTransactions DateTime.UtcNow [rule] transactions
+            let result = classifyTransactions DateTime.UtcNow (rulesOnly [rule]) transactions
 
             match result with
             | Ok syncTransactions ->
@@ -507,11 +607,11 @@ let classifyTransactionsReviewStepsTests =
         testCase "a matched rule records one ByRule step at the given timestamp" <| fun () ->
             let ruleId = Guid.NewGuid()
             let categoryId = Guid.NewGuid()
-            let rule = createRule ruleId "Groceries" "REWE" Contains Payee categoryId 1 true
+            let rule = createRule ruleId "Groceries" "REWE" Contains Payee categoryId true
             let transactions = [ createTransaction "TX1" (Some "REWE Supermarkt") "Shopping" -50.0m ]
             let now = DateTime(2026, 9, 11, 8, 0, 0, DateTimeKind.Utc)
 
-            match classifyTransactions now [rule] transactions with
+            match classifyTransactions now (rulesOnly [rule]) transactions with
             | Error e ->
                 let errors = String.concat ", " e
                 failtest $"Should classify: {errors}"
@@ -526,7 +626,7 @@ let classifyTransactionsReviewStepsTests =
         testCase "no matching rule records no review step" <| fun () ->
             let transactions = [ createTransaction "TX1" (Some "Unbekannt") "Shopping" -50.0m ]
 
-            match classifyTransactions DateTime.UtcNow [] transactions with
+            match classifyTransactions DateTime.UtcNow (rulesOnly []) transactions with
             | Error e ->
                 let errors = String.concat ", " e
                 failtest $"Should classify: {errors}"
@@ -636,72 +736,36 @@ let textBasedSpecialLinkTests =
     ]
 
 // ============================================
-// Urteil „passt schon“ für das Regel-Angebot (ledger-hg5m5)
-// ============================================
-
-[<Tests>]
-let ruleCategoryForTests =
-    let lebensmittel = Guid.NewGuid()
-    let drogerie = Guid.NewGuid()
-    testList "Kategorie, die die Regeln einer Buchung geben würden" [
-        testCase "die erste passende aktive Regel gibt die Kategorie, wie beim Import" <| fun () ->
-            let rules =
-                [ createRule (Guid.NewGuid()) "Rewe" "rewe" Contains Payee lebensmittel 1 true
-                  createRule (Guid.NewGuid()) "Alles" "e" Contains Payee drogerie 2 true ]
-            Expect.equal (ruleCategoryFor rules "REWE Markt 4711" "") (Some (YnabCategoryId lebensmittel)) "erste Regel gewinnt"
-
-        testCase "eine inaktive Regel zählt nicht, die nächste passende gewinnt" <| fun () ->
-            let rules =
-                [ createRule (Guid.NewGuid()) "Rewe aus" "rewe" Contains Payee lebensmittel 1 false
-                  createRule (Guid.NewGuid()) "Rewe" "rewe" Contains Payee drogerie 2 true ]
-            Expect.equal (ruleCategoryFor rules "Rewe" "") (Some (YnabCategoryId drogerie)) "inaktive übersprungen"
-
-        testCase "eine Regel auf das Memo sieht das Memo der Buchung" <| fun () ->
-            let rules = [ createRule (Guid.NewGuid()) "Miete" "miete" Contains Memo lebensmittel 1 true ]
-            Expect.equal (ruleCategoryFor rules "Vermieter" "Miete Mai") (Some (YnabCategoryId lebensmittel)) "Memo"
-            Expect.equal (ruleCategoryFor rules "Vermieter" "") None "ohne Memo kein Treffer"
-
-        testCase "ohne passende Regel keine Kategorie" <| fun () ->
-            let rules = [ createRule (Guid.NewGuid()) "Rewe" "rewe" Contains Payee lebensmittel 1 true ]
-            Expect.equal (ruleCategoryFor rules "Aldi" "") None "kein Treffer"
-
-        testCase "ohne Payee kein Urteil" <| fun () ->
-            let rules = [ createRule (Guid.NewGuid()) "Alles" ".*" PatternType.Regex Combined lebensmittel 1 true ]
-            Expect.equal (ruleCategoryFor rules "  " "Miete") None "leerer Payee"
-
-        // Bug: Memo `null` (Remoting-Aufruf ohne Memo) ließ eine Memo-Regel mit
-        // `ArgumentNullException` aus `Regex.IsMatch` werfen, statt keinen Treffer zu melden.
-        testCase "Memo null mit einer Regel auf das Memo wirft nicht, die passende Payee-Regel gewinnt" <| fun () ->
-            let rules =
-                [ createRule (Guid.NewGuid()) "Miete" "miete" Contains Memo lebensmittel 1 true
-                  createRule (Guid.NewGuid()) "Vermieter" "vermieter" Contains Payee drogerie 2 true ]
-            Expect.equal (ruleCategoryFor rules "Vermieter" null) (Some (YnabCategoryId drogerie)) "Memo null wie leer"
-    ]
-
-// ============================================
 // Abruf und Formular prüfen denselben Text (categorization-sr0zs)
 // ============================================
 
 /// Die Kategorie, die der Abruf dem Umsatz aus den Regeln gibt.
 let private matchedOnFetch (rules: Rule list) (transaction: BankTransaction) : YnabCategoryId option =
-    match classifyTransactions (DateTime(2026, 12, 30)) rules [ transaction ] with
+    match classifyTransactions (DateTime(2026, 12, 30)) (rulesOnly rules) [ transaction ] with
     | Ok [ result ] -> result.CategoryId
     | other -> failtest $"ein Umsatz erwartet: {other}"
 
 [<Tests>]
 let sameTextTests =
     let category = Guid.NewGuid()
-    let ruleOn field patternType pattern = createRule (Guid.NewGuid()) "Regel" pattern patternType field category 1 true
+    let ruleOn field patternType pattern = createRule (Guid.NewGuid()) "Regel" pattern patternType field category true
     let fetchMatches field patternType pattern transaction =
         matchedOnFetch [ ruleOn field patternType pattern ] transaction = Some (YnabCategoryId category)
+    let checkOf field patternType pattern payee memo : RulePatternCheck =
+        { Pattern = pattern; PatternType = patternType; TargetField = field; RuleAmount = None
+          Entry = { Payee = payee; Memo = memo; Amount = euro -10m } }
     /// Das Urteil im Formular über die gebuchte Buchung, mit dem Memo, das die Quelle ins Kassenbuch schreibt.
     let formMatches (scheme: Server.BankImport.ImportScheme) field patternType pattern (transaction: BankTransaction) =
         let payee = transaction.Payee |> Option.defaultValue ""
         let memo = scheme.MemoOf transaction
-        match patternMatchesEntry pattern patternType field payee memo with
+        match patternMatchesEntry (checkOf field patternType pattern payee memo) with
         | Error reason -> failtest reason
         | Ok verdict ->
-            let byRules = ruleCategoryFor [ ruleOn field patternType pattern ] payee memo = Some (YnabCategoryId category)
+            let byRules =
+                verdictFor
+                    (rulesOnly [ ruleOn field patternType pattern ])
+                    { Payee = payee; Memo = memo; Amount = transaction.Amount }
+                    (YnabCategoryId category) = RuleVerdict.AlreadyFits
             Expect.equal byRules verdict $"Regel-Angebot und Formular urteilen gleich: {pattern}"
             verdict
 
@@ -768,7 +832,7 @@ let sameTextTests =
             // Ohne Payee gibt es kein Regel-Angebot (ledger-hg5m5), deshalb ohne `formMatches`.
             let withoutPayee = createTransaction "ERF-7/1" None "Beispiel 4711" -10m
             Expect.isTrue (fetchMatches Combined Exact "Beispiel 4711" withoutPayee) "Abruf ohne Payee"
-            Expect.equal (patternMatchesEntry "Beispiel 4711" Exact Combined "" "Beispiel 4711") (Ok true) "Formular ohne Payee"
+            Expect.equal (patternMatchesEntry (checkOf Combined Exact "Beispiel 4711" "" "Beispiel 4711")) (Ok true) "Formular ohne Payee"
 
         testCase "ein Ref: weiter vorn im Text der Bank bleibt, auch ein Zusatz ohne Reference" <| fun () ->
             for text in [ "Kunde Ref: 77 Miete"; "Miete, Ref: 77 Mai"; "Ref: 77" ] do
@@ -776,7 +840,7 @@ let sameTextTests =
                 Expect.isTrue (fetchMatches Memo Exact text transaction) $"Abruf: {text}"
                 Expect.isTrue (formMatches Server.BankImport.comdirectScheme Memo Exact text transaction) $"Formular: {text}"
             for text in [ "Kunde Ref: 77 Miete"; "Ref: 77"; "Miete (Ref: 77)"; "Miete, Ref:"; "Miete, Ref: " ] do
-                Expect.equal (patternMatchesEntry text Exact Memo "Laden" text) (Ok true) $"ohne Zusatz unverändert: {text}"
+                Expect.equal (patternMatchesEntry (checkOf Memo Exact text "Laden" text)) (Ok true) $"ohne Zusatz unverändert: {text}"
 
         testCase "ein ING-Umsatz mit mehrfachem Leerraum im Memo wird beim Abruf und im Formular gleich getroffen" <| fun () ->
             let transaction = { createTransaction "ING:erfunden" (Some "Laden") "Beispiel   4711" -10m with Reference = "" }

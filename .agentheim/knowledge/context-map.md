@@ -25,7 +25,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
   Regel-Engine, die im Vorbeigehen wächst — und Amazon-Order-IDs über Buchungen hinweg
   propagieren.
 - **Core language:** Rule, PatternType (Contains/Exact/Regex), TargetField
-  (Combined/Memo/Payee), Priority, PayeeOverride, AutoCategorized, Order-ID-Matching,
+  (Combined/Memo/Payee), Vorrang, Betrag einer Regel, PayeeOverride, AutoCategorized, Order-ID-Matching,
   NeedsAttention, ExternalLink.
 - **Classification:** core — das regelbasierte Matching ist BBs Antwort auf YNABs
   schwaches Payee-Matching.

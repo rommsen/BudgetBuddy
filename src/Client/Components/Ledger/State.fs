@@ -1117,13 +1117,13 @@ let private applyCategoryResult
             | CategoriesIdle -> Cmd.none
         finalModel, Cmd.batch [ timer; refresh; categories ]
 
-/// Nach einer gelungenen Kategorie-Änderung im Detail (ledger-hg5m5): Payee, Memo und Kategorie für die Frage an den
-/// Server, ob die Regeln das schon so zuordnen. Nicht ohne Kategorie, ohne Payee, bei Aufteilung oder Übertrag und
+/// Nach einer gelungenen Kategorie-Änderung im Detail (ledger-hg5m5): die Buchung, wie die Regeln sie sehen, und die
+/// Kategorie für die Frage an den Server, ob die Regeln das schon so zuordnen. Nicht ohne Kategorie, ohne Payee, bei Aufteilung oder Übertrag und
 /// nicht auf der Karte des Durchgehens (dort steht kein Detail).
-let ruleOfferCheckFor (model: Model) (entryId: Guid) (newId: YnabCategoryId option) : (string * string * YnabCategoryId) option =
+let ruleOfferCheckFor (model: Model) (entryId: Guid) (newId: YnabCategoryId option) : (RuleSubject * YnabCategoryId) option =
     match findEntry model entryId, newId with
     | Some entry, Some categoryId when detailShows model entryId && ruleCategoryOf entry = Some categoryId ->
-        rulePayeeOf entry |> Option.map (fun payee -> payee, entry.Memo |> Option.defaultValue "", categoryId)
+        rulePayeeOf entry |> Option.map (fun payee -> ruleSubjectOf payee entry, categoryId)
     | _ -> None
 
 /// Nach dem Weg zurück vom Übertrag zur normalen Buchung (ledger-qvjvs): die Zeile ist lokal
@@ -4056,9 +4056,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Das Angebot „Regel anlegen?“: erst fragt der Server, ob eine Regel die Kategorie schon gibt (ledger-hg5m5).
         let model', cmd =
             match outcome.Change, ruleOfferCheckFor model' entryId newId with
-            | CategoryChanged, Some (payee, memo, categoryId) ->
+            | CategoryChanged, Some (subject, categoryId) ->
                 { model' with RuleOffer = Some (RuleOfferChecking (entryId, categoryId)) },
-                Cmd.batch [ cmd; Cmd.ofMsg (RunCheckRuleOffer (entryId, payee, memo, categoryId)) ]
+                Cmd.batch [ cmd; Cmd.ofMsg (RunCheckRuleOffer (entryId, subject, categoryId)) ]
             | _ -> model', cmd
         let newName = categoryOfId model newId |> Option.map (fun c -> c.Name)
         let route = detailNoteRoute model entryId
@@ -5387,7 +5387,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some (entry, (payee, categoryId)) ->
             { model with RuleOffer = None; CategoryPickerFor = None; CategorySuggestions = [] },
             Cmd.none,
-            OpenRuleForEntry (entryId, payee, entry.Memo |> Option.defaultValue "", categoryId)
+            OpenRuleForEntry (entryId, ruleSubjectOf payee entry, categoryId)
         | None -> model, Cmd.none, NoOp
 
     | ExpectFromEntryRequested entryId ->
@@ -5395,11 +5395,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some entry when (expectedRowFor model entry).IsSome -> model, Cmd.none, OpenExpectedIncomeForEntry entry
         | _ -> model, Cmd.none, NoOp
 
-    | RunCheckRuleOffer (entryId, payee, memo, categoryId) ->
+    | RunCheckRuleOffer (entryId, subject, categoryId) ->
         let cmd =
             Cmd.OfAsync.either
-                (Retry.reading Api.rules.ruleCategoryFor)
-                (payee, memo)
+                (Retry.reading Api.rules.ruleVerdictFor)
+                (subject, categoryId)
                 (fun result -> RuleOfferChecked (entryId, categoryId, Ok result))
                 (fun ex -> RuleOfferChecked (entryId, categoryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
@@ -5409,8 +5409,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | RuleOfferChecked (entryId, categoryId, result) when model.RuleOffer = Some (RuleOfferChecking (entryId, categoryId)) ->
         let offer =
             match result with
-            | Ok (Some ruleCategory) when ruleCategory = categoryId -> None
-            | Ok _ -> Some (RuleOfferShown (entryId, categoryId))
+            | Ok RuleVerdict.AlreadyFits -> None
+            // Den abweichenden Betrag bietet BB erst mit categorization-gkrpn zum Ändern an, bis dahin eine neue Regel.
+            | Ok (RuleVerdict.OfferNewRule | RuleVerdict.AdjustAmount _) -> Some (RuleOfferShown (entryId, categoryId))
             | Error _ -> None
         { model with RuleOffer = offer }, Cmd.none, NoOp
 

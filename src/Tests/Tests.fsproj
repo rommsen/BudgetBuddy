@@ -97,7 +97,6 @@
     <Compile Include="RootModelFixture.fs" />
     <Compile Include="LedgerCategoriesAwaitSettingsTests.fs" />
     <Compile Include="LedgerCategoriesFreshnessTests.fs" />
-    <Compile Include="RulesReorderTests.fs" />
     <Compile Include="CategoryPickerTests.fs" />
     <Compile Include="ButtonSizeTests.fs" />
     <Compile Include="FarbrollenTests.fs" />
@@ -274,6 +273,8 @@
     <Compile Include="AuswahlTests.fs" />
     <Compile Include="RulesListTests.fs" />
     <Compile Include="RuleCommandHandlerTests.fs" />
+    <Compile Include="RuleQueryHandlerTests.fs" />
+    <Compile Include="RulePrecedenceMigrationTests.fs" />
     <Compile Include="SettingsSecretsTests.fs" />
     <Compile Include="SettingsSaveFailureTests.fs" />
     <Compile Include="FintsSidecarContractTests.fs" />

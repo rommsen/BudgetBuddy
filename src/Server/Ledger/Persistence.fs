@@ -3098,6 +3098,68 @@ let loadNeedsReviewEntries () : Async<Entry list> =
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
 
+/// Die zu prüfenden Buchungen ohne Kategorie (wie der Schalter „Ohne Kategorie“: kein Übertrag, keine Aufteilung, nicht
+/// außerhalb des Budgets). An ihnen sucht das Durchgehen Konflikte der Regeln (ADR 0128 Punkt 8).
+let loadNeedsReviewWithoutCategory () : Async<Entry list> =
+    loadAllMatching None { noFilter with OnlyNeedsReview = true; WithoutCategory = true }
+
+[<CLIMutable>]
+type private RuleCheckEntryRow = { day: string; payee: string; memo: string; amount: string; currency: string }
+
+/// Payee, Memo, Betrag und Tag jeder gezählten Buchung ohne Überträge, über alle Konten, auf der übergebenen Verbindung.
+/// Gegen sie prüfen die Regeln, welche Paare gemeinsame Buchungen haben (ADR 0128 Punkt 6 und 7).
+let loadRuleCheckEntriesOn (conn: SqliteConnection) (tx: SqliteTransaction) : RuleCheckEntry list =
+    conn.Query<RuleCheckEntryRow>(
+        """SELECT substr(date, 1, 10) AS day, payee, memo, amount, currency
+           FROM ledger_entries
+           WHERE removed = 0 AND transfer_account_id IS NULL AND transfer_entry_id IS NULL""",
+        transaction = tx
+    )
+    |> Seq.map (fun r ->
+        { RuleCheckEntry.Day = DateTime.ParseExact(r.day, "yyyy-MM-dd", CultureInfo.InvariantCulture)
+          RuleCheckEntry.Payee = toOption r.payee
+          RuleCheckEntry.Memo = toOption r.memo
+          RuleCheckEntry.Amount = { Amount = decimalFromText r.amount; Currency = r.currency } })
+    |> Seq.toList
+
+/// Wie `loadRuleCheckEntriesOn`, auf der Standard-Verbindung.
+let loadRuleCheckEntries () : Async<RuleCheckEntry list> =
+    async {
+        use conn = Core.getConnection ()
+        return loadRuleCheckEntriesOn conn null
+    }
+
+/// Jede Kategorisierung durch eine Regel, in der Reihenfolge des Logs, auch an gelöschten Buchungen (ADR 0128 Punkt 9).
+let loadRuleCategorizations () : Async<RuleCategorization list> =
+    async {
+        use conn = Core.getConnection ()
+        conn.Open()
+        let! rows =
+            conn.QueryAsync<StoredEventRow>(
+                """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
+                          actor_ref, event_type, schema_version, payload, command_id
+                   FROM events
+                   WHERE context = @context AND event_type = @eventType AND actor_kind = 'Rule'
+                   ORDER BY position""",
+                {| context = ledgerContext; eventType = eventTypeName (EntryCategorizedByRule Unchecked.defaultof<_>) |}
+            )
+            |> Async.AwaitTask
+        let resolve = ynabAccountResolutionOn conn null
+        return
+            rows
+            |> Seq.map (rowToRecordedEvent resolve)
+            |> Seq.choose (fun recorded ->
+                match recorded.Event.Actor, recorded.Event.Body with
+                | Rule ruleId, EntryCategorizedByRule p ->
+                    Some
+                        { RuleCategorization.EntryId = recorded.Event.EntryId
+                          RuleCategorization.RuleId = ruleId
+                          RuleCategorization.Category = p.Category
+                          RuleCategorization.OccurredAt = recorded.Event.OccurredAt }
+                | _ -> None)
+            |> Seq.toList
+    }
+
 /// Die Buchungen unter `entryIds`, deren jüngste Kategorisierung `EntryRecategorized` mit Actor
 /// `OrderIdMatch` ist (ledger-v6s7c, „aus Bestellnummer“). Eine spätere Änderung durch Roman, eine
 /// Regel oder den Spiegel nimmt die Buchung heraus. Gelesen werden nur die Streams der übergebenen

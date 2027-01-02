@@ -268,7 +268,7 @@ let ledgerDuplicateTests =
             match Thoth.Json.Net.Decode.fromString (Server.ComdirectClient.transactionsDecoderWith ignore) json with
             | Ok [ transaction ] ->
                 let plan candidates =
-                    match Server.RulesEngine.classifyTransactions day [] [ transaction ] with
+                    match Server.RulesEngine.classifyTransactions day { Rules = []; Precedences = [] } [ transaction ] with
                     | Ok classified -> Server.BankImport.planImport Server.BankImport.comdirectScheme day Map.empty candidates classified
                     | Error errors -> failtest $"ohne Regeln kein Fehler: {errors}"
                 let booked memo importIds = candidate (day.AddDays 9.0) -1m None memo importIds

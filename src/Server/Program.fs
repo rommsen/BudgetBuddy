@@ -71,6 +71,9 @@ let main args =
     Server.UserStore.initializeUsersSchema()
     Server.Notifications.initializeNotificationsSchema()
     Ledger.Persistence.initializeLedgerSchema()
+    // Vorrang der Regeln einmal aus der bisherigen Reihenfolge (categorization-a008q, ADR 0128). Liest Buchungen, deshalb
+    // erst nach dem Kassenbuch.
+    Server.Rules.PrecedenceMigration.seedStoredPrecedence ()
     // Die Flag-Farbe für „Lena fragen“ einmal löschen, Fragen tragen kein Flag mehr (ledger-p2hd0). Erst nach der Umstellung
     // der Lena-Flags: Bricht sie den Start ab, bleibt die Farbe für den älteren Stand da.
     Persistence.Settings.removeStoredLenaFlagColor ()

@@ -16,6 +16,25 @@ type CompiledRule = {
     Regex: Regex
 }
 
+/// Alle Regeln mit dem gespeicherten Vorrang ihrer Paare (ADR 0128), so wie der Abruf sie anwendet.
+type RuleSet = {
+    Rules: Rule list
+    Precedences: RulePrecedence list
+}
+
+/// Ein `RuleSet` mit übersetzten Mustern. Der Vorrang steht als Menge von (Gewinner, Verlierer).
+type CompiledRuleSet = {
+    Compiled: CompiledRule list
+    Precedence: Set<RuleId * RuleId>
+}
+
+/// Was die Regeln zu einer Buchung sagen (ADR 0128 Punkt 1). Bei einem Konflikt rät BB nicht.
+type RuleDecision =
+    | NoRuleMatches
+    | DecidedBy of Rule
+    /// Alle passenden Regeln, keine schlägt jede andere mit anderer Kategorie.
+    | Conflict of Rule list
+
 // ============================================
 // Pattern Detection
 // ============================================
@@ -124,6 +143,12 @@ let detectSpecialTransaction (transaction: BankTransaction) : ExternalLink list 
 // Rule Compilation
 // ============================================
 
+/// Der Text eines Musters, wie er zählt: bei „Enthält“ und „Exakt“ mit einfachem Leerraum, ein Regex bleibt, wie es ist.
+let private patternText (rule: Rule) : string =
+    match rule.PatternType with
+    | Regex -> rule.Pattern
+    | Contains | Exact -> compressWhitespace rule.Pattern
+
 /// Compiles a rule into a CompiledRule with a Regex pattern.
 /// Purpose: Pre-compiles regex patterns for performance during classification.
 /// Returns: Ok with CompiledRule or Error with failure reason.
@@ -133,15 +158,9 @@ let compileRule (rule: Rule) : Result<CompiledRule, string> =
     try
         let pattern =
             match rule.PatternType with
-            | Exact ->
-                // Escape special regex characters and wrap with anchors
-                "^" + Regex.Escape(compressWhitespace rule.Pattern) + "$"
-            | Contains ->
-                // Escape special regex characters
-                Regex.Escape(compressWhitespace rule.Pattern)
-            | Regex ->
-                // Use pattern as-is (user-provided regex)
-                rule.Pattern
+            | Exact -> "^" + Regex.Escape(patternText rule) + "$"
+            | Contains -> Regex.Escape(patternText rule)
+            | Regex -> patternText rule
 
         let regex = new Regex(pattern, RegexOptions.IgnoreCase)
 
@@ -175,6 +194,15 @@ let compileRules (rules: Rule list) : Result<CompiledRule list, string list> =
             )
         Ok compiled
 
+/// Der Vorrang als Menge von (Gewinner, Verlierer).
+let precedenceSet (precedences: RulePrecedence list) : Set<RuleId * RuleId> =
+    precedences |> List.map (fun p -> p.Winner, p.Loser) |> Set.ofList
+
+/// Übersetzt alle Regeln eines `RuleSet`; eine kaputte Regel macht das Ganze zum Fehler (`compileRules`).
+let compileRuleSet (ruleSet: RuleSet) : Result<CompiledRuleSet, string list> =
+    compileRules ruleSet.Rules
+    |> Result.map (fun compiled -> { Compiled = compiled; Precedence = precedenceSet ruleSet.Precedences })
+
 // ============================================
 // Transaction Classification
 // ============================================
@@ -191,33 +219,85 @@ let getMatchText (transaction: BankTransaction) (targetField: TargetField) : str
     | Combined -> payee + " " + transaction.Memo
     |> compressWhitespace
 
-/// Classifies a single transaction using compiled rules.
-/// Purpose: Finds the first matching rule by priority order.
-/// Returns: Some (rule, categoryId) if a match is found, None otherwise.
-let classify
-    (compiledRules: CompiledRule list)
-    (transaction: BankTransaction)
-    : (Rule * YnabCategoryId) option =
+/// Eine Buchung, wie die Regeln sie lesen: der Text je „Suchen in“ (`getMatchText`) einmal gerechnet und nicht je Regel.
+type RuleProbe = {
+    Transaction: BankTransaction
+    PayeeText: string
+    MemoText: string
+    CombinedText: string
+}
 
-    // Rules are already sorted by priority in the list
-    compiledRules
-    |> List.tryFind (fun compiled ->
-        if not compiled.Rule.Enabled then
-            false
-        else
-            let matchText = getMatchText transaction compiled.Rule.TargetField
-            compiled.Regex.IsMatch(matchText)
-    )
-    |> Option.map (fun compiled -> (compiled.Rule, compiled.Rule.CategoryId))
+let ruleProbeOf (transaction: BankTransaction) : RuleProbe =
+    { Transaction = transaction
+      PayeeText = getMatchText transaction Payee
+      MemoText = getMatchText transaction Memo
+      CombinedText = getMatchText transaction Combined }
 
-/// Eine Buchung nur aus Payee und Memo, für die Prüfungen ohne echte Buchung (`ruleCategoryFor`, `patternMatchesEntry`,
-/// `testRule`). Payee `null` ist kein Payee, Memo `null` (über Remoting möglich) gilt als leer, sonst würfe
-/// `Regex.IsMatch` bei einer Regel auf das Memo. Der Zusatz `, Ref: …` im gespeicherten Memo fällt weg, beim Abruf gibt es ihn
-/// noch nicht (categorization-sr0zs). Rein.
-let entryProbe (payee: string) (memo: string) : BankTransaction = {
+/// Gilt der Betrag einer Regel für diesen Betrag? Auf den Cent, ohne Vorzeichen: eine Erstattung über denselben Betrag
+/// zählt mit (ADR 0128 Punkt 4). Ohne Betrag gilt jeder.
+let private amountMatches (ruleAmount: Money option) (booked: Money) : bool =
+    match ruleAmount with
+    | None -> true
+    | Some amount -> abs booked.Amount = amount.Amount && booked.Currency = amount.Currency
+
+/// Passt das Muster einer Regel, gleich bei welchem Betrag?
+let private patternMatches (probe: RuleProbe) (compiled: CompiledRule) : bool =
+    match compiled.Rule.TargetField with
+    | Payee -> probe.PayeeText
+    | Memo -> probe.MemoText
+    | Combined -> probe.CombinedText
+    |> compiled.Regex.IsMatch
+
+/// Passt eine aktive Regel mit Muster und Betrag?
+let private ruleMatches (probe: RuleProbe) (compiled: CompiledRule) : bool =
+    compiled.Rule.Enabled
+    && amountMatches compiled.Rule.Amount probe.Transaction.Amount
+    && patternMatches probe compiled
+
+/// Dasselbe Muster: gleiche Art, gleiches „Suchen in“, gleicher Text ohne Groß- und Kleinschreibung.
+let private samePattern (a: Rule) (b: Rule) : bool =
+    a.PatternType = b.PatternType
+    && a.TargetField = b.TargetField
+    && String.Equals(patternText a, patternText b, StringComparison.OrdinalIgnoreCase)
+
+/// Bei gleichem Muster schlägt die Regel mit Betrag die ohne, ohne dass jemand gefragt wird.
+let private winsByAmount (winner: Rule) (loser: Rule) : bool =
+    winner.Amount.IsSome && loser.Amount.IsNone && samePattern winner loser
+
+/// Wer schlägt wen (ADR 0128 Punkt 3): erst der Betrag bei gleichem Muster, sonst der gespeicherte Vorrang.
+let private beats (precedence: Set<RuleId * RuleId>) (winner: Rule) (loser: Rule) : bool =
+    winsByAmount winner loser
+    || (not (winsByAmount loser winner) && precedence.Contains((winner.Id, loser.Id)))
+
+/// Zuerst die mit Betrag, dann die ältere. So wählt BB unter Regeln mit derselben Kategorie.
+let private preferenceOf (rule: Rule) = rule.Amount.IsNone, rule.CreatedAt
+
+/// Der Gewinner unter den passenden Regeln: die, die jede andere mit anderer Kategorie schlägt (ADR 0128 Punkt 2).
+let private decide (precedence: Set<RuleId * RuleId>) (matching: Rule list) : RuleDecision =
+    let beatsAllRivals (rule: Rule) =
+        matching |> List.forall (fun other -> other.CategoryId = rule.CategoryId || beats precedence rule other)
+    match matching, matching |> List.filter beatsAllRivals |> List.sortBy preferenceOf with
+    | [], _ -> NoRuleMatches
+    | _, winner :: _ -> DecidedBy winner
+    | _, [] -> Conflict matching
+
+let private matchingRules (rules: CompiledRuleSet) (transaction: BankTransaction) : Rule list =
+    rules.Compiled |> List.filter (ruleMatches (ruleProbeOf transaction)) |> List.map (fun compiled -> compiled.Rule)
+
+/// Was die Regeln zu einem Umsatz sagen: keine, eine oder ein Konflikt (ADR 0128).
+let classify (rules: CompiledRuleSet) (transaction: BankTransaction) : RuleDecision =
+    matchingRules rules transaction |> decide rules.Precedence
+
+/// Der Betrag einer Prüfung ohne Betrag. Der Betrag einer Regel ist immer größer als 0, es passen also nur Regeln ohne.
+let noAmount : Money = { Amount = 0m; Currency = "EUR" }
+
+/// Eine Buchung nur aus Payee, Memo und Betrag, für die Prüfungen außerhalb des Abrufs. Payee `null` ist kein Payee, Memo
+/// `null` (über Remoting möglich) gilt als leer, sonst würfe `Regex.IsMatch` bei einer Regel auf das Memo. Der Zusatz
+/// `, Ref: …` im gespeicherten Memo fällt weg, beim Abruf gibt es ihn noch nicht (categorization-sr0zs). Rein.
+let entryProbe (payee: string) (memo: string) (amount: Money) : BankTransaction = {
     Id = TransactionId ""
     BookingDate = DateTime.MinValue
-    Amount = { Amount = 0m; Currency = "EUR" }
+    Amount = amount
     Payee = Option.ofObj payee
     Memo = Option.ofObj memo |> Option.defaultValue "" |> ImportPreparation.withoutReference
     Reference = ""
@@ -235,36 +315,86 @@ let ruleOfPattern (pattern: string) (patternType: PatternType) (targetField: Tar
     CategoryId = YnabCategoryId Guid.Empty
     CategoryName = ""
     PayeeOverride = None
-    Priority = 0
+    Amount = None
     Enabled = true
     CreatedAt = DateTime.MinValue
     UpdatedAt = DateTime.MinValue
 }
 
-/// Die Kategorie, die die Regeln einer Buchung mit diesem Payee und Memo geben würden: wie beim Import die erste
-/// passende aktive Regel (`classify`). Ohne Payee, ohne Treffer oder bei einer ungültigen Regel keine. Das Urteil
-/// „passt schon“ für das Regel-Angebot nach einer Kategorie-Änderung (ledger-hg5m5). Memo `null` (über Remoting
-/// möglich) gilt als leer, sonst würfe `Regex.IsMatch` bei einer Regel auf das Memo. Rein.
-let ruleCategoryFor (rules: Rule list) (payee: string) (memo: string) : YnabCategoryId option =
-    if String.IsNullOrWhiteSpace payee then
-        None
-    else
-        match compileRules rules with
-        | Error _ -> None
-        | Ok compiled -> classify compiled (entryProbe payee memo) |> Option.map snd
+/// Greift ein Muster, mit dem Betrag der Regel als Bedingung, auf diese Buchung? Das Urteil „Greift auf diese Buchung“
+/// im Formular aus einer Buchung (categorization-enp54): eine Regel aus genau diesem Muster, geprüft wie beim Abruf,
+/// Payee und Memo getrennt. Ein ungültiges Muster ist `Error` mit Grund. Rein.
+let patternMatchesEntry (check: RulePatternCheck) : Result<bool, string> =
+    let entry = entryProbe check.Entry.Payee check.Entry.Memo check.Entry.Amount
+    compileRule { ruleOfPattern check.Pattern check.PatternType check.TargetField with Amount = check.RuleAmount }
+    |> Result.map (ruleMatches (ruleProbeOf entry))
 
-/// Greift ein Muster auf eine Buchung mit diesem Payee und Memo? Das Urteil „Greift auf diese Buchung“ im Formular aus
-/// einer Buchung (categorization-enp54): eine Regel aus genau diesem Muster, geprüft mit `classify` wie beim Import, Payee
-/// und Memo getrennt. Ein ungültiges Muster ist `Error` mit Grund. Memo `null` (über Remoting möglich) gilt als leer. Rein.
-let patternMatchesEntry
-    (pattern: string)
-    (patternType: PatternType)
-    (targetField: TargetField)
-    (payee: string)
-    (memo: string)
-    : Result<bool, string> =
-    compileRule (ruleOfPattern pattern patternType targetField)
-    |> Result.map (fun compiled -> (classify [ compiled ] (entryProbe payee memo)).IsSome)
+/// Das Urteil, nachdem eine Buchung von Hand `categoryId` bekam: geben die Regeln sie schon, weicht nur der Betrag genau
+/// einer Regel ab, oder bietet BB eine neue an? Ist eine Regel kaputt, gibt es kein „passt schon“. Rein.
+let verdictFor (ruleSet: RuleSet) (entry: RuleSubject) (categoryId: YnabCategoryId) : RuleVerdict =
+    match compileRuleSet ruleSet with
+    | Error _ -> RuleVerdict.OfferNewRule
+    | Ok rules ->
+        let transaction = entryProbe entry.Payee entry.Memo entry.Amount
+        let newAmount = { entry.Amount with Amount = abs entry.Amount.Amount }
+        match classify rules transaction with
+        | DecidedBy rule when rule.CategoryId = categoryId -> RuleVerdict.AlreadyFits
+        | _ ->
+            let probe = ruleProbeOf transaction
+            let sameCategory =
+                rules.Compiled
+                |> List.filter (fun c -> c.Rule.Enabled && c.Rule.CategoryId = categoryId && patternMatches probe c)
+                |> List.map (fun c -> c.Rule)
+            match sameCategory with
+            | [ { Amount = Some oldAmount } as rule ] when not (amountMatches rule.Amount transaction.Amount) && newAmount.Amount > 0m ->
+                RuleVerdict.AdjustAmount (rule.Id, rule.Name, oldAmount, newAmount)
+            | _ -> RuleVerdict.OfferNewRule
+
+/// Die Regeln, die sich um eine Buchung ohne Kategorie streiten, und der Gewinner nach dem gespeicherten Vorrang, der
+/// dann vorn steht. `None`, wenn höchstens eine Kategorie in Frage kommt oder allein der Betrag entscheidet (ADR 0128
+/// Punkt 8). Rein.
+let conflictFor (rules: CompiledRuleSet) (entry: BankTransaction) : (Rule list * RuleId option) option =
+    let matching = matchingRules rules entry |> List.sortBy preferenceOf
+    match decide Set.empty matching with
+    | NoRuleMatches
+    | DecidedBy _ -> None
+    | Conflict _ ->
+        match decide rules.Precedence matching with
+        | DecidedBy winner -> Some (winner :: (matching |> List.filter (fun rule -> rule.Id <> winner.Id)), Some winner.Id)
+        | NoRuleMatches
+        | Conflict _ -> Some (matching, None)
+
+/// Die offenen Konflikte einer Regel (ADR 0128 Punkt 6): aktive andere Regeln mit anderer Kategorie, die mit ihr auf
+/// mindestens eine der `entries` passen, ohne dass Betrag oder Vorrang das Paar entscheidet. Rein.
+let undecidedCollisions
+    (precedence: Set<RuleId * RuleId>)
+    (others: CompiledRule list)
+    (entries: RuleProbe list)
+    (rule: CompiledRule)
+    : RuleCollision list =
+    let isOpen (other: CompiledRule) =
+        other.Rule.Id <> rule.Rule.Id
+        && other.Rule.CategoryId <> rule.Rule.CategoryId
+        && not (beats precedence rule.Rule other.Rule)
+        && not (beats precedence other.Rule rule.Rule)
+    match others |> List.filter isOpen with
+    | [] -> []
+    | rivals ->
+        let matched = entries |> List.filter (fun entry -> ruleMatches entry rule)
+        rivals
+        |> List.choose (fun rival ->
+            match matched |> List.filter (fun entry -> ruleMatches entry rival) with
+            | [] -> None
+            | shared ->
+                let latest = shared |> List.maxBy (fun entry -> entry.Transaction.BookingDate)
+                Some
+                    { RuleCollision.RuleId = rival.Rule.Id
+                      RuleName = rival.Rule.Name
+                      CategoryId = rival.Rule.CategoryId
+                      CategoryName = rival.Rule.CategoryName
+                      SharedEntries = shared.Length
+                      LatestPayee = latest.Transaction.Payee
+                      LatestDate = latest.Transaction.BookingDate })
 
 /// Classifies a list of transactions using the provided rules.
 /// Purpose: Applies rules engine to all transactions and detects special patterns.
@@ -274,12 +404,12 @@ let patternMatchesEntry
 /// Returns: List of SyncTransaction with categorization results.
 let classifyTransactions
     (now: DateTime)
-    (rules: Rule list)
+    (ruleSet: RuleSet)
     (transactions: BankTransaction list)
     : Result<SyncTransaction list, string list> =
 
     // Compile all rules first
-    match compileRules rules with
+    match compileRuleSet ruleSet with
     | Error errors -> Error errors
     | Ok compiledRules ->
         let syncTransactions =
@@ -291,11 +421,11 @@ let classifyTransactions
 
                 // Try to classify with rules
                 match classify compiledRules transaction with
-                | Some (matchedRule, categoryId) ->
+                | DecidedBy matchedRule ->
                     {
                         Transaction = transaction
                         Status = if hasSpecialPattern then NeedsAttention else AutoCategorized
-                        CategoryId = Some categoryId
+                        CategoryId = Some matchedRule.CategoryId
                         CategoryName = Some matchedRule.CategoryName
                         MatchedRuleId = Some matchedRule.Id
                         PayeeOverride = matchedRule.PayeeOverride
@@ -306,7 +436,9 @@ let classifyTransactions
                         ReviewSteps = []
                     }
                     |> appendReviewStep now (ByRule (matchedRule.Id, matchedRule.Name))
-                | None ->
+                // Ein Konflikt bleibt ohne Kategorie und ohne Spur, wie ohne Treffer. Das Durchgehen zeigt ihn.
+                | NoRuleMatches
+                | Conflict _ ->
                     {
                         Transaction = transaction
                         Status = if hasSpecialPattern then NeedsAttention else Pending

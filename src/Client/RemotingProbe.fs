@@ -15,8 +15,8 @@ open Fable.Core
 open Fable.Core.JsInterop
 open Shared.Domain
 
-/// Eine Regel, wie der Wächter sie als einfaches JS-Objekt übergibt. `payeeOverride` ist `null` für `None`, die
-/// Zeitpunkte sind Millisekunden seit 1970 (UTC).
+/// Eine Regel, wie der Wächter sie als einfaches JS-Objekt übergibt. `payeeOverride` und `amount` (Text)
+/// sind `null` für `None`, die Zeitpunkte sind Millisekunden seit 1970 (UTC).
 type ProbeRule = {|
     id: string
     name: string
@@ -26,7 +26,7 @@ type ProbeRule = {|
     categoryId: string
     categoryName: string
     payeeOverride: string
-    priority: int
+    amount: string
     enabled: bool
     createdAtMs: float
     updatedAtMs: float
@@ -57,6 +57,13 @@ let private targetField (text: string) : TargetField =
 let private utc (ms: float) : DateTime =
     DateTimeOffset.FromUnixTimeMilliseconds(int64 ms).UtcDateTime
 
+/// Ein Betrag in Euro aus Text, damit er exakt als decimal entsteht.
+let private euro (amount: string) : Money = { Amount = Decimal.Parse amount; Currency = "EUR" }
+
+let private euroOrNone (amount: string) : Money option = Option.ofObj amount |> Option.map euro
+
+let private ruleId (id: string) : RuleId = RuleId (Guid.Parse id)
+
 let private toRule (rule: ProbeRule) : Rule = {
     Id = RuleId (Guid.Parse rule.id)
     Name = rule.name
@@ -66,7 +73,7 @@ let private toRule (rule: ProbeRule) : Rule = {
     CategoryId = YnabCategoryId (Guid.Parse rule.categoryId)
     CategoryName = rule.categoryName
     PayeeOverride = Option.ofObj rule.payeeOverride
-    Priority = rule.priority
+    Amount = euroOrNone rule.amount
     Enabled = rule.enabled
     CreatedAt = utc rule.createdAtMs
     UpdatedAt = utc rule.updatedAtMs
@@ -74,7 +81,7 @@ let private toRule (rule: ProbeRule) : Rule = {
 
 let private toSplit (line: ProbeSplitLine) : TransactionSplit = {
     Target = ToCategory (YnabCategoryId (Guid.Parse line.categoryId), line.categoryName)
-    Amount = { Amount = Decimal.Parse line.amount; Currency = "EUR" }
+    Amount = euro line.amount
     Memo = Option.ofObj line.memo
 }
 
@@ -119,15 +126,27 @@ type private P = JS.Promise<obj>
 let private probe () : obj =
     createObj [
         "getAllRules" ==> Func<P>(fun () -> run (Api.rules.getAllRules ()))
-        "restoreRule" ==> Func<ProbeRule, int, P>(fun rule position ->
-            run (Api.rules.restoreRule { Rule = toRule rule; Position = position }))
-        "reorderRules" ==> Func<string[], P>(fun ids ->
-            run (Api.rules.reorderRules (ids |> List.ofArray |> List.map (Guid.Parse >> RuleId))))
+        "restoreRule" ==> Func<ProbeRule, P>(fun rule -> run (Api.rules.restoreRule { Rule = toRule rule }))
+        // categorization-a008q: Tupel mit einer Liste von Einzelfall-Unions, Record mit zwei Listen, eine davon aus Records.
+        "getRulePrecedences" ==> Func<P>(fun () -> run (Api.rules.getRulePrecedences ()))
+        "setRulePrecedence" ==> Func<string, string[], P>(fun winner losers ->
+            run (Api.rules.setRulePrecedence (ruleId winner, losers |> List.ofArray |> List.map ruleId)))
+        "undoRulePrecedence" ==> Func<string, string, string, string, P>(fun winner loser previousWinner previousLoser ->
+            run (Api.rules.undoRulePrecedence {
+                Winner = ruleId winner
+                Losers = [ ruleId loser ]
+                Previous = [ { Winner = ruleId previousWinner; Loser = ruleId previousLoser } ] }))
         "testRule" ==> Func<string, string, string, string, P>(fun pattern kind field input ->
             run (Api.rules.testRule (pattern, patternType kind, targetField field, input)))
-        "testRuleOnEntry" ==> Func<string, string, string, string, string, P>(fun pattern kind field payee memo ->
-            run (Api.rules.testRuleOnEntry (pattern, patternType kind, targetField field, payee, memo)))
-        "ruleCategoryFor" ==> Func<string, string, P>(fun payee memo -> run (Api.rules.ruleCategoryFor (payee, memo)))
+        "testRuleOnEntry" ==> Func<string, string, string, string, string, string, string, P>(fun pattern kind field ruleAmount payee memo amount ->
+            run (Api.rules.testRuleOnEntry {
+                Pattern = pattern
+                PatternType = patternType kind
+                TargetField = targetField field
+                RuleAmount = euroOrNone ruleAmount
+                Entry = { Payee = payee; Memo = memo; Amount = euro amount } }))
+        "ruleVerdictFor" ==> Func<string, string, string, string, P>(fun payee memo amount categoryId ->
+            run (Api.rules.ruleVerdictFor ({ Payee = payee; Memo = memo; Amount = euro amount }, YnabCategoryId (Guid.Parse categoryId))))
         "setEntryCategory" ==> Func<string, string, P>(fun entryId categoryId ->
             run (Api.ledger.setEntryCategory (Guid.Parse entryId) (categoryIdOrNone categoryId)))
         "setEntrySplits" ==> Func<string, ProbeSplitLine[], P>(fun entryId lines ->

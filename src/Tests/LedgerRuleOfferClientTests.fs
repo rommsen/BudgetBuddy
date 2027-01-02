@@ -80,7 +80,10 @@ let private changedTo (entry: LedgerEntryView) (model: Model) : Model * Msg list
     let after, sent, _ = run (EntryCategorySet (entry.Id, Some lebensmittel, Ok changed)) started
     after, sent
 
-let private reweCheck = RunCheckRuleOffer (rewe.Id, "Rewe", "", lebensmittel)
+/// Was die Buchung „Rewe“ den Regeln zeigt.
+let private subject (memo: string) : RuleSubject = { Payee = "Rewe"; Memo = memo; Amount = rewe.Amount }
+
+let private reweCheck = RunCheckRuleOffer (rewe.Id, subject "", lebensmittel)
 
 let private shownEntry (model: Model) = detailEntryOf model |> Option.get
 
@@ -103,7 +106,7 @@ let seedTests =
         test "Regel anlegen meldet Buchung, Payee und Kategorie nach oben, ohne Payee nichts" {
             let model = modelWith [ rewe; noPayee ]
             let _, _, external = run (RuleFromEntryRequested rewe.Id) model
-            Expect.equal external (OpenRuleForEntry (rewe.Id, "Rewe", "", Some haushalt)) "Formular öffnen"
+            Expect.equal external (OpenRuleForEntry (rewe.Id, subject "", Some haushalt)) "Formular öffnen"
             let _, _, none = run (RuleFromEntryRequested noPayee.Id) model
             Expect.equal none NoOp "ohne Payee"
         }
@@ -118,7 +121,7 @@ let offerTests =
             let asked, sent = changedTo rewe (modelWith [ rewe; other ])
             Expect.contains sent reweCheck "Frage an den Server mit Payee, Memo und neuer Kategorie"
             Expect.isNone (ruleOfferFor asked (shownEntry asked)) "vor der Antwort kein Angebot"
-            let answered = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok None)) asked
+            let answered = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok RuleVerdict.OfferNewRule)) asked
             Expect.equal (ruleOfferFor answered (shownEntry answered)) (Some "Rewe") "Angebot"
             Expect.equal (ruleOfferText "Rewe") "Regel für „Rewe“ anlegen?" "Satz"
         }
@@ -127,15 +130,17 @@ let offerTests =
         test "Die Frage an den Server trägt das Memo der Buchung" {
             let withMemo = { rewe with Memo = Some "Miete Mai" }
             let _, sent = changedTo withMemo (modelWith [ withMemo ])
-            Expect.contains sent (RunCheckRuleOffer (rewe.Id, "Rewe", "Miete Mai", lebensmittel)) "Memo in der Frage"
+            Expect.contains sent (RunCheckRuleOffer (rewe.Id, subject "Miete Mai", lebensmittel)) "Memo in der Frage"
         }
-        test "Gibt schon eine Regel die neue Kategorie, kein Angebot; eine andere Kategorie der Regel bietet an" {
+        test "Gibt schon eine Regel die neue Kategorie, kein Angebot; ein abweichender Betrag bietet eine neue Regel an" {
             let asked, _ = changedTo rewe (modelWith [ rewe ])
-            let covered = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok (Some lebensmittel))) asked
+            let covered = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok RuleVerdict.AlreadyFits)) asked
             Expect.isNone (ruleOfferFor covered (shownEntry covered)) "passt schon"
             Expect.isNone covered.RuleOffer "kein Rest"
-            let differs = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok (Some haushalt))) asked
-            Expect.equal (ruleOfferFor differs (shownEntry differs)) (Some "Rewe") "Regel gibt anderes"
+            // Den Betrag zu ändern bietet erst categorization-gkrpn an.
+            let adjust = RuleVerdict.AdjustAmount (RuleId (Guid.NewGuid()), "Rewe", eur 8.99m, eur 9.99m)
+            let differs = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok adjust)) asked
+            Expect.equal (ruleOfferFor differs (shownEntry differs)) (Some "Rewe") "anderer Betrag"
         }
         test "Ohne Antwort des Servers kein Angebot" {
             let asked, _ = changedTo rewe (modelWith [ rewe ])
@@ -173,9 +178,9 @@ let offerTests =
         }
         test "Anlegen im Angebot öffnet das vorbelegte Formular und nimmt das Angebot weg" {
             let asked, _ = changedTo rewe (modelWith [ rewe ])
-            let shown = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok None)) asked
+            let shown = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok RuleVerdict.OfferNewRule)) asked
             let after, _, external = run (RuleFromEntryRequested rewe.Id) shown
-            Expect.equal external (OpenRuleForEntry (rewe.Id, "Rewe", "", Some lebensmittel)) "neue Kategorie vorbelegt"
+            Expect.equal external (OpenRuleForEntry (rewe.Id, subject "", Some lebensmittel)) "neue Kategorie vorbelegt"
             Expect.isNone after.RuleOffer "Angebot weg"
         }
     ]
@@ -192,7 +197,7 @@ let private endingMsgs (ending: Ending) : Msg list =
     | Undo -> [ StartUndoCategory (rewe.Id, changed.Previous) ]
     | OtherEntry -> [ OpenDetail other; OpenDetail rewe ]
 
-let private answer = RuleOfferChecked (rewe.Id, lebensmittel, Ok None)
+let private answer = RuleOfferChecked (rewe.Id, lebensmittel, Ok RuleVerdict.OfferNewRule)
 
 /// Alle Reihenfolgen, in denen die Antwort des Servers und eine Teilmenge der Enden ankommen.
 let private orders : (Ending list * Msg list list) list =

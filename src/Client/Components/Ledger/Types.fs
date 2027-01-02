@@ -1313,6 +1313,10 @@ let ruleCategoryOf (entry: LedgerEntryView) : YnabCategoryId option =
 /// Die Zeile zur erwarteten Einnahme im Detail einer Buchung (budgeting-sctz7). `Flashing`: gerade gespeichert.
 type ExpectedRow = { Label: string; Flashing: bool }
 
+/// Was die Buchung den Regeln zeigt, mit ihrem getrimmten Payee (`rulePayeeOf`).
+let ruleSubjectOf (payee: string) (entry: LedgerEntryView) : RuleSubject =
+    { Payee = payee; Memo = entry.Memo |> Option.defaultValue ""; Amount = entry.Amount }
+
 /// Payee und Kategorie, mit denen das Regel-Formular aus dieser Buchung vorbelegt wird. Ohne Payee gibt es keinen
 /// Eintrag „Regel anlegen“.
 let ruleSeedFor (entry: LedgerEntryView) : (string * YnabCategoryId option) option =
@@ -3668,9 +3672,9 @@ type Msg =
     | RuleFromEntryRequested of Guid
     /// „Jeden Monat erwarten“ an einer Buchung (budgeting-sctz7).
     | ExpectFromEntryRequested of Guid
-    /// Fragt den Server, ob die Regeln Payee und Memo schon diese Kategorie geben.
-    | RunCheckRuleOffer of Guid * payee: string * memo: string * YnabCategoryId
-    | RuleOfferChecked of Guid * YnabCategoryId * Result<YnabCategoryId option, string>
+    /// Fragt den Server, ob die Regeln der Buchung schon diese Kategorie geben (`ruleVerdictFor`).
+    | RunCheckRuleOffer of Guid * entry: RuleSubject * YnabCategoryId
+    | RuleOfferChecked of Guid * YnabCategoryId * Result<RuleVerdict, string>
     /// Das × am Angebot.
     | RuleOfferDismissed
     /// Trefferzahl und Summe neu holen, solange die Reihenfolge veraltet ist.
@@ -3973,9 +3977,9 @@ type ExternalMsg =
     | WithdrawFeedback of FeedbackNote * instead: FeedbackNote option
     /// Das Durchgehen ist zu Ende oder wird verlassen: zurück zur Übersicht (ledger-v6s7c).
     | LeaveReview
-    /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Das Memo braucht
-    /// die Zeile „Greift auf diese Buchung“ (categorization-enp54).
-    | OpenRuleForEntry of entryId: Guid * payee: string * memo: string * categoryId: YnabCategoryId option
+    /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Memo und Betrag
+    /// braucht die Zeile „Greift auf diese Buchung“ (categorization-enp54).
+    | OpenRuleForEntry of entryId: Guid * entry: RuleSubject * categoryId: YnabCategoryId option
     /// Das Formular „Jeden Monat erwarten“ für diese Buchung öffnen, vorbelegt aus ihr (budgeting-sctz7).
     | OpenExpectedIncomeForEntry of LedgerEntryView
     /// Eine Buchung im Kassenbuch öffnen (Route der Buchung): „Zur Buchung ›“ am Hinweis „Kauf oder Verkauf nicht

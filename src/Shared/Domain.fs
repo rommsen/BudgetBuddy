@@ -281,14 +281,37 @@ type Rule = {
     CategoryId: YnabCategoryId
     CategoryName: string  // Cached for display
     PayeeOverride: string option
-    Priority: int
+    /// Die Regel greift nur bei genau diesem Betrag, auf den Cent und ohne Vorzeichen (ADR 0128). Immer größer als 0;
+    /// `None` heißt jeder Betrag.
+    Amount: Money option
     Enabled: bool
     CreatedAt: DateTime
     UpdatedAt: DateTime
 }
 
-/// Eine neue Regel. Die Priorität vergibt der Server (höchste vorhandene plus 1).
+/// Vorrang eines Paars von Regeln (ADR 0128): passen beide auf eine Buchung, gewinnt `Winner`. Je Paar gibt es höchstens
+/// eine Richtung.
+type RulePrecedence = {
+    Winner: RuleId
+    Loser: RuleId
+}
+
+/// Wie die Regel, die gerade gespeichert wird, gegen eine andere steht.
+[<RequireQualifiedAccess>]
+type PrecedenceOutcome =
+    | Wins
+    | Loses
+
+/// Die Antwort auf „Welche Regel gewinnt?“ beim Speichern, aus Sicht der gespeicherten Regel. Eine neue Regel hat im
+/// Client noch keine Id, deshalb steht hier nur die andere.
+type PrecedenceAnswer = {
+    Against: RuleId
+    Outcome: PrecedenceOutcome
+}
+
+/// Eine neue Regel.
 /// `Enabled`: der Schalter „Regel aktiv“ im Formular, beim Anlegen vorbelegt mit an (categorization-n3sxw).
+/// `Precedence`: die Antworten auf einen gemeldeten Konflikt (`RulesError.PrecedenceUndecided`), sonst leer.
 type NewRule = {
     Name: string
     Pattern: string
@@ -296,15 +319,15 @@ type NewRule = {
     TargetField: TargetField
     CategoryId: YnabCategoryId
     PayeeOverride: string option
+    Amount: Money option
     Enabled: bool
+    Precedence: PrecedenceAnswer list
 }
 
-/// „Rückgängig“ nach dem Löschen einer Regel (categorization-n3sxw): die gelöschte Regel mit allen Feldern
-/// (auch Payee-Override und aktiv/inaktiv) kommt an ihre alte Stelle zurück. `Position` zählt ab 0 von oben,
-/// in der Reihenfolge, in der die Regeln geprüft werden.
+/// „Rückgängig“ nach dem Löschen einer Regel (categorization-n3sxw): die gelöschte Regel kommt mit allen Feldern
+/// (auch Payee-Override, Betrag und aktiv/inaktiv) und derselben Id zurück, ihr Vorrang gilt damit wieder.
 type RuleRestore = {
     Rule: Rule
-    Position: int
 }
 
 /// Was eine Änderung mit dem PayeeOverride einer Regel macht. Ein eigener Typ, weil `None`
@@ -315,7 +338,15 @@ type PayeeOverrideChange =
     | Set of string
     | Remove
 
-/// Eine Änderung an einer Regel. `None` heißt je Feld: Wert behalten.
+/// Was eine Änderung mit dem Betrag einer Regel macht, ausdrücklich wie `PayeeOverrideChange`.
+[<RequireQualifiedAccess>]
+type RuleAmountChange =
+    | Keep
+    | Set of Money
+    | Remove
+
+/// Eine Änderung an einer Regel. `None` heißt je Feld: Wert behalten. `Precedence`: Antworten auf einen gemeldeten
+/// Konflikt oder ein umgekehrter Vorrang, gespeichert zusammen mit der Regel.
 type RuleChange = {
     Id: RuleId
     Name: string option
@@ -324,8 +355,110 @@ type RuleChange = {
     TargetField: TargetField option
     CategoryId: YnabCategoryId option
     PayeeOverride: PayeeOverrideChange
-    Priority: int option
+    Amount: RuleAmountChange
     Enabled: bool option
+    Precedence: PrecedenceAnswer list
+}
+
+/// Ein offener Konflikt beim Speichern einer Regel (ADR 0128 Punkt 6): `Rule…` nennt die andere Regel mit ihrer Kategorie,
+/// dazu die Buchungen im Kassenbuch, auf die beide passen.
+type RuleCollision = {
+    RuleId: RuleId
+    RuleName: string
+    CategoryId: YnabCategoryId
+    CategoryName: string
+    SharedEntries: int
+    /// Payee und Datum der jüngsten gemeinsamen Buchung.
+    LatestPayee: string option
+    LatestDate: DateTime
+}
+
+/// Nimmt `setRulePrecedence` zurück: der Vorrang von `Winner` gegen `Losers` fällt weg, `Previous` (die Antwort von
+/// `setRulePrecedence`) gilt wieder.
+type PrecedenceUndo = {
+    Winner: RuleId
+    Losers: RuleId list
+    Previous: RulePrecedence list
+}
+
+/// Eine Buchung ohne Kategorie, auf die Regeln mit verschiedenen Kategorien passen (ADR 0128 Punkt 8).
+type EntryRuleConflict = {
+    EntryId: Guid
+    /// Alle passenden Regeln. Mit gespeichertem Vorrang steht der Gewinner vorn.
+    Rules: ConflictingRule list
+    /// Der Gewinner nach dem gespeicherten Vorrang. `None`: BB muss noch fragen.
+    Winner: RuleId option
+}
+
+and ConflictingRule = {
+    RuleId: RuleId
+    RuleName: string
+    CategoryId: YnabCategoryId
+    CategoryName: string
+}
+
+/// Was eine Buchung den Regeln zeigt: Payee, Memo und Betrag mit Vorzeichen.
+type RuleSubject = {
+    Payee: string
+    Memo: string
+    Amount: Money
+}
+
+/// Greift dieses Muster, mit diesem Betrag als Bedingung, auf die Buchung? `RuleAmount = None` heißt jeder Betrag.
+type RulePatternCheck = {
+    Pattern: string
+    PatternType: PatternType
+    TargetField: TargetField
+    RuleAmount: Money option
+    Entry: RuleSubject
+}
+
+/// Das Urteil der Regeln, nachdem eine Buchung von Hand eine Kategorie bekam (ADR 0128).
+[<RequireQualifiedAccess>]
+type RuleVerdict =
+    /// Die Regeln geben der Buchung schon diese Kategorie.
+    | AlreadyFits
+    /// Keine Regel gibt sie: BB bietet eine neue an.
+    | OfferNewRule
+    /// Genau eine Regel passt auf Muster und Kategorie, nur ihr Betrag weicht ab. `newAmount` ohne Vorzeichen.
+    | AdjustAmount of ruleId: RuleId * ruleName: string * oldAmount: Money * newAmount: Money
+
+/// Die heutige Kategorie einer Buchung, die eine Regel kategorisiert hat.
+[<RequireQualifiedAccess>]
+type RuleHitCategory =
+    | Category of YnabCategoryId * name: string
+    | Split
+    | NoCategory
+
+/// Eine Buchung, die eine Regel kategorisiert hat.
+type RuleHit = {
+    EntryId: Guid
+    Date: DateTime
+    Payee: string option
+    Amount: Money
+    /// Die heutige Kategorie, mit heutigem Namen.
+    Category: RuleHitCategory
+    /// Trägt die Buchung heute eine andere Kategorie, als die Regel ihr gab?
+    Changed: bool
+}
+
+/// Die Treffer einer Regel aus den Ereignissen `EntryCategorizedByRule` (ADR 0128 Punkt 9), ohne gelöschte Buchungen.
+type RuleHitSummary = {
+    RuleId: RuleId
+    Count: int
+    /// Wie viele davon heute eine andere Kategorie tragen.
+    ChangedCount: int
+    /// Das jüngste Buchungsdatum.
+    LastDate: DateTime
+    /// Die letzten fünf nach Buchungsdatum, die jüngste zuerst.
+    Latest: RuleHit list
+}
+
+/// Eine Regel ohne Treffer fehlt in `Rules`. `CountedSince`: Berliner Kalendertag des ältesten
+/// `EntryCategorizedByRule`, `None` ohne ein einziges.
+type RuleHits = {
+    CountedSince: DateTime option
+    Rules: RuleHitSummary list
 }
 
 // ============================================
@@ -908,6 +1041,9 @@ type RulesError =
     | CategoryNotFound of categoryId: Guid
     | CategoryLookupFailed of reason: string
     | ValidationFailed of errors: string list
+    /// Andere Regeln mit anderer Kategorie passen auf dieselben Buchungen, und niemand hat entschieden, wer gewinnt
+    /// (ADR 0128 Punkt 6). Gespeichert ist nichts; die Antwort kommt als `Precedence` mit dem nächsten Speichern.
+    | PrecedenceUndecided of RuleCollision list
     | DatabaseError of operation: string * message: string
 
 /// Errors during sync operations.
@@ -968,6 +1104,12 @@ let rulesErrorToString (error: RulesError) : string =
     | RulesError.CategoryNotFound categoryId -> $"Kategorie nicht gefunden: {categoryId}"
     | RulesError.CategoryLookupFailed reason -> $"Kategorie konnte nicht nachgeschlagen werden: {reason}"
     | RulesError.ValidationFailed errors -> String.concat "; " errors
+    | RulesError.PrecedenceUndecided collisions ->
+        let describe (collision: RuleCollision) =
+            let entries = if collision.SharedEntries = 1 then "1 Buchung" else $"{collision.SharedEntries} Buchungen"
+            $"„{collision.RuleName}“ ({collision.CategoryName}) passt auch auf {entries}"
+        let others = collisions |> List.map describe |> String.concat ", "
+        $"Andere Regeln geben eine andere Kategorie: {others}."
     // `message` ist schon der ganze Satz: vom Server ein fester, vom Client der Grund eines Abbruchs (infrastructure-wk8wp).
     | RulesError.DatabaseError (_, message) -> message
 

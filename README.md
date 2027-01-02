@@ -33,7 +33,7 @@ BudgetBuddy keeps its own ledger of all transactions across your accounts and a 
 ### Phase 2: Auto-Categorization
 - Rule-based categorization engine
 - Pattern matching (regex, contains, exact)
-- Priority ordering
+- Precedence per rule pair, optional exact amount
 - Import/export rules as JSON
 
 ### Phase 3: Smart Detection

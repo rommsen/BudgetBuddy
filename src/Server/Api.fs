@@ -15,6 +15,7 @@ open Server.DuplicateDetection
 open Server.Users
 
 module RuleCommands = Server.Rules.CommandHandlers
+module RuleQueries = Server.Rules.QueryHandlers
 
 // ============================================
 // Helper Functions
@@ -601,18 +602,21 @@ let bookingSettingsApi : BookingSettingsApi = {
 // Rules API Implementation
 // ============================================
 
-/// Die Kategorien der Regeln aus BBs Kategorienliste auf der Datenbank der Anwendung (budgeting-h5n8x).
-let private liveRuleCategories : RuleCommands.CategorySource =
-    RuleCommands.categoryListSource (fun () -> Server.Budgeting.CategoryList.loadWith Persistence.getConnection)
+/// Was Anlegen und Ändern einer Regel lesen, auf der Datenbank der Anwendung: BBs Kategorienliste (budgeting-h5n8x) und
+/// die gezählten Buchungen ohne Überträge (ADR 0128).
+let private liveRuleSources : RuleCommands.RuleSources = {
+    Categories = RuleCommands.categoryListSource (fun () -> Server.Budgeting.CategoryList.loadWith Persistence.getConnection)
+    LoadEntries = Ledger.Persistence.loadRuleCheckEntries
+}
 
 let rulesApi : RulesApi = {
     getAllRules = fun () -> async {
         return! Persistence.Rules.getAllRules()
     }
 
-    createRule = fun request -> RuleCommands.createRule liveRuleCategories DateTime.UtcNow request
+    createRule = fun request -> RuleCommands.createRule liveRuleSources DateTime.UtcNow request
 
-    updateRule = fun request -> RuleCommands.changeRule liveRuleCategories DateTime.UtcNow request
+    updateRule = fun request -> RuleCommands.changeRule liveRuleSources DateTime.UtcNow request
 
     deleteRule = fun ruleId -> async {
         try
@@ -622,35 +626,37 @@ let rulesApi : RulesApi = {
             return Error (RuleCommands.storageFailed "delete_rule" ex)
     }
 
-    reorderRules = fun ruleIds -> async {
-        try
-            do! Persistence.Rules.updatePriorities ruleIds
-            return Ok ()
-        with ex ->
-            return Error (RuleCommands.storageFailed "reorder_rules" ex)
-    }
-
     restoreRule = RuleCommands.restoreRule
+
+    getRuleHits = fun () -> RuleQueries.getRuleHits liveBerlinZone.Value
+
+    getRulePrecedences = Persistence.Rules.getPrecedences
+
+    setRulePrecedence = RuleCommands.setPrecedence
+
+    undoRulePrecedence = RuleCommands.undoPrecedence
+
+    getRuleConflicts = RuleQueries.getRuleConflicts
 
     testRule = fun (pattern, patternType, targetField, testInput) -> async {
         match compileRule (ruleOfPattern pattern patternType targetField) with
         | Error reason -> return Error (RulesError.InvalidPattern (pattern, reason))
         | Ok compiled ->
             // Der Testtext steht in Payee und Memo zugleich, gelesen wird das gewählte Feld.
-            let matchText = getMatchText (entryProbe testInput testInput) targetField
+            let matchText = getMatchText (entryProbe testInput testInput noAmount) targetField
             return Ok (compiled.Regex.IsMatch(matchText))
     }
 
-    testRuleOnEntry = fun (pattern, patternType, targetField, payee, memo) -> async {
-        return
-            patternMatchesEntry pattern patternType targetField payee memo
-            |> Result.mapError (fun reason -> RulesError.InvalidPattern (pattern, reason))
+    testRuleOnEntry = fun check -> async {
+        match validateRuleAmount check.RuleAmount with
+        | Some error -> return Error (RulesError.ValidationFailed [ error ])
+        | None ->
+            return
+                patternMatchesEntry check
+                |> Result.mapError (fun reason -> RulesError.InvalidPattern (check.Pattern, reason))
     }
 
-    ruleCategoryFor = fun (payee, memo) -> async {
-        let! rules = Persistence.Rules.getAllRules ()
-        return ruleCategoryFor rules payee memo
-    }
+    ruleVerdictFor = RuleQueries.ruleVerdictFor
 }
 
 // ============================================
@@ -739,7 +745,7 @@ let private liveImportPortsWithoutFints : BankImport.ImportPorts = {
     Consors = BankImport.fintsNotSetUp
     Sources = {
         Bank = BankPort.comdirectBankPort ComdirectAuthSession.livePorts (fun () -> DateTimeOffset.UtcNow)
-        LoadRules = Persistence.Rules.getAllRules
+        LoadRules = RuleQueries.loadRuleSet
     }
     Sessions = liveImportSessions
     LoadSettings = fun () -> async {
@@ -993,7 +999,7 @@ let ledgerApi (user: RequestUser) : LedgerApi = {
     getBookingCategoryForPayee = fun payee ->
         Ledger.QueryHandlers.getBookingCategoryForPayeeWith
             Ledger.Persistence.loadLastPayeeCategory
-            Persistence.Rules.getAllRules
+            RuleQueries.loadRuleSet
             payee
 
     // "Geprüft" für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-nhwrt): ein Ereignis je Buchung.

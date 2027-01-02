@@ -601,7 +601,7 @@ export async function mockLedger(page, { accounts = 3, bank = "abweichung", ques
     await page.route(`**/api/LedgerApi/${name}`, (r) => json(r, body));
   }
   // ledger-hg5m5: nach einer Kategorie-Änderung fragt das Detail, ob eine Regel sie schon gibt; keine heißt Angebot.
-  await page.route("**/api/RulesApi/ruleCategoryFor", (r) => json(r, null));
+  await page.route("**/api/RulesApi/ruleVerdictFor", (r) => json(r, "OfferNewRule"));
   await page.route("**/api/LedgerApi/setEntryCategory", (r) =>
     json(r, { Ok: { Previous: { CategoryId: { YnabCategoryId: CATEGORY_IDS.lebensmittel }, CategoryName: "Lebensmittel" }, Change: "CategoryChanged", PreviousTransferAccountId: null, LinkedCounterpartDate: null, ChangedEntries: null } })
   );
@@ -837,7 +837,7 @@ const rule = (n, name, categoryNumber) => ({
   CategoryId: W("YnabCategoryId", guid(categoryNumber)),
   CategoryName: categoryNumber === 2 ? LONG_CATEGORY : `Kategorie ${categoryNumber}`,
   PayeeOverride: null,
-  Priority: 10 - n,
+  Amount: null,
   Enabled: true,
   CreatedAt: RULE_TIME,
   UpdatedAt: RULE_TIME,
@@ -2897,7 +2897,7 @@ export const STATES = [
       }
     },
   },
-  // categorization-cgq35, categorization-n3sxw: die Regeln, Prioritätspfeile am Handy, lange Namen.
+  // categorization-cgq35, categorization-n3sxw: die Regeln am Handy und am PC, lange Namen.
   // Bug design-system-ytgnc (Fix bb13fb41): die Regelkarte schneidet ihren Inhalt ab (`overflow-hidden`), das Leuchten
   // einer Zeile lag als Ring außen und war abgeschnitten. Seit dem Fix trägt die Karte `Feedback.flashInside`, die Zeile
   // leuchtet innen (`feedbackFlashInset`). Bis infrastructure-b2d9t prüfte das `[flow:regel-anlegen]`.
@@ -2946,7 +2946,7 @@ export const STATES = [
     },
   },
   // categorization-t6j00 (R3, ADR 0098): nach „Regel löschen“ steht an ihrem Platz die Zeile „„Name“ gelöscht“ mit
-  // „Rückgängig“, ohne Nummer, kein Toast. Gelöscht wird die Regel mit dem langen Namen: der Name wird gekürzt,
+  // „Rückgängig“, kein Toast. Gelöscht wird die Regel mit dem langen Namen: der Name wird gekürzt,
   // „gelöscht“ und „Rückgängig“ bleiben ganz. Am PC in der Tabelle.
   {
     name: "regeln-geloescht",

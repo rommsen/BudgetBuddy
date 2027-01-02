@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 12:44 -- Task verified and completed: categorization-a008q - "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
+
+**Type:** Work / Task completion
+**Task:** categorization-a008q - "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
+**Summary:** Regeln haben auf dem Server einen Vorrang je Paar statt einer Priorität und optional einen genauen Betrag; bei offenem Konflikt rät BB nicht
+**Duration:** 56m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 51
+**Tests added:** 69
+**ADRs written:** none
+
+---
+
+## 2027-01-02 12:41 -- Verification failed: categorization-a008q - Regeln auf dem Server: Vorrang je Paar und genauer Betrag
+
+**Type:** Work / Verification failure
+**Task:** categorization-a008q - Regeln auf dem Server: Vorrang je Paar und genauer Betrag
+**Iteration:** 1 of 3
+**Reasons:** README-Satz über das Setzen des Vorrangs ohne Aufrufer in der Produktion, Datenbankfehler in setPrecedence und undoPrecedence ohne Test
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor im Worktree behoben (CLAUDE.md, kleine Funde), Verifier prüft die geänderten Stellen
+
+---
+
 ## 2027-01-02 11:49 -- Batch started: [categorization-a008q]
 
 **Type:** Work / Batch start

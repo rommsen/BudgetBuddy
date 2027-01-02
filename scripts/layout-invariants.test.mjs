@@ -107,9 +107,9 @@ test("[layout] Gegenbeweis Invariante 2: ein Knopf mit 46 px meldet die Trefferf
     "regeln",
     HANDY_WIDTH,
     2,
-    '[data-testid="rule-move-down"] { min-width: 0 !important; min-height: 0 !important; width: 46px !important; height: 46px !important; padding: 0 !important; }'
+    '[data-testid="rule-new-block"] button { min-width: 0 !important; min-height: 0 !important; width: 46px !important; height: 46px !important; padding: 0 !important; }'
   );
-  assert.ok(hits.some((v) => v.selector.includes("rule-move-down") && v.value === "46 × 46 px"), hits.map(formatViolation).join("\n"));
+  assert.ok(hits.some((v) => v.selector.includes("rule-new-block") && v.value === "46 × 46 px"), hits.map(formatViolation).join("\n"));
 });
 
 test("[layout] Gegenbeweis Invariante 2: ein Schieberegler mit 20 px Höhe meldet die Trefferfläche", async () => {

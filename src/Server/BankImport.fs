@@ -23,7 +23,7 @@ module LedgerCommands = Ledger.CommandHandlers
 type FetchSources = {
     /// Der Comdirect-Verbindungsport: Start, TAN, Wiederaufnahme, Takt und der Abruf (`comdirectFetch`).
     Bank: BankPort
-    LoadRules: unit -> Async<Rule list>
+    LoadRules: unit -> Async<RulesEngine.RuleSet>
 }
 
 /// Das aufgelöste Ziel: das Kassenbuch-Konto, in das der Abruf bucht (seit banking-import-h71zn ohne Push, ADR 0119).

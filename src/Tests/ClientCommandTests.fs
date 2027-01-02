@@ -44,15 +44,16 @@ let tests =
                 Expect.equal msg (Components.Rules.Types.PatternTestLost ruleTest) "Netzfehler"
             }
         ]
-        // categorization-enp54: die Zeile „Greift auf diese Buchung“ schickt Payee und Memo getrennt.
+        // categorization-enp54: die Zeile „Greift auf diese Buchung“ schickt Payee, Memo und Betrag getrennt.
         testList "Regel an der Buchung prüfen" [
-            let request : Components.Rules.Types.EntryCheckRequest =
-                { Pattern = "rewe"; PatternType = Exact; TargetField = Memo; Payee = "REWE Markt"; Memo = "Karte" }
-            test "der Aufruf bekommt Muster, Art, Feld, Payee und Memo, die Antwort kommt mit ihrer Anfrage an" {
+            let request : RulePatternCheck =
+                { Pattern = "rewe"; PatternType = Exact; TargetField = Memo; RuleAmount = None
+                  Entry = { Payee = "REWE Markt"; Memo = "Karte"; Amount = { Amount = -12.5m; Currency = "EUR" } } }
+            test "der Aufruf bekommt die Anfrage, die Antwort kommt mit ihrer Anfrage an" {
                 let seen = ref None
                 let call args = async { seen.Value <- Some args; return Ok true }
                 let msg = firstDispatched (Components.Rules.State.testEntryCmd call request)
-                Expect.equal seen.Value (Some ("rewe", Exact, Memo, "REWE Markt", "Karte")) "Argumente"
+                Expect.equal seen.Value (Some request) "Argumente"
                 Expect.equal msg (Components.Rules.Types.EntryTested (request, Ok true)) "Urteil"
             }
             test "bleibt die Antwort aus, ist das ein Netzfehler und kein Urteil über die Buchung" {
@@ -60,14 +61,14 @@ let tests =
                 Expect.equal msg (Components.Rules.Types.EntryTestLost request) "Netzfehler"
             }
         ]
-        // Review-Fund categorization-n3sxw: Löschen, Rückgängig und Umordnen riefen `Client.Api` direkt, die
-        // übergebene Stelle und Reihenfolge waren ungetestet. Jetzt über `updateWith` mit einem Ersatz.
-        testList "Regeln löschen, zurückholen, umordnen" [
+        // Review-Fund categorization-n3sxw: Löschen und Rückgängig riefen `Client.Api` direkt, die übergebenen
+        // Werte waren ungetestet. Jetzt über `updateWith` mit einem Ersatz.
+        testList "Regeln löschen und zurückholen" [
             let rule (n: int) : Rule =
                 { Id = RuleId (System.Guid($"20000000-0000-0000-0000-{n:D12}"))
                   Name = $"Regel {n}"; Pattern = $"m{n}"; PatternType = Contains; TargetField = Payee
                   CategoryId = YnabCategoryId (System.Guid($"30000000-0000-0000-0000-{n:D12}")); CategoryName = "K"
-                  PayeeOverride = None; Priority = 10 - n; Enabled = true
+                  PayeeOverride = None; Amount = None; Enabled = true
                   CreatedAt = System.DateTime(2026, 1, 1); UpdatedAt = System.DateTime(2026, 1, 1) }
             let a, b, c = rule 1, rule 2, rule 3
             let shown = { fst (Components.Rules.State.init ()) with Rules = Success [ a; b; c ]; LoadVersion = 1 }
@@ -79,29 +80,23 @@ let tests =
                   Create = unused
                   Change = unused
                   Delete = fun id -> async { seen.Value <- Some (box id); return Ok () }
-                  Restore = fun request -> async { seen.Value <- Some (box request); return Ok [ a; b; c ] }
-                  Reorder = fun ids -> async { seen.Value <- Some (box ids); return Ok () } }
+                  Restore = fun request -> async { seen.Value <- Some (box request); return Ok [ a; b; c ] } }
             let run msg model =
                 let seen = ref None
                 let _, cmd, _ = Components.Rules.State.updateWith (portsWith seen) msg model
                 let answer = firstDispatched cmd
                 seen.Value, answer
-            test "Löschen schickt die Id der offenen Regel, die Antwort kommt mit ihrer Stelle" {
+            test "Löschen schickt die Id der offenen Regel, die Antwort kommt mit der Regel" {
                 let opened, _, _ = Components.Rules.State.update (Components.Rules.Types.RuleChosen b.Id) shown
                 let seen, answer = run Components.Rules.Types.DeleteRequested opened
                 Expect.equal seen (Some (box b.Id)) "Id"
-                Expect.equal answer (Components.Rules.Types.RuleDeleted (b, 1, Ok ())) "Stelle 1"
+                Expect.equal answer (Components.Rules.Types.RuleDeleted (b, Ok ())) "Regel"
             }
-            test "Rückgängig schickt Regel und Stelle der Zeile „gelöscht“, die Antwort ist die Liste des Servers" {
-                let deleted : Components.Rules.Types.RemovedRule = { Rule = c; Position = 2; Phase = Components.Rules.Types.Removed }
+            test "Rückgängig schickt die Regel der Zeile „gelöscht“, die Antwort ist die Liste des Servers" {
+                let deleted : Components.Rules.Types.RemovedRule = { Rule = c; Phase = Components.Rules.Types.Removed }
                 let seen, answer = run Components.Rules.Types.RestoreRequested { shown with Removed = Some deleted }
-                Expect.equal seen (Some (box ({ Rule = c; Position = 2 } : RuleRestore))) "Regel und Stelle"
+                Expect.equal seen (Some (box ({ Rule = c } : RuleRestore))) "Regel"
                 Expect.equal answer (Components.Rules.Types.RuleRestored (c, Ok [ a; b; c ])) "Liste"
-            }
-            test "Ein Pfeil schickt die neue Reihenfolge" {
-                let seen, answer = run (Components.Rules.Types.MoveRequested (b.Id, Components.Rules.Types.Up)) shown
-                Expect.equal seen (Some (box [ b.Id; a.Id; c.Id ])) "neue Reihenfolge"
-                Expect.equal answer (Components.Rules.Types.RulesReordered (Ok ())) "Antwort"
             }
         ]
         testList "Bank trennen" [

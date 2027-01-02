@@ -17,12 +17,10 @@ let init () : Model * Cmd<Msg> =
       CategoriesAwaitSettings = false
       Panel = None
       SaveRequests = 0
-      Reorder = ReorderIdle
       Removed = None
       Fault = None
       StaleLoad = None
-      Flashed = None
-      LastMoved = None },
+      Flashed = None },
     Cmd.none
 
 // ============================================
@@ -40,15 +38,15 @@ let testRequestOf (draft: RuleDraft) : TestRequest option =
 
 /// Die Anfrage an `testRuleOnEntry` für das Formular aus einer Buchung (categorization-enp54). Auf der Seite „Regeln“, ohne Payee und
 /// Memo der Buchung oder ohne Muster gibt es nichts zu prüfen.
-let entryRequestOf (entry: EntryText option) (draft: RuleDraft) : EntryCheckRequest option =
+let entryRequestOf (entry: RuleSubject option) (draft: RuleDraft) : RulePatternCheck option =
     match entry with
-    | Some text when not (blank draft.Pattern) ->
+    | Some subject when not (blank draft.Pattern) ->
         Some
             { Pattern = draft.Pattern
               PatternType = draft.PatternType
               TargetField = draft.TargetField
-              Payee = text.Payee
-              Memo = text.Memo }
+              RuleAmount = None
+              Entry = subject }
     | _ -> None
 
 /// Die Pflichtfelder als (Label, Wert) für `Form.submitButton`: der Knopf ist gesperrt und nennt, was fehlt.
@@ -60,8 +58,7 @@ let requiredFieldPairs (draft: RuleDraft) : (string * string) list =
 let savedName (draft: RuleDraft) : string =
     if blank draft.Name then draft.Pattern.Trim() else draft.Name.Trim()
 
-/// Die neue Regel aus dem Formular. Die Priorität vergibt der Server, die Regel steht danach am Ende
-/// (categorization-m47g8).
+/// Die neue Regel aus dem Formular. Betrag und Antworten zum Vorrang haben noch kein Feld (categorization-k57rh).
 let buildNewRule (draft: RuleDraft) (categoryId: YnabCategoryId) : NewRule = {
     Name = savedName draft
     Pattern = draft.Pattern
@@ -69,10 +66,12 @@ let buildNewRule (draft: RuleDraft) (categoryId: YnabCategoryId) : NewRule = {
     TargetField = draft.TargetField
     CategoryId = categoryId
     PayeeOverride = None
+    Amount = None
     Enabled = draft.Enabled
+    Precedence = []
 }
 
-/// Die Änderung aus dem Formular. Ein Payee-Override hat kein Feld mehr in der Oberfläche: wer einen trägt,
+/// Die Änderung aus dem Formular. Payee-Override und Betrag haben kein Feld in der Oberfläche: wer einen trägt,
 /// behält ihn (`Keep`).
 let buildRuleChange (rule: Rule) (draft: RuleDraft) (categoryId: YnabCategoryId) : RuleChange = {
     Id = rule.Id
@@ -82,8 +81,9 @@ let buildRuleChange (rule: Rule) (draft: RuleDraft) (categoryId: YnabCategoryId)
     TargetField = Some draft.TargetField
     CategoryId = Some categoryId
     PayeeOverride = PayeeOverrideChange.Keep
-    Priority = None
+    Amount = RuleAmountChange.Keep
     Enabled = Some draft.Enabled
+    Precedence = []
 }
 
 let private panelFor (editor: Editor) : Panel =
@@ -100,17 +100,17 @@ let private panelFor (editor: Editor) : Panel =
       PickerOpen = false
       Origin = FromRulesPage }
 
-/// Das Formular „Regel anlegen“ aus einer Buchung (ledger-hg5m5), vorbelegt aus Payee und Kategorie. Payee und Memo
-/// der Buchung bleiben für die Zeile „Greift auf diese Buchung“ (categorization-enp54); der Payee getrimmt wie im
-/// Entwurf, ohne beides gibt es die Zeile nicht.
-let private entryPanel (entryId: Guid) (payee: string) (memo: string) (categoryId: YnabCategoryId option) : Panel =
-    let payee = if isNull payee then "" else payee.Trim()
-    let memo = if isNull memo then "" else memo
+/// Das Formular „Regel anlegen“ aus einer Buchung (ledger-hg5m5), vorbelegt aus Payee und Kategorie. Payee, Memo und
+/// Betrag der Buchung bleiben für die Zeile „Greift auf diese Buchung“ (categorization-enp54); der Payee getrimmt wie im
+/// Entwurf, ohne Payee und Memo gibt es die Zeile nicht.
+let private entryPanel (entryId: Guid) (entry: RuleSubject) (categoryId: YnabCategoryId option) : Panel =
+    let payee = if isNull entry.Payee then "" else entry.Payee.Trim()
+    let memo = if isNull entry.Memo then "" else entry.Memo
     { Editor = NewRule
       Draft = RuleDraft.fromEntry payee categoryId
       Save = NotSaving
       Test = NothingToTest
-      Entry = if blank payee && blank memo then None else Some { Payee = payee; Memo = memo }
+      Entry = if blank payee && blank memo then None else Some { entry with Payee = payee; Memo = memo }
       EntryCheck = NoEntryCheck
       PickerOpen = false
       Origin = FromEntry entryId }
@@ -133,31 +133,29 @@ let followEntry (shown: Guid option) (model: Model) : Model =
 let forPage (model: Model) : Model =
     if (entryFormFor model).IsSome then { model with Panel = None } else model
 
-/// Die nächste Aktion auf der Seite (Regel R3, ADR 0098): Regel wählen, „Neue Regel“, ein Pfeil, ein weiteres Löschen,
+/// Die nächste Aktion auf der Seite (Regel R3, ADR 0098): Regel wählen, „Neue Regel“, ein weiteres Löschen,
 /// „Regel anlegen“ aus einer Buchung, die Seite verlassen. Sie nimmt die Zeile „gelöscht“ und einen Fehler an einer
 /// Regel weg; ein Zeitlimit gibt es nicht.
 let isNextAction (msg: Msg) : bool =
     match msg with
     | RuleChosen _
     | NewRuleRequested
-    | MoveRequested _
     | DeleteRequested
     | EntryRuleRequested _
     | RulesLeft -> true
     | _ -> false
 
-/// Eine Zeile der Liste: eine Regel mit ihrer Nummer oder die Zeile „gelöscht“ ohne Nummer.
+/// Eine Zeile der Liste: eine Regel oder die Zeile „gelöscht“.
 type ListRow =
-    | RuleRow of number: int * Rule
+    | RuleRow of Rule
     | RemovedRow of RemovedRule
 
-/// Die Zeilen der Liste: die Zeile „gelöscht“ steht an der Stelle der Regel, die Regeln danach rücken in der Nummer
-/// auf (Skizze 33: „2 Regel vier“ unter „„Regel drei“ gelöscht“).
+/// Die Zeilen der Liste (`listKey`), die Zeile „gelöscht“ an der Stelle der Regel.
 let listRows (rules: Rule list) (removed: RemovedRule option) : ListRow list =
-    let numbered = rules |> List.mapi (fun index rule -> RuleRow (index + 1, rule))
-    match removed with
-    | Some row -> List.insertAt (min (max row.Position 0) numbered.Length) (RemovedRow row) numbered
-    | None -> numbered
+    (rules |> List.map (fun rule -> listKey rule, RuleRow rule))
+    @ (removed |> Option.map (fun row -> listKey row.Rule, RemovedRow row) |> Option.toList)
+    |> List.sortBy fst
+    |> List.map snd
 
 /// Der Fehler unter der Regel `ruleId`, falls er zu ihr gehört.
 let faultAt (fault: RuleFault option) (ruleId: RuleId) : string option =
@@ -247,12 +245,12 @@ let testPatternCmd
 /// Die Prüfung an der Buchung (categorization-enp54), gebaut wie `testPatternCmd`: die Antwort trägt ihre Anfrage mit,
 /// eine Ausnahme ist ein Netzfehler und kein Urteil.
 let testEntryCmd
-    (call: string * PatternType * TargetField * string * string -> Async<Result<bool, RulesError>>)
-    (request: EntryCheckRequest)
+    (call: RulePatternCheck -> Async<Result<bool, RulesError>>)
+    (request: RulePatternCheck)
     : Cmd<Msg> =
     Cmd.OfAsync.either
         call
-        (request.Pattern, request.PatternType, request.TargetField, request.Payee, request.Memo)
+        request
         (fun result -> EntryTested (request, result))
         (fun _ -> EntryTestLost request)
 
@@ -261,12 +259,11 @@ let testEntryCmd
 type RulesPorts = {
     GetAll: unit -> Async<Rule list>
     Test: string * PatternType * TargetField * string -> Async<Result<bool, RulesError>>
-    TestOnEntry: string * PatternType * TargetField * string * string -> Async<Result<bool, RulesError>>
+    TestOnEntry: RulePatternCheck -> Async<Result<bool, RulesError>>
     Create: NewRule -> Async<Result<Rule, RulesError>>
     Change: RuleChange -> Async<Result<Rule, RulesError>>
     Delete: RuleId -> Async<Result<unit, RulesError>>
     Restore: RuleRestore -> Async<Result<Rule list, RulesError>>
-    Reorder: RuleId list -> Async<Result<unit, RulesError>>
 }
 
 let livePorts : RulesPorts = {
@@ -277,7 +274,6 @@ let livePorts : RulesPorts = {
     Change = fun change -> Api.rules.updateRule change
     Delete = fun id -> Api.rules.deleteRule id
     Restore = fun request -> Api.rules.restoreRule request
-    Reorder = fun ids -> Api.rules.reorderRules ids
 }
 
 let private loadCmd (ports: RulesPorts) (version: int) : Cmd<Msg> =
@@ -286,13 +282,6 @@ let private loadCmd (ports: RulesPorts) (version: int) : Cmd<Msg> =
         ()
         (fun rules -> RulesLoaded (version, Ok rules))
         (fun ex -> RulesLoaded (version, Error (Retry.failureText ex)))
-
-let private reorderCmd (ports: RulesPorts) (ids: RuleId list) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        ports.Reorder
-        ids
-        (fun result -> RulesReordered (result |> Result.mapError rulesErrorToString))
-        (fun ex -> RulesReordered (Error (Retry.failureText ex)))
 
 let private unreachable (operation: string) (ex: exn) = RulesError.DatabaseError (operation, Retry.failureText ex)
 
@@ -313,9 +302,10 @@ let private flash (rule: Rule) (model: Model) : Model * Cmd<Msg> =
 // update
 // ============================================
 
-/// Eine Änderung an der geladenen Liste: sie gilt sofort, eine ältere Ladeantwort danach zählt nicht mehr.
+/// Eine Änderung an der geladenen Liste: sie gilt sofort und sortiert (`listKey`), eine ältere Ladeantwort danach zählt
+/// nicht mehr.
 let private withRules (rules: Rule list) (model: Model) : Model =
-    { model with Rules = Success rules; LoadVersion = model.LoadVersion + 1 }
+    { model with Rules = Success (List.sortBy listKey rules); LoadVersion = model.LoadVersion + 1 }
 
 let private mapRules (change: Rule list -> Rule list) (model: Model) : Model =
     match model.Rules with
@@ -449,7 +439,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     | RulesLoaded (version, _) when version <> model.LoadVersion -> model, Cmd.none, NoOp
 
-    | RulesLoaded (_, Ok rules) -> { model with Rules = Success rules; StaleLoad = None }, Cmd.none, NoOp
+    | RulesLoaded (_, Ok rules) -> { model with Rules = Success (List.sortBy listKey rules); StaleLoad = None }, Cmd.none, NoOp
 
     // Ein Zustand der Seite, keine Meldung (R3): der Hinweis über der Liste bleibt, bis ein Laden klappt.
     | RulesLoaded (_, Error err) when RemoteData.isSuccess model.Rules -> { model with StaleLoad = Some err }, Cmd.none, NoOp
@@ -476,11 +466,11 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     // Dieselbe Buchung noch einmal: der Entwurf bleibt, wie bei „Neue Regel“. Stand an der Buchung ein Netz- oder
     // Serverfehler, prüft die Zeile neu; ein Urteil über dieselbe Eingabe bleibt (`recheckEntry`).
-    | EntryRuleRequested (entryId, _, _, _) when entryFormFor model = Some entryId -> withPanel model (recheckEntry ports)
+    | EntryRuleRequested (entryId, _, _) when entryFormFor model = Some entryId -> withPanel model (recheckEntry ports)
 
     // Die Zeile „Greift auf diese Buchung“ prüft gleich beim Öffnen (categorization-enp54).
-    | EntryRuleRequested (entryId, payee, memo, categoryId) ->
-        let panel, cmd = recheckEntry ports (entryPanel entryId payee memo categoryId)
+    | EntryRuleRequested (entryId, entry, categoryId) ->
+        let panel, cmd = recheckEntry ports (entryPanel entryId entry categoryId)
         { model with Panel = Some panel }, cmd, NoOp
 
     | RuleChosen ruleId ->
@@ -495,33 +485,6 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     | PanelClosed
     | RulesLeft -> { model with Panel = None }, Cmd.none, NoOp
-
-    | MoveRequested (ruleId, direction) ->
-        match model.Rules with
-        | Success rules ->
-            let newOrder = reorderedIds direction ruleId rules
-            if newOrder = (rules |> List.map (fun r -> r.Id)) then
-                model, Cmd.none, NoOp
-            else
-                let byId = rules |> List.map (fun r -> r.Id, r) |> Map.ofList
-                let model' = { withRules (newOrder |> List.choose (fun id -> Map.tryFind id byId)) model with LastMoved = Some ruleId }
-                match model.Reorder with
-                | ReorderIdle -> { model' with Reorder = ReorderSending (newOrder, false) }, reorderCmd ports newOrder, NoOp
-                // Eine Umordnung läuft: der neue Stand geht nach ihrer Antwort hinaus, nicht neben ihr.
-                | ReorderSending (sent, _) -> { model' with Reorder = ReorderSending (sent, true) }, Cmd.none, NoOp
-        | _ -> model, Cmd.none, NoOp
-
-    | RulesReordered (Ok ()) ->
-        match model.Reorder, model.Rules with
-        | ReorderSending (_, true), Success rules ->
-            let ids = rules |> List.map (fun r -> r.Id)
-            { model with Reorder = ReorderSending (ids, false) }, reorderCmd ports ids, NoOp
-        | _ -> { model with Reorder = ReorderIdle }, Cmd.none, NoOp
-
-    | RulesReordered (Error err) ->
-        // Welche Reihenfolge gilt, weiß nur der Server: die Liste lädt neu, ein wartender Stand verfällt.
-        let model', cmd = startLoad ports { model with Reorder = ReorderIdle }
-        { model' with Fault = Some { RuleId = model.LastMoved; Text = $"Reihenfolge nicht gespeichert: {err}" } }, cmd, NoOp
 
     | NameEntered value -> editDraft model (fun d -> { d with Name = value }) false
     | PatternEntered value -> editDraft model (fun d -> { d with Pattern = value }) true
@@ -580,7 +543,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         | _ -> model, Cmd.none, NoOp
 
     | RuleCreated (shell, origin, request, result) ->
-        // Ans Ende (categorization-m47g8) und genau einmal: kam eine Ladeantwort nach dem Speichern auf
+        // Genau einmal: kam eine Ladeantwort nach dem Speichern auf
         // dem Server, steht die Regel schon in der Liste. Eine neue Regel ohne offenes Formular hat keinen Platz in der
         // Liste: der Fehler geht an die Seite.
         saveAnswered
@@ -616,32 +579,32 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | DeleteRequested ->
         match model.Panel, model.Rules with
         | Some { Editor = Editing rule; Save = (NotSaving | SaveFailed _) }, Success rules ->
-            match rules |> List.tryFindIndex (fun r -> r.Id = rule.Id) with
-            | Some position ->
+            if rules |> List.exists (fun r -> r.Id = rule.Id) then
                 let cmd =
                     Cmd.OfAsync.either
                         ports.Delete
                         rule.Id
-                        (fun result -> RuleDeleted (rule, position, result))
-                        (fun ex -> RuleDeleted (rule, position, Error (unreachable "delete" ex)))
+                        (fun result -> RuleDeleted (rule, result))
+                        (fun ex -> RuleDeleted (rule, Error (unreachable "delete" ex)))
                 let model' = withRules (rules |> List.filter (fun r -> r.Id <> rule.Id)) model
-                { model' with Panel = None; Removed = Some { Rule = rule; Position = position; Phase = Removing } }, cmd, NoOp
-            | None -> model, Cmd.none, NoOp
+                { model' with Panel = None; Removed = Some { Rule = rule; Phase = Removing } }, cmd, NoOp
+            else
+                model, Cmd.none, NoOp
         | _ -> model, Cmd.none, NoOp
 
-    | RuleDeleted (rule, _, Ok ()) ->
+    | RuleDeleted (rule, Ok ()) ->
         match model.Removed with
         | Some ({ Phase = Removing } as removed) when removed.Rule.Id = rule.Id ->
             { model with Removed = Some { removed with Phase = Removed } }, Cmd.none, NoOp
         | _ -> model, Cmd.none, NoOp
 
-    | RuleDeleted (rule, position, Error err) ->
-        // Die Regel steht noch auf dem Server: sie kommt an ihre Stelle zurück, darunter der Grund.
+    | RuleDeleted (rule, Error err) ->
+        // Die Regel steht noch auf dem Server: sie kommt in die Liste zurück, darunter der Grund.
         let model' =
             mapRules
                 (fun rules ->
                     if rules |> List.exists (fun r -> r.Id = rule.Id) then rules
-                    else List.insertAt (min position rules.Length) rule rules)
+                    else rule :: rules)
                 model
         let removed = model.Removed |> Option.filter (fun r -> r.Rule.Id <> rule.Id)
         { model' with
@@ -657,14 +620,13 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
             let cmd =
                 Cmd.OfAsync.either
                     ports.Restore
-                    { Rule = rule; Position = removed.Position }
+                    { Rule = rule }
                     (fun result -> RuleRestored (rule, result))
                     (fun ex -> RuleRestored (rule, Error (unreachable "restore" ex)))
             { model with Removed = Some { removed with Phase = Restoring } }, cmd, NoOp
         | _ -> model, Cmd.none, NoOp
 
-    // Die Antwort ist die ganze Liste in der neuen Reihenfolge: kein Zwischenstand an falscher Stelle. Die Regel steht
-    // wieder an ihrem Platz und leuchtet kurz.
+    // Die Antwort ist die ganze Liste. Die Regel steht wieder an ihrem Platz und leuchtet kurz.
     | RuleRestored (rule, Ok rules) ->
         let removed = model.Removed |> Option.filter (fun r -> r.Rule.Id <> rule.Id)
         let model', cmd = flash rule { withRules rules model with Removed = removed }

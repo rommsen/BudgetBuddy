@@ -219,11 +219,35 @@ let validatePayeeOverride (payee: string option) : string option =
     | Some p -> validateLength "Payee-Override" 1 200 p
     | None -> None
 
-/// Nur eine Obergrenze: der Server vergibt neuen Regeln die niedrigste Priorität minus 1, also
-/// auch 0 oder negativ (`Persistence.Rules.priorityBelow`, categorization-m47g8). Eine Änderung,
-/// die diese Priorität mitschickt, muss gültig bleiben.
-let private validatePriority (priority: int) : string option =
-    if priority > 10000 then Some "Priorität darf höchstens 10000 sein" else None
+/// Der Betrag als Bedingung einer Regel (ADR 0128): in Euro, größer als 0 (BB vergleicht ohne Vorzeichen) und auf den Cent.
+let validateRuleAmount (amount: Money option) : string option =
+    match amount with
+    | None -> None
+    | Some money when money.Currency <> "EUR" -> Some "Der Betrag der Regel ist in Euro."
+    | Some money when money.Amount <= 0m -> Some "Der Betrag der Regel muss größer als 0 sein."
+    | Some money when Math.Round(money.Amount, 2) <> money.Amount -> Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen."
+    | Some _ -> None
+
+/// Je anderer Regel höchstens eine Antwort, sonst wäre offen, welche gilt.
+let private validatePrecedenceAnswers (answers: PrecedenceAnswer list) : string option =
+    let against = answers |> List.map (fun answer -> answer.Against)
+    if List.length (List.distinct against) < against.Length then Some "Je Regel ist nur eine Antwort zum Vorrang möglich." else None
+
+/// `setRulePrecedence`: mindestens eine andere Regel, und keine gewinnt gegen sich selbst.
+let validateRulePrecedence (winner: RuleId) (losers: RuleId list) : Result<unit, string list> =
+    if losers.IsEmpty then Error [ "Es fehlt die Regel, gegen die der Vorrang gilt." ]
+    elif losers |> List.contains winner then Error [ "Eine Regel kann nicht gegen sich selbst gewinnen." ]
+    else Ok ()
+
+/// `undoRulePrecedence`: dieselben Prüfungen, und der frühere Stand nennt nur die Paare, um die es geht.
+let validatePrecedenceUndo (undo: PrecedenceUndo) : Result<unit, string list> =
+    let isOfThesePairs (previous: RulePrecedence) =
+        (previous.Winner = undo.Winner && List.contains previous.Loser undo.Losers)
+        || (previous.Loser = undo.Winner && List.contains previous.Winner undo.Losers)
+    validateRulePrecedence undo.Winner undo.Losers
+    |> Result.bind (fun () ->
+        if undo.Previous |> List.forall isOfThesePairs then Ok ()
+        else Error [ "Der frühere Vorrang gehört nicht zu diesen Regeln." ])
 
 let validateNewRule (rule: NewRule) : Result<NewRule, string list> =
     let errors =
@@ -231,6 +255,8 @@ let validateNewRule (rule: NewRule) : Result<NewRule, string list> =
             validateRuleName rule.Name
             validatePattern rule.Pattern
             validatePayeeOverride rule.PayeeOverride
+            validateRuleAmount rule.Amount
+            validatePrecedenceAnswers rule.Precedence
         ]
         |> List.choose id
 
@@ -241,26 +267,30 @@ let validateRuleChange (change: RuleChange) : Result<RuleChange, string list> =
         [
             change.Name |> Option.bind validateRuleName
             change.Pattern |> Option.bind validatePattern
-            change.Priority |> Option.bind validatePriority
 
             match change.PayeeOverride with
             | PayeeOverrideChange.Set payee -> validatePayeeOverride (Some payee)
             | PayeeOverrideChange.Keep | PayeeOverrideChange.Remove -> None
+
+            match change.Amount with
+            | RuleAmountChange.Set amount -> validateRuleAmount (Some amount)
+            | RuleAmountChange.Keep | RuleAmountChange.Remove -> None
+
+            validatePrecedenceAnswers change.Precedence
         ]
         |> List.choose id
 
     if errors.IsEmpty then Ok change else Error errors
 
 /// Eine gelöschte Regel, die „Rückgängig“ zurückbringt (categorization-n3sxw): dieselben Prüfungen wie beim
-/// Anlegen, dazu die Stelle und die Kategorie (die beim Anlegen YNAB liefert). Die Priorität vergibt der
-/// Server neu, sie wird nicht geprüft.
+/// Anlegen, dazu die Kategorie (die beim Anlegen aus BBs Liste kommt).
 let validateRuleRestore (restore: RuleRestore) : Result<RuleRestore, string list> =
     let errors =
         [
             validateRuleName restore.Rule.Name
             validatePattern restore.Rule.Pattern
             validatePayeeOverride restore.Rule.PayeeOverride
-            if restore.Position < 0 then Some "Die Stelle darf nicht negativ sein" else None
+            validateRuleAmount restore.Rule.Amount
             (let (YnabCategoryId categoryId) = restore.Rule.CategoryId
              if categoryId = Guid.Empty then Some "Kategorie ist erforderlich" else None)
             if String.IsNullOrWhiteSpace restore.Rule.CategoryName then Some "Kategoriename ist erforderlich" else None

@@ -274,9 +274,6 @@ function readDb(fn) {
   }
 }
 
-const ruleOrder = () =>
-  readDb((db) => db.prepare("SELECT id FROM rules ORDER BY priority DESC, rowid ASC").all().map((r) => r.id));
-
 const ok = (value) => ({ case: "Ok", fields: [value] });
 
 test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel in Anfragen der Regel-API kommen beim echten Server richtig an", async () => {
@@ -288,58 +285,66 @@ test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel
     targetField: "Payee",
     categoryId: CATEGORY_A,
     categoryName: "Lebensmittel Probe",
-    priority: 0,
+    amount: null,
     createdAtMs,
     updatedAtMs: createdAtMs,
   };
-  // restoreRule: Record `RuleRestore` mit `Rule` (Option Some und None, Union ohne Feld, Einzelfall-Union, int,
-  // bool, DateTime). `Position` (int) legt die Stelle fest.
-  const first = await call("restoreRule", { ...base, id: RULE_IDS[0], name: "Regel A", patternType: "Contains", payeeOverride: "Kiosk am Eck", enabled: true }, 0);
+  // restoreRule: Record `RuleRestore` mit `Rule` (Option Some und None, auch aus einem Record mit decimal, Union ohne
+  // Feld, Einzelfall-Union, bool, DateTime).
+  const first = await call("restoreRule", { ...base, id: RULE_IDS[0], name: "Regel A", patternType: "Contains", payeeOverride: "Kiosk am Eck", amount: "8.99", enabled: true });
   assert.equal(first.case, "Ok", JSON.stringify(first));
-  await call("restoreRule", { ...base, id: RULE_IDS[1], name: "Regel B", pattern: "^Markt", patternType: "Regex", targetField: "Memo", payeeOverride: null, enabled: false }, 1);
-  const third = await call("restoreRule", { ...base, id: RULE_IDS[2], name: "Regel C", pattern: "Kino", patternType: "Exact", targetField: "Combined", categoryId: CATEGORY_B, payeeOverride: null, enabled: true }, 0);
+  await call("restoreRule", { ...base, id: RULE_IDS[1], name: "Regel B", pattern: "^Markt", patternType: "Regex", targetField: "Memo", payeeOverride: null, enabled: false });
+  const third = await call("restoreRule", { ...base, id: RULE_IDS[2], name: "Regel C", pattern: "Kino", patternType: "Exact", targetField: "Combined", categoryId: CATEGORY_B, payeeOverride: null, enabled: true });
   assert.equal(third.case, "Ok", JSON.stringify(third));
-  // Antwort `Rule list` im Client: die Stelle 0 setzt C vor A und B.
-  assert.deepEqual(third.fields[0].map((r) => r.Name), ["Regel C", "Regel A", "Regel B"]);
-  assert.deepEqual(third.fields[0][1].Id, { case: "RuleId", fields: [RULE_IDS[0]] });
-  assert.deepEqual(third.fields[0][1].PatternType, { case: "Contains", fields: [] });
-  assert.equal(third.fields[0][1].PayeeOverride, "Kiosk am Eck");
-  assert.equal(third.fields[0][2].PayeeOverride, null);
-  assert.equal(third.fields[0][2].Enabled, false);
+  // Antwort `Rule list` im Client, in der Reihenfolge des Anlegens.
+  assert.deepEqual(third.fields[0].map((r) => r.Name), ["Regel A", "Regel B", "Regel C"]);
+  assert.deepEqual(third.fields[0][0].Id, { case: "RuleId", fields: [RULE_IDS[0]] });
+  assert.deepEqual(third.fields[0][0].PatternType, { case: "Contains", fields: [] });
+  assert.equal(third.fields[0][0].PayeeOverride, "Kiosk am Eck");
+  assert.equal(third.fields[0][1].PayeeOverride, null);
+  assert.equal(third.fields[0][1].Amount, null);
+  assert.equal(third.fields[0][1].Enabled, false);
 
   const rows = readDb((db) =>
-    db.prepare("SELECT id, name, pattern_type, target_field, category_id, payee_override, enabled, created_at FROM rules ORDER BY name").all(),
+    db.prepare("SELECT id, name, pattern_type, target_field, category_id, payee_override, amount_milliunits, enabled, created_at FROM rules ORDER BY name").all(),
   );
   assert.deepEqual(
-    rows.map((r) => [r.id, r.pattern_type, r.target_field, r.category_id, r.payee_override, r.enabled]),
+    rows.map((r) => [r.id, r.pattern_type, r.target_field, r.category_id, r.payee_override, r.amount_milliunits, r.enabled]),
     [
-      [RULE_IDS[0], "Contains", "Payee", CATEGORY_A, "Kiosk am Eck", 1],
-      [RULE_IDS[1], "Regex", "Memo", CATEGORY_A, null, 0],
-      [RULE_IDS[2], "Exact", "Combined", CATEGORY_B, null, 1],
+      [RULE_IDS[0], "Contains", "Payee", CATEGORY_A, "Kiosk am Eck", 8990, 1],
+      [RULE_IDS[1], "Regex", "Memo", CATEGORY_A, null, null, 0],
+      [RULE_IDS[2], "Exact", "Combined", CATEGORY_B, null, null, 1],
     ],
   );
   assert.equal(new Date(rows[0].created_at).getTime(), createdAtMs, `created_at: ${rows[0].created_at}`);
-  assert.deepEqual(ruleOrder(), [RULE_IDS[2], RULE_IDS[0], RULE_IDS[1]]);
+  // `getAllRules`: unit als Anfrage, Liste als Antwort.
+  assert.deepEqual((await call("getAllRules")).map((r) => r.Id.fields[0]), RULE_IDS);
 
-  // reorderRules: `RuleId list` mit drei Einträgen, die Reihenfolge steht danach so in der Datenbank.
-  const reordered = await call("reorderRules", [RULE_IDS[1], RULE_IDS[2], RULE_IDS[0]]);
-  assert.deepEqual(reordered, ok(null), "Result<unit, RulesError> mit Ok ()");
-  assert.deepEqual(ruleOrder(), [RULE_IDS[1], RULE_IDS[2], RULE_IDS[0]]);
-  // Zweite Abfrage `getAllRules` (unit als Anfrage, Liste als Antwort) sieht dieselbe Reihenfolge.
-  const all = await call("getAllRules");
-  assert.deepEqual(all.map((r) => r.Id.fields[0]), [RULE_IDS[1], RULE_IDS[2], RULE_IDS[0]]);
+  // Vorrang (categorization-a008q): Tupel aus Einzelfall-Union und Liste, Record mit Listen, Antwort als Liste von Records.
+  const precedence = (winner, loser) => ({ Winner: { case: "RuleId", fields: [winner] }, Loser: { case: "RuleId", fields: [loser] } });
+  assert.deepEqual(await call("setRulePrecedence", RULE_IDS[0], [RULE_IDS[1], RULE_IDS[2]]), ok([]), "vorher galt nichts");
+  assert.deepEqual(await call("setRulePrecedence", RULE_IDS[2], [RULE_IDS[0]]), ok([precedence(RULE_IDS[0], RULE_IDS[2])]), "was davor galt");
+  assert.deepEqual(await call("undoRulePrecedence", RULE_IDS[2], RULE_IDS[0], RULE_IDS[0], RULE_IDS[2]), ok(null), "Result<unit, RulesError> mit Ok ()");
+  const losers = (await call("getRulePrecedences")).map((p) => [p.Winner.fields[0], p.Loser.fields[0]]).sort();
+  assert.deepEqual(losers, [[RULE_IDS[0], RULE_IDS[1]], [RULE_IDS[0], RULE_IDS[2]]]);
 
   // testRule: ein Tupel aus string, PatternType, TargetField und string ist EIN Parameter.
   assert.deepEqual(await call("testRule", "^Bäck", "Regex", "Payee", "Bäckerei Probe"), ok(true));
   assert.deepEqual(await call("testRule", "^Bäck", "Exact", "Payee", "Bäckerei Probe"), ok(false), "Exact statt Regex kommt an");
-  // testRuleOnEntry (categorization-enp54): Tupel aus fünf Werten, Payee und Memo kommen getrennt an. „Markt“ steht nur
-  // im Memo: bei Payee kein Treffer, bei Memo einer.
-  assert.deepEqual(await call("testRuleOnEntry", "markt", "Contains", "Payee", "Bäckerei Probe", "Wochenmarkt"), ok(false), "Memo zählt bei Payee nicht");
-  assert.deepEqual(await call("testRuleOnEntry", "markt", "Contains", "Memo", "Bäckerei Probe", "Wochenmarkt"), ok(true), "Memo");
-  // ruleCategoryFor: Tupel aus zwei strings, Antwort `YnabCategoryId option` mit Some und None. Regel A (Contains auf
-  // Payee) trifft „Kiosk“, Regel B ist abgeschaltet.
-  assert.deepEqual(await call("ruleCategoryFor", "Kiosk Probe", ""), { case: "YnabCategoryId", fields: [CATEGORY_A] });
-  assert.equal(await call("ruleCategoryFor", "Tankstelle Probe", "Markt"), null);
+  // testRuleOnEntry (categorization-enp54): ein Record mit einem Record darin und `Money option`. „Markt“ steht nur im Memo:
+  // bei Payee kein Treffer, bei Memo einer. Der Betrag der Regel zählt ohne Vorzeichen.
+  const onEntry = (field, ruleAmount) => call("testRuleOnEntry", "markt", "Contains", field, ruleAmount, "Bäckerei Probe", "Wochenmarkt", "-8.99");
+  assert.deepEqual(await onEntry("Payee", null), ok(false), "Memo zählt bei Payee nicht");
+  assert.deepEqual(await onEntry("Memo", null), ok(true), "Memo");
+  assert.deepEqual(await onEntry("Memo", "8.99"), ok(true), "gleicher Betrag");
+  assert.deepEqual(await onEntry("Memo", "8.98"), ok(false), "anderer Betrag");
+  // ruleVerdictFor: Tupel aus Record und Einzelfall-Union, Antwort eine Union ohne Feld und mit vier. Regel A (Contains auf
+  // Payee, nur 8,99 €) trifft „Kiosk“.
+  assert.deepEqual(await call("ruleVerdictFor", "Kiosk Probe", "", "-8.99", CATEGORY_A), { case: "AlreadyFits", fields: [] });
+  const adjust = await call("ruleVerdictFor", "Kiosk Probe", "", "-9.99", CATEGORY_A);
+  assert.equal(adjust.case, "AdjustAmount", JSON.stringify(adjust));
+  assert.deepEqual(adjust.fields.slice(0, 2), [{ case: "RuleId", fields: [RULE_IDS[0]] }, "Regel A"]);
+  assert.deepEqual(await call("ruleVerdictFor", "Tankstelle Probe", "Markt", "-8.99", CATEGORY_A), { case: "OfferNewRule", fields: [] });
   assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
 

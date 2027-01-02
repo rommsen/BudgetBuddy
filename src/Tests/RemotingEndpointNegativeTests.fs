@@ -297,33 +297,55 @@ let private rows : Row list = [
       Run = fun () ->
         rulesApi.createRule
             { Name = ""; Pattern = ""; PatternType = Contains; TargetField = Payee
-              CategoryId = YnabCategoryId (Guid.NewGuid()); PayeeOverride = None; Enabled = true }
+              CategoryId = YnabCategoryId (Guid.NewGuid()); PayeeOverride = None; Amount = None; Enabled = true; Precedence = [] }
         |> run |> expectError "Regel anlegen" }
     { Endpoint = "RulesApi.updateRule"; Case = "unbekannte Id wird abgelehnt"
       Run = fun () ->
         rulesApi.updateRule
             { Id = RuleId (Guid.NewGuid()); Name = Some "x"; Pattern = None; PatternType = None; TargetField = None
-              CategoryId = None; PayeeOverride = PayeeOverrideChange.Keep; Priority = None; Enabled = None }
+              CategoryId = None; PayeeOverride = PayeeOverrideChange.Keep; Amount = RuleAmountChange.Keep; Enabled = None; Precedence = [] }
         |> run |> expectError "Regel ändern" }
     { Endpoint = "RulesApi.deleteRule"; Case = "unbekannte Id ohne Absturz"
       Run = fun () -> rulesApi.deleteRule (RuleId (Guid.NewGuid())) |> run |> ignore }
-    { Endpoint = "RulesApi.reorderRules"; Case = "unbekannte Ids ohne Absturz"
-      Run = fun () -> rulesApi.reorderRules [ RuleId (Guid.NewGuid()) ] |> run |> ignore }
-    { Endpoint = "RulesApi.restoreRule"; Case = "leerer Name, leeres Muster und negative Stelle werden abgelehnt"
+    { Endpoint = "RulesApi.restoreRule"; Case = "leerer Name, leeres Muster und Betrag 0 werden abgelehnt"
       Run = fun () ->
         rulesApi.restoreRule
             { Rule =
                 { Id = RuleId (Guid.NewGuid()); Name = ""; Pattern = ""; PatternType = Contains; TargetField = Payee
                   CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "Kategorie"; PayeeOverride = None
-                  Priority = 1; Enabled = true; CreatedAt = DateTime.UtcNow; UpdatedAt = DateTime.UtcNow }
-              Position = -1 }
+                  Amount = Some { Amount = 0m; Currency = "EUR" }; Enabled = true; CreatedAt = DateTime.UtcNow
+                  UpdatedAt = DateTime.UtcNow } }
         |> run |> expectError "Regel wiederherstellen" }
     { Endpoint = "RulesApi.testRule"; Case = "ungültiger Regex wird abgelehnt"
       Run = fun () -> rulesApi.testRule ("(", Regex, Payee, "(irgendwas") |> run |> expectError "Muster" }
-    { Endpoint = "RulesApi.testRuleOnEntry"; Case = "ungültiger Regex wird abgelehnt, auch ohne Payee und Memo"
-      Run = fun () -> rulesApi.testRuleOnEntry ("(", Regex, Combined, null, null) |> run |> expectError "Muster" }
-    { Endpoint = "RulesApi.ruleCategoryFor"; Case = "leerer Payee: keine Kategorie, ohne Absturz"
-      Run = fun () -> Expect.isNone (rulesApi.ruleCategoryFor ("  ", "Miete") |> run) "ohne Payee kein Urteil" }
+    { Endpoint = "RulesApi.testRuleOnEntry"; Case = "ungültiger Regex und ein Betrag 0 der Regel werden abgelehnt, auch ohne Payee und Memo"
+      Run = fun () ->
+        let check : RulePatternCheck =
+            { Pattern = "("; PatternType = Regex; TargetField = Combined; RuleAmount = None
+              Entry = { Payee = null; Memo = null; Amount = { Amount = -1m; Currency = "EUR" } } }
+        rulesApi.testRuleOnEntry check |> run |> expectError "Muster"
+        rulesApi.testRuleOnEntry { check with Pattern = "x"; RuleAmount = Some { Amount = 0m; Currency = "EUR" } }
+        |> run |> expectError "Betrag" }
+    { Endpoint = "RulesApi.ruleVerdictFor"; Case = "ohne Payee und Memo, unbekannte Kategorie: neue Regel, ohne Absturz"
+      Run = fun () ->
+        let entry : RuleSubject = { Payee = null; Memo = null; Amount = { Amount = -1m; Currency = "EUR" } }
+        Expect.equal (rulesApi.ruleVerdictFor (entry, YnabCategoryId (Guid.NewGuid())) |> run) RuleVerdict.OfferNewRule "Urteil" }
+    { Endpoint = "RulesApi.getRuleHits"; Case = "Leerzustand ohne Absturz"
+      Run = fun () -> rulesApi.getRuleHits () |> run |> ignore }
+    { Endpoint = "RulesApi.getRulePrecedences"; Case = "Leerzustand ohne Absturz"
+      Run = fun () -> rulesApi.getRulePrecedences () |> run |> ignore }
+    { Endpoint = "RulesApi.setRulePrecedence"; Case = "unbekannte Regeln und eine leere Liste werden abgelehnt"
+      Run = fun () ->
+        rulesApi.setRulePrecedence (RuleId (Guid.NewGuid()), [ RuleId (Guid.NewGuid()) ]) |> run |> expectError "unbekannt"
+        rulesApi.setRulePrecedence (RuleId (Guid.NewGuid()), []) |> run |> expectError "leer" }
+    { Endpoint = "RulesApi.undoRulePrecedence"; Case = "ein früherer Vorrang fremder Regeln wird abgelehnt"
+      Run = fun () ->
+        rulesApi.undoRulePrecedence
+            { Winner = RuleId (Guid.NewGuid()); Losers = [ RuleId (Guid.NewGuid()) ]
+              Previous = [ { Winner = RuleId (Guid.NewGuid()); Loser = RuleId (Guid.NewGuid()) } ] }
+        |> run |> expectError "fremd" }
+    { Endpoint = "RulesApi.getRuleConflicts"; Case = "Leerzustand ohne Absturz"
+      Run = fun () -> rulesApi.getRuleConflicts () |> run |> ignore }
 
     // ---------------- SyncApi ----------------
     { Endpoint = "SyncApi.startSync"; Case = "ohne Comdirect-Zugangsdaten Fehler"

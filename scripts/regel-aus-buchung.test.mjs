@@ -61,7 +61,7 @@ test("[flow:regel-aus-buchung] Am Handy aus einer Buchung im Kassenbuch eine Reg
           CategoryId: request.CategoryId,
           CategoryName: "Lebensmittel",
           PayeeOverride: null,
-          Priority: 0,
+          Amount: null,
           Enabled: request.Enabled,
           CreatedAt: "2026-01-01T00:00:00.0000000Z",
           UpdatedAt: "2026-01-01T00:00:00.0000000Z",
@@ -72,9 +72,9 @@ test("[flow:regel-aus-buchung] Am Handy aus einer Buchung im Kassenbuch eine Reg
     // liest, prüfen die .NET-Tests.
     const entryChecks = [];
     await page.route("**/api/RulesApi/testRuleOnEntry", (r) => {
-      const [pattern, kind, field, payee] = JSON.parse(r.request().postData()).flat();
-      entryChecks.push({ pattern, kind, field, payee });
-      json(r, { Ok: pattern === "Bauhaus" });
+      const [check] = JSON.parse(r.request().postData());
+      entryChecks.push({ pattern: check.Pattern, kind: check.PatternType, field: check.TargetField, payee: check.Entry.Payee });
+      json(r, { Ok: check.Pattern === "Bauhaus" });
     });
     await page.goto(`http://127.0.0.1:${port}/#/ledger`, { waitUntil: "load" });
     const row = page.getByText("Bauhaus", { exact: true }).locator("visible=true").first();
