@@ -4,15 +4,14 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2027-01-02 vormittags (Regeln). `categorization-sr0zs` (Regeln prüfen beim Abruf denselben Text, den BB anzeigt) ist samt Review-Fixes auf
-`main`, noch nicht deployt. Die Gegenprobe der 98 Regeln gegen 541 Buchungen seit Oktober zeigt keine verlorene oder falsche Zuordnung. Die Regeln in der
-Produktion sind am 2027-01-02 von Hand bereinigt (Sicherung `20270102-091112-vor-regeln-bereinigen.db` auf docker-host).
-Achtung beim nächsten Deploy: Die Git-Historie ist seit dem 2027-01-02 umgeschrieben, das Deploy-Repo auf docker-host hat noch die alte. Der Push dorthin
-muss einmal überschreiben (`--force-with-lease`), nur auf Romans Auftrag. Alte Commit-Ids stehen mit ihren neuen in
-`~/my_apps/budgetbuddy-backups/commit-map-20270102.txt`. Offen ist die Anfrage beim GitHub-Support (Ticket 5249013, alte Commits entfernen).
-Nächster Schritt danach: Skizze für die Übersicht der Regeln nach Kategorie („Danach, bei Bedarf“, Regeln).
-
-Zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
+Zuletzt aktualisiert: 2027-01-02 vormittags (Regeln deployt). Zuletzt deployt am 2027-01-02 gegen 11:05 auf Romans Auftrag (Stand 0b6ba228, direkt mit
+`git push --force-with-lease deploy main`, weil die Git-Historie am selben Tag umgeschrieben wurde; der nächste Deploy läuft wieder normal über
+`scripts/deploy.sh`). Sweeps vorher 64/64 grün, Sicherung `20270102-105949-vor-regeltext.db` auf docker-host, Messzeilen gesichert (49 Zeilen), keine Schemaänderung:
+`categorization-sr0zs` (Regeln prüfen beim Abruf denselben Text, den BB anzeigt) samt Review-Fixes. Alle Container healthy, Egress des Sidecars genau die zwei
+Banken, BB über Tailscale erreichbar, `testRule` urteilt nach dem neuen Prüftext, danach nach GitHub gepusht. Die Gegenprobe der 98 Regeln gegen 541 Buchungen seit
+Oktober zeigt keine verlorene oder falsche Zuordnung. Die Regeln in der Produktion sind am 2027-01-02 von Hand bereinigt (Sicherung davor
+`20270102-091112-vor-regeln-bereinigen.db`). Alte Commit-Ids stehen mit ihren neuen in `~/my_apps/budgetbuddy-backups/commit-map-20270102.txt`.
+Nächster Schritt: Skizze für die Übersicht der Regeln nach Kategorie („Danach, bei Bedarf“, Regeln). Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-erwartete-einnahmen` nach
 `/home/roman/budgetbuddy-backups/20270101-192338-vor-erwartete-einnahmen.db`): budgeting-sctz7 und budgeting-wht0m samt Review-Fixes, neue Tabelle
 `budget_expected_incomes`. Messzeilen gesichert (17 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1928.log`), alle Container healthy, Egress des Sidecars genau die zwei
@@ -2447,7 +2446,7 @@ Unabhängig von den Etappen, weil es im Alltag stört, eine Sicherheitsgrenze be
 jede Arbeit bremst.
 
 - `infrastructure-g4wy8` Verbindungsabbrüche
-- ✓ `categorization-sr0zs` Regeln prüfen beim Abruf denselben Text, den BB anzeigt (2027-01-02, noch nicht deployt)
+- ✓ `categorization-sr0zs` Regeln prüfen beim Abruf denselben Text, den BB anzeigt (2027-01-02)
 - ✓ `ledger-mj3a9` Bob-Betragsdeckel (2026-11-10)
 - `ledger-t4rk8` Betrag eines Übertrags in BB ändern
 - ✓ `design-system-ak97z` Umschalter im Sheet Betrag hält die Tastatur offen (2026-11-10)
