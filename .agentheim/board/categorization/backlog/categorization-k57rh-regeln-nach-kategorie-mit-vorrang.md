@@ -104,8 +104,12 @@ Rahmen
 - [ ] Neue DS-Varianten aus der Skizze (`data-ds="neu: …"`) stehen im Styleguide.
 - [ ] Die Zustände `regeln*` im Layout-Sweep sind auf die neue Liste umgestellt, kein zusätzlicher Zustand. `npm run test:sweeps` ist grün.
 - [ ] README von `categorization` nachgezogen, `./verify.sh` zeigt `VERIFY: PASS`.
+- [ ] `scripts/remoting-roundtrip.test.mjs` ruft im Fable-Kompilat `createRule` und `updateRule` mit `Precedence` und `RuleAmountChange` auf und liest
+      `PrecedenceUndecided` und `getRuleHits` zurück (Listen von Records mit Option und Datum, Review von categorization-a008q).
 
 ## Notes
 - „Muster testen“ prüft weiter nur den Text.
 - Zahlen und Listen je Kategorie einmal vor dem Rendern rechnen (CLAUDE.md, große Listen).
 - Der Zustand `regeln` misst das Leuchten an `rule-row`. In der neuen Liste muss dafür eine Kategorie offen sein (Bug design-system-ytgnc).
+- Aus dem Review von categorization-a008q: `listKey` vergleicht nach Zeichencode, „Ärzte“ steht hinter „Zoo“. Innerhalb einer Kategorie deutsch
+  sortieren. `createRule` und `updateRule` nennen nur die noch offenen Paare, die schon gegebenen Antworten müssen beim nächsten Speichern wieder mit.

@@ -20,3 +20,5 @@ Sammelstelle für Befunde, die stimmen, aber die Schwelle der Backlog-Disziplin 
 ## Kann
 1. Liefert die Bank keinen Payee, prüft der Abruf einen leeren Payee, das Kassenbuch speichert „Unknown“. Regeln auf „Payee“ oder „Payee & Memo“ können im Formular dann anders urteilen als beim Abruf (categorization-sr0zs, Worker).
 2. Ein Banktext ohne Zeilennummer, der mit „01“ vor einem Satzzeichen beginnt („01.12. Miete“), verliert die „01“. Bisher trägt jeder bekannte Text eine Nummer (categorization-sr0zs, Verifier).
+3. `RulesEngine.samePattern` vergleicht auch Regex-Muster ohne Groß- und Kleinschreibung (so steht es in ADR 0128 Punkt 3). `\d` und `\D` gälten damit als gleiches Muster, und die Regel mit Betrag schlüge die andere ohne Rückfrage (categorization-a008q, Review).
+4. Ohne Test: eine Antwort zum Vorrang gegen eine inzwischen gelöschte Regel entfällt (`precedencesOf`), eine fremde Währung passt auf keinen Regelbetrag (`amountMatches`), eine kaputte gespeicherte Regel hält das Speichern anderer nicht auf (`openCollisions`) (categorization-a008q, Review).

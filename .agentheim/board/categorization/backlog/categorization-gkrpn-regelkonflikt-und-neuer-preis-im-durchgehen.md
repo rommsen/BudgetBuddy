@@ -43,6 +43,8 @@ Neuer Preis
 - [ ] „Ändern“ ändert nur den Betrag der Regel, danach „„Videoabo“ gilt jetzt bei 9,99 €.“ mit „Rückgängig“. Ein Fehler steht an derselben Stelle.
 - [ ] × blendet das Angebot aus. Es geht auch, wenn die Kategorie sich wieder ändert oder die Karte wechselt.
 - [ ] Im Detail des Kassenbuchs steht dasselbe Angebot an der Stelle von „Regel für … anlegen?“ (`Detail.offerRow`), nie beide zugleich.
+- [ ] GIVEN das Angebot „Auf 9,99 € ändern?“ steht offen WHEN sich der Betrag der Buchung ändert THEN verschwindet es, und eine späte Antwort zum
+      alten Betrag zählt nicht (Review von categorization-a008q: `RuleOffer` bindet heute nur an Buchung, Kategorie und Payee).
 - [ ] Intakt: Gibt keine Regel die Kategorie und weicht kein Betrag ab, bleibt das Angebot „Regel für … anlegen?“ wie heute.
 
 Rahmen
