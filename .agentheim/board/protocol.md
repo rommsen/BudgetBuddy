@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 13:14 -- Batch started: [categorization-k57rh]
+
+**Type:** Work / Batch start
+**Tasks:** categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung"
+**Parallel:** scoped — builder named a008q, k57rh, gkrpn; a008q fertig, gkrpn wartet auf k57rh
+
+---
+
 ## 2027-01-02 13:14 -- Modeling / Promoted: categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung"
 
 **Type:** Modeling / Promote
