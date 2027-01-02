@@ -1,0 +1,391 @@
+<!doctype html>
+<!--
+  Skizze categorization-k57rh (Regeln nach Kategorie, Vorrang statt Prioritätenliste), Ansicht „Regeln prüfen, Variante A: eigene Seite“. Wie „Targets prüfen“.
+  Rahmen, Felder und Knöpfe sind aus BB übernommen. Eine Kennung (data-testid) tragen nur die Stellen der Task.
+  Alle Daten sind erfunden.
+-->
+<html lang="de" style="--panel-w: clamp(380px, 30vw, 520px);">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze categorization-k57rh: Regeln prüfen, Variante A: eigene Seite</title>
+  <link rel="stylesheet" href="../skizze.css">
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+
+    <div id="root">
+<div class="min-h-screen bg-surface-app">
+<div id="app-ready" data-app-ready="true" style="display: none;">
+</div>
+<aside class="hidden lg:flex fixed top-0 bottom-0 left-0 z-50 w-[232px] flex-col gap-0.5 px-3 py-4 overflow-y-auto border-r border-border-default bg-surface-card">
+<button type="button" aria-label="Zur Übersicht" class="flex items-center gap-2.5 px-2 pt-1 pb-[18px] text-left font-display font-semibold text-[17px]">
+<span aria-hidden="true" class="w-[30px] h-[30px] shrink-0 overflow-hidden rounded-sm bg-surface-app flex">
+<img sizes="30px" alt="" class="block w-full h-full" src="../../../src/Client/public/brand/buddy-kopf-64.png">
+</span>
+<span class="text-text-primary">Budget<span class="text-accent">Buddy</span>
+</span>
+</button>
+<nav aria-label="Orte" class="flex flex-col gap-0.5">
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 11l9-7 9 7"></path>
+<path d="M5 10v10h14V10"></path>
+</svg>
+<span class="shrink-0">Übersicht</span>
+</button>
+<button type="button" aria-current="page" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors bg-surface-elevated text-accent">
+<svg class="w-[19px] h-[19px] text-accent inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"></rect>
+<path d="M8 8h8M8 12h8M8 16h5"></path>
+</svg>
+<span class="shrink-0">Kassenbuch</span>
+</button>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3v9h9"></path>
+<circle cx="12" cy="12" r="9"></circle>
+</svg>
+<span class="shrink-0">Budget</span>
+</button>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20h16"></path>
+<path d="M7 16v-5M12 16V6M17 16v-8"></path>
+</svg>
+<span class="shrink-0">Reports</span>
+</button>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="5" width="18" height="14" rx="2"></rect>
+<circle cx="8.5" cy="11" r="2"></circle>
+<path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"></path>
+</svg>
+<span class="shrink-0">Steckbriefe</span>
+</button>
+</nav>
+<div class="px-2.5 pt-[18px] pb-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-text-muted">Budget</div>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Alle im Budget">Alle im Budget</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap ">215.673,16 €</span>
+</button>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Girokonto">Girokonto</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap ">123.456,78 €</span>
+</button>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Kreditkarte mit einem sehr langen Namen für die Seitenleiste">Kreditkarte mit einem sehr langen Namen für die Seitenleiste</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap text-error">-31.240,40 €</span>
+</button>
+<button type="button" class="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 text-[13px] text-left transition-colors h-[34px] border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span class="min-w-0 truncate min-w-0" title="Bar">Bar</span>
+<span class="font-mono text-xs tabular-nums whitespace-nowrap ">123.456,78 €</span>
+</button>
+<div class="flex-1 min-h-4">
+</div>
+<button type="button" aria-current="false" class="w-full h-10 flex items-center gap-2.5 px-2.5 rounded-[10px] text-sm text-left transition-colors text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[19px] h-[19px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="12" r="3"></circle>
+<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path>
+</svg>
+<span class="shrink-0">Einstellungen</span>
+<span class="ml-auto min-w-0 truncate pl-2 text-xs text-text-muted" title="Roman">Roman</span>
+</button>
+</aside>
+<nav aria-label="Orte" class="hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-50 w-[72px] flex-col gap-1 px-1 py-3 border-r border-border-default bg-surface-card">
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors select-none touch-manipulation text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<span aria-hidden="true" class="w-9 h-9 -my-[7px] shrink-0 overflow-hidden rounded-sm flex" data-frei="">
+<img alt="" draggable="false" class="block w-full h-full" src="../../../src/Client/public/brand/buddy-kopf-frei-gruen.webp">
+</span>
+<span class="max-w-full truncate min-w-0" title="Übersicht">Übersicht</span>
+</button>
+<button type="button" aria-current="page" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  bg-surface-elevated text-accent">
+<svg class="w-[22px] h-[22px] text-accent inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"></rect>
+<path d="M8 8h8M8 12h8M8 16h5"></path>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Kassenbuch">Kassenbuch</span>
+</button>
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3v9h9"></path>
+<circle cx="12" cy="12" r="9"></circle>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Budget">Budget</span>
+</button>
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20h16"></path>
+<path d="M7 16v-5M12 16V6M17 16v-8"></path>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Reports">Reports</span>
+</button>
+<button type="button" aria-current="false" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="5" width="18" height="14" rx="2"></rect>
+<circle cx="8.5" cy="11" r="2"></circle>
+<path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"></path>
+</svg>
+<span class="max-w-full truncate min-w-0" title="Steckbriefe">Steckbriefe</span>
+</button>
+<div class="flex-1">
+</div>
+<button type="button" aria-current="false" aria-label="Einstellungen" title="Einstellungen" class="relative w-full flex flex-col items-center justify-center gap-1 py-2 rounded-[10px] text-[10px] transition-colors  text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+<svg class="w-[22px] h-[22px] text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="12" r="3"></circle>
+<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path>
+</svg>
+</button>
+</nav>
+<nav aria-label="Orte" class="md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-pb grid grid-cols-5 border-t border-border-default bg-surface-card">
+<button type="button" aria-current="false" class="h-[60px] flex flex-col items-center justify-center gap-[3px] text-xs min-w-0 select-none touch-manipulation text-text-muted">
+<span aria-hidden="true" class="w-9 h-9 -my-[7px] shrink-0 overflow-hidden rounded-sm flex" data-frei="">
+<img alt="" draggable="false" class="block w-full h-full" src="../../../src/Client/public/brand/buddy-kopf-frei-gruen.webp">
+</span>
+<span class="block truncate max-w-full px-0.5" title="Übersicht">Übersicht</span>
+</button>
+<button type="button" aria-current="page" class="h-[60px] flex flex-col items-center justify-center gap-[3px] text-xs min-w-0  text-accent">
+<svg class="w-[22px] h-[22px] text-accent inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"></rect>
+<path d="M8 8h8M8 12h8M8 16h5"></path>
+</svg>
+<span class="block truncate max-w-full px-0.5" title="Kassenbuch">Kassenbuch</span>
+</button>
+<button type="button" aria-current="false" class="h-[60px] flex flex-col items-center justify-center gap-[3px] text-xs min-w-0  text-text-muted">
+<svg class="w-[22px] h-[22px] text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3v9h9"></path>
+<circle cx="12" cy="12" r="9"></circle>
+</svg>
+<span class="block truncate max-w-full px-0.5" title="Budget">Budget</span>
+</button>
+<button type="button" aria-current="false" class="h-[60px] flex flex-col items-center justify-center gap-[3px] text-xs min-w-0  text-text-muted">
+<svg class="w-[22px] h-[22px] text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20h16"></path>
+<path d="M7 16v-5M12 16V6M17 16v-8"></path>
+</svg>
+<span class="block truncate max-w-full px-0.5" title="Reports">Reports</span>
+</button>
+<button type="button" aria-current="false" class="h-[60px] flex flex-col items-center justify-center gap-[3px] text-xs min-w-0  text-text-muted">
+<svg class="w-[22px] h-[22px] text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="5" width="18" height="14" rx="2"></rect>
+<circle cx="8.5" cy="11" r="2"></circle>
+<path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"></path>
+</svg>
+<span class="block truncate max-w-full px-0.5" title="Steckbriefe">Steckbriefe</span>
+</button>
+</nav>
+<div aria-hidden="true" class="fixed inset-0 z-[60] overflow-hidden pointer-events-none invisible">
+<div class="invisible absolute top-0 left-0 w-[120px] h-[120px] will-change-transform">
+<img data-schicht="kopf" alt="" class="absolute inset-0 w-full h-full">
+<img data-schicht="augen-gruen" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="mund-gruen" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="augen-gelb" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="mund-gelb" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="augen-rot" alt="" class="absolute inset-0 w-full h-full opacity-0">
+<img data-schicht="mund-rot" alt="" class="absolute inset-0 w-full h-full opacity-0">
+</div>
+<canvas class="absolute inset-0 w-full h-full">
+</canvas>
+<canvas class="absolute top-0 left-0 origin-top-left max-w-none will-change-transform">
+</canvas>
+<img alt="" class="hidden">
+<img alt="" class="hidden">
+</div>
+<main class="pb-[calc(6rem+var(--feedback-bar-height,0px))] md:pb-[calc(2rem+var(--feedback-bar-height,0px))] lg:pb-8 md:ml-[72px] lg:ml-[232px] pt-[calc(env(safe-area-inset-top)+0.5rem)] animate-fade-in">
+<div class="w-full px-4 md:px-6">
+<div data-testid="rule-check-page" data-ds="frei" class="flex flex-col gap-3 py-2 max-w-[860px]">
+<div>
+<div data-testid="page-top" data-ds="PageHeader.top" class="flex items-center gap-2 mb-3 min-w-0">
+<button type="button" data-testid="page-back" data-ds="PageHeader.backButtonFor" class="-ml-1 inline-flex shrink-0 items-center gap-1 pr-2 text-sm text-text-secondary min-h-[48px] md:min-h-11 hover:text-text-primary">
+<svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15 18l-6-6 6-6"></path>
+</svg>
+<span>Zurück</span>
+</button>
+<div class="flex-1 min-w-0">
+<h1 class="text-xl font-semibold font-display text-text-primary truncate">Regeln prüfen</h1>
+</div>
+<div class="flex shrink-0 items-center gap-2">
+</div>
+</div>
+<p data-testid="rule-check-intro" data-ds="frei" class="text-[13px] text-text-secondary">5 Vorschläge. Geändert wird nur, was du antippst.</p>
+</div>
+<div class="@container flex flex-col gap-3 min-w-0">
+<section data-testid="rule-check-group" data-ds="frei" class="rounded-2xl border border-border-subtle bg-surface-card overflow-clip">
+<button type="button" data-klapp data-testid="rule-check-toggle" data-ds="Button.disclosureListRow" aria-expanded="true" class="flex w-full items-center gap-2 text-left cursor-pointer touch-manipulation px-4 py-[11px] hover:bg-surface-hover">
+<span class="flex flex-col flex-1 min-w-0">
+<span class="text-[15px] md:text-sm font-semibold">
+<span class="text-info">Neue Regel?</span>
+<span class="ml-1.5 font-mono font-medium text-text-muted">2</span>
+</span>
+<span class="text-xs text-text-muted mt-0.5">Derselbe Händler ging mindestens dreimal in dieselbe Kategorie und in keine andere.</span>
+</span>
+<span data-pfeil class="inline-flex shrink-0 transition-all duration-150 ease-out motion-reduce:transition-none rotate-180">
+<svg class="w-5 h-5 text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.5 8.25l-7.5 7.5-7.5-7.5"></path>
+</svg>
+</span>
+</button>
+<div data-inhalt>
+<div data-testid="rule-check-row" data-ds="frei" class="grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-4 py-3 border-t border-border-subtle @min-[680px]:grid-cols-[minmax(0,1fr)_auto] @min-[680px]:gap-x-4 @min-[680px]:items-center">
+<div class="flex min-w-0 flex-col gap-0.5">
+<span class="text-[15px] md:text-sm font-medium text-text-primary">Eisdiele Polar <span class="font-normal text-text-secondary">→ Essen auswärts</span>
+</span>
+<span class="text-xs text-text-muted">4 Buchungen seit August, zuletzt am 21.12.</span>
+</div>
+<div class="flex gap-2">
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Anlegen</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Anpassen …</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 text-text-secondary hover:text-text-primary hover:bg-surface-hover text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Lassen</span>
+</button>
+</div>
+</div>
+<div data-testid="rule-check-row" data-ds="frei" class="grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-4 py-3 border-t border-border-subtle @min-[680px]:grid-cols-[minmax(0,1fr)_auto] @min-[680px]:gap-x-4 @min-[680px]:items-center">
+<div class="flex min-w-0 flex-col gap-0.5">
+<span class="text-[15px] md:text-sm font-medium text-text-primary">Amazon, genau 8,99 € <span class="font-normal text-text-secondary">→ Streaming</span>
+</span>
+<span class="text-xs text-text-muted">5 Buchungen, jeden Monat. Bei Amazon und PayPal nur mit Betrag.</span>
+</div>
+<div class="flex gap-2">
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Anlegen</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Anpassen …</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 text-text-secondary hover:text-text-primary hover:bg-surface-hover text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Lassen</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<section data-testid="rule-check-group" data-ds="frei" class="rounded-2xl border border-border-subtle bg-surface-card overflow-clip">
+<button type="button" data-klapp data-testid="rule-check-toggle" data-ds="Button.disclosureListRow" aria-expanded="true" class="flex w-full items-center gap-2 text-left cursor-pointer touch-manipulation px-4 py-[11px] hover:bg-surface-hover">
+<span class="flex flex-col flex-1 min-w-0">
+<span class="text-[15px] md:text-sm font-semibold">
+<span class="text-attention">Anpassen?</span>
+<span class="ml-1.5 font-mono font-medium text-text-muted">1</span>
+</span>
+<span class="text-xs text-text-muted mt-0.5">Du änderst die Kategorie oft, oder der Betrag passt nicht mehr.</span>
+</span>
+<span data-pfeil class="inline-flex shrink-0 transition-all duration-150 ease-out motion-reduce:transition-none rotate-180">
+<svg class="w-5 h-5 text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.5 8.25l-7.5 7.5-7.5-7.5"></path>
+</svg>
+</span>
+</button>
+<div data-inhalt>
+<div data-testid="rule-check-row" data-ds="frei" class="grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-4 py-3 border-t border-border-subtle @min-[680px]:grid-cols-[minmax(0,1fr)_auto] @min-[680px]:gap-x-4 @min-[680px]:items-center">
+<div class="flex min-w-0 flex-col gap-0.5">
+<span class="text-[15px] md:text-sm font-medium text-text-primary">Netzwerk Plus <span class="font-normal text-text-secondary">→ Internet</span>
+</span>
+<span class="text-xs text-text-muted">Du hast 3 von 5 Treffern auf Handy geändert.</span>
+</div>
+<div class="flex gap-2">
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Auf Handy ändern</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Anpassen …</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 text-text-secondary hover:text-text-primary hover:bg-surface-hover text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Lassen</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<section data-testid="rule-check-group" data-ds="frei" class="rounded-2xl border border-border-subtle bg-surface-card overflow-clip">
+<button type="button" data-klapp data-testid="rule-check-toggle" data-ds="Button.disclosureListRow" aria-expanded="true" class="flex w-full items-center gap-2 text-left cursor-pointer touch-manipulation px-4 py-[11px] hover:bg-surface-hover">
+<span class="flex flex-col flex-1 min-w-0">
+<span class="text-[15px] md:text-sm font-semibold">
+<span class="text-text-primary">Löschen?</span>
+<span class="ml-1.5 font-mono font-medium text-text-muted">2</span>
+</span>
+<span class="text-xs text-text-muted mt-0.5">Doppelt, oder seit mehr als 13 Monaten passt keine Buchung.</span>
+</span>
+<span data-pfeil class="inline-flex shrink-0 transition-all duration-150 ease-out motion-reduce:transition-none rotate-180">
+<svg class="w-5 h-5 text-text-muted inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.5 8.25l-7.5 7.5-7.5-7.5"></path>
+</svg>
+</span>
+</button>
+<div data-inhalt>
+<div data-testid="rule-check-row" data-ds="frei" class="grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-4 py-3 border-t border-border-subtle @min-[680px]:grid-cols-[minmax(0,1fr)_auto] @min-[680px]:gap-x-4 @min-[680px]:items-center">
+<div class="flex min-w-0 flex-col gap-0.5">
+<span class="text-[15px] md:text-sm font-medium text-text-primary">Musterkauf City <span class="font-normal text-text-secondary">→ Essen/Einkaufen</span>
+</span>
+<span class="text-xs text-text-muted">Doppelt: „Musterkauf“ trifft dieselben Buchungen.</span>
+</div>
+<div class="flex gap-2">
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Löschen</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 text-text-secondary hover:text-text-primary hover:bg-surface-hover text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Lassen</span>
+</button>
+</div>
+</div>
+<div data-testid="rule-check-row" data-ds="frei" class="grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-4 py-3 border-t border-border-subtle @min-[680px]:grid-cols-[minmax(0,1fr)_auto] @min-[680px]:gap-x-4 @min-[680px]:items-center">
+<div class="flex min-w-0 flex-col gap-0.5">
+<span class="text-[15px] md:text-sm font-medium text-text-primary">Turnverein <span class="font-normal text-text-secondary">→ Vereine</span>
+</span>
+<span class="text-xs text-text-muted">Zuletzt passte eine Buchung am 03.11.2025.</span>
+</div>
+<div class="flex gap-2">
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-surface-elevated border border-border-strong text-text-primary hover:bg-surface-hover active:scale-[0.98] text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Löschen</span>
+</button>
+<button type="button"  class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 text-text-secondary hover:text-text-primary hover:bg-surface-hover text-sm py-2.5 min-h-[48px] md:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:shadow-none disabled:hover:translate-y-0 flex-1 @min-[680px]:flex-none px-3 whitespace-nowrap">
+<span>Lassen</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<div data-testid="rule-check-kept" data-ds="frei" class="flex flex-wrap items-center gap-x-2 px-1 text-xs text-text-muted">
+<span>2 Vorschläge gelassen. Sie kommen wieder, wenn sich etwas ändert.</span>
+<button type="button" data-testid="rule-check-kept-show" data-ds="Button.rowTextButton"  class="inline-flex items-center min-h-[48px] lg:min-h-0 px-1 text-xs font-semibold text-accent whitespace-nowrap touch-manipulation">Zeigen</button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<div class="hidden lg:flex fixed toast-layer flex-col pointer-events-none right-4 w-full max-w-sm toast-above-bar">
+</div>
+</div>
+</div>
+<script>
+  // BB zeigt Regel und Formular ab 1024 px im Panel, darunter im Sheet. Hier steht beides, gezeigt wird eins.
+  const nur = innerWidth < 1024 ? "sheet" : "panel";
+  document.querySelectorAll("[data-nur]").forEach((el) => { if (el.dataset.nur !== nur) el.remove(); });
+  document.querySelectorAll('[data-testid="rules-category-toggle"], [data-klapp]').forEach((b) => b.addEventListener("click", () => {
+    const auf = b.getAttribute("aria-expanded") !== "true";
+    b.setAttribute("aria-expanded", auf); b.nextElementSibling.hidden = !auf; b.querySelector("[data-pfeil]").classList.toggle("rotate-180", auf);
+  }));
+  const optionen = [...document.querySelectorAll("[data-option]")];
+  optionen.forEach((o) => o.addEventListener("click", () => {
+    optionen.forEach((p) => { const an = p === o; p.setAttribute("aria-checked", an); p.classList.toggle("border-accent", an); p.classList.toggle("bg-accent/10", an); p.classList.toggle("border-border-strong", !an);
+      const k = p.querySelector("[data-punkt]"); k.classList.toggle("border-accent", an); k.classList.toggle("border-border-strong", !an); k.innerHTML = an ? '<span class="block size-2 rounded-full bg-accent"></span>' : ""; });
+    document.querySelector("[data-anlegen]").disabled = false;
+  }));
+  const frage = document.querySelector('[data-testid="rule-conflict"]');
+  if (frage) { const s = frage.closest("[data-scroll]"); s.scrollTop = s.scrollHeight; }
+  document.querySelector("[data-umkehren]")?.addEventListener("click", () => { const v = document.querySelector("[data-vorrang]"); v.textContent = v.textContent === "Gewinnt gegen" ? "Verliert gegen" : "Gewinnt gegen"; });
+  const wert = document.querySelector('[data-testid="review-category"] [data-wert]');
+  const antwort = (kat, regel) => {
+    wert.textContent = kat || "Zwei Regeln passen"; wert.classList.toggle("text-attention", !kat); wert.classList.toggle("text-text-primary", !!kat);
+    document.querySelector("[data-frage]").hidden = !!kat; document.querySelector("[data-frage]").classList.toggle("flex", !kat); document.querySelector("[data-antwort]").hidden = !kat;
+    const haupt = document.querySelector("[data-haupt]"); haupt.disabled = !kat; haupt.querySelector("span").textContent = kat ? "Passt, weiter" : "Erst Kategorie wählen";
+    if (kat) document.querySelector("[data-satz]").textContent = "„" + regel + "“ gewinnt ab jetzt gegen „" + (regel === "Markt" ? "Baumarkt" : "Markt") + "“.";
+  };
+  document.querySelectorAll("[data-wahl]").forEach((b) => b.addEventListener("click", () => antwort(b.dataset.wahl, b.dataset.regel)));
+  document.querySelector("[data-zurueck]")?.addEventListener("click", () => antwort(""));
+</script>
+</body>
+</html>

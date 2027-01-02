@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 11:24 -- Modeling / Captured: categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen"
+
+**Type:** Modeling / Capture
+**BC:** categorization
+**Filed to:** backlog
+**Summary:** Regeln nach Kategorie mit Vorrang für ein Paar statt der Prioritätenliste. Skizze in neun Ansichten, Freigabe offen, dazu zwei Varianten für den Ort von „Regeln prüfen“.
+
+---
+
 ## 2027-01-02 10:48 -- Work session ended
 
 **Type:** Work / Session end
