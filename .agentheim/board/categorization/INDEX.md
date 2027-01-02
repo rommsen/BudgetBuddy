@@ -10,10 +10,10 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 0
+- **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 13
+- **Doing:** 0
+- **Done:** 14
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **categorization-sr0zs** — "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“" (bug) — `doing/categorization-sr0zs-regeln-pruefen-denselben-text-wie-die-anzeige.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **categorization-sr0zs** — "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“" (bug) — `done/categorization-sr0zs-regeln-pruefen-denselben-text-wie-die-anzeige.md`
 - **categorization-eap1c** — "Regeln raus aus den Tabs des Kassenbuchs: eigene Unterseite mit „Zurück“, erreichbar über einen Knopf im Kopf, nicht bei Wertpapierkonten" (feature) — `done/categorization-eap1c-regeln-als-unterseite-des-kassenbuchs.md`
 - **categorization-enp54** — "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei" (bug) — `done/categorization-enp54-regel-aus-buchung-prueft-ob-sie-greift.md`
 - **categorization-t6j00** — "Regeln ohne Toast (R3): gelöschte Regel als gestrichelte Zeile am Platz mit Rückgängig, gespeicherte Regel leuchtet kurz, Fehler an der Regel oder als Hinweis der Seite" (feature) — `done/categorization-t6j00-regeln-ohne-toast.md`
@@ -44,6 +44,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **categorization-fh9yx** — "Kann-Sammlung categorization" (chore) — `backlog/categorization-fh9yx-kann-sammlung-categorization.md`
 <!-- backlog-list:end -->
 
 

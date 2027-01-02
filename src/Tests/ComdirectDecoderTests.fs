@@ -177,6 +177,37 @@ let lineNumberPrefixTests =
             Expect.equal (removeLineNumberPrefixes "01028-8901796-9573138 AMZN Mktp DE") "028-8901796-9573138 AMZN Mktp DE" "Should remove prefix before digit-starting order number"
             Expect.equal (removeLineNumberPrefixes "01305-0831755-7604349 AMZN Mktp DE") "305-0831755-7604349 AMZN Mktp DE" "Should remove prefix before another order number"
 
+        // ----- Zeilen fester Breite (categorization-sr0zs) -----
+        // Bug: BB entfernte nur die erste Nummer und solche nach einem Umbruch. Im Memo stand „Z02ahlung“, eine Regel auf
+        // „Zahlung“ griff nicht.
+        testCase "ein Wort über die Zeilengrenze steht ohne Zeilennummer im Memo" <| fun () ->
+            let input = "01" + "Beitrag".PadRight 34 + "Z" + "02ahlung Mai"
+            Expect.equal (removeLineNumberPrefixes input) ("Beitrag".PadRight 34 + "Zahlung Mai") "zusammen, ohne 02"
+
+        // Bug: vor einem Sonderzeichen blieb die erste Nummer stehen.
+        testCase "die erste Nummer fällt auch vor einem Sonderzeichen weg" <| fun () ->
+            Expect.equal (removeLineNumberPrefixes "01/Beispiel") "/Beispiel" "ohne 01"
+
+        testCase "jede laufende Nummer fällt weg, auch die zweistelligen, das Auffüllen bleibt als Leerraum" <| fun () ->
+            let input = [ 1 .. 12 ] |> List.map (fun n -> n.ToString("00") + $"Zeile {n}".PadRight 35) |> String.concat ""
+            let expected = [ 1 .. 12 ] |> List.map (fun n -> $"Zeile {n}".PadRight 35) |> String.concat ""
+            Expect.equal (removeLineNumberPrefixes input) (expected.TrimEnd()) "zwölf Zeilen ohne Nummern"
+
+        testCase "führende Leerzeichen der ersten Zeile verschieben die Zeilengrenze nicht" <| fun () ->
+            let input = "01" + "  Beitrag".PadRight 35 + "02Mai"
+            Expect.equal (removeLineNumberPrefixes input) ("Beitrag".PadRight 33 + "Mai") "gezählt wird am Rohtext"
+
+        testCase "Ziffern mitten in einer Zeile bleiben, auch 02" <| fun () ->
+            let input = "01" + "Haus 02 Nord02Sued".PadRight 35 + "02Etage 03"
+            Expect.equal (removeLineNumberPrefixes input) ("Haus 02 Nord02Sued".PadRight 35 + "Etage 03") "nur die Zeilennummern fehlen"
+
+        testCase "nach einer falschen Nummer an der Zeilengrenze bleibt der Rest, wie er ist" <| fun () ->
+            let rest = "07" + "Beispiel".PadRight 35 + "03Ende"
+            Expect.equal (removeLineNumberPrefixes ("01" + "Beitrag".PadRight 35 + rest)) ("Beitrag".PadRight 35 + rest) "07 ist nicht 02"
+
+        testCase "ein Text ohne Zeilennummer behält seine Ziffern am Anfang" <| fun () ->
+            Expect.equal (removeLineNumberPrefixes "4711 Beispiel") "4711 Beispiel" "keine Zeilennummer"
+
         // ----- isCardPaymentMemo -----
 
         testCase "isCardPaymentMemo: detects Visa-Debitkarte marker" <| fun () ->

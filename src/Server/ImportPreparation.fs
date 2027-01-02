@@ -8,12 +8,15 @@ open System
 open Shared.Domain
 open Server.MemoFormatting
 
+/// Was im gespeicherten Memo vor der Reference steht. `DuplicateDetection.withoutReference` trennt dort wieder ab.
+let [<Literal>] ReferenceSeparator = ", Ref: "
+
 /// Das Memo mit Reference: `<Memo>, Ref: <Reference>`, Leerraum im Memo zusammengezogen. Wird es länger als
 /// `memoLimit`, kürzt es das Memo von vorne (`...` davor), die Reference bleibt ganz: über sie findet die
 /// Duplikatprüfung eine Comdirect-Buchung im Kassenbuch wieder (`DuplicateDetection.extractReference`).
 let buildMemoWithReference (memo: string) (reference: string) : string =
     let compressedMemo = compressWhitespace memo
-    let suffix = $", Ref: {reference}"
+    let suffix = ReferenceSeparator + reference
     let fullMemo = $"{compressedMemo}{suffix}"
 
     if fullMemo.Length <= memoLimit then

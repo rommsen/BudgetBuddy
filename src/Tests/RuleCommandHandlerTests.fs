@@ -473,6 +473,11 @@ let testRuleTests =
                 (Server.Api.rulesApi.testRule ("edeka", Contains, Payee, "REWE Markt") |> run)
                 (Ok false)
                 "trifft nicht"
+
+        // categorization-sr0zs: der Test liest den Text wie der Abruf, auch ein aus BB kopiertes Memo samt „, Ref: …“.
+        testCase "der Text wird bereinigt wie beim Abruf: ein Leerzeichen, ohne den Zusatz , Ref: …" <| fun () ->
+            for text in [ "Beispiel   4711"; "Beispiel 4711, Ref: ERF-1/1" ] do
+                Expect.equal (Server.Api.rulesApi.testRule ("Beispiel 4711", Exact, Memo, text) |> run) (Ok true) text
     ]
 
 // categorization-enp54: das Urteil „Greift auf diese Buchung“ im Formular aus einer Buchung. Payee und Memo gehen

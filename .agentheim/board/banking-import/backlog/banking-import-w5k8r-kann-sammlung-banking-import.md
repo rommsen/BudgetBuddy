@@ -40,3 +40,4 @@ Sammelstelle für Befunde, die stimmen, aber die Schwelle der Backlog-Disziplin 
 19. Einstellungen: `RevealIngCard` und `RevealConsorsCard` können zugleich gesetzt sein, wenn ein Sprung nicht ausgeführt wurde. Dann rollen beide Karten. Ein Feld für beide genügte (Review zu banking-import-nqgt0).
 20. Sheet „Abrufen“: Ohne gewähltes Konto oder Depot steht bei ING und Consors „übersprungen“ mit „nicht eingerichtet“, die Karte sagt dazu „Nichts gewählt“. Dasselbe Wort bräuchte einen neuen Fall neben `NotSetUp` und einen neuen gespeicherten Wert (Review zu banking-import-ckk0h).
 21. Karte ING ohne Auswahl: Der Satz „… wählst du hier, welche Konten BB abruft.“ nennt nur Konten, wählbar sind auch Depots (Review zu banking-import-ckk0h).
+22. `extractReference` nimmt das erste `Ref:` im Memo. Steht schon im Text der Bank eines, erkennt die Duplikatprüfung die Buchung nicht über die Reference, aber weiter über die `import_id` (categorization-sr0zs, Worker).

@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 10:21 -- Task verified and completed: categorization-sr0zs - "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“"
+
+**Type:** Work / Task completion
+**Task:** categorization-sr0zs - "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“"
+**Summary:** Regeln prüfen beim Abruf denselben Text, den BB anzeigt
+**Duration:** 11m33s
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 10
+**Tests added:** 18
+**ADRs written:** none
+
+---
+
 ## 2027-01-02 10:07 -- Batch started: [categorization-sr0zs]
 
 **Type:** Work / Batch start

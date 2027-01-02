@@ -3,6 +3,7 @@ module Server.RulesEngine
 open System
 open System.Text.RegularExpressions
 open Shared.Domain
+open Server.MemoFormatting
 
 // ============================================
 // Types
@@ -126,16 +127,17 @@ let detectSpecialTransaction (transaction: BankTransaction) : ExternalLink list 
 /// Compiles a rule into a CompiledRule with a Regex pattern.
 /// Purpose: Pre-compiles regex patterns for performance during classification.
 /// Returns: Ok with CompiledRule or Error with failure reason.
+/// Leerraum im Muster zählt bei „Enthält“ und „Exakt“ wie im Text der Buchung (`getMatchText`) als ein Leerzeichen.
 let compileRule (rule: Rule) : Result<CompiledRule, string> =
     try
         let pattern =
             match rule.PatternType with
             | Exact ->
                 // Escape special regex characters and wrap with anchors
-                "^" + Regex.Escape(rule.Pattern) + "$"
+                "^" + Regex.Escape(compressWhitespace rule.Pattern) + "$"
             | Contains ->
                 // Escape special regex characters
-                Regex.Escape(rule.Pattern)
+                Regex.Escape(compressWhitespace rule.Pattern)
             | Regex ->
                 // Use pattern as-is (user-provided regex)
                 rule.Pattern
@@ -178,15 +180,15 @@ let compileRules (rules: Rule list) : Result<CompiledRule list, string list> =
 
 /// Extracts the text to match against based on the target field.
 /// Purpose: Determines which transaction field(s) to use for pattern matching.
+/// Mehrfacher Leerraum zählt als ein Leerzeichen, wie im gespeicherten Memo. Sonst griffe ein daraus kopiertes Muster beim
+/// Abruf nicht (categorization-sr0zs).
 let getMatchText (transaction: BankTransaction) (targetField: TargetField) : string =
+    let payee = transaction.Payee |> Option.defaultValue "" |> compressWhitespace
+    let memo = compressWhitespace transaction.Memo
     match targetField with
-    | Payee ->
-        transaction.Payee |> Option.defaultValue ""
-    | Memo ->
-        transaction.Memo
-    | Combined ->
-        let payee = transaction.Payee |> Option.defaultValue ""
-        payee + " " + transaction.Memo
+    | Payee -> payee
+    | Memo -> memo
+    | Combined -> payee + " " + memo
 
 /// Classifies a single transaction using compiled rules.
 /// Purpose: Finds the first matching rule by priority order.
@@ -209,13 +211,14 @@ let classify
 
 /// Eine Buchung nur aus Payee und Memo, für die Prüfungen ohne echte Buchung (`ruleCategoryFor`, `patternMatchesEntry`,
 /// `testRule`). Payee `null` ist kein Payee, Memo `null` (über Remoting möglich) gilt als leer, sonst würfe
-/// `Regex.IsMatch` bei einer Regel auf das Memo. Rein.
+/// `Regex.IsMatch` bei einer Regel auf das Memo. Der Zusatz `, Ref: …` im gespeicherten Memo fällt weg, beim Abruf gibt es ihn
+/// noch nicht (categorization-sr0zs). Rein.
 let entryProbe (payee: string) (memo: string) : BankTransaction = {
     Id = TransactionId ""
     BookingDate = DateTime.MinValue
     Amount = { Amount = 0m; Currency = "EUR" }
     Payee = Option.ofObj payee
-    Memo = Option.ofObj memo |> Option.defaultValue ""
+    Memo = Option.ofObj memo |> Option.defaultValue "" |> DuplicateDetection.withoutReference
     Reference = ""
     RawData = ""
 }

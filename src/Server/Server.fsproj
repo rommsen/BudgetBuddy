@@ -49,8 +49,8 @@
     <Compile Include="ComdirectAuthSession.fs" />
     <Compile Include="BankPort.fs" />
     <Compile Include="BankConnectionWorker.fs" />
-    <Compile Include="RulesEngine.fs" />
     <Compile Include="DuplicateDetection.fs" />
+    <Compile Include="RulesEngine.fs" />
     <Compile Include="OrderIdMatcher.fs" />
     <Compile Include="Validation.fs" />
     <Compile Include="UserStore.fs" />

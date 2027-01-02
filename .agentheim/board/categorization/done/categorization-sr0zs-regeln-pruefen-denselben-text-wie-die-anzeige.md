@@ -1,7 +1,7 @@
 ---
 id: categorization-sr0zs
 title: "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“"
-status: doing
+status: done
 type: bug
 context: categorization
 created: 2027-01-01
@@ -79,3 +79,61 @@ geänderte Zuordnung und ändert Regeln nur auf seinen Auftrag.
 
 Erfasst aus dem Brainstorm vom 2027-01-01, verfeinert am selben Tag. Der Rest des Themas steht in der Vision („Regeln · Sehen, was sie tun“)
 und im Fahrplan. Das Repo ist öffentlich: Beispiele in Code, Tests und Doku bleiben erfunden.
+
+## Outcome
+
+`./verify.sh`: `VERIFY: PASS` (dotnet 8295 grün, node 493 grün, Browser-Tests außer `[fable]` übersprungen, weil kein Client-Pfad im Diff liegt). Protokoll: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/categorization-sr0zs.gate.log`. Danach wurde keine Datei mehr geändert.
+
+**Umsetzung**
+- `src/Server/ComdirectClient.fs`, `removeLineNumberPrefixes`: Die Nummer fällt am Anfang einer 37er-Zeile weg, wenn sie die erwartete laufende Nummer ist, gezählt am Rohtext. Ab der ersten Abweichung bleibt der Rest stehen. Zeilen hängen ohne Zeichen aneinander, das Auffüllen bleibt Leerraum. Texte mit Umbrüchen laufen über dieselbe Regex wie vorher.
+- `src/Server/RulesEngine.fs`: `getMatchText` zieht den Leerraum in Payee und Memo zusammen, `compileRule` den im Muster bei „Enthält“ und „Exakt“. Ein Regex-Muster bleibt unverändert. `entryProbe` lässt `, Ref: …` weg.
+- `src/Server/DuplicateDetection.fs`, neu `withoutReference`: trennt am letzten `, Ref: ` ab, wenn `extractReference` dort eine Reference erkennt. Das Trennzeichen steht als `ReferenceSeparator` in `src/Server/ImportPreparation.fs` und gilt für Bauen und Abtrennen. Im fsproj steht `DuplicateDetection.fs` dafür vor `RulesEngine.fs`.
+- Keine Migration, keine Änderung gespeicherter Ereignisse, keine Client-Änderung.
+
+**Entscheidungen, die die Task offen ließ**
+- Nach einer falschen Nummer an der Zeilengrenze endet das Entfernen, auch wenn später wieder eine passende käme.
+- Ein Text ohne „01“ am Anfang verliert seine ersten zwei Ziffern nur noch vor einem Buchstaben (`02Amazon`, `20Sparkasse` wie bisher). Aus „4711 Beispiel“ wurde vorher „11 Beispiel“, jetzt bleibt es stehen.
+- Auch der Muster-Test (`testRule`) lässt `, Ref: …` weg, damit ein aus BB kopiertes Memo dort dasselbe Urteil bekommt.
+
+**Regressionstests, vor dem Fix rot**
+- `ComdirectDecoderTests`, „Comdirect Line Number Prefix Removal“, 6 von 7 neuen rot:
+  - „ein Wort über die Zeilengrenze …“: erwartet „Zahlung Mai“, war „Z02ahlung Mai“.
+  - „die erste Nummer fällt auch vor einem Sonderzeichen weg“: erwartet „/Beispiel“, war „01/Beispiel“.
+  - „jede laufende Nummer fällt weg …“: „02Zeile 2“ statt „Zeile 2“.
+  - „führende Leerzeichen der ersten Zeile …“: war „01  Beitrag … 02Mai“.
+  - „Ziffern mitten in einer Zeile bleiben, auch 02“: „02Etage 03“ statt „Etage 03“.
+  - „ein Text ohne Zeilennummer behält seine Ziffern am Anfang“: war „11 Beispiel“.
+  - Schon vorher grün (intakt): „nach einer falschen Nummer an der Zeilengrenze bleibt der Rest, wie er ist“.
+- `RulesEngineTests`, „Abruf und Formular prüfen denselben Text“, alle 7 rot, jeweils „war false, erwartet true“:
+  - Muster mit einem Leerzeichen auf „Beispiel   4711“ beim Abruf.
+  - Leerraum im Payee und im Muster, „Enthält“ und „Exakt“.
+  - Regex-Muster bleibt, wie es ist.
+  - Banktext durch den Decoder, „Zahlung“ über die Zeilengrenze, Abruf und Formular.
+  - 11 Kombinationen über beide Wege mit dem Memo samt `, Ref: …`, für „Enthält“, „Exakt“ und Regex, dazu `ruleCategoryFor`.
+  - Ein `Ref:` im Text der Bank bleibt. Rot war das Formular bei „Kunde Ref: 77 Miete“.
+  - ING-Umsatz mit mehrfachem Leerraum, Abruf und Formular.
+- `OrderIdMatcherTests`: Bestellnummer über die Zeilengrenze, war `None`. Am Anfang der zweiten Zeile schon vorher grün (intakt).
+- `RuleCommandHandlerTests`, „Regel testen“: Text mit Leerraum oder `, Ref: …`, war `Ok false`.
+- `DuplicateDetectionTests` (intakt, vorher und nachher grün): Eine Buchung mit altem Memo wird über die Reference und über die `import_id` als sicheres Duplikat erkannt, `planImport` bucht keine zweite.
+
+**READMEs**
+- categorization: Delta im Block `README_DELTA`, neuer Eintrag „Prüftext einer Regel“, Gate Exit 0.
+- banking-import: eigenes Delta `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/categorization-sr0zs.delta-banking-import.iter-1.json`, neuer Eintrag „Zeilennummern im Banktext der Comdirect“, Gate Exit 0.
+- ledger: Der Eintrag „Regel aus der Buchung“ mit dem Regel-Angebot stimmt weiter, kein Delta.
+- Keine Handänderungen. „Ganz nachlesen“ nannte bei beiden keine Einträge.
+
+**Grenzen**
+- Die Zeilenbreite ist aus gespeicherten Memos erschlossen, eine Rohantwort der Bank lag nicht vor. Auf echten Daten ist der Fix nicht geprüft.
+- Das gespeicherte Memo ist auf 300 Zeichen gekürzt, das Formular sieht dann weniger Text als der Abruf (bestehend).
+- Endet ein Memo ohne Zusatz von BB selbst auf `, Ref: <Text>`, etwa bei der ING, lässt das Formular dieses Ende weg. Am Text ist das nicht zu unterscheiden, und das Kassenbuch gibt den Prüfungen nur Payee und Memo.
+- Vor dem Deploy bleibt die Gegenprobe der Regeln aus den Notes offen (Conductor).
+
+**Kann-Sammlung categorization**
+- Liefert die Bank keinen Payee, prüft der Abruf einen leeren Payee, das Kassenbuch speichert „Unknown“. Regeln auf Payee oder Payee & Memo können dort im Formular anders urteilen als beim Abruf (bestand schon vorher).
+
+**Kann-Sammlung banking-import**
+- `extractReference` nimmt das erste `Ref:` im Memo. Steht schon im Text der Bank eines, erkennt die Duplikatprüfung die Buchung nicht über die Reference, aber weiter über die `import_id` (bestand schon vorher).
+
+**Gegenprobe vor dem Deploy** (Conductor, 2027-01-02, 98 Regeln gegen 541 importierte Buchungen seit Oktober, Rohtext aus den gespeicherten Memos
+nachgebildet): 522 wie damals, 15 damals ohne Kategorie und jetzt richtig, 4 damals falsch und jetzt richtig, keine neu falsch oder verloren. Der neue
+Prüftext allein ändert bei den heutigen Regeln keine Zuordnung, die 19 kommen von den Regeln, die seitdem angelegt oder bereinigt wurden.

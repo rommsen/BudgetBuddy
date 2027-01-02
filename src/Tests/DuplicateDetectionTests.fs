@@ -259,6 +259,28 @@ let ledgerDuplicateTests =
                 Expect.equal (verdictOf status) "sicher" comdirectId
         }
 
+        // categorization-sr0zs: das Memo derselben Buchung lautet nach dem Fix anders. Sie darf kein zweites Mal
+        // gebucht werden, weder über die Reference im alten Memo noch über die import_id.
+        test "eine vor der Bereinigung der Zeilennummern gebuchte Buchung wird beim nächsten Abruf wiedererkannt" {
+            let remittance = "01" + "Beitrag".PadRight 34 + "Z" + "02ahlung Mai"
+            let json =
+                $"""{{"values":[{{"bookingDate":"2026-11-20","amount":{{"value":"-4.20","unit":"EUR"}},"reference":"ERF-4/1","remittanceInfo":"{remittance}"}}]}}"""
+            match Thoth.Json.Net.Decode.fromString (Server.ComdirectClient.transactionsDecoderWith ignore) json with
+            | Ok [ transaction ] ->
+                let plan known candidates =
+                    match Server.RulesEngine.classifyTransactions day [] [ transaction ] with
+                    | Ok classified -> Server.BankImport.planImport Server.BankImport.comdirectScheme day known candidates classified
+                    | Error errors -> failtest $"ohne Regeln kein Fehler: {errors}"
+                let booked memo importIds = candidate (day.AddDays 9.0) -1m None memo importIds
+                for name, hit in
+                    [ "Reference", booked (Some "Beitrag Z02ahlung Mai, Ref: ERF-4/1") []
+                      "import_id", booked (Some "Beitrag Z02ahlung Mai") [ "BB:ERF4/1" ] ] do
+                    let result = plan Map.empty [ hit ]
+                    Expect.isEmpty result.ToBook $"{name}: keine zweite Buchung"
+                    Expect.equal result.SafeDuplicatesSkipped 1 $"{name}: sicheres Duplikat"
+            | other -> failtest $"ein Umsatz erwartet: {other}"
+        }
+
         test "eine fremde import_id ist kein Duplikat" {
             Expect.equal (verdict [ candidate (day.AddDays 9.0) -1m None None [ "BB:ANDERE" ]; unrelated ]) "kein" "fremd"
         }

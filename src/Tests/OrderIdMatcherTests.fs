@@ -61,6 +61,19 @@ let testCategoryIdStr = "11111111-1111-1111-1111-111111111111"
 [<Tests>]
 let buildOrderIdMapTests =
     testList "OrderIdMatcher.buildOrderIdMap" [
+        // categorization-sr0zs: die Zeilennummer stand mitten in der Bestellnummer, BB erkannte sie nicht.
+        testCase "eine Bestellnummer über die Zeilengrenze der Comdirect wird erkannt" <| fun () ->
+            let memo =
+                Server.ComdirectClient.removeLineNumberPrefixes
+                    ("01" + "AMZN Mktp DE".PadRight 24 + "305-1234567" + "02-7654321 Beispiel")
+            Expect.equal (Server.RulesEngine.extractAmazonOrderIdFromText memo) (Some "305-1234567-7654321") "die ganze Nummer"
+
+        testCase "eine Bestellnummer am Anfang der zweiten Zeile wird ohne Zeilennummer erkannt" <| fun () ->
+            let memo =
+                Server.ComdirectClient.removeLineNumberPrefixes
+                    ("01" + "AMZN Mktp DE".PadRight 35 + "02305-1234567-7654321 Beispiel")
+            Expect.equal (Server.RulesEngine.extractAmazonOrderIdFromText memo) (Some "305-1234567-7654321") "wie bisher"
+
 
         testCase "empty list returns empty map" <| fun () ->
             let result = buildOrderIdMap []

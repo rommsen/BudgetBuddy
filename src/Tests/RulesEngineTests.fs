@@ -677,3 +677,93 @@ let ruleCategoryForTests =
                   createRule (Guid.NewGuid()) "Vermieter" "vermieter" Contains Payee drogerie 2 true ]
             Expect.equal (ruleCategoryFor rules "Vermieter" null) (Some (YnabCategoryId drogerie)) "Memo null wie leer"
     ]
+
+// ============================================
+// Abruf und Formular prüfen denselben Text (categorization-sr0zs)
+// ============================================
+
+/// Die Kategorie, die der Abruf dem Umsatz aus den Regeln gibt.
+let private matchedOnFetch (rules: Rule list) (transaction: BankTransaction) : YnabCategoryId option =
+    match classifyTransactions (DateTime(2026, 12, 30)) rules [ transaction ] with
+    | Ok [ result ] -> result.CategoryId
+    | other -> failtest $"ein Umsatz erwartet: {other}"
+
+[<Tests>]
+let sameTextTests =
+    let category = Guid.NewGuid()
+    let ruleOn field patternType pattern = createRule (Guid.NewGuid()) "Regel" pattern patternType field category 1 true
+    let fetchMatches field patternType pattern transaction =
+        matchedOnFetch [ ruleOn field patternType pattern ] transaction = Some (YnabCategoryId category)
+    /// Das Urteil im Formular über die gebuchte Buchung, mit dem Memo, das die Quelle ins Kassenbuch schreibt.
+    let formMatches (scheme: Server.BankImport.ImportScheme) field patternType pattern (transaction: BankTransaction) =
+        let payee = transaction.Payee |> Option.defaultValue ""
+        let memo = scheme.MemoOf transaction
+        match patternMatchesEntry pattern patternType field payee memo with
+        | Error reason -> failtest reason
+        | Ok verdict ->
+            let byRules = ruleCategoryFor [ ruleOn field patternType pattern ] payee memo = Some (YnabCategoryId category)
+            Expect.equal byRules verdict $"Regel-Angebot und Formular urteilen gleich: {pattern}"
+            verdict
+
+    testList "Abruf und Formular prüfen denselben Text" [
+        // Bug: der Abruf prüfte das Memo der Bank mit mehrfachem Leerraum, ein aus BB kopiertes Muster griff nie.
+        testCase "ein Muster mit einem Leerzeichen greift beim Abruf auf ein Memo mit mehrfachem Leerraum" <| fun () ->
+            let transaction = createTransaction "TX-1" (Some "Laden") "Beispiel   4711" -10m
+            Expect.isTrue (fetchMatches Memo Contains "Beispiel 4711" transaction) "Enthält"
+
+        testCase "mehrfacher Leerraum im Payee und im Muster zählt wie ein Leerzeichen, bei Enthält und Exakt" <| fun () ->
+            let transaction = createTransaction "TX-2" (Some "Beispiel   Laden ") "Karte" -10m
+            for patternType in [ Contains; Exact ] do
+                Expect.isTrue (fetchMatches Payee patternType "Beispiel Laden" transaction) $"Payee, %A{patternType}"
+                Expect.isTrue (fetchMatches Payee patternType " Beispiel  Laden" transaction) $"Muster mit Leerraum, %A{patternType}"
+
+        testCase "ein Regex-Muster bleibt, wie es ist" <| fun () ->
+            let transaction = createTransaction "TX-3" (Some "Laden") "Beispiel   4711" -10m
+            Expect.isTrue (fetchMatches Memo PatternType.Regex "^Beispiel 4711$" transaction) "ein Leerzeichen"
+            Expect.isFalse (fetchMatches Memo PatternType.Regex "Beispiel  4711" transaction) "zwei Leerzeichen im Muster bleiben zwei"
+
+        // Bug: „Z02ahlung“ im Memo, die Regel auf „Zahlung“ griff nicht.
+        testCase "eine Regel greift auf ein Wort, das im Banktext über die Zeilengrenze geht" <| fun () ->
+            let remittance = "01" + "Beitrag".PadRight 34 + "Z" + "02ahlung Mai"
+            let json =
+                $"""{{"values":[{{"bookingDate":"2026-12-30","amount":{{"value":"-10.00","unit":"EUR"}},"reference":"ERF-1/1","remitter":{{"holderName":"Verein"}},"remittanceInfo":"{remittance}"}}]}}"""
+            match Thoth.Json.Net.Decode.fromString (Server.ComdirectClient.transactionsDecoderWith ignore) json with
+            | Ok [ transaction ] ->
+                Expect.isTrue (fetchMatches Memo Contains "Beitrag Zahlung Mai" transaction) "Abruf"
+                Expect.isTrue (formMatches Server.BankImport.comdirectScheme Memo Contains "Beitrag Zahlung Mai" transaction) "Formular"
+            | other -> failtest $"ein Umsatz erwartet: {other}"
+
+        // Bug: das Formular sah das gespeicherte Memo samt „, Ref: …“, „Exakt“ und ein Regex mit $ urteilten dort anders.
+        testCase "Abruf und Formular geben dasselbe Urteil über denselben Umsatz der Comdirect" <| fun () ->
+            let transaction =
+                { createTransaction "ERF-2/1" (Some "Laden") "Beispiel   4711" -10m with Reference = "ERF-2/1" }
+            let cases =
+                [ Memo, Contains, "beispiel 4711", true
+                  Memo, Exact, "Beispiel 4711", true
+                  Memo, PatternType.Regex, "^Beispiel 4711$", true
+                  Combined, Contains, "Laden Beispiel", true
+                  Combined, Exact, "Laden Beispiel 4711", true
+                  Combined, PatternType.Regex, "4711$", true
+                  Payee, Exact, "Laden", true
+                  Memo, Contains, "Ref: ERF", false
+                  Memo, Exact, "Beispiel 4711, Ref: ERF-2/1", false
+                  Memo, PatternType.Regex, "Ref:", false
+                  Payee, Contains, "4711", false ]
+            for field, patternType, pattern, expected in cases do
+                Expect.equal (fetchMatches field patternType pattern transaction) expected $"Abruf: {pattern}"
+                Expect.equal (formMatches Server.BankImport.comdirectScheme field patternType pattern transaction) expected $"Formular: {pattern}"
+
+        testCase "ein Ref: im Text der Bank bleibt, nur der Zusatz von BB fällt weg" <| fun () ->
+            for text in [ "Kunde Ref: 77 Miete"; "Miete, Ref: 77 Mai"; "Ref: 77" ] do
+                let transaction = { createTransaction "ERF-3/1" (Some "Laden") text -10m with Reference = "ERF-3/1" }
+                Expect.isTrue (fetchMatches Memo Exact text transaction) $"Abruf: {text}"
+                Expect.isTrue (formMatches Server.BankImport.comdirectScheme Memo Exact text transaction) $"Formular: {text}"
+            for text in [ "Kunde Ref: 77 Miete"; "Ref: 77"; "Miete (Ref: 77)"; "Miete, Ref:" ] do
+                Expect.equal (patternMatchesEntry text Exact Memo "Laden" text) (Ok true) $"ohne Zusatz unverändert: {text}"
+
+        testCase "ein ING-Umsatz mit mehrfachem Leerraum im Memo wird beim Abruf und im Formular gleich getroffen" <| fun () ->
+            let transaction = { createTransaction "ING:erfunden" (Some "Laden") "Beispiel   4711" -10m with Reference = "" }
+            for patternType, pattern in [ Contains, "Beispiel 4711"; Exact, "Beispiel 4711"; PatternType.Regex, "^Beispiel 4711$" ] do
+                Expect.isTrue (fetchMatches Memo patternType pattern transaction) $"Abruf: {pattern}"
+                Expect.isTrue (formMatches Server.Ing.IngImport.ingScheme Memo patternType pattern transaction) $"Formular: {pattern}"
+    ]

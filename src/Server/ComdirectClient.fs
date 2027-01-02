@@ -89,14 +89,32 @@ let internal challengeDecoder: Decoder<Challenge> =
         Type = get.Required.Field "typ" Decode.string
     })
 
-/// Removes Comdirect line number prefixes from remittance info.
-/// Comdirect formats memo lines as "01TEXT", "02TEXT", etc.
+/// Eine Zeile im Banktext der Comdirect: zwei Ziffern Zeilennummer, dann 35 Zeichen, mit Leerzeichen aufgefüllt.
+let [<Literal>] private RemittanceLineLength = 37
+
+/// Der Banktext ohne Zeilennummern. Die Zeilen stehen ohne Umbruch hintereinander; eine Nummer fällt nur weg, wenn sie
+/// am Anfang einer Zeile steht (gezählt am Rohtext) und die erwartete laufende Nummer ist (01, 02, 03 …). Ab der ersten
+/// Abweichung bleibt der Rest, wie er ist. Die Zeilen hängen ohne Zeichen dazwischen aneinander, sonst zerfiele ein Wort
+/// über die Zeilengrenze (categorization-sr0zs).
+/// Zwei Formen ohne dieses Raster: Bei Umbrüchen fällt die Nummer am Anfang jeder Zeile weg, und ein Text, der mit einer
+/// anderen Nummer als 01 direkt vor einem Buchstaben beginnt, verliert nur diese.
 let internal removeLineNumberPrefixes (text: string) : string =
-    System.Text.RegularExpressions.Regex.Replace(
-        text,
-        @"(^|\n)\d{2}(?=[A-Za-zÄÖÜäöüß0-9])",
-        "$1"
-    ).Trim()
+    let isLineStart (number: int) (start: int) =
+        start + 2 <= text.Length && text.Substring(start, 2) = number.ToString "00"
+    let rec linesFrom (number: int) (start: int) =
+        if isLineStart number start then
+            let next = min text.Length (start + RemittanceLineLength)
+            text.Substring(start + 2, next - start - 2) :: linesFrom (number + 1) next
+        else
+            [ text.Substring start ]
+    let withoutNumbers =
+        if text.Contains '\n' then
+            System.Text.RegularExpressions.Regex.Replace(text, @"(^|\n)\d{2}(?=[A-Za-zÄÖÜäöüß0-9])", "$1")
+        elif isLineStart 1 0 then
+            linesFrom 1 0 |> String.concat ""
+        else
+            System.Text.RegularExpressions.Regex.Replace(text, @"^\d{2}(?=[A-Za-zÄÖÜäöüß])", "")
+    withoutNumbers.Trim()
 
 /// Detects whether a memo originates from a Comdirect Visa-Debitkarte/Kartenzahlung
 /// transaction. These memos have no remitter/creditor in the API response, so the
