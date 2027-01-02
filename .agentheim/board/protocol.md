@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 15:20 -- Review-Lauf: categorization-k57rh
+
+**Type:** Review / Review-Lauf
+**Bereich:** aeddbb6f..82616f5d (categorization-k57rh)
+**Agents:** review-frontend, review-design, review-backend, review-tests, review-complexity
+**Funde:** behoben 41, verworfen 4, Rückfrage 0, Ticket 0, Kann-Sammlung 2, Hinweise in categorization-gkrpn 7
+**Commits:** 04222091, 88332fab, 66b56757, c5697074
+**Verworfen:** Hover für „Umkehren“ und „Alle in …“ (Skizze freigegeben), Kontrast der Antwortränder auf Gelb (Skizze freigegeben), weniger Rechnen je Tastendruck (nicht spürbar, nicht gemessen), Kennungen der DS-Bausteine als Parameter (ein Aufrufer)
+**Verifikation:** VERIFY: PASS (dotnet 8398 grün, node 616 grün), Sweeps 64/64 grün
+
+---
+
 ## 2027-01-02 14:25 -- Task verified and completed: categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung"
 
 **Type:** Work / Task completion
