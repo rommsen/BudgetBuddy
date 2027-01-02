@@ -5,12 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 13:14 -- Modeling / Promoted: categorization-k57rh - "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung"
+
+**Type:** Modeling / Promote
+**BC:** categorization
+**From → To:** backlog → todo
+
+---
+
 ## 2027-01-02 13:14 -- Review-Lauf: categorization-a008q
 
 **Type:** Review / Review-Lauf
 **Bereich:** bc27663b..da830c7b (categorization-a008q)
 **Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
-**Funde:** behoben 29, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 2, in Folge-Tasks 3
+**Funde:** behoben 33, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 2, in Folge-Tasks 3
 **Commits:** 28653a46, aaee04d2, 2282b54b, 97756683
 **Verworfen:** Meldung außerhalb des Bilds (Bestand, categorization-k57rh verlangt sie im Bild), Vorrang gegen gelöschte Regel stillschweigend annehmen (meldete Erfolg für nichts)
 **Verifikation:** VERIFY: PASS (dotnet 8332 grün, node 610 grün), Sweeps 64/64 grün

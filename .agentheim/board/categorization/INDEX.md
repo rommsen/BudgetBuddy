@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 0
+- **Backlog:** 3
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 15
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **categorization-k57rh** — "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung" (feature) — `todo/categorization-k57rh-regeln-nach-kategorie-mit-vorrang.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -47,7 +48,6 @@ research touching this BC, and concept synthesis pages.
 <!-- backlog-list:start -->
 - **categorization-gkrpn** — "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen" (feature) — `backlog/categorization-gkrpn-regelkonflikt-und-neuer-preis-im-durchgehen.md`
 - **categorization-xy7vk** — "Regeln prüfen: eigene Seite mit gerechneten Vorschlägen „Neue Regel?“, „Anpassen?“ und „Löschen?“, erreichbar über eine Zeile auf der Seite „Regeln“" (feature) — `backlog/categorization-xy7vk-regeln-pruefen.md`
-- **categorization-k57rh** — "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung" (feature) — `backlog/categorization-k57rh-regeln-nach-kategorie-mit-vorrang.md`
 - **categorization-fh9yx** — "Kann-Sammlung categorization" (chore) — `backlog/categorization-fh9yx-kann-sammlung-categorization.md`
 <!-- backlog-list:end -->
 

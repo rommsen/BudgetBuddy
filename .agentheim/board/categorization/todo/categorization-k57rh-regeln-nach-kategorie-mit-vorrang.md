@@ -1,7 +1,7 @@
 ---
 id: categorization-k57rh
 title: "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung"
-status: backlog
+status: todo
 type: feature
 context: categorization
 created: 2027-01-02
