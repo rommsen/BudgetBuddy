@@ -158,6 +158,7 @@ let focusFieldNextFrame (fieldSelector: string) =
 
 let mutable private lockCount = 0
 let mutable private savedScrollY = 0.0
+let mutable private whenUnlocked : (unit -> unit) list = []
 
 /// Locks page scrolling while an overlay/sheet is open. position:fixed on body
 /// is the only technique that holds on iOS; the scroll offset is saved and
@@ -186,7 +187,16 @@ let unlockBodyScroll () =
         style?right <- ""
         style?width <- ""
         style?overflow <- ""
-        window.scrollTo (0.0, savedScrollY)
+        // Sofort, nicht weich wie `html` (`scroll-behavior: smooth`): sonst führe die Seite nach jedem Sheet von oben herunter.
+        window?scrollTo (createObj [ "top" ==> savedScrollY; "left" ==> 0; "behavior" ==> "instant" ])
+        let waiting = whenUnlocked
+        whenUnlocked <- []
+        for scroll in waiting do scroll ()
+
+/// Rollt die Seite jetzt oder, solange ein Sheet sie festhält, gleich nach dessen Ende: unter `position: fixed` ginge das
+/// Rollen ins Leere, und danach stünde wieder der alte Stand da.
+let whenBodyScrolls (scroll: unit -> unit) =
+    if lockCount = 0 then scroll () else whenUnlocked <- whenUnlocked @ [ scroll ]
 
 // ---------------------------------------------------------------------------
 // Ghost-click guard
