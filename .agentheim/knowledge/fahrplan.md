@@ -4,21 +4,22 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2027-01-02 abends (Regeln nach Kategorie, Vorrang und Betrag fertig). Zuletzt deployt am 2027-01-02 gegen 11:05 auf Romans Auftrag (Stand 0b6ba228, direkt mit
-`git push --force-with-lease deploy main`, weil die Git-Historie am selben Tag umgeschrieben wurde; der nächste Deploy läuft wieder normal über
-`scripts/deploy.sh`). Sweeps vorher 64/64 grün, Sicherung `20270102-105949-vor-regeltext.db` auf docker-host, Messzeilen gesichert (49 Zeilen), keine Schemaänderung:
+Zuletzt aktualisiert: 2027-01-02 abends (Regeln nach Kategorie, Vorrang und Betrag deployt). Zuletzt deployt am 2027-01-02 18:34 auf Romans Auftrag (Stand d3d41e22,
+Code wie d1e2b8af, über `scripts/deploy.sh`, Sweeps 64/64 grün, Sicherung davor `20270102-173205-vor-regel-vorrang.db` auf docker-host und lokal): die drei Tasks zu
+den Regeln (ADR 0128) samt Review-Fixes, `categorization-a008q` (Server: Vorrang, Betrag, Treffer), `categorization-k57rh` (Seite „Regeln“ nach Kategorie) und
+`categorization-gkrpn` (Konflikt und neuer Preis im Durchgehen), dazu auf Romans Wunsch „gewinnt zurzeit“ an der Regel, die im Durchgehen schon gewinnt. Gate davor
+grün (8462 .NET, 617 Node). Der Umstieg hat beim ersten Start 3 Vorränge aus den alten Prioritäten angelegt (Marke `rule-precedence-from-priority`), `getAllRules`
+liefert 98 Regeln, `getRulePrecedences` 3 Vorränge. Vorher auf Kopien der Sicherung die alte Engine gegen die neue samt Umstieg verglichen: 14.673 Buchungen, kein
+Unterschied, auch kein anderer Payee (verglichen sind Payee und Memo aus dem Kassenbuch, nicht der Rohtext der Bank); ohne die Vorränge gäbe es 36 Konflikte.
+Messzeilen gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270102-1830.log`), alle Container healthy, Egress des Sidecars genau die zwei
+Banken, BB über Tailscale erreichbar, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Nächster Schritt: `categorization-xy7vk` („Regeln prüfen“)
+verfeinern. Davor am 2027-01-02 gegen 11:05 auf Romans Auftrag (Stand 0b6ba228, direkt mit
+`git push --force-with-lease deploy main`, weil die Git-Historie am selben Tag umgeschrieben wurde). Sweeps vorher 64/64 grün, Sicherung `20270102-105949-vor-regeltext.db` auf docker-host, Messzeilen gesichert (49 Zeilen), keine Schemaänderung:
 `categorization-sr0zs` (Regeln prüfen beim Abruf denselben Text, den BB anzeigt) samt Review-Fixes. Alle Container healthy, Egress des Sidecars genau die zwei
 Banken, BB über Tailscale erreichbar, `testRule` urteilt nach dem neuen Prüftext, danach nach GitHub gepusht. Die Gegenprobe der 98 Regeln gegen 541 Buchungen seit
 Oktober zeigt keine verlorene oder falsche Zuordnung. Die Regeln in der Produktion sind am 2027-01-02 von Hand bereinigt (Sicherung davor
 `20270102-091112-vor-regeln-bereinigen.db`). Alte Commit-Ids stehen mit ihren neuen in `~/my_apps/budgetbuddy-backups/commit-map-20270102.txt`.
-Fertig auf `main`, nicht gepusht, nicht deployt: die drei Tasks zu den Regeln (ADR 0128), je samt Review-Fixes, auf dem Endstand d1e2b8af volles Gate grün
-(8462 .NET, 617 Node) und Sweeps 64/64 grün: `categorization-a008q` (Server: Vorrang, Betrag, Treffer), `categorization-k57rh` (Seite „Regeln“ nach Kategorie)
-und `categorization-gkrpn` (Konflikt und neuer Preis im Durchgehen), dazu auf Romans Wunsch „gewinnt zurzeit“ an der Regel, die im Durchgehen schon gewinnt.
-Sicherung `20270102-173205-vor-regel-vorrang.db` auf docker-host und lokal. Auf Kopien davon die alte Engine (0b6ba228) gegen die neue samt Umstieg verglichen:
-14.673 Buchungen, 98 Regeln, kein Unterschied, auch kein anderer Payee (verglichen sind Payee und Memo aus dem Kassenbuch, nicht der Rohtext der Bank).
-Der Umstieg legt 3 Vorränge an; ohne sie gäbe es 36 Konflikte. Nächster Schritt: Deploy aller drei zusammen über `scripts/deploy.sh`, nur auf Romans Auftrag.
-Beim ersten Start rechnet BB den Vorrang einmal aus den alten Prioritäten (Marke `rule-precedence-from-priority`).
-Danach offen: `categorization-xy7vk` („Regeln prüfen“) verfeinern. Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
+Davor am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-erwartete-einnahmen` nach
 `/home/roman/budgetbuddy-backups/20270101-192338-vor-erwartete-einnahmen.db`): budgeting-sctz7 und budgeting-wht0m samt Review-Fixes, neue Tabelle
 `budget_expected_incomes`. Messzeilen gesichert (17 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1928.log`), alle Container healthy, Egress des Sidecars genau die zwei
