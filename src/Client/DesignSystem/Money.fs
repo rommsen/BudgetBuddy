@@ -121,6 +121,10 @@ let formatAmountText (showSign: bool) (showCurrency: bool) (amount: decimal) (cu
 let coveredWord () =
     Html.span [ prop.className "sr-only"; prop.text " von erwarteten Einnahmen gedeckt" ]
 
+/// Ein Betrag mitten in einem Satz („Auf 9,99 € ändern?“): mit geschütztem Leerzeichen, damit Zahl und € nicht auf zwei Zeilen stehen.
+let formatInSentence (amount: Money) : string =
+    (formatAmountText false true amount.Amount amount.Currency).Replace (" ", "\u00a0")
+
 /// Create a money display with the specified props
 let view (props: MoneyProps) =
     let sizeClass = sizeToClass props.Size

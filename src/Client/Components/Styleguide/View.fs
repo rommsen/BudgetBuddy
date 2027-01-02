@@ -4445,7 +4445,7 @@ let private ExplanationDemo () =
 
 let private reviewCardSection =
     section "29. Durchgehen (Karte für Karte)" [
-        note "ReviewCard: Fortschritt 4 px (Spur border, Füllung Akzent), die Karte des Durchgehens (Radius 14 px, Hinweis und Trefferzeile 12 px) mit Payee und Betrag in 20 px, die Duplikat-Karte mit gelbem Rand („braucht dich“) und die Tastenleiste am PC mit kbd-Kästchen. Drei Schriftgrößen je Ansicht (§7.14): 20 px, 16 px am Handy bzw. 14 px am PC, 12 px. Bei „Fragen an dich“ kommt am Handy als vierte die Zeile „Roman fragt dich“ mit 14 px dazu (ReviewCard.askedBy, Skizze)."
+        note "ReviewCard: Fortschritt 4 px (Spur border, Füllung Akzent), die Karte des Durchgehens (Radius 14 px, Hinweis und Trefferzeile 12 px) mit Payee und Betrag in 20 px, die Duplikat-Karte mit gelbem Rand („braucht dich“) und die Tastenleiste am PC mit kbd-Kästchen. Drei Schriftgrößen je Ansicht (§7.14): 20 px, 16 px am Handy bzw. 14 px am PC, 12 px. Bei „Fragen an dich“ kommt am Handy als vierte die Zeile „Roman fragt dich“ mit 14 px dazu (ReviewCard.askedBy, Skizze), ebenso der Satz eines Angebots (ReviewCard.offerRow, Skizze)."
         subTitle "ReviewCard.progress"
         Html.div [ prop.className "max-w-md"; prop.children [ ReviewCard.progress "review" 30.0 (Some "4 von 10") ] ]
         subTitle "ReviewCard.skeleton"
@@ -4544,12 +4544,12 @@ let private reviewCardSection =
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
                 let options : ReviewCard.ConflictOption list =
-                    [ { Title = "Haus & Garten"; Detail = "Regel „Baumarkt“"; OnChoose = ignore }
-                      { Title = "Essen/Einkaufen"; Detail = "Regel „Markt“"; OnChoose = ignore } ]
+                    [ { Key = "1"; Title = "Haus & Garten"; Detail = "Regel „Baumarkt“"; OnChoose = ignore }
+                      { Key = "2"; Title = "Essen/Einkaufen"; Detail = "Regel „Markt“"; OnChoose = ignore } ]
                 for locked in [ false; true ] do
                     ReviewCard.card false [] [
                         ReviewCard.field $"demo-review-conflict-field-{locked}" "Kategorie" None "Zwei Regeln passen" false (Some ignore)
-                        ReviewCard.conflict "Welche Regel gewinnt? BB merkt es sich für diese zwei." options "Nur diese Buchung: Kategorie oben wählen." locked
+                        ReviewCard.conflict (if locked then "demo-review-conflict-locked" else "demo-review-conflict") "Welche Regel gewinnt? BB merkt es sich für diese zwei." options "Nur diese Buchung: Kategorie oben wählen." locked
                     ]
                 ReviewCard.card false [] [
                     ReviewCard.field "demo-review-conflict-done-field" "Kategorie" (Some "Haus & Garten") "" false (Some ignore)
@@ -4568,7 +4568,7 @@ let private reviewCardSection =
                     ReviewCard.offerRow "demo-review-offer" (demoOffer Feedback.Tone.Info "„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?" (Some "Ändern") false)
                     ReviewCard.offerRow "demo-review-offer-running" (demoOffer Feedback.Tone.Info "„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?" (Some "Ändern") true)
                     ReviewCard.offerRow "demo-review-offer-unclear" (demoOffer Feedback.Tone.Warning "Ob der Betrag geändert ist, ist unklar: keine Verbindung zum Server." (Some "Erneut") false)
-                    ReviewCard.offerRow "demo-review-offer-undecided" (demoOffer Feedback.Tone.Error "Noch offen, welche Regel gewinnt: „Musikabo“ (Hobby) passt auch auf 2 Buchungen." None false)
+                    ReviewCard.offerRow "demo-review-offer-undecided" (demoOffer Feedback.Tone.Error "Betrag nicht geändert. Noch offen, welche Regel gewinnt: „Musikabo“ (Hobby) passt auch auf 2 Buchungen." None false)
                     Feedback.outcomeNote Feedback.Tone.Info "demo-review-offer-done" "demo-review-offer-undo" "„Videoabo“ gilt jetzt bei 9,99 €." { Label = "Rückgängig"; OnClick = ignore } false
                 ]
             ]

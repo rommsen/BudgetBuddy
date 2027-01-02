@@ -24,7 +24,7 @@ import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { mockQuestions, mockReview, REVIEW_QUEUE, stateNamed, tapNotification } from "./layout-states.mjs";
 import { CATEGORY_IDS } from "./ledger-filter-bar.mjs";
-import { ruleConflict, ruleFixture, ruleNewAmount } from "./rule-fixture.mjs";
+import { ruleCollision, ruleConflict, ruleFixture, ruleNewAmount, rulesUndecided } from "./rule-fixture.mjs";
 import { settle } from "./layout-invariants.mjs";
 import { LENA_ID, rememberUser } from "./user-fixture.mjs";
 
@@ -333,7 +333,9 @@ test("[fokus] Am PC bleibt der Fokus nach der Wahl einer Regel, nach „Ändern�
     const rules = [[1, "Regel eins", [CATEGORY_IDS.lebensmittel, "Lebensmittel"]], [2, "Regel zwei", [CATEGORY_IDS.bahn, "Bahn"]]];
     const state = await mockReview(page, [REVIEW_QUEUE.open, REVIEW_QUEUE.plain], { conflicts: [ruleConflict(REVIEW_QUEUE.open.Id, rules)] });
     await page.route("**/api/RulesApi/ruleVerdictFor", (r) => json(r, ruleNewAmount(1, "Regel eins", 8.99, 42.8)));
-    await page.route("**/api/RulesApi/updateRule", (r) => json(r, { Ok: ruleFixture(1, "Regel eins", "muster", 1, { amount: 42.8 }) }));
+    let undecided = false;
+    await page.route("**/api/RulesApi/updateRule", (r) =>
+      json(r, undecided ? rulesUndecided(ruleCollision(2, "Regel zwei", [2, "Bahn"], 2, "Händler", "2026-12-12")) : { Ok: ruleFixture(1, "Regel eins", "muster", 1, { amount: 42.8 }) }));
     await page.goto(`http://127.0.0.1:${port}/#/review`, { waitUntil: "load" });
     const card = page.locator('[data-testid="review-card"]');
     const part = (testId) => card.locator(`[data-testid="${testId}"]`);
@@ -357,6 +359,11 @@ test("[fokus] Am PC bleibt der Fokus nach der Wahl einer Regel, nach „Ändern�
     await press(part("review-conflict-option").first());
     await part("review-conflict-done").waitFor();
     await fieldHasFocus("nach der Wahl");
+    // Das zweite Enter öffnet die Auswahl am Feld, auf der Seite hieße es „Passt, weiter“.
+    await page.keyboard.press("Enter");
+    await page.getByRole("option").first().waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("option").first().waitFor({ state: "detached" });
     await press(part("review-conflict-undo"));
     await part("review-conflict").waitFor();
     await fieldHasFocus("nach Rückgängig an der Wahl");
@@ -370,6 +377,11 @@ test("[fokus] Am PC bleibt der Fokus nach der Wahl einer Regel, nach „Ändern�
     await press(part("review-rule-amount-undo"));
     await part("review-rule-amount").waitFor();
     await fieldHasFocus("nach Rückgängig am Betrag");
+    // Bei einem offenen Konflikt fällt der Knopf ohne „Erneut“ weg.
+    undecided = true;
+    await press(card.getByRole("button", { name: "Ändern", exact: true }));
+    await card.getByText("Betrag nicht geändert. Noch offen, welche Regel gewinnt").waitFor();
+    await fieldHasFocus("nach „Ändern“ bei einem offenen Konflikt");
     await press(card.getByRole("button", { name: "Angebot ausblenden" }));
     await part("review-rule-amount").waitFor({ state: "detached" });
     await fieldHasFocus("nach ×");

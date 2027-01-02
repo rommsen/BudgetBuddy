@@ -41,6 +41,8 @@ type RuleChoiceStep =
 /// meldet, kann von einem eigenen Versuch ohne Antwort stammen.
 type RuleChoice = {
     EntryId: Guid
+    /// Die Buchung, wie sie bei der Wahl war (wie in `QueuedConflict`).
+    Subject: RuleSubject
     /// Alle gezeigten Regeln in ihrer Reihenfolge, damit die Frage nach „Rückgängig“ gleich wieder dasteht.
     Rules: ConflictingRule list
     Winner: ConflictingRule
@@ -51,8 +53,9 @@ type RuleChoice = {
 }
 
 /// Die Wahl von `winner` unter den gezeigten Regeln.
-let choiceOf (entryId: Guid) (rules: ConflictingRule list) (winner: ConflictingRule) : RuleChoice =
+let choiceOf (entryId: Guid) (subject: RuleSubject) (rules: ConflictingRule list) (winner: ConflictingRule) : RuleChoice =
     { EntryId = entryId
+      Subject = subject
       Rules = rules
       Winner = winner
       PrecedenceBefore = None
@@ -125,7 +128,7 @@ let conflictQuestionText (rules: ConflictingRule list) : string =
 let conflictOnlyHereText = "Nur diese Buchung: Kategorie oben wählen."
 
 /// Die Knöpfe der Frage: Kategorie mit heutigem Namen, Regel und die Wahl, die ein Tipp auslöst.
-let conflictOptions (categories: YnabCategory list) (entryId: Guid) (rules: ConflictingRule list) : (string * string * RuleChoice) list =
+let conflictOptions (categories: YnabCategory list) (entryId: Guid) (subject: RuleSubject) (rules: ConflictingRule list) : (string * string * RuleChoice) list =
     rules
     |> List.map (fun rule ->
         let category =
@@ -133,7 +136,7 @@ let conflictOptions (categories: YnabCategory list) (entryId: Guid) (rules: Conf
             |> List.tryFind (fun category -> category.Id = rule.CategoryId)
             |> Option.map (fun category -> category.Name)
             |> Option.defaultValue rule.CategoryName
-        category, $"Regel „{rule.RuleName}“", choiceOf entryId rules rule)
+        category, $"Regel „{rule.RuleName}“", choiceOf entryId subject rules rule)
 
 /// „„Baumarkt“ gewinnt ab jetzt gegen „Markt“.“
 let choiceDoneText (choice: RuleChoice) : string =
@@ -212,13 +215,22 @@ type RuleAmountError =
     | AmountUndecided of sentence: string
     | AmountCallFailed of Client.CallFailure
 
+/// Was am Betrag der Regel hinausgeht: der neue oder, bei „Rückgängig“, wieder der alte.
+type RuleAmountMove =
+    | ToNewAmount of Money
+    | BackToOldAmount of Money
+
+module RuleAmountMove =
+    let amount (move: RuleAmountMove) : Money =
+        match move with
+        | ToNewAmount amount | BackToOldAmount amount -> amount
+
 let ruleAmountRuns (offer: RuleAmountOffer) : bool =
     match offer.Step with
     | ChangingAmount | UndoingAmount -> true
     | AmountOffered | AmountChangeFailed _ | RuleAmountChanged _ | AmountUndoFailed _ -> false
 
-let private amountText (amount: Money) : string =
-    Client.DesignSystem.Money.formatAmountText false true amount.Amount amount.Currency
+let private amountText (amount: Money) : string = Client.DesignSystem.Money.formatInSentence amount
 
 let ruleAmountAskText (offer: RuleAmountOffer) : string =
     $"„{offer.RuleName}“ gilt nur bei {amountText offer.OldAmount}. Auf {amountText offer.NewAmount} ändern?"
@@ -239,15 +251,18 @@ let ruleAmountChange (ruleId: RuleId) (amount: Money) : RuleChange =
       Enabled = None
       Precedence = [] }
 
-/// `refused` und `unclear` wie in `FailureLine.ofFailure`.
-let ruleAmountLine (refused: string) (unclear: string) (error: RuleAmountError) : FailureLine =
+let ruleAmountLine (move: RuleAmountMove) (error: RuleAmountError) : FailureLine =
+    let refused, unclear =
+        match move with
+        | ToNewAmount _ -> "Betrag nicht geändert", "der Betrag geändert ist"
+        | BackToOldAmount _ -> "Betrag nicht zurückgesetzt", "der Betrag zurückgesetzt ist"
     match error with
     | AmountUndecided sentence -> { Tone = FeedbackError; Title = refused; Reason = sentence }
     | AmountCallFailed failure -> FailureLine.ofFailure refused unclear failure
 
-/// Was am Angebot steht: bei einem offenen Konflikt nur der Satz des Servers.
-let ruleAmountFailure (refused: string) (unclear: string) (error: RuleAmountError) : RuleAmountFailure =
-    let line = ruleAmountLine refused unclear error
+/// Was am Angebot steht. Der Satz des Servers zu einem offenen Konflikt hat selbst einen Doppelpunkt, deshalb trennt dort ein Punkt.
+let ruleAmountFailure (move: RuleAmountMove) (error: RuleAmountError) : RuleAmountFailure =
+    let line = ruleAmountLine move error
     match error with
-    | AmountUndecided sentence -> { Tone = line.Tone; Text = sentence; CanRetry = false }
+    | AmountUndecided sentence -> { Tone = line.Tone; Text = $"{line.Title}. {sentence}"; CanRetry = false }
     | AmountCallFailed _ -> { Tone = line.Tone; Text = FailureLine.sentence line; CanRetry = true }

@@ -1961,7 +1961,10 @@ let private ruleAmountBlock (dispatch: Msg -> unit) (shell: RuleAmountShell) (am
               Running = running
               DismissLabel = dismissOfferLabel
               OnDismiss = fun () -> dispatch RuleOfferDismissed }
+    // Ohne „Erneut“ verschwindet der Knopf mit dem Fokus: ein eigener Key, damit `KeepFocus` ihn weitergibt.
     let failed (failure: EntryRules.RuleAmountFailure) (again: Msg) =
+        (if failure.CanRetry then shell.TestId else $"{shell.TestId}-held"),
+        shell.TestId,
         offer (noteTone failure.Tone) failure.Text (if failure.CanRetry then Some { Label = "Erneut"; OnClick = fun () -> dispatch again } else None) false
     let changed running =
         shell.Note
@@ -1970,21 +1973,22 @@ let private ruleAmountBlock (dispatch: Msg -> unit) (shell: RuleAmountShell) (am
             (EntryRules.ruleAmountDoneText amount)
             { Label = undoToastLabel; OnClick = fun () -> dispatch StartUndoRuleAmount }
             running
-    let testId, block =
+    let key, testId, block =
         match amount.Step with
         | EntryRules.AmountOffered
         | EntryRules.ChangingAmount ->
+            shell.TestId,
             shell.TestId,
             offer
                 Feedback.Tone.Info
                 (EntryRules.ruleAmountAskText amount)
                 (Some { Label = "Ändern"; OnClick = fun () -> dispatch StartRuleAmountChange })
                 (EntryRules.ruleAmountRuns amount)
-        | EntryRules.AmountChangeFailed failure -> shell.TestId, failed failure StartRuleAmountChange
-        | EntryRules.AmountUndoFailed failure -> shell.TestId, failed failure StartUndoRuleAmount
+        | EntryRules.AmountChangeFailed failure -> failed failure StartRuleAmountChange
+        | EntryRules.AmountUndoFailed failure -> failed failure StartUndoRuleAmount
         | EntryRules.RuleAmountChanged _
-        | EntryRules.UndoingAmount -> $"{shell.TestId}-done", changed (EntryRules.ruleAmountRuns amount)
-    React.KeyedFragment (testId, [ Feedback.KeepFocus $"[data-testid='{testId}']" shell.FocusHeir; block ])
+        | EntryRules.UndoingAmount -> $"{shell.TestId}-done", $"{shell.TestId}-done", changed (EntryRules.ruleAmountRuns amount)
+    React.KeyedFragment (key, [ Feedback.KeepFocus $"[data-testid='{testId}']" shell.FocusHeir; block ])
 
 let private ruleAmountInDetail : RuleAmountShell =
     { TestId = "detail-rule-amount"
@@ -7018,9 +7022,8 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     // Die Bestätigung am Feld nach Kategorie oder Übertrag auf der Karte (ledger-mf2bg).
     let fieldNote = review.FieldNote |> Option.filter (fun n -> n.EntryId = entry.Id)
     let flashing = fieldNote |> Option.exists (fun n -> n.Flashing)
-    // Mehrere Regeln passen (ADR 0128): die Frage und, nach der Wahl, die Zeile dazu.
-    let conflict = cardConflictFor model entry
-    let choiceLine = model.RuleChoices |> Map.tryFind entry.Id |> Option.bind EntryRules.ruleChoiceLine
+    // Mehrere Regeln passen (ADR 0128) oder eine gilt nur bei einem anderen Betrag.
+    let rules = cardRulesFor model entry
     let keepingFocus (testId: string) (block: ReactElement) =
         React.KeyedFragment (testId, [ Feedback.KeepFocus $"[data-testid='{testId}']" (cardFieldOf ids entry.Id); block ])
     // Der Link „Aufteilen“ unter dem Feld (ledger-cyd1t); ein Tipp auf „Aufgeteilt“ tut dasselbe, wenn er frei ist.
@@ -7039,8 +7042,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                 if needsTarget && not hasTarget then ReviewCard.FieldNeed
                 elif flashing then ReviewCard.FieldFlash
                 else ReviewCard.FieldRest
-            let missing = conflict |> Option.map EntryRules.conflictFieldText |> Option.defaultValue "Kategorie wählen"
-            ReviewCard.fieldIn state $"{ids}-category" "Kategorie" shown missing pickerOpen (Some (fun () -> dispatch ReviewOpenCategory))
+            ReviewCard.fieldIn state $"{ids}-category" "Kategorie" shown rules.MissingText pickerOpen (Some (fun () -> dispatch ReviewOpenCategory))
     // Am PC öffnet die Auswahl unter dem Feld. Die Karte „Fragen an dich“ füllt auch dort den Platz und scrollt selbst, das
     // Popover rückt sich darin ins Bild.
     let deskPicker = if questions then CategoryPicker.popoverRevealed else CategoryPicker.popoverWithWidth
@@ -7072,16 +7074,17 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             | SplitLinkHidden -> ()
             // Passen mehrere Regeln, wählt Roman hier (categorization-gkrpn); danach steht an derselben Stelle, wer gewinnt, statt der
             // Bestätigung am Feld.
-            match conflict, choiceLine, fieldNote with
-            | Some rules, None, _ ->
+            match rules.UnderField with
+            | RuleQuestion conflicting ->
                 let options : ReviewCard.ConflictOption list =
-                    EntryRules.conflictOptions (model.Categories |> RemoteData.toOption |> Option.defaultValue []) entry.Id rules
+                    EntryRules.conflictOptions (model.Categories |> RemoteData.toOption |> Option.defaultValue []) entry.Id (entrySubject entry) conflicting
                     |> List.map (fun (category, rule, choice) ->
-                        { Title = category; Detail = rule; OnChoose = fun () -> dispatch (StartRuleChoice choice) })
+                        let (RuleId id) = choice.Winner.RuleId
+                        { Key = string id; Title = category; Detail = rule; OnChoose = fun () -> dispatch (StartRuleChoice choice) })
                 keepingFocus
                     "review-conflict"
-                    (ReviewCard.conflict (EntryRules.conflictQuestionText rules) options EntryRules.conflictOnlyHereText (categoryBusy model entry.Id))
-            | _, Some line, _ ->
+                    (ReviewCard.conflict "review-conflict" (EntryRules.conflictQuestionText conflicting) options EntryRules.conflictOnlyHereText rules.Locked)
+            | RuleChoiceNote line ->
                 let act =
                     match line.Act with
                     | EntryRules.UndoChoice -> StartUndoRuleChoice entry.Id
@@ -7095,9 +7098,9 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                         line.Text
                         { Label = line.Label; OnClick = fun () -> dispatch act }
                         line.Running)
-            | None, None, Some note ->
+            | CategoryNote note ->
                 ReviewCard.fieldNote note.Text note.Available { Label = "Rückgängig"; OnClick = fun () -> dispatch ReviewUndoField }
-            | None, None, None -> Html.none
+            | NothingUnderField -> Html.none
             // ledger-xbgv2: der Abruf hat mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt; nach der
             // Bestätigung am Feld, wie im Detail.
             match counterpartTakeoverHint entry with
@@ -7109,9 +7112,14 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                     (counterpartTakeoverRunning model entry.Id)
             | None -> ()
             // Der neue Preis einer Regel (categorization-gkrpn). Mit offenen „Details“ steht er dort.
-            match ruleAmountFor model entry with
-            | Some amount when not review.DetailShown -> ruleAmountBlock dispatch (ruleAmountOnCard ids entry.Id) amount
-            | _ -> Html.none
+            match rules.NewPrice with
+            | Some amount ->
+                // Die 48 px hohen Knöpfe beider Zeilen stoßen sonst aneinander (§7.15: 8 px).
+                Html.div [
+                    prop.className (match rules.UnderField with CategoryNote _ -> "pt-2" | _ -> "")
+                    prop.children [ ruleAmountBlock dispatch (ruleAmountOnCard ids entry.Id) amount ]
+                ]
+            | None -> Html.none
             if reviewShowsOrderIdOrigin (accountOnBudget model.Accounts) entry then ReviewCard.caption "review-order-id" "aus Bestellnummer"
             match reviewSuggestionChips model entry with
             | [] -> ()

@@ -262,8 +262,9 @@ let private offered (start: unit -> Model) : Model =
 let private priceOf (model: Model) = detailEntryOf model |> Option.bind (ruleAmountFor model)
 let private stepOf (model: Model) = priceOf model |> Option.map (fun offer -> offer.Step)
 
-let private saved (amount: decimal) : Msg = RuleAmountSet (video.Id, videoRule, eur amount, Ok ())
-let private failed (amount: decimal) (error: RuleAmountError) : Msg = RuleAmountSet (video.Id, videoRule, eur amount, Error error)
+let private moveTo (amount: decimal) : RuleAmountMove = if amount = 8.99m then BackToOldAmount (eur amount) else ToNewAmount (eur amount)
+let private saved (amount: decimal) : Msg = RuleAmountSet (video.Id, videoRule, moveTo amount, Ok ())
+let private failed (amount: decimal) (error: RuleAmountError) : Msg = RuleAmountSet (video.Id, videoRule, moveTo amount, Error error)
 
 [<Tests>]
 let newPriceTests =
@@ -274,28 +275,28 @@ let newPriceTests =
                 Expect.contains sent (RunCheckRuleOffer (video.Id, videoSubject, lebensmittel)) "BB fragt den Server"
                 let model = offered start
                 let offer = priceOf model |> Option.get
-                Expect.equal (ruleAmountAskText offer) "„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?" "Satz"
+                Expect.equal (ruleAmountAskText offer) "„Videoabo“ gilt nur bei 8,99\u00a0€. Auf 9,99\u00a0€ ändern?" "Satz"
                 Expect.isNone (ruleOfferFor model (shownEntry model)) "nicht beides"
             }
             test $"{place}: „Ändern“ und „Rückgängig“ schicken den ganzen gewünschten Betrag, eine Sperre hält den zweiten Tipp" {
                 let model = offered start
                 let changing, sent, _ = run StartRuleAmountChange model
-                Expect.equal sent [ RunSetRuleAmount (video.Id, videoRule, eur 9.99m) ] "neuer Betrag"
+                Expect.equal sent [ RunSetRuleAmount (video.Id, videoRule, moveTo 9.99m) ] "neuer Betrag"
                 for msg in [ StartRuleAmountChange; StartUndoRuleAmount; RuleOfferDismissed ] do
                     let after, again, _ = run msg changing
                     Expect.isEmpty again $"{msg} schickt nichts"
                     Expect.equal after.RuleOffer changing.RuleOffer $"{msg} ändert nichts"
                 let changedRule = step (saved 9.99m) changing
-                Expect.equal (priceOf changedRule |> Option.map ruleAmountDoneText) (Some "„Videoabo“ gilt jetzt bei 9,99 €.") "Satz danach"
+                Expect.equal (priceOf changedRule |> Option.map ruleAmountDoneText) (Some "„Videoabo“ gilt jetzt bei 9,99\u00a0€.") "Satz danach"
                 let undoing, sentUndo, _ = run StartUndoRuleAmount changedRule
-                Expect.equal sentUndo [ RunSetRuleAmount (video.Id, videoRule, eur 8.99m) ] "alter Betrag"
+                Expect.equal sentUndo [ RunSetRuleAmount (video.Id, videoRule, moveTo 8.99m) ] "alter Betrag"
                 let back = step (saved 8.99m) undoing
                 Expect.equal (stepOf back) (Some AmountOffered) "das Angebot steht wieder da"
             }
             test $"{place}: ein Fehler steht an derselben Stelle, der offene Konflikt mit dem Satz des Servers und ohne „Erneut“" {
                 let sentence = "Noch offen, welche Regel gewinnt: „Markt“ (Essen) passt auch auf 2 Buchungen."
                 for error, expected in
-                    [ AmountUndecided sentence, { Tone = FeedbackError; Text = sentence; CanRetry = false }
+                    [ AmountUndecided sentence, { Tone = FeedbackError; Text = $"Betrag nicht geändert. {sentence}"; CanRetry = false }
                       AmountCallFailed (Client.CallRefused "Datenbankfehler"), { Tone = FeedbackError; Text = "Betrag nicht geändert: Datenbankfehler"; CanRetry = true }
                       AmountCallFailed (Client.CallBroken "keine Verbindung zum Server"),
                       { Tone = FeedbackWarning; Text = "Ob der Betrag geändert ist, ist unklar: keine Verbindung zum Server."; CanRetry = true } ] do
@@ -305,20 +306,21 @@ let newPriceTests =
                     Expect.equal external NoOp "keine Meldung daneben"
                     Expect.isEmpty sent "nichts geht von selbst hinaus"
                     Expect.isNone (step RuleOfferDismissed after).RuleOffer "× nimmt sie weg"
-                    let _, again, _ = run StartRuleAmountChange after
-                    Expect.equal again [ RunSetRuleAmount (video.Id, videoRule, eur 9.99m) ] "„Erneut“ ist derselbe Aufruf"
+                    if expected.CanRetry then
+                        let _, again, _ = run StartRuleAmountChange after
+                        Expect.equal again [ RunSetRuleAmount (video.Id, videoRule, moveTo 9.99m) ] "„Erneut“ ist derselbe Aufruf"
             }
             test $"{place}: scheitert „Rückgängig“, steht der Satz da, und „Erneut“ setzt wieder den alten Betrag" {
                 let changedRule = offered start |> step StartRuleAmountChange |> step (saved 9.99m)
                 let after = changedRule |> step StartUndoRuleAmount |> step (failed 8.99m (AmountUndecided "Noch offen."))
-                Expect.equal (stepOf after) (Some (AmountUndoFailed { Tone = FeedbackError; Text = "Noch offen."; CanRetry = false })) "Satz des Servers"
+                Expect.equal (stepOf after) (Some (AmountUndoFailed { Tone = FeedbackError; Text = "Betrag nicht zurückgesetzt. Noch offen."; CanRetry = false })) "Satz des Servers"
                 let lost = changedRule |> step StartUndoRuleAmount |> step (failed 8.99m (AmountCallFailed (Client.CallBroken "keine Verbindung zum Server")))
                 match stepOf lost with
                 | Some (AmountUndoFailed failure) ->
                     Expect.equal failure.Text "Ob der Betrag zurückgesetzt ist, ist unklar: keine Verbindung zum Server." "unklar"
                 | other -> failtest $"{other}"
                 let _, again, _ = run StartUndoRuleAmount lost
-                Expect.equal again [ RunSetRuleAmount (video.Id, videoRule, eur 8.99m) ] "„Erneut“"
+                Expect.equal again [ RunSetRuleAmount (video.Id, videoRule, moveTo 8.99m) ] "„Erneut“"
             }
             // Review von categorization-a008q: das Angebot hing nur an Buchung, Kategorie und Payee.
             test $"{place}: ändert sich der Betrag, das Memo oder der Payee der Buchung, verschwindet das Angebot, und eine späte Antwort zum alten Stand zählt nicht" {
@@ -332,6 +334,16 @@ let newPriceTests =
                         let late = asked |> step edit |> step (RuleOfferChecked (video.Id, videoSubject, lebensmittel, Ok verdict))
                         Expect.isNone late.RuleOffer $"{name}: späte Antwort {verdict}"
             }
+            // Review von categorization-gkrpn: die Kategorie ging zurück, die Regel galt danach still beim neuen Betrag.
+            test $"{place}: Solange der Betrag der Regel läuft, geht die Kategorie nicht zurück" {
+                let changing = offered start |> step StartRuleAmountChange
+                let undoing = changing |> step (saved 9.99m) |> step StartUndoRuleAmount
+                for name, model in [ "„Ändern“", changing; "„Rückgängig“", undoing ] do
+                    for msg in StartUndoCategory (video.Id, changed.Previous) :: (if place = "Karte" then [ ReviewKey KeyUndo; ReviewUndoField ] else []) do
+                        let after, sent, _ = run msg model
+                        Expect.isEmpty sent $"{name} läuft, {msg} schickt nichts"
+                        Expect.equal after.RuleOffer model.RuleOffer $"{name} läuft, {msg} lässt das Angebot stehen"
+            }
             test $"{place}: ×, eine andere Kategorie und der Wechsel der Buchung nehmen das Angebot weg" {
                 for name, msg in
                     [ "×", RuleOfferDismissed
@@ -340,6 +352,13 @@ let newPriceTests =
                       "Wechsel", (if place = "Karte" then ReviewSkip else OpenDetail other) ] do
                     Expect.isNone (step msg (offered start)).RuleOffer name
             }
+        test "Mit offenen „Details“ steht der neue Preis dort und nicht zugleich auf der Karte" {
+            let card = offered (snd places.[1])
+            Expect.isSome (cardRulesFor card (shownEntry card)).NewPrice "auf der Karte"
+            let inDetail = { card with Review = card.Review |> Option.map (fun r -> { r with DetailShown = true }) }
+            Expect.isNone (cardRulesFor inDetail (shownEntry inDetail)).NewPrice "nicht auf der Karte"
+            Expect.isSome (priceOf inDetail) "im Detail"
+        }
         test "Ohne Payee kommt das Angebot auch, wenn die Regel auf das Memo passt" {
             let bare = { video with Payee = None }
             let bareSubject = { videoSubject with Payee = "" }
@@ -357,13 +376,26 @@ let newPriceTests =
             let inLedger = offered (snd places.[0]) |> step StartRuleAmountChange |> step CloseDetail
             let _, _, external = run (failed 9.99m refused) inLedger
             Expect.equal external (ShowToast ("Betrag nicht geändert: Datenbankfehler", ToastError)) "im Kassenbuch der Toast"
+            // „Rückgängig“ scheiterte: die Regel gilt weiter beim neuen Betrag.
+            let undone = offered (snd places.[1]) |> step StartRuleAmountChange |> step (saved 9.99m) |> step StartUndoRuleAmount |> step ReviewSkip
+            let undoLine = (step (failed 8.99m refused) undone).Review |> Option.bind (fun r -> r.Last) |> Option.map (fun last -> (reviewLastLine last).Action)
+            Expect.equal undoLine (Some "Betrag nicht zurückgesetzt") "Zeile nach „Rückgängig“"
         }
         test "Auf der Karte nimmt Z nach „Ändern“ erst den Betrag der Regel zurück" {
             let changedRule = offered (snd places.[1]) |> step StartRuleAmountChange |> step (saved 9.99m)
             let _, sent, _ = run (ReviewKey KeyUndo) changedRule
-            Expect.equal sent [ RunSetRuleAmount (video.Id, videoRule, eur 8.99m) ] "der Betrag ist die jüngste Aktion"
+            Expect.equal sent [ RunSetRuleAmount (video.Id, videoRule, moveTo 8.99m) ] "der Betrag ist die jüngste Aktion"
             let _, before, _ = run (ReviewKey KeyUndo) (offered (snd places.[1]))
             Expect.isTrue (before |> List.exists (function RunUndoCategory _ -> true | _ -> false)) "vorher die Kategorie"
+        }
+        test "Z nimmt den Betrag der Regel nur zurück, solange er die jüngste Aktion der Karte ist" {
+            let withLine (model: Model) : Model =
+                let line = { EntryId = other.Id; Kind = LastConfirmed; Payee = None; Outcome = LastDone; Act = Some (LastUndo (UndoSkipped other.Id)) }
+                { model with Review = model.Review |> Option.map (fun r -> { r with Clock = r.Clock + 1; LastStamp = r.Clock + 1; Last = Some line }) }
+            let change = step StartRuleAmountChange >> step (saved 9.99m)
+            let card = offered (snd places.[1])
+            Expect.isTrue (card |> withLine |> change |> ruleAmountUndoIsLatest) "nach der Zeile geändert"
+            Expect.isFalse (card |> change |> withLine |> ruleAmountUndoIsLatest) "danach kam etwas Jüngeres"
         }
         test "Der Aufruf ändert nur den Betrag der Regel und trennt Konflikt, Ablehnung und verlorene Antwort" {
             let collision : RuleCollision =
@@ -372,7 +404,7 @@ let newPriceTests =
             let seen = ResizeArray<RuleChange>()
             let answerOf (result: unit -> RulesResult<Rule>) =
                 let call change = async { seen.Add change; return result () }
-                [ Tests.CmdTiming.firstDispatchedAfter 5000 (Components.Ledger.State.setRuleAmountCmd call (video.Id, videoRule, eur 9.99m)) |> fst ]
+                [ Tests.CmdTiming.firstDispatchedAfter 5000 (Components.Ledger.State.setRuleAmountCmd call (video.Id, videoRule, moveTo 9.99m)) |> fst ]
             let rule : Rule =
                 { Id = videoRule; Name = "Videoabo"; Pattern = "appshop"; PatternType = Contains; TargetField = Combined; CategoryId = lebensmittel
                   CategoryName = "Streaming"; PayeeOverride = Some "X"; Amount = Some (eur 9.99m); Enabled = true; CreatedAt = DateTime.Today; UpdatedAt = DateTime.Today }

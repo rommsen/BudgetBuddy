@@ -210,12 +210,14 @@ and private fieldWith (placeholderTone: string) (state: FieldState) (heldBy: str
 /// („Bahn“, „Kategorie entfernt“, „Gegenbuchung angelegt“, „Mit Buchung vom <dd.MM.> verbunden“). Rechts daneben der Knopf im Akzent, halbfett, 48 px
 /// Trefferfläche, die je 12 px (den Abstand der Karte) über die Zeile hinausreicht.
 let fieldNote (text: string) (available: string option) (act: Feedback.Act) : ReactElement =
+    let textId = "review-field-note-text"
     Html.div [
         prop.custom ("data-testid", "review-field-note")
         prop.custom ("aria-live", "polite")
         prop.className $"flex flex-wrap items-center gap-x-2 {FontSizes.xs} {Colors.textMuted}"
         prop.children [
             Html.span [
+                prop.id textId
                 prop.className "min-w-0 break-words"
                 prop.children [
                     Html.text text
@@ -230,6 +232,7 @@ let fieldNote (text: string) (available: string option) (act: Feedback.Act) : Re
             Html.button [
                 prop.type' "button"
                 prop.custom ("data-feedback-action", "true")
+                prop.ariaDescribedBy textId
                 prop.className (
                     $"-my-3 inline-flex items-center {TouchTargets.alwaysMinHeight} px-1 {FontSizes.xs} {FontWeights.semibold} "
                     + $"{Colors.accent} whitespace-nowrap touch-manipulation"
@@ -257,6 +260,8 @@ let offerRow (testId: string) (offer: Feedback.Offer) : ReactElement =
 
 /// Eine Antwort in `conflict`.
 type ConflictOption = {
+    /// Eindeutig je Regel; zwei Regeln dürfen gleich heißen.
+    Key: string
     Title: string
     Detail: string
     OnChoose: unit -> unit
@@ -267,7 +272,7 @@ type ConflictOption = {
 let conflictOption (locked: bool) (option: ConflictOption) : ReactElement =
     Html.button [
         prop.type' "button"
-        prop.key $"{option.Title} {option.Detail}"
+        prop.key option.Key
         prop.custom ("data-testid", "review-conflict-option")
         if locked then
             prop.ariaBusy true
@@ -282,8 +287,8 @@ let conflictOption (locked: bool) (option: ConflictOption) : ReactElement =
             Html.span [
                 prop.className "flex min-w-0 flex-1 flex-col"
                 prop.children [
-                    Html.span [ prop.className $"truncate text-base md:text-sm font-medium {Colors.textPrimary}"; prop.title option.Title; prop.text option.Title ]
-                    Html.span [ prop.className $"truncate {FontSizes.xs} {Colors.textSecondary}"; prop.title option.Detail; prop.text option.Detail ]
+                    Truncate.text $"text-base md:text-sm font-medium {Colors.textPrimary}" option.Title
+                    Truncate.text $"{FontSizes.xs} {Colors.textSecondary}" option.Detail
                 ]
             ]
         ]
@@ -291,10 +296,10 @@ let conflictOption (locked: bool) (option: ConflictOption) : ReactElement =
 
 /// Die Frage auf der Karte, wenn mehrere Regeln passen (Skizze categorization-k57rh, ADR 0128): Frage, je Regel ein Knopf, darunter
 /// wie es nur für diese Buchung geht.
-let conflict (question: string) (options: ConflictOption list) (note: string) (locked: bool) : ReactElement =
-    let questionId = "review-conflict-question"
+let conflict (testId: string) (question: string) (options: ConflictOption list) (note: string) (locked: bool) : ReactElement =
+    let questionId = $"{testId}-question"
     Html.div [
-        prop.custom ("data-testid", "review-conflict")
+        prop.custom ("data-testid", testId)
         prop.role "group"
         prop.ariaLabelledBy questionId
         prop.className "flex flex-col gap-2"

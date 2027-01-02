@@ -655,7 +655,12 @@ let offerContent (offer: Offer) : ReactElement =
                    | Tone.Error -> Colors.error
                    | _ -> Colors.textSecondary)
             )
-            prop.text offer.Text
+            prop.children [
+                match offer.Tone with
+                | Tone.Warning | Tone.Error -> Html.span [ prop.className $"mr-1.5 {markColor offer.Tone}"; prop.ariaHidden true; prop.text "!" ]
+                | _ -> Html.none
+                Html.text offer.Text
+            ]
         ]
         match offer.Accept with
         | Some accept ->

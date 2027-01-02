@@ -172,15 +172,34 @@ let private changeAnswers : (string * Msg * Follow * ReviewStand * MonthStand) l
       "Rückfrage für die Auswahl", QuestionBatchDone (BatchAsk lenaUser, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, OnlyOverview
       "Rückfrage für die Auswahl Rückgängig", QuestionBatchUndone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, OnlyOverview
       // categorization-gkrpn: ändern eine Regel und keine Buchung.
-      "Vorrang", RulePrecedenceSet (id, None, Ok ()), NoMoney, CountStays, MonthStays
+      "Vorrang", RulePrecedenceSet (id, Some [], Ok ()), NoMoney, CountStays, MonthStays
       "Vorrang Rückgängig", RulePrecedenceUndone (id, Ok ()), NoMoney, CountStays, MonthStays
-      "Betrag einer Regel", RuleAmountSet (id, RuleId id, { Amount = 9.99m; Currency = "EUR" }, Ok ()), NoMoney, CountStays, MonthStays
+      "Betrag einer Regel", RuleAmountSet (id, RuleId id, Components.Ledger.EntryRules.ToNewAmount (eur 9.99m), Ok ()), NoMoney, CountStays, MonthStays
       "Geprüft", ReviewMarkSet (id, Reviewed, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Geprüft per Wisch", SwipeReviewedDone (id, None, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Geprüft Rückgängig", ReviewMarkRestored (id, markState, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Passt, weiter", ReviewConfirmed (id, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Geprüft für die Auswahl", ReviewMarkBatchDone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountsAgain, MonthStays
       "Geprüft für die Auswahl Rückgängig", ReviewMarkBatchRestored ([], Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountsAgain, MonthStays ]
+
+/// Dasselbe Modell, wartend auf diese Antwort zu einer Regel: ohne laufenden Schritt verwürfe `update` sie, und die Zeile oben prüfte nichts.
+let private waitingFor (answer: Msg) (model: Model) : Model =
+    let id = row.Id
+    let rule (n: int) (category: CategoryChoice) : ConflictingRule =
+        { RuleId = RuleId (Guid.Parse $"0195c4b0-0000-7000-8000-{n:D12}"); RuleName = $"Regel {n}"; CategoryId = category.CategoryId; CategoryName = category.CategoryName }
+    let choosing step =
+        let rules = [ rule 1 food; rule 2 home ]
+        let choice = { Components.Ledger.EntryRules.choiceOf id (entrySubject row) rules rules.Head with PrecedenceBefore = Some []; Step = step }
+        { model with RuleChoices = Map.ofList [ id, choice ] }
+    match answer with
+    | RulePrecedenceSet _ -> choosing Components.Ledger.EntryRules.SavingPrecedence
+    | RulePrecedenceUndone _ -> choosing Components.Ledger.EntryRules.UndoingPrecedence
+    | RuleAmountSet _ ->
+        let offer : Components.Ledger.EntryRules.RuleAmountOffer =
+            { EntryId = id; CategoryId = food.CategoryId; Subject = entrySubject row; RuleId = RuleId id; RuleName = "Regel"
+              OldAmount = eur 8.99m; NewAmount = eur 9.99m; Step = Components.Ledger.EntryRules.ChangingAmount }
+        { model with RuleOffer = Some (RuleAmountShown offer) }
+    | _ -> model
 
 /// Antworten auf Abfragen: sie ändern nichts auf dem Server. `SecurityClassified` steht für sich: die Liste lädt dort mit
 /// den Konten (`RefreshAccounts`), geprüft in LedgerDepotViewClientTests.
@@ -201,7 +220,9 @@ let followUpTests =
         // Regression: nach Übertrag, Aufteilung, Verwerfen und „Gegenbuchung zurückholen“ blieben die Kontostände alt.
         for name, answer, follow, _, _ in changeAnswers do
             testCase $"Was nach der Antwort lädt: {name}" <| fun () ->
-                let _, sent = run answer (ledger ())
+                let waiting = waitingFor answer (ledger ())
+                let after, sent = run answer waiting
+                if not waiting.RuleChoices.IsEmpty || waiting.RuleOffer.IsSome then Expect.notEqual (after.RuleChoices, after.RuleOffer) (waiting.RuleChoices, waiting.RuleOffer) "die Antwort zählt"
                 let loads = [ LoadBalances; RefreshEntries; LoadCategories ]
                 match follow with
                 | Money ->
@@ -637,6 +658,9 @@ let presetMonthFlowTests =
 
 let private rootOn (page: Page) : State.Model = { RootModelFixture.rootModel page with Ledger = ledger () }
 
+/// Dasselbe, wartend auf diese Antwort (`waitingFor`).
+let private rootWaiting (answer: Msg) (page: Page) : State.Model = { rootOn page with Ledger = waitingFor answer (ledger ()) }
+
 let private sentBy (msg: State.Msg) (model: State.Model) : State.Msg list = State.update msg model |> snd |> dispatched
 
 let private today = DateTime.Today
@@ -782,15 +806,15 @@ let lateAnswerTests =
         for name, answer, _, review, month in changeAnswers do
             testCase $"Budget und Übersicht nach der späten Antwort: {name}" <| fun () ->
                 let monthReads, overviewReads = match month with MonthReadAgain -> 1, 1 | OnlyOverview -> 0, 1 | MonthStays -> 0, 0
-                let onBudget = sentBy (ledgerMsg answer) (rootOn Budget)
+                let onBudget = sentBy (ledgerMsg answer) (rootWaiting answer Budget)
                 Expect.equal (timesSent quietMonth onBudget) monthReads "der Monat liest still neu"
                 Expect.equal (timesSent overviewReload onBudget) 0 "die Übersicht steht nicht da"
                 Expect.equal (timesSent countsNeeded onBudget) (match review with CountsAgain -> 1 | CountStays -> 0) "die Zahl der Seitenleiste"
-                let onOverview = sentBy (ledgerMsg answer) (rootOn Overview)
+                let onOverview = sentBy (ledgerMsg answer) (rootWaiting answer Overview)
                 Expect.equal (timesSent overviewReload onOverview) overviewReads "die Übersicht lädt neu"
                 Expect.isLessThanOrEqual (timesSent overviewReload onOverview + timesSent countsNeeded onOverview) 1 "nur einmal"
                 Expect.equal (timesSent quietMonth onOverview) 0 "das Budget steht nicht da"
-                Expect.equal (sentBy (ledgerMsg answer) (rootOn Ledger) |> timesSent quietMonth) 0 "im Kassenbuch nicht"
+                Expect.equal (sentBy (ledgerMsg answer) (rootWaiting answer Ledger) |> timesSent quietMonth) 0 "im Kassenbuch nicht"
 
         testCase "Gelingt „Rückgängig“ einer Sammelaktion nur zum Teil, laden Budget und Übersicht trotzdem nach" <| fun () ->
             let partly = CategoryBatchRestored [ Some home, Ok categoryBatch; None, Error (Client.CallRefused "weg") ]

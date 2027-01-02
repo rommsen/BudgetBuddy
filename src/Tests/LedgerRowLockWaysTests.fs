@@ -225,6 +225,32 @@ let private categoryReviewGroup : LockGroup =
           on b "Zweite Buchung" (StartSetEntryCategory (b, Some (YnabCategoryId homeId))) ]
       CallOf = categoryGroup.CallOf }
 
+/// Die Wahl einer Regel auf der Karte (categorization-gkrpn) als weiterer Weg der Gruppe Kategorie: zwei Aufrufe hintereinander, die
+/// Kategorie und der Vorrang, und „Erneut“ nur am Vorrang.
+let private ruleChoiceGroup : LockGroup =
+    let bare = { entryOf 1 with CategoryId = None; CategoryName = None; CategoryGroupName = None }
+    let rows = [ bare; entryOf 2 ]
+    let rule (n: int) (category: Guid) : ConflictingRule =
+        { RuleId = RuleId (Guid.Parse $"0195c4a0-0000-7000-8000-{n:D12}"); RuleName = $"Regel {n}"; CategoryId = YnabCategoryId category; CategoryName = "x" }
+    let rules = [ rule 1 foodId; rule 2 homeId ]
+    let opened = ledgerWith rows |> step ReviewOpened
+    { Name = "Wahl einer Regel"
+      Base = step (ReviewQueueLoaded (opened.ReviewGeneration, [ { EntryId = a; Rules = rules; Winner = None } ], Ok rows)) opened
+      Starts =
+        [ on a "Regel wählen" (StartRuleChoice (Components.Ledger.EntryRules.choiceOf a (entrySubject bare) rules rules.Head))
+          on a "Wahl zurück" (StartUndoRuleChoice a)
+          on a "Vorrang erneut" (RetryRulePrecedence a)
+          on a "Übertrag setzen" (StartSetEntryTransfer (a, LedgerAccountId (Guid.Parse "0195e8a0-0000-7000-8000-0000000000bb"), false))
+          on b "Zweite Buchung" (StartSetEntryCategory (b, Some (YnabCategoryId homeId))) ]
+      CallOf =
+        fun msg ->
+            match msg with
+            | RunSetRulePrecedence (id, _, _, _) ->
+                Some { Entry = id; Ok = RulePrecedenceSet (id, Some [], Ok ()); Error = RulePrecedenceSet (id, Some [], Error (Client.CallRefused "weg")) }
+            | RunUndoRulePrecedence (id, _) ->
+                Some { Entry = id; Ok = RulePrecedenceUndone (id, Ok ()); Error = RulePrecedenceUndone (id, Error (Client.CallRefused "weg")) }
+            | _ -> categoryGroup.CallOf msg }
+
 let private reviewMarkOutcome : ReviewMarkOutcome =
     { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }
 
@@ -319,6 +345,7 @@ let rowLockWays =
     testList "Zeilen-Sperre je Buchung und Gruppe" [
         testList "Kategorie und Split" [ walkTest categoryGroup 8 ]
         testList "Kategorie und Split im Durchgehen" [ walkTest categoryReviewGroup 8 ]
+        testList "Wahl einer Regel" [ walkTest ruleChoiceGroup 7 ]
         testList "Prüfvermerk" [ walkTest reviewMarkGroup 8 ]
         testList "Rückfrage" [ walkTest lenaGroup 8 ]
         testList "Memo" [ walkTest memoGroup 8 ]

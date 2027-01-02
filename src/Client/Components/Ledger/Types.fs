@@ -1316,13 +1316,9 @@ let ruleCategoryOf (entry: LedgerEntryView) : YnabCategoryId option =
 /// Die Zeile zur erwarteten Einnahme im Detail einer Buchung (budgeting-sctz7). `Flashing`: gerade gespeichert.
 type ExpectedRow = { Label: string; Flashing: bool }
 
-/// Was die Buchung den Regeln zeigt, mit ihrem getrimmten Payee (`rulePayeeOf`).
-let ruleSubjectOf (payee: string) (entry: LedgerEntryView) : RuleSubject =
-    { Payee = payee; Memo = entry.Memo |> Option.defaultValue ""; Amount = entry.Amount }
-
-/// Dasselbe, auch ohne Payee: eine Regel kann auf das Memo passen.
+/// Was die Buchung den Regeln zeigt, mit ihrem getrimmten Payee (`rulePayeeOf`). Auch ohne Payee: eine Regel kann auf das Memo passen.
 let entrySubject (entry: LedgerEntryView) : RuleSubject =
-    ruleSubjectOf (rulePayeeOf entry |> Option.defaultValue "") entry
+    { Payee = rulePayeeOf entry |> Option.defaultValue ""; Memo = entry.Memo |> Option.defaultValue ""; Amount = entry.Amount }
 
 /// Payee und Kategorie, mit denen das Regel-Formular aus dieser Buchung vorbelegt wird. Ohne Payee gibt es keinen
 /// Eintrag „Regel anlegen“.
@@ -2754,6 +2750,12 @@ let ruleAmountFor (model: Model) (entry: LedgerEntryView) : EntryRules.RuleAmoun
     | Some (RuleAmountShown amount as offer) when amount.EntryId = entry.Id && ruleOfferStays model offer -> Some amount
     | _ -> None
 
+/// Läuft an dieser Buchung „Ändern“ oder „Rückgängig“ am Betrag der Regel? Rein.
+let ruleAmountRunsFor (model: Model) (entryId: Guid) : bool =
+    match model.RuleOffer with
+    | Some (RuleAmountShown amount) -> amount.EntryId = entryId && EntryRules.ruleAmountRuns amount
+    | _ -> false
+
 /// Ist das Ändern am Betrag der Regel die jüngste Aktion der Karte? Dann nimmt Z sie zurück. Rein.
 let ruleAmountUndoIsLatest (model: Model) : bool =
     match model.Review, model.RuleOffer with
@@ -2778,6 +2780,39 @@ let ruleOfferFor (model: Model) (entry: LedgerEntryView) : string option =
     match model.RuleOffer with
     | Some (RuleOfferShown (entryId, _) as offer) when entryId = entry.Id && ruleOfferStays model offer -> rulePayeeOf entry
     | _ -> None
+
+/// Was auf der Karte unter dem Feld „Kategorie“ steht, immer nur eins.
+type CardUnderField =
+    | RuleQuestion of ConflictingRule list
+    | RuleChoiceNote of EntryRules.RuleChoiceLine
+    | CategoryNote of ReviewFieldNote
+    | NothingUnderField
+
+/// Was die Regeln auf der Karte zeigen (categorization-gkrpn).
+type CardRules = {
+    /// Im Feld, solange die Kategorie fehlt.
+    MissingText: string
+    UnderField: CardUnderField
+    /// Die Knöpfe der Frage nehmen gerade nichts an.
+    Locked: bool
+    /// Der neue Preis einer Regel. Mit offenen „Details“ steht er dort.
+    NewPrice: EntryRules.RuleAmountOffer option
+}
+
+/// Passen mehrere Regeln, steht die Frage da, nach der Wahl an derselben Stelle, wer gewinnt, sonst die Bestätigung am Feld. Rein.
+let cardRulesFor (model: Model) (entry: LedgerEntryView) : CardRules =
+    let conflict = cardConflictFor model entry
+    let choiceLine = model.RuleChoices |> Map.tryFind entry.Id |> Option.bind EntryRules.ruleChoiceLine
+    let fieldNote = model.Review |> Option.bind (fun r -> r.FieldNote) |> Option.filter (fun n -> n.EntryId = entry.Id)
+    { MissingText = conflict |> Option.map EntryRules.conflictFieldText |> Option.defaultValue "Kategorie wählen"
+      UnderField =
+        match conflict, choiceLine, fieldNote with
+        | Some rules, None, _ -> RuleQuestion rules
+        | _, Some line, _ -> RuleChoiceNote line
+        | None, None, Some note -> CategoryNote note
+        | None, None, None -> NothingUnderField
+      Locked = categoryBusy model entry.Id
+      NewPrice = if model.Review |> Option.exists (fun r -> r.DetailShown) then None else ruleAmountFor model entry }
 
 /// Der Satz des Angebots.
 let ruleOfferText (payee: string) : string = $"Regel für „{payee}“ anlegen?"
@@ -3743,8 +3778,8 @@ type Msg =
     /// „Rückgängig“ danach.
     | StartUndoRuleAmount
     /// Setzt den Betrag der Regel, hin wie zurück.
-    | RunSetRuleAmount of Guid * RuleId * Money
-    | RuleAmountSet of Guid * RuleId * Money * Result<unit, EntryRules.RuleAmountError>
+    | RunSetRuleAmount of Guid * RuleId * EntryRules.RuleAmountMove
+    | RuleAmountSet of Guid * RuleId * EntryRules.RuleAmountMove * Result<unit, EntryRules.RuleAmountError>
 
     // Wahl der Regel bei einem Konflikt (ADR 0128, categorization-gkrpn)
     /// Eine Regel auf der Karte ist getippt: erst die Kategorie, dann der Vorrang.

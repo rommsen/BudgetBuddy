@@ -78,6 +78,10 @@ type private Server() =
     /// Der Ausgang der nächsten schreibenden Aufrufe; danach kommt alles an.
     member val Fates : Fate list = [] with get, set
     member val ReadFails = false with get, set
+    /// Das Nachlesen der Karte nach einem Abbruch scheitert auch.
+    member val RereadFails = false with get, set
+    /// Der Payee, den Roman inzwischen gesetzt hat.
+    member val Payees : Map<Guid, string> = Map.empty with get, set
     member server.Next () =
         match server.Fates with
         | fate :: rest ->
@@ -110,6 +114,7 @@ let private sentBy (cmd: Elmish.Cmd<Msg>) : Msg list =
 let private answerOf (cmd: Elmish.Cmd<Msg>) : Msg list = [ Tests.CmdTiming.firstDispatchedAfter 5000 cmd |> fst ]
 
 let private serverEntry (server: Server) (entry: LedgerEntryView) : LedgerEntryView =
+    let entry = { entry with Payee = server.Payees |> Map.tryFind entry.Id |> Option.orElse entry.Payee }
     match server.Categories |> Map.tryFind entry.Id with
     | Some id ->
         let category = categories |> List.find (fun c -> c.Id = id)
@@ -129,6 +134,11 @@ let private storageFailure = RulesError.DatabaseError ("set_precedence", "BB kon
 let private pairWinnerCategory (winner: RuleId) : YnabCategoryId option =
     [ diy; market; sport ] |> List.tryFind (fun r -> r.RuleId = winner) |> Option.map (fun r -> r.CategoryId)
 
+/// Die Paare zwischen `winner` und `losers` und die übrigen. Eigene Rechnung: mit der aus `EntryRules` bestätigte der Server deren Fehler.
+let private splitPairs (winner: RuleId) (losers: RuleId list) (all: RulePrecedence list) : RulePrecedence list * RulePrecedence list =
+    let pairs = set [ for loser in losers do yield! [ winner, loser; loser, winner ] ]
+    all |> List.partition (fun p -> pairs.Contains (p.Winner, p.Loser))
+
 /// Die Antworten des Servers auf eine Nachricht, über die echten Cmds, soweit sie ohne Proxy gehen.
 let private answers (server: Server) (queue: LedgerEntryView list) (conflicts: EntryRuleConflict list) (model: Model) (msg: Msg) : Msg list =
     match msg with
@@ -142,22 +152,23 @@ let private answers (server: Server) (queue: LedgerEntryView list) (conflicts: E
         let set (winner: RuleId, losers: RuleId list) =
             if server.Categories |> Map.tryFind id <> (pairWinnerCategory winner) then failtest "Vorrang ohne die Kategorie des Gewinners"
             write server "Vorrang" storageFailure (fun () ->
-                let previous = server.Precedences |> precedencesBetween winner losers
-                server.Precedences <-
-                    server.Precedences |> replacePrecedences winner losers (losers |> List.map (fun l -> { Winner = winner; Loser = l }))
+                let previous, others = splitPairs winner losers server.Precedences
+                server.Precedences <- (losers |> List.map (fun l -> { Winner = winner; Loser = l })) @ others
                 previous)
         answerOf (Components.Ledger.State.setRulePrecedenceCmd read set (id, winner, losers, before))
     | RunUndoRulePrecedence (id, request) ->
         let undo (request: PrecedenceUndo) =
+            // Dieselbe Prüfung wie der echte Server: fremde Paare lehnt er ab.
+            Expect.isOk (Server.Validation.validatePrecedenceUndo request) "der frühere Stand nennt nur die Paare der Wahl"
             write server "Vorrang zurück" storageFailure (fun () ->
-                server.Precedences <- server.Precedences |> replacePrecedences request.Winner request.Losers request.Previous)
+                server.Precedences <- request.Previous @ snd (splitPairs request.Winner request.Losers server.Precedences))
         answerOf (Components.Ledger.State.undoRulePrecedenceCmd undo (id, request))
     | RunReviewConfirm id ->
         [ ReviewConfirmed (id, Ok { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }) ]
     | RunReviewRefresh id | RunRefreshEntry id ->
         let fresh = queue |> List.tryFind (fun e -> e.Id = id) |> Option.map (serverEntry server)
         if (reviewCardOf model |> Option.exists (fun card -> card.Id = id)) then
-            [ Components.Ledger.State.reviewRefreshAnswer model id (Ok fresh) ]
+            [ Components.Ledger.State.reviewRefreshAnswer model id (if server.RereadFails then Error "keine Verbindung zum Server" else Ok fresh) ]
         else []
     | RunLoadReviewQueue generation ->
         let waiting = conflicts |> List.filter (fun c -> not (server.Categories.ContainsKey c.EntryId))
@@ -172,12 +183,18 @@ let private send (msg: Msg) (model: Model) : Model * Msg list * ExternalMsg =
 /// Das Durchgehen mit Server: `step` schickt eine Nachricht, danach antwortet der Server, bis nichts mehr läuft.
 type private Walk(server: Server, queue: LedgerEntryView list, conflicts: EntryRuleConflict list) =
     let externals = ResizeArray<ExternalMsg>()
+    let sentAll = ResizeArray<Msg>()
     let mutable model =
         { fst (Components.Ledger.State.init ()) with Users = withLena; Categories = Success categories; DetailForm = DetailSheet }
     let mutable open' : Msg list = []
     member _.Model = model
     member _.Server = server
     member _.Externals = List.ofSeq externals
+    /// Alles, was hinausging, seit der letzten Abfrage.
+    member _.TakeSent () =
+        let sent = List.ofSeq sentAll
+        sentAll.Clear ()
+        sent
     /// Die nächste ausstehende Nachricht an den Server, ohne sie zu beantworten.
     member _.Open = open'
     /// Nur der Schritt: was er auslöst, bleibt offen.
@@ -185,6 +202,7 @@ type private Walk(server: Server, queue: LedgerEntryView list, conflicts: EntryR
         let next, sent, external = send msg model
         model <- next
         if external <> NoOp then externals.Add external
+        sentAll.AddRange sent
         open' <- open' @ sent
     /// Der Server beantwortet die erste offene Nachricht.
     member walk.AnswerOne () =
@@ -224,7 +242,7 @@ let private asked (walk: Walk) : string list =
 let private tap (name: string) (walk: Walk) : Msg =
     let card = reviewCardOf walk.Model |> Option.get
     let rules = cardConflictFor walk.Model card |> Option.defaultValue []
-    conflictOptions categories card.Id rules
+    conflictOptions categories card.Id (entrySubject card) rules
     |> List.pick (fun (_, detail, choice) -> if detail = $"Regel „{name}“" then Some (StartRuleChoice choice) else None)
 
 let private stepOf (walk: Walk) (entry: LedgerEntryView) : RuleChoiceStep option =
@@ -249,7 +267,7 @@ let textTests =
             Expect.equal (conflictQuestionText [ diy; market; sport ]) "Welche Regel gewinnt? BB merkt es sich für diese 3." "Frage zu drei"
         }
         test "Jeder Knopf nennt die Kategorie mit heutigem Namen und seine Regel und lässt genau sie gewinnen" {
-            let shown = conflictOptions categories first.Id [ diy; market; sport ]
+            let shown = conflictOptions categories first.Id (entrySubject first) [ diy; market; sport ]
             Expect.equal
                 (shown |> List.map (fun (category, detail, _) -> category, detail))
                 [ "Haus & Garten", "Regel „Baumarkt“"; "Essen/Einkaufen", "Regel „Markt“"; "Freizeit", "Regel „Sport“" ]
@@ -260,15 +278,15 @@ let textTests =
             Expect.equal (shown |> List.map (fun (_, _, c) -> losersOf c |> List.map (fun r -> r.RuleName))) [ [ "Markt"; "Sport" ]; [ "Baumarkt"; "Sport" ]; [ "Baumarkt"; "Markt" ] ] "Verlierer"
         }
         test "Kennt die Kategorienliste die Kategorie nicht, steht der Name aus der Regel" {
-            Expect.equal (conflictOptions [] first.Id [ diy ] |> List.map (fun (c, _, _) -> c)) [ "Alter Name 1" ] "Name der Regel"
+            Expect.equal (conflictOptions [] first.Id (entrySubject first) [ diy ] |> List.map (fun (c, _, _) -> c)) [ "Alter Name 1" ] "Name der Regel"
         }
         test "Der Satz nach der Wahl nennt Gewinner und Verlierer" {
-            Expect.equal (choiceDoneText (choiceOf first.Id pair diy)) "„Baumarkt“ gewinnt ab jetzt gegen „Markt“." "einer"
-            Expect.equal (choiceDoneText (choiceOf first.Id pair market)) "„Markt“ gewinnt ab jetzt gegen „Baumarkt“." "andersherum"
-            Expect.equal (choiceDoneText (choiceOf first.Id [ diy; market; sport ] sport)) "„Sport“ gewinnt ab jetzt gegen „Baumarkt“ und „Markt“." "zwei"
+            Expect.equal (choiceDoneText (choiceOf first.Id (entrySubject first) pair diy)) "„Baumarkt“ gewinnt ab jetzt gegen „Markt“." "einer"
+            Expect.equal (choiceDoneText (choiceOf first.Id (entrySubject first) pair market)) "„Markt“ gewinnt ab jetzt gegen „Baumarkt“." "andersherum"
+            Expect.equal (choiceDoneText (choiceOf first.Id (entrySubject first) [ diy; market; sport ] sport)) "„Sport“ gewinnt ab jetzt gegen „Baumarkt“ und „Markt“." "zwei"
         }
         test "Die Zeile zeigt nur einen freien Knopf, wenn nichts läuft, und „Erneut“ nur nach einem Fehler" {
-            let line step = ruleChoiceLine { choiceOf first.Id pair diy with Step = step } |> Option.map (fun l -> l.Tone, l.Label, l.Act, l.Running)
+            let line step = ruleChoiceLine { choiceOf first.Id (entrySubject first) pair diy with Step = step } |> Option.map (fun l -> l.Tone, l.Label, l.Act, l.Running)
             let refused : FailureLine = { Tone = FeedbackError; Title = "Nicht gespeichert"; Reason = "Grund" }
             Expect.isNone (line SettingCategory) "solange die Kategorie läuft, steht die Frage da"
             Expect.equal (line SavingPrecedence) (Some (FeedbackInfo, "Rückgängig", UndoChoice, true)) "Vorrang läuft"
@@ -293,6 +311,9 @@ let textTests =
                 (namesOf [ { Winner = sport.RuleId; Loser = diy.RuleId }; { Winner = sport.RuleId; Loser = market.RuleId } ] three)
                 [ "Sport"; "Baumarkt"; "Markt" ]
                 "gegen beide"
+            // Gegen eine Regel mit derselben Kategorie braucht der Gewinner keinen Vorrang.
+            let sameCategory = { sport with CategoryId = market.CategoryId }
+            Expect.equal (namesOf [ marketWins ] (conflictOf [ diy; sameCategory; market ] None first)) [ "Markt"; "Baumarkt"; "Sport" ] "gleiche Kategorie"
         }
     ]
 
@@ -310,10 +331,28 @@ let cardTests =
             walk.Step ReviewConfirm
             Expect.equal (reviewCardOf walk.Model |> Option.map (fun c -> c.Id)) (Some first.Id) "die Karte bleibt"
         }
-        test "Ohne Konflikt und nach dem Scheitern dieses Lesens steht die Karte wie heute ohne Kategorie" {
+        test "Ohne Konflikt steht die Karte wie heute ohne Kategorie" {
             let walk = walking [ first ] [] []
             Expect.isEmpty (asked walk) "keine Frage"
             Expect.isFalse (reviewCanFinish walk.Model first) "gesperrt wie heute"
+        }
+        test "Die Karte zeigt erst die Frage, dann die Zeile zur Wahl, nie beides und nie daneben die Bestätigung am Feld" {
+            let walk = walking [ first ] [ conflictOf pair None first ] []
+            let shown () = cardRulesFor walk.Model (reviewCardOf walk.Model |> Option.get)
+            Expect.equal (shown ()) { MissingText = "Zwei Regeln passen"; UnderField = RuleQuestion pair; Locked = false; NewPrice = None } "die Frage"
+            walk.Start (tap "Markt" walk)
+            Expect.equal (shown ()).UnderField (RuleQuestion pair) "solange die Kategorie läuft"
+            Expect.isTrue (shown ()).Locked "die Knöpfe sind gesperrt"
+            walk.Settle ()
+            match (shown ()).UnderField with
+            | RuleChoiceNote line -> Expect.equal line.Text "„Markt“ gewinnt ab jetzt gegen „Baumarkt“." "die Zeile"
+            | other -> failtest $"{other}"
+            walk.Step (StartSetEntryCategory (first.Id, Some leisure))
+            match (shown ()).UnderField with
+            | CategoryNote note -> Expect.equal note.Text "Freizeit" "nach dem Feld seine Bestätigung"
+            | other -> failtest $"{other}"
+            let plain = walking [ first ] [] []
+            Expect.equal (cardRulesFor plain.Model first) { MissingText = "Kategorie wählen"; UnderField = NothingUnderField; Locked = false; NewPrice = None } "ohne Konflikt"
         }
         test "Hat sich die Buchung für die Regeln geändert, fragt die Karte nicht mehr" {
             let walk = walking [ first ] [ conflictOf pair None first ] []
@@ -401,6 +440,37 @@ let choiceTests =
             Expect.isNone (stepOf walk first) "keine Zeile"
             Expect.isNone (walk.Model.Review |> Option.bind (fun r -> r.FieldNote)) "keine Bestätigung am Feld"
         }
+        test "Nach „Rückgängig“ liest die Karte sich neu, wie nach jeder Kategorie" {
+            let walk = walking [ first ] [ conflictOf pair None first ] []
+            walk.Step (tap "Markt" walk)
+            walk.TakeSent () |> ignore
+            walk.Step (StartUndoRuleChoice first.Id)
+            Expect.contains (walk.TakeSent ()) (RunReviewRefresh first.Id) "neu gelesen"
+        }
+        // Review von categorization-gkrpn: die Frage kam mit dem neuen Payee wieder, auf den keine der Regeln passen muss.
+        test "Hat sich die Buchung nach der Wahl geändert, fragt die Karte nach „Rückgängig“ nicht wieder" {
+            let walk = walking [ first ] [ conflictOf pair None first ] []
+            walk.Step (tap "Markt" walk)
+            walk.Server.Payees <- Map.ofList [ first.Id, "Tankhof" ]
+            walk.Step (PayeeSet (first.Id, Ok { PreviousPayee = first.Payee; PayeeChange = PayeeChanged; CurrentPayee = Some "Tankhof" }))
+            Expect.equal (stepOf walk first) (Some ChoiceDone) "die Zeile steht noch da"
+            walk.Step (StartUndoRuleChoice first.Id)
+            Expect.isNone (cardCategory walk) "ohne Kategorie"
+            Expect.isEmpty walk.Server.Precedences "ohne Vorrang"
+            Expect.isEmpty (asked walk) "keine Frage zum alten Payee"
+        }
+        // Review von categorization-gkrpn: die Bestätigung der ersten Karte galt danach als jüngste Aktion, Z tat nichts.
+        test "Kommt die Kategorie erst an, wenn nach „Lena fragen“ die nächste Karte steht, nimmt Z die Frage zurück" {
+            let walk = walking [ first; second ] [ conflictOf pair None first ] []
+            walk.Start (tap "Markt" walk)
+            walk.Start ReviewAsk
+            walk.Start (QuestionAnswered (first.Id, AskUser lenaUser, Ok (lenaAsked first.Id)))
+            walk.Settle ()
+            Expect.equal (reviewCardOf walk.Model |> Option.map (fun c -> c.Id)) (Some second.Id) "die nächste Karte"
+            Expect.equal walk.Server.Precedences [ marketWins ] "die Wahl kam an"
+            walk.Start (ReviewKey KeyUndo)
+            Expect.isTrue (walk.Open |> List.exists (function RunUndoQuestion _ -> true | _ -> false)) "die Frage geht zurück"
+        }
         test "Taste Z nimmt die ganze Wahl zurück" {
             let walk = walking [ first ] [ conflictOf pair None first ] []
             walk.Step (tap "Markt" walk)
@@ -413,6 +483,8 @@ let choiceTests =
             for fate in [ Refused; LostBefore; LostAfter ] do
                 let walk = walking [ first ] [ conflictOf pair None first ] []
                 walk.Server.Fates <- [ fate ]
+                // Sonst lädt schon das Nachlesen der Karte „verfügbar“ neu.
+                walk.Server.RereadFails <- true
                 walk.Step (tap "Markt" walk)
                 Expect.equal (List.ofSeq walk.Server.Calls) [ "Kategorie" ] $"{fate}: kein Vorrang"
                 let tone, action = if fate = Refused then FeedbackError, "Kategorie nicht geändert" else FeedbackWarning, "Ob die Kategorie geändert ist, ist unklar:"
@@ -421,6 +493,8 @@ let choiceTests =
                 Expect.equal walk.Server.Precedences [ marketWins ] $"{fate}: Vorrang nachgeholt"
                 Expect.equal (cardCategory walk) (Some "Essen/Einkaufen") $"{fate}: Kategorie"
                 Expect.equal (stepOf walk first) (Some ChoiceDone) $"{fate}: Zeile"
+                // Kam der erste Versuch an, meldet der zweite „ohne Änderung“: ob „verfügbar“ stimmt, weiß nur der Server.
+                Expect.equal (walk.TakeSent () |> List.contains LoadCategories) (fate = LostAfter) $"{fate}: „verfügbar“ neu"
                 walk.Step (StartUndoRuleChoice first.Id)
                 Expect.isNone (cardCategory walk) $"{fate}: zurück ohne Kategorie"
                 Expect.isEmpty walk.Server.Precedences $"{fate}: zurück ohne Vorrang"
@@ -442,6 +516,17 @@ let choiceTests =
                 walk.Step (RetryRulePrecedence first.Id)
                 Expect.equal (stepOf walk first) (Some ChoiceDone) $"{fate}: nach „Erneut“"
                 Expect.equal (walk.Server.Calls |> Seq.filter ((=) "Kategorie") |> Seq.length) 1 $"{fate}: die Kategorie geht nicht noch einmal hinaus"
+        }
+        test "Kam „Rückgängig“ an der Kategorie ohne Antwort an und scheitert das Nachlesen, lädt „Erneut“ auch „verfügbar“ neu" {
+            let walk = walking [ first ] [ conflictOf pair None first ] []
+            walk.Step (tap "Markt" walk)
+            walk.Server.RereadFails <- true
+            walk.Server.Fates <- [ Arrives; LostAfter ]
+            walk.Step (StartUndoRuleChoice first.Id)
+            walk.TakeSent () |> ignore
+            walk.Step (StartUndoRuleChoice first.Id)
+            Expect.contains (walk.TakeSent ()) LoadCategories "neu gelesen"
+            Expect.isNone (cardCategory walk) "ohne Kategorie"
         }
         // Die verlorene Antwort: der erste Versuch kam an, der zweite sieht als „davor“ schon seine Wirkung.
         test "Nach einer verlorenen Antwort stellt Rückgängig den Vorrang von vor dem ersten Versuch wieder her" {
@@ -493,6 +578,14 @@ let choiceTests =
             Expect.equal (cardCategory walk) (Some "Essen/Einkaufen") "ein Tipp setzt sie"
             walk.Step (StartUndoRuleChoice second.Id)
             Expect.equal walk.Server.Precedences [ marketWins ] "Rückgängig lässt die Wahl der ersten Karte stehen"
+        }
+        test "Eine Wahl zu einem anderen Paar vergisst die erste nicht" {
+            let walk =
+                walking [ first; second; third ] [ conflictOf pair None first; conflictOf [ diy; sport ] None second; conflictOf pair None third ] []
+            for name in [ "Markt"; "Sport" ] do
+                walk.Step (tap name walk)
+                walk.Step ReviewConfirm
+            Expect.equal (asked walk) [ "Markt"; "Baumarkt" ] "der Gewinner der ersten Karte zuerst"
         }
         test "Nach Rückgängig steht das Paar auf der nächsten Karte wieder wie vorher" {
             let walk = walking [ first; second ] [ conflictOf pair None first; conflictOf pair None second ] []
@@ -546,6 +639,9 @@ let private retryAll (walk: Walk) =
         | _, Some (_, _, Some "Erneut") -> walk.Step ReviewRetryLast
         | _ -> offered <- false
 
+/// Ein Vorrang zwischen zwei Regeln, von denen eine nicht auf der Karte steht: keine Wahl darf ihn anfassen.
+let private foreign = { Winner = sport.RuleId; Loser = diy.RuleId }
+
 /// Was die Karte sagt, stimmt mit dem Server überein. Das Orakel liest nur den Server und die Anzeige.
 let private expectHonest (walk: Walk) (context: string) =
     let model = walk.Model
@@ -560,7 +656,8 @@ let private expectHonest (walk: Walk) (context: string) =
     match model.RuleChoices |> Map.tryFind first.Id with
     | Some ({ Step = ChoiceDone; Winner = winner } as choice) ->
         Expect.equal onServer (Some winner.CategoryId) $"{context}: die Zeile steht nur mit der Kategorie"
-        Expect.equal walk.Server.Precedences [ for loser in losersOf choice -> { Winner = winner.RuleId; Loser = loser.RuleId } ] $"{context}: und mit dem Vorrang"
+        let chosen = [ for loser in losersOf choice -> { Winner = winner.RuleId; Loser = loser.RuleId } ]
+        Expect.equal (walk.Server.Precedences |> List.filter ((<>) foreign)) chosen $"{context}: und mit dem Vorrang"
     | Some { Step = PrecedenceFailed _ | ChoiceUndoFailed _; Winner = winner } ->
         Expect.equal onServer (Some winner.CategoryId) $"{context}: die Kategorie bleibt"
     | _ -> ()
@@ -570,8 +667,8 @@ let orderTests =
     testList "Regelkonflikt: jede Reihenfolge von Erfolg, Ablehnung und verlorener Antwort" [
         test "Die Karte zeigt nie einen Vorrang oder eine Kategorie, die nicht gilt, und Rückgängig führt zum Stand davor" {
             let fates = [ Arrives; Refused; LostAfter; LostBefore ]
-            for before, interruptions in [ [], [ Undisturbed ]; [ diyWins ], [ Undisturbed; SecondTap; QueueReloads; PageLeft ] ] do
-                let winner = if before = [] then None else Some diy.RuleId
+            for before, interruptions in [ [ foreign ], [ Undisturbed ]; [ diyWins; foreign ], [ Undisturbed; SecondTap; QueueReloads; PageLeft ] ] do
+                let winner = if before = [ foreign ] then None else Some diy.RuleId
                 for interruption in interruptions do
                     for at in (if interruption = Undisturbed then [ 0 ] else [ 0; 1; 2; 3 ]) do
                         for a in fates do
@@ -594,6 +691,7 @@ let orderTests =
                                     expectHonest walk $"{context}, nach der Wahl"
                                     retryAll walk
                                     expectHonest walk $"{context}, nach „Erneut“"
+                                    Expect.contains walk.Server.Precedences foreign $"{context}: der fremde Vorrang bleibt"
                                     if interruption = Undisturbed then
                                         Expect.equal (stepOf walk first) (Some ChoiceDone) $"{context}: am Ende steht die Wahl"
                                     match stepOf walk first with
@@ -612,7 +710,7 @@ let orderTests =
                                             Expect.notEqual tone FeedbackOk $"{context}: Fehler gemeldet"
                                         | remaining, _ ->
                                             Expect.isNone remaining $"{context}: ohne Kategorie"
-                                            Expect.equal walk.Server.Precedences before $"{context}: Vorrang von davor"
+                                            Expect.equal (set walk.Server.Precedences) (set before) $"{context}: Vorrang von davor"
                                             Expect.equal (List.length (asked walk)) 2 $"{context}: die Frage steht wieder da"
                                     | _ -> ()
         }
