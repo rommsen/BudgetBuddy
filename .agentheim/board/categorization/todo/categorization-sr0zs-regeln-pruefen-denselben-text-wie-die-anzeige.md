@@ -69,8 +69,11 @@ nicht vor. Weicht ein echter Text ab, bleibt er unverändert stehen, das ist der
   künftige trifft. Wichtig für „Regeln prüfen“ und die Konfliktfrage (Vision), die gegen alte Buchungen rechnen.
 - Bei einer Kartenzahlung ohne Payee kommt der Händler aus dem Memo (`extractCardMerchant`), er kann sich dadurch verbessern.
 
-**Regeln bereinigen, zusammen mit dem Deploy.** Mit dem Fix greifen Regeln, die bisher stumm waren, und Muster, die eine Zeilennummer
-enthalten, greifen nicht mehr. Das betrifft auch mindestens eine Regel, die heute funktioniert. Die konkrete Liste steht nicht im Repo, weil
+**Regeln bereinigt am 2027-01-02** (Auftrag Roman, Sicherung `vor-regeln-bereinigen` auf docker-host): 6 Muster geändert, 9 Regeln gelöscht, 98
+übrig. Die Muster mit Komma ohne Wirkung und die bekannten mit Zeilennummer sind damit weg. Die Gegenprobe vor dem Deploy bleibt nötig:
+
+**Vor dem Deploy gegenprüfen.** Mit dem Fix greifen Regeln, die bisher stumm waren, und Muster, die eine Zeilennummer
+enthalten, greifen nicht mehr. Die konkrete Liste steht nicht im Repo, weil
 sie echte Vertragsdaten enthält. Vor dem Deploy spielt der Conductor die Regeln gegen die Buchungen seit Oktober durch, zeigt Roman jede
 geänderte Zuordnung und ändert Regeln nur auf seinen Auftrag.
 
