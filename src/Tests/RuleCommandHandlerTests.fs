@@ -275,7 +275,7 @@ let restoreTests =
             let result = restoreRule { Rule = before } |> run
 
             match result with
-            | Ok all -> Expect.equal all (Persistence.Rules.getAllRules () |> run) "Antwort wie die ganze Liste"
+            | Ok all -> Expect.equal (all |> List.filter (fun rule -> rule.Name.StartsWith prefix)) (rulesNamed prefix) "die Antwort nennt beide Regeln"
             | Error error -> failtest $"Wiederherstellen scheiterte: {error}"
             Expect.equal (stored deleted) before "alle Felder"
             Expect.isTrue (precedenceStands ()) "der Vorrang gilt wieder"
@@ -299,6 +299,13 @@ let restoreTests =
             | other -> failtest $"Erwartet DatabaseError, war {other}"
             Expect.equal (rulesNamed prefix |> List.length) 1 "einmal"
     ]
+
+/// Führt `work` aus, während die Datenbank jeden neuen Vorrang mit der Regel `rule` abbricht. Andere Regeln merken davon nichts.
+let private whilePrecedenceBroken (RuleId rule) (secret: string) (work: unit -> 'a) : 'a =
+    let execute (sql: string) = Dapper.SqlMapper.Execute(Persistence.getConnection (), sql) |> ignore
+    execute
+        $"CREATE TRIGGER precedence_broken BEFORE INSERT ON rule_precedence WHEN '{rule}' IN (NEW.winner_rule_id, NEW.loser_rule_id) BEGIN SELECT RAISE(ABORT, '{secret}'); END"
+    try work () finally execute "DROP TRIGGER precedence_broken"
 
 /// Eine gezählte Buchung für die Suche nach Konflikten.
 let private checkEntry (day: int) (payee: string) : Ledger.Domain.RuleCheckEntry =
@@ -346,29 +353,40 @@ let conflictTests =
 
         testCase "scheitert der Vorrang, steht auch die Regel nicht da" <| fun () ->
             let existing, request, sources = conflictSetup ()
-            let execute (sql: string) = Dapper.SqlMapper.Execute(Persistence.getConnection (), sql) |> ignore
-            execute "CREATE TRIGGER precedence_broken BEFORE INSERT ON rule_precedence BEGIN SELECT RAISE(ABORT, 'kaputt'); END"
-            let result =
-                try
-                    Tests.ServerLog.capture (fun () ->
-                        createRule sources now { request with Precedence = [ { Against = existing.Id; Outcome = PrecedenceOutcome.Wins } ] } |> run)
-                    |> fst
-                finally
-                    execute "DROP TRIGGER precedence_broken"
+            let result, _ =
+                Tests.ServerLog.capture (fun () ->
+                    whilePrecedenceBroken existing.Id "kaputt" (fun () ->
+                        createRule sources now { request with Precedence = [ { Against = existing.Id; Outcome = PrecedenceOutcome.Wins } ] } |> run))
             Expect.equal result (Error (RulesError.DatabaseError ("create_rule", storageFailedText))) "Fehler"
             Expect.isEmpty (rulesNamed request.Name) "keine Regel"
 
-        testCase "keine Frage ohne gemeinsame Buchung, bei gleicher Kategorie oder inaktiver neuer Regel" <| fun () ->
-            for label, change in
-                [ "ohne gemeinsame Buchung", (fun (r: NewRule) _ -> { r with Pattern = $"{r.Pattern} 99" })
-                  "inaktiv", (fun r _ -> { r with Enabled = false }) ] do
-                let existing, request, sources = conflictSetup ()
-                Expect.isOk (createRule sources now (change request existing) |> run) label
+        testCase "von zwei Konflikten bleibt der unbeantwortete offen, gespeichert wird erst mit beiden Antworten" <| fun () ->
             let existing, request, sources = conflictSetup ()
-            let sameCategory, _ = portAnswering (Ok [ category existing.CategoryId "Lebensmittel" ])
-            Expect.isOk
-                (createRule { sources with Categories = sameCategory.Categories } now { request with CategoryId = existing.CategoryId } |> run)
-                "gleiche Kategorie"
+            let second = insert { savedRule (uniquePrefix ()) None with Pattern = request.Pattern }
+            let wins (rule: Rule) = { Against = rule.Id; Outcome = PrecedenceOutcome.Wins }
+            for label, answers, stillOpen in
+                [ "ohne Antwort", [], [ existing.Id; second.Id ]
+                  "nur die erste", [ wins existing ], [ second.Id ]
+                  "nur die zweite", [ wins second ], [ existing.Id ] ] do
+                match createRule sources now { request with Precedence = answers } |> run with
+                | Error (RulesError.PrecedenceUndecided collisions) ->
+                    Expect.equal (collisions |> List.map (fun c -> c.RuleId) |> Set.ofList) (Set.ofList stillOpen) label
+                | other -> failtest $"{label}: Konflikt erwartet, war {other}"
+            Expect.isEmpty (rulesNamed request.Name) "nichts gespeichert"
+            Expect.isOk (createRule sources now { request with Precedence = [ wins existing; wins second ] } |> run) "beide beantwortet"
+
+        testCase "eine Regel auf das Memo kollidiert über das Memo der Buchung" <| fun () ->
+            let existing, request, sources = conflictSetup ()
+            let reference = $"Beleg {Guid.NewGuid():N}"
+            let withMemo = { checkEntry 9 existing.Pattern with Memo = Some reference }
+            let onMemo = { request with Pattern = reference; TargetField = Memo }
+            match createRule { sources with LoadEntries = fun () -> async { return [ withMemo ] } } now onMemo |> run with
+            | Error (RulesError.PrecedenceUndecided [ collision ]) -> Expect.equal collision.RuleId existing.Id "gegen die Regel auf den Laden"
+            | other -> failtest $"Konflikt erwartet, war {other}"
+
+        testCase "eine inaktive neue Regel fragt nicht" <| fun () ->
+            let _, request, sources = conflictSetup ()
+            Expect.isOk (createRule sources now { request with Enabled = false } |> run) "inaktiv"
 
         testCase "Ändern fragt bei Muster, Art, Suchen in, Betrag, Kategorie und wieder aktiv, sonst nicht" <| fun () ->
             let existing, request, sources = conflictSetup ()
@@ -449,12 +467,35 @@ let setPrecedenceTests =
             Expect.equal (undoPrecedence { Winner = a; Losers = [ b; c ]; Previous = [ { Winner = b; Loser = a } ] } |> run) (Ok ()) "zurück"
             Expect.equal (between [ a; b; c ]) before "wie davor"
 
+        testCase "gilt ein Teil schon, nennt die Antwort ihn, und Zurücknehmen lässt ihn stehen" <| fun () ->
+            let a, b, c = three ()
+            let older = { Winner = a; Loser = b }
+            setPrecedence (a, [ b ]) |> run |> ignore
+
+            Expect.equal (setPrecedence (a, [ b; c ]) |> run) (Ok [ older ]) "was davor galt"
+            Expect.isOk (undoPrecedence { Winner = a; Losers = [ b; c ]; Previous = [ older ] } |> run) "zurück"
+            Expect.equal (between [ a; b; c ]) (Set.ofList [ older ]) "die ältere Entscheidung bleibt"
+
+        testCase "ein Vorrang gilt nur, solange es beide Regeln gibt" <| fun () ->
+            for pick in [ fst; snd ] do
+                let a, b, _ = three ()
+                setPrecedence (a, [ b ]) |> run |> ignore
+                Persistence.Rules.deleteRule (pick (a, b)) |> run
+                Expect.isEmpty (between [ a; b ]) "eine fehlt"
+
         testCase "eine unbekannte Regel, eine leere Liste und ein Sieg gegen sich selbst werden abgelehnt" <| fun () ->
             let a, b, _ = three ()
             let missing = Guid.NewGuid()
+            Expect.equal (setPrecedence (RuleId missing, [ a ]) |> run) (Error (RulesError.RuleNotFound missing)) "unbekannter Gewinner"
             Expect.equal (setPrecedence (a, [ b; RuleId missing ]) |> run) (Error (RulesError.RuleNotFound missing)) "unbekannt"
-            Expect.isError (setPrecedence (a, []) |> run) "leer"
-            Expect.isError (setPrecedence (a, [ a ]) |> run) "gegen sich selbst"
+            Expect.equal
+                (setPrecedence (a, []) |> run)
+                (Error (RulesError.ValidationFailed [ "Es fehlt die Regel, gegen die der Vorrang gilt" ]))
+                "leer"
+            Expect.equal
+                (setPrecedence (a, [ a ]) |> run)
+                (Error (RulesError.ValidationFailed [ "Eine Regel kann nicht gegen sich selbst gewinnen" ]))
+                "gegen sich selbst"
             Expect.isEmpty (between [ a; b ]) "nichts gespeichert"
 
         // infrastructure-wk8wp: der Text der SQLite-Ausnahme gehört ins Server-Log, nicht an den Client.
@@ -465,12 +506,8 @@ let setPrecedenceTests =
             testCase $"{operation}: bricht das Schreiben ab, gilt der alte Vorrang weiter und der Client bekommt den festen Satz" <| fun () ->
                 let a, b, _ = three ()
                 Expect.equal (setPrecedence (b, [ a ]) |> run) (Ok []) "vorher galt nichts"
-                let execute (sql: string) = Dapper.SqlMapper.Execute(Persistence.getConnection (), sql) |> ignore
-                execute "CREATE TRIGGER precedence_broken BEFORE INSERT ON rule_precedence BEGIN SELECT RAISE(ABORT, 'geheimer Text'); END"
 
-                let answer, log =
-                    try Tests.ServerLog.capture (fun () -> call (a, b))
-                    finally execute "DROP TRIGGER precedence_broken"
+                let answer, log = Tests.ServerLog.capture (fun () -> whilePrecedenceBroken a "geheimer Text" (fun () -> call (a, b)))
 
                 Expect.equal answer (Error (RulesError.DatabaseError (operation, storageFailedText))) "nur der feste Satz"
                 Expect.stringContains log $"[Regeln] {operation} fehlgeschlagen" "Vorgang im Log"
@@ -633,7 +670,7 @@ let errorMessageTests =
                   [ for name, count in [ "Markt", 1; "Kiosk", 4 ] do
                       { RuleId = RuleId id; RuleName = name; CategoryId = YnabCategoryId id; CategoryName = "Lebensmittel"
                         SharedEntries = count; LatestPayee = None; LatestDate = now } ],
-              "Andere Regeln geben eine andere Kategorie: „Markt“ (Lebensmittel) passt auch auf 1 Buchung, „Kiosk“ (Lebensmittel) passt auch auf 4 Buchungen."
+              "Noch offen, welche Regel gewinnt: „Markt“ (Lebensmittel) passt auch auf 1 Buchung, „Kiosk“ (Lebensmittel) passt auch auf 4 Buchungen."
               RulesError.DatabaseError ("create_rule", "Die Datenbank ist voll."), "Die Datenbank ist voll." ] do
             testCase expected <| fun () -> Expect.equal (rulesErrorToString error) expected "Meldung"
     ]

@@ -24,12 +24,14 @@ let private seedAt (at: DateTime) (events: (EntryId * Actor * LedgerEventBody) l
 
 let private seed = seedAt (DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc))
 
-let private imported (date: DateTime) (payee: string) (amount: decimal) : LedgerEventBody =
+let private importedWith (memo: string option) (reviewed: bool) (date: DateTime) (payee: string) (amount: decimal) : LedgerEventBody =
     let importId = $"BB:{Guid.NewGuid():N}"
     EntryImportedFromComdirect {
         AccountId = LedgerAccountId (Guid.NewGuid()); ImportId = importId; ComdirectReference = importId
-        Date = date; Amount = eur amount; Payee = Some payee; Memo = None
-        Cleared = Uncleared; Approved = false; FlagColor = None; FlagName = None }
+        Date = date; Amount = eur amount; Payee = Some payee; Memo = memo
+        Cleared = (if reviewed then Cleared else Uncleared); Approved = reviewed; FlagColor = None; FlagName = None }
+
+let private imported = importedWith None false
 
 let private byRule (category: CategoryRef) : LedgerEventBody =
     EntryCategorizedByRule { RuleName = "Regel"; Category = Some category; Splits = []; PayeeOverride = None }
@@ -39,13 +41,17 @@ let private recategorized (newCategory: CategoryRef option) (newSplits: Transact
         OldCategory = Some food; NewCategory = newCategory; OldSplits = []; NewSplits = newSplits
         OldPayee = Some "Markt"; NewPayee = Some "Markt"; SplitTransferCounterparts = None }
 
-let private savedRule (pattern: string) (category: CategoryRef) (amount: Money option) : Rule =
-    let rule =
-        { Id = RuleId (Guid.NewGuid()); Name = pattern; Pattern = pattern; PatternType = Contains; TargetField = Payee
-          CategoryId = category.CategoryId; CategoryName = category.CategoryName; PayeeOverride = None; Amount = amount
-          Enabled = true; CreatedAt = DateTime(2026, 1, 1); UpdatedAt = DateTime(2026, 1, 1) }
+let private ruleOn (pattern: string) (category: CategoryRef) (amount: Money option) : Rule =
+    { Id = RuleId (Guid.NewGuid()); Name = pattern; Pattern = pattern; PatternType = Contains; TargetField = Payee
+      CategoryId = category.CategoryId; CategoryName = category.CategoryName; PayeeOverride = None; Amount = amount
+      Enabled = true; CreatedAt = DateTime(2026, 1, 1); UpdatedAt = DateTime(2026, 1, 1) }
+
+let private insertRule (rule: Rule) : Rule =
     Persistence.Rules.insertRule rule [] |> run
     rule
+
+let private savedRule (pattern: string) (category: CategoryRef) (amount: Money option) : Rule =
+    insertRule (ruleOn pattern category amount)
 
 let private setup () =
     Persistence.initializeDatabase ()
@@ -109,18 +115,44 @@ let hitTests =
             let rule = RuleId (Guid.NewGuid())
             hit rule (day 8) [ YnabMirror, EntryDeletionObservedInYnab ] |> ignore
             Expect.isNone (summaryOf rule) "keine Zeile"
+    ]
+
+[<Tests>]
+let hitSummaryTests =
+    testList "Treffer der Regeln, gerechnet ohne Datenbank" [
+        let berlin = Ledger.Bot.Domain.berlinDayOf (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+        let categorizedAt (occurredAt: DateTime) (entryId: EntryId) : Ledger.Domain.RuleCategorization =
+            { EntryId = entryId; RuleId = RuleId (Guid.NewGuid()); Category = Some food; OccurredAt = occurredAt }
 
         testCase "gezählt wird ab dem Berliner Tag des ältesten Ereignisses, ohne eines fehlt das Datum" <| fun () ->
-            setup ()
-            let berlin = Ledger.Bot.Domain.berlinDayOf (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
-            let at (occurredAt: DateTime) : Ledger.Domain.RuleCategorization =
-                { EntryId = newEntryId (); RuleId = RuleId (Guid.NewGuid()); Category = Some food; OccurredAt = occurredAt }
             let since categorizations =
                 (Server.Rules.QueryHandlers.ruleHitsOf berlin Map.empty Map.empty categorizations).CountedSince
             Expect.isNone (since []) "ohne Ereignis"
             // 22:30 UTC ist in Berlin schon der nächste Tag.
             let late = DateTime(2026, 10, 19, 22, 30, 0, DateTimeKind.Utc)
-            Expect.equal (since [ at (late.AddDays 3.0); at late ]) (Some (DateTime(2026, 10, 20))) "ältestes"
+            Expect.equal
+                (since [ categorizedAt (late.AddDays 3.0) (newEntryId ()); categorizedAt late (newEntryId ()) ])
+                (Some (DateTime(2026, 10, 20)))
+                "ältestes"
+
+        testCase "die Kategorie eines Treffers trägt ihren heutigen Namen" <| fun () ->
+            let entryId = newEntryId ()
+            let at = DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc)
+            let entry =
+                [ ComdirectImport, imported (DateTime(2026, 12, 3)) "Markt" -10m; Rule (RuleId (Guid.NewGuid())), byRule food ]
+                |> List.fold
+                    (fun entry (actor, body) ->
+                        Some (Ledger.Domain.apply entry { EntryId = entryId; OccurredAt = at; Actor = actor; Body = body }))
+                    None
+                |> Option.get
+            let (YnabCategoryId foodId) = food.CategoryId
+            let hits =
+                Server.Rules.QueryHandlers.ruleHitsOf
+                    berlin (Map.ofList [ foodId, "Supermarkt" ]) (Map.ofList [ entryId, entry ]) [ categorizedAt at entryId ]
+            Expect.equal
+                (hits.Rules |> List.collect (fun rule -> rule.Latest) |> List.map (fun hit -> hit.Category))
+                [ RuleHitCategory.Category (food.CategoryId, "Supermarkt") ]
+                "umbenannt"
     ]
 
 [<Tests>]
@@ -160,12 +192,29 @@ let conflictTests =
                 Server.Api.rulesApi.setRulePrecedence (winner.Id, [ loser.Id ]) |> run |> ignore
                 Expect.equal (idsOf (conflictOf open')) (Some ([ winner.Id; loser.Id ], Some winner.Id)) "Gewinner vorn"
 
-        testCase "entscheidet der Betrag, ist es kein Konflikt" <| fun () ->
+        testCase "Betrag und Memo der Buchung zählen mit" <| fun () ->
             setup ()
-            let shop = $"Appshop {Guid.NewGuid():N}"
+            let shop, reference = $"Appshop {Guid.NewGuid():N}", $"Beleg {Guid.NewGuid():N}"
+            let onShop = savedRule shop food None
+            let onReference = insertRule { ruleOn reference toys (Some (eur 8.99m)) with TargetField = Memo }
+            let booked amount =
+                let entryId = newEntryId ()
+                seed [ entryId, ComdirectImport, importedWith (Some reference) false (DateTime(2026, 12, 12)) shop amount ]
+                conflictOf entryId |> Option.map (fun conflict -> conflict.Rules |> List.map (fun rule -> rule.RuleId) |> Set.ofList)
+            Expect.equal (booked -8.99m) (Some (Set.ofList [ onShop.Id; onReference.Id ])) "8,99 €: beide passen"
+            Expect.isNone (booked -9.99m) "9,99 €: nur die Regel ohne Betrag"
+
+        testCase "eine geprüfte Buchung ohne Kategorie steht nicht in der Liste" <| fun () ->
+            setup ()
+            let shop = $"Laden {Guid.NewGuid():N}"
             savedRule shop food None |> ignore
-            savedRule shop toys (Some (eur 8.99m)) |> ignore
-            Expect.isNone (conflictOf (bookedAt shop -8.99m [])) "8,99 €"
+            savedRule $"{shop} Nord" toys None |> ignore
+            let booked reviewed =
+                let entryId = newEntryId ()
+                seed [ entryId, ComdirectImport, importedWith None reviewed (DateTime(2026, 12, 12)) $"{shop} Nord" -10m ]
+                conflictOf entryId
+            Expect.isSome (booked false) "zu prüfen"
+            Expect.isNone (booked true) "geprüft"
 
         // Test-Doktrin Punkt 3: der Abruf und das Speichern lesen Regeln, Vorrang und Buchungen auf der Datenbank des Servers.
         testCase "Speichern fragt nach Buchungen aus dem Kassenbuch des Servers, der Abruf lädt Regeln mit Vorrang" <| fun () ->
@@ -190,8 +239,8 @@ let conflictTests =
         testCase "gegen Konflikte beim Speichern zählen Buchungen mit Payee, Memo, Betrag und Tag, keine gelöschten" <| fun () ->
             setup ()
             let shop = $"Laden {Guid.NewGuid():N}"
-            bookedAt shop -10m [] |> ignore
+            seed [ newEntryId (), ComdirectImport, importedWith (Some "Beleg 7") false (DateTime(2026, 12, 12)) shop -10m ]
             bookedAt shop -20m [ YnabMirror, EntryDeletionObservedInYnab ] |> ignore
             let entries = Ledger.Persistence.loadRuleCheckEntries () |> run |> List.filter (fun entry -> entry.Payee = Some shop)
-            Expect.equal entries [ { Day = DateTime(2026, 12, 12); Payee = Some shop; Memo = None; Amount = eur -10m } ] "nur die gezählte"
+            Expect.equal entries [ { Day = DateTime(2026, 12, 12); Payee = Some shop; Memo = Some "Beleg 7"; Amount = eur -10m } ] "nur die gezählte"
     ]

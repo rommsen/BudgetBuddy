@@ -13,7 +13,7 @@ open Server.Rules.PrecedenceMigration
 let private at = DateTime(2027, 1, 2, 8, 0, 0, DateTimeKind.Utc)
 
 /// Öffnet eine Datenbank mit dem Stand vor dem Umstieg und hebt das Schema an, wie der Serverstart.
-let private formerDatabase (rules: (RuleId * string * Guid * int * bool) list) (entries: (string * string) list) : SqliteConnection =
+let private formerDatabase (rules: (RuleId * string * Guid * int * bool) list) (entries: (string * string * string) list) : SqliteConnection =
     let conn = new SqliteConnection("Data Source=:memory:")
     conn.Open()
     conn.Execute(
@@ -31,11 +31,11 @@ let private formerDatabase (rules: (RuleId * string * Guid * int * bool) list) (
         |> ignore
     Persistence.initializeDatabaseOn conn
     Ledger.Persistence.createLedgerSchemaOn conn
-    for payee, transferEntryId in entries do
+    for payee, transferEntryId, transferAccountId in entries do
         conn.Execute(
-            """INSERT INTO ledger_entries (id, account_id, date, amount, currency, payee, splits, cleared, transfer_entry_id)
-               VALUES (@id, 'konto', '2026-12-01T00:00:00.0000000', '-10', 'EUR', @payee, '[]', 'Cleared', @transfer)""",
-            {| id = string (Guid.NewGuid()); payee = payee; transfer = transferEntryId |})
+            """INSERT INTO ledger_entries (id, account_id, date, amount, currency, payee, splits, cleared, transfer_entry_id, transfer_account_id)
+               VALUES (@id, 'konto', '2026-12-01T00:00:00.0000000', '-10', 'EUR', @payee, '[]', 'Cleared', @transfer, @account)""",
+            {| id = string (Guid.NewGuid()); payee = payee; transfer = transferEntryId; account = transferAccountId |})
         |> ignore
     conn
 
@@ -60,21 +60,24 @@ let tests =
                       builderTwin, "baumarkt nord", garden, 1, true
                       landlord, "vermieter", rent, 9, true
                       off, "nord", rent, 10, false ]
-                    // Nur ein Übertrag passt auf „vermieter“ und „markt“: er zählt nicht.
-                    [ "Baumarkt Nord", null; "Vermieter", null; "Vermieter Markt", string (Guid.NewGuid()) ]
+                    // Nur Überträge passen auf „vermieter“ und „markt“, einer davon ohne Gegenbuchung: sie zählen nicht.
+                    [ "Baumarkt Nord", null, null
+                      "Vermieter", null, null
+                      "Vermieter Markt", string (Guid.NewGuid()), null
+                      "Vermieter Markt", null, string (Guid.NewGuid()) ]
 
             Expect.equal (seedPrecedenceOn conn at) (Some 2) "zwei Paare"
             Expect.equal (precedencesOn conn) (Set.ofList [ pair builder market; pair market builderTwin ]) "nach der bisherigen Reihenfolge"
 
         testCase "bei gleicher Priorität gewinnt die zuerst gespeicherte Regel, wie bisher" <| fun () ->
             let first, second = ruleId (), ruleId ()
-            use conn = formerDatabase [ first, "markt", food, 5, true; second, "baumarkt", garden, 5, true ] [ "Baumarkt", null ]
+            use conn = formerDatabase [ first, "markt", food, 5, true; second, "baumarkt", garden, 5, true ] [ "Baumarkt", null, null ]
             seedPrecedenceOn conn at |> ignore
             Expect.equal (precedencesOn conn) (Set.ofList [ pair first second ]) "die erste"
 
         testCase "ein zweiter Start ändert nichts, auch wenn es inzwischen anders entschieden ist" <| fun () ->
             let first, second = ruleId (), ruleId ()
-            use conn = formerDatabase [ first, "markt", food, 5, true; second, "baumarkt", garden, 4, true ] [ "Baumarkt", null ]
+            use conn = formerDatabase [ first, "markt", food, 5, true; second, "baumarkt", garden, 4, true ] [ "Baumarkt", null, null ]
             Expect.equal (seedPrecedenceOn conn at) (Some 1) "erster Start"
             use tx = conn.BeginTransaction()
             Persistence.Rules.writePrecedenceOn conn tx { Winner = second; Loser = first }
@@ -90,6 +93,16 @@ let tests =
             seedPrecedenceOn conn at |> ignore
             Expect.equal (conn.ExecuteScalar<int64> "SELECT COUNT(*) FROM rules WHERE amount_milliunits IS NULL") 1L "ohne Betrag"
             Expect.equal (conn.ExecuteScalar<int64> "SELECT priority FROM rules") 42L "Priorität unverändert"
+
+        testCase "eine kaputte Regel hält den Umstieg nicht auf, sie bekommt keinen Vorrang" <| fun () ->
+            let first, broken, second = ruleId (), ruleId (), ruleId ()
+            use conn =
+                formerDatabase
+                    [ first, "markt", food, 5, true; broken, "(", rent, 4, true; second, "baumarkt", garden, 3, true ]
+                    [ "Baumarkt (Nord)", null, null ]
+            conn.Execute("UPDATE rules SET pattern_type = 'Regex' WHERE pattern = '('") |> ignore
+            Expect.equal (seedPrecedenceOn conn at) (Some 1) "ein Paar"
+            Expect.equal (precedencesOn conn) (Set.ofList [ pair first second ]) "ohne die kaputte"
 
         testCase "die Datenbank lässt je Paar nur eine Richtung zu" <| fun () ->
             use conn = formerDatabase [] []

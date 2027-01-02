@@ -365,6 +365,7 @@ let verdictTests =
                 [ "keine Regel", [], -9.99m, streaming
                   "andere Kategorie", [ appshop ], -9.99m, streaming
                   "zwei Regeln mit anderem Betrag", [ video; second ], -9.99m, streaming
+                  "der Betrag passt schon, offen ist nur der Konflikt", [ video; payeeRule "Zahlung" "zahlung" games 2 ], -8.99m, streaming
                   "die Regel ist aus", [ { video with Enabled = false } ], -9.99m, streaming
                   "anderes Muster", [ { video with Pattern = "kino" } ], -9.99m, streaming
                   "Betrag 0 ergibt keine gültige Regel", [ video ], 0m, streaming

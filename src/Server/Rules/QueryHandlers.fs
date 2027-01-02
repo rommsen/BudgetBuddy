@@ -29,7 +29,7 @@ let probeOfCheckEntry (entry: RuleCheckEntry) : RuleProbe =
 let latestHitCount = 5
 
 /// Die Treffer je Regel aus den Kategorisierungen im Log und den Buchungen, wie sie heute sind. Eine gelöschte oder
-/// unbekannte Buchung zählt nicht, eine Buchung je Regel nur einmal. `sinceDay` übersetzt den Zeitpunkt des ältesten
+/// unbekannte Buchung zählt nicht. `sinceDay` übersetzt den Zeitpunkt des ältesten
 /// Ereignisses in einen Kalendertag. Rein.
 let ruleHitsOf
     (sinceDay: DateTime -> DateTime)
@@ -65,8 +65,8 @@ let ruleHitsOf
         categorizations
         |> List.groupBy (fun c -> c.RuleId)
         |> List.choose (fun (ruleId, ofRule) ->
-            // Trägt eine Buchung zwei Ereignisse derselben Regel, gilt das jüngere.
-            let hits = ofRule |> List.rev |> List.distinctBy (fun c -> c.EntryId) |> List.choose hitOf
+            // Umgedreht, damit bei gleichem Datum die jüngere Kategorisierung vorn steht.
+            let hits = ofRule |> List.rev |> List.choose hitOf
             match hits |> List.sortByDescending (fun hit -> hit.Date) with
             | [] -> None
             | latest :: _ as sorted ->

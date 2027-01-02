@@ -536,20 +536,10 @@ module Rules =
 
     let private ruleIdText (RuleId ruleId) = ruleId.ToString()
 
-    /// Löscht den Vorrang eines Paars, gleich in welcher Richtung.
-    let private clearPrecedenceOn (conn: SqliteConnection) (transaction: SqliteTransaction) (a: RuleId, b: RuleId) : unit =
-        conn.Execute(
-            """DELETE FROM rule_precedence
-               WHERE (winner_rule_id = @a AND loser_rule_id = @b) OR (winner_rule_id = @b AND loser_rule_id = @a)""",
-            {| a = ruleIdText a; b = ruleIdText b |},
-            transaction)
-        |> ignore
-
-    /// Schreibt den Vorrang eines Paars, eine Gegenrichtung fällt weg.
+    /// Schreibt den Vorrang eines Paars. Eine Gegenrichtung fällt weg: `idx_rule_precedence_pair` lässt je Paar eine Zeile zu.
     let writePrecedenceOn (conn: SqliteConnection) (transaction: SqliteTransaction) (precedence: RulePrecedence) : unit =
-        clearPrecedenceOn conn transaction (precedence.Winner, precedence.Loser)
         conn.Execute(
-            "INSERT INTO rule_precedence (winner_rule_id, loser_rule_id) VALUES (@winner, @loser)",
+            "INSERT OR REPLACE INTO rule_precedence (winner_rule_id, loser_rule_id) VALUES (@winner, @loser)",
             {| winner = ruleIdText precedence.Winner; loser = ruleIdText precedence.Loser |},
             transaction)
         |> ignore
@@ -575,15 +565,14 @@ module Rules =
             use transaction = conn.BeginTransaction()
             let! rows =
                 conn.QueryAsync<RulePrecedenceRow>(
-                    """SELECT winner_rule_id, loser_rule_id FROM rule_precedence
+                    """DELETE FROM rule_precedence
                        WHERE (winner_rule_id = @winner AND loser_rule_id IN @losers)
-                          OR (loser_rule_id = @winner AND winner_rule_id IN @losers)""",
+                          OR (loser_rule_id = @winner AND winner_rule_id IN @losers)
+                       RETURNING winner_rule_id, loser_rule_id""",
                     {| winner = ruleIdText winner; losers = losers |> List.map ruleIdText |},
                     transaction)
                 |> Async.AwaitTask
             let previous = rows |> Seq.map rowToPrecedence |> Seq.toList
-            for loser in losers do
-                clearPrecedenceOn conn transaction (winner, loser)
             for precedence in next do
                 writePrecedenceOn conn transaction precedence
             transaction.Commit()

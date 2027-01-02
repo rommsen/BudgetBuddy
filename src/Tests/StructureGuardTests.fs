@@ -730,7 +730,9 @@ let isSpendingTrendPortWired (queryHandlers: string) : bool =
 /// leerer Ersatz kompilierte, und der laufende Server ließe etwa bei geänderten Zugangsdaten den
 /// gespeicherten Wert liegen. Jeder Eintrag ist die ganze Verdrahtung eines Felds.
 let private apiWirings =
-    [ @"\bgetSettings\s*=\s*fun\s*\(\)\s*->\s*readSettingsForClient\s+Persistence\.Settings\.getSetting\b"
+    [ // Treffer der Regeln (categorization-a008q): der Berliner Tag ist an `ruleHitsOf` geprüft, hier bleibt die Zone des Servers.
+      @"\bgetRuleHits\s*=\s*fun\s*\(\)\s*->\s*RuleQueries\.getRuleHits\s+liveBerlinZone\.Value\b"
+      @"\bgetSettings\s*=\s*fun\s*\(\)\s*->\s*readSettingsForClient\s+Persistence\.Settings\.getSetting\b"
       @"\bsaveComdirectCredentials\s*=\s*saveComdirectCredentialsWith\s+Persistence\.Settings\.getSetting\s+Persistence\.Settings\.setSetting\s+ComdirectAuthSession\.disconnect\b"
       // Speicherfehler der Einstellungen (ledger-nt03p): die `*With`-Wege sind mit werfendem Port getestet
       // (`SettingsSaveFailureTests`), hier bleibt der Anschluss an die echten Einstellungen.
@@ -1079,7 +1081,8 @@ let hostedServiceGuardTests =
                   "    destinationWith liveRunningChainPort Persistence.getConnection today\n\n"
                   "        let day = today ()\n        let timer = newTimer ()\n        let month = Server.Budgeting.ReadTiming.monthOfValidated (Validation.validateMonthKey monthKeyText)\n        timedRead timer \"getBudgetMonth\" (Server.Budgeting.ReadTiming.ChainRead month) (fun () ->\n            budgetMonthFor monthKeyText (timedBbChainSource timer day))\n"
                   "            Server.Budgeting.QueryHandlers.targetCheck (Server.Budgeting.QueryHandlers.bbTargetCheckPort (timedBbChainSource timer day)) day)\n"
-                  "let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith\n        (Server.Budgeting.QueryHandlers.runningChainPortTimedWith\n            timer\n            Persistence.getConnection\n            (Server.Budgeting.QueryHandlers.timedLedgerInput timer liveLedgerInputPort))\n        today\n\n" ]
+                  "let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith\n        (Server.Budgeting.QueryHandlers.runningChainPortTimedWith\n            timer\n            Persistence.getConnection\n            (Server.Budgeting.QueryHandlers.timedLedgerInput timer liveLedgerInputPort))\n        today\n\n"
+                  "    getRuleHits = fun () -> RuleQueries.getRuleHits liveBerlinZone.Value\n\n" ]
                 |> String.concat "\n"
             let replaced (original: string) (replacement: string) = real.Replace(original, replacement)
             Expect.isEmpty (findMissingApiWirings real) "richtig"
@@ -1156,7 +1159,8 @@ let hostedServiceGuardTests =
                   "addLedgerBookingWith liveLedgerBookingPorts", "addLedgerBookingWith fakeBookingPorts", "Erfassen mit anderen Ports"
                   "(liveBerlinDay ()) by request", "DateTime.UtcNow by request", "Erfassen mit UTC-Tag"
                   "getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value", "getLedgerBookingDefaultsWith Persistence.Settings.getSetting TimeZoneInfo.Utc", "Vorbelegung in UTC"
-                  "RuleQueries.loadRuleSet\n            payee", "(fun () -> async.Return emptyRules)\n            payee", "Kategorie zum Payee ohne Regeln" ] do
+                  "RuleQueries.loadRuleSet\n            payee", "(fun () -> async.Return emptyRules)\n            payee", "Kategorie zum Payee ohne Regeln"
+                  "getRuleHits liveBerlinZone.Value", "getRuleHits TimeZoneInfo.Utc", "Treffer der Regeln in UTC" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingApiWirings $"// {real}") "nur im Kommentar"
 

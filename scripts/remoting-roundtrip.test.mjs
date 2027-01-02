@@ -344,6 +344,7 @@ test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel
   const adjust = await call("ruleVerdictFor", "Kiosk Probe", "", "-9.99", CATEGORY_A);
   assert.equal(adjust.case, "AdjustAmount", JSON.stringify(adjust));
   assert.deepEqual(adjust.fields.slice(0, 2), [{ case: "RuleId", fields: [RULE_IDS[0]] }, "Regel A"]);
+  assert.deepEqual(adjust.fields.slice(2).map((money) => money.Amount.decimal), ["8.99", "9.99"], "alter Betrag, dann neuer");
   assert.deepEqual(await call("ruleVerdictFor", "Tankstelle Probe", "Markt", "-8.99", CATEGORY_A), { case: "OfferNewRule", fields: [] });
   assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
