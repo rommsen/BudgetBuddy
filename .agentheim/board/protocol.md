@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 13:14 -- Review-Lauf: categorization-a008q
+
+**Type:** Review / Review-Lauf
+**Bereich:** bc27663b..da830c7b (categorization-a008q)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 29, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 2, in Folge-Tasks 3
+**Commits:** 28653a46, aaee04d2, 2282b54b, 97756683
+**Verworfen:** Meldung außerhalb des Bilds (Bestand, categorization-k57rh verlangt sie im Bild), Vorrang gegen gelöschte Regel stillschweigend annehmen (meldete Erfolg für nichts)
+**Verifikation:** VERIFY: PASS (dotnet 8332 grün, node 610 grün), Sweeps 64/64 grün
+
+---
+
 ## 2027-01-02 12:44 -- Task verified and completed: categorization-a008q - "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
 
 **Type:** Work / Task completion
