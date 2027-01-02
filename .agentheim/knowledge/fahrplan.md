@@ -12,7 +12,8 @@ Banken, BB über Tailscale erreichbar, `testRule` urteilt nach dem neuen Prüfte
 Oktober zeigt keine verlorene oder falsche Zuordnung. Die Regeln in der Produktion sind am 2027-01-02 von Hand bereinigt (Sicherung davor
 `20270102-091112-vor-regeln-bereinigen.db`). Alte Commit-Ids stehen mit ihren neuen in `~/my_apps/budgetbuddy-backups/commit-map-20270102.txt`.
 Nächster Schritt: `/agentheim:work` mit drei Tasks in dieser Reihenfolge: `categorization-a008q` (Server: Vorrang, Betrag, Treffer), `categorization-k57rh`
-(Seite „Regeln“ nach Kategorie), `categorization-gkrpn` (Konflikt und neuer Preis im Durchgehen). Skizze freigegeben, ADR 0128. Erst nach allen drei deployen. Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
+(Seite „Regeln“ nach Kategorie), `categorization-gkrpn` (Konflikt und neuer Preis im Durchgehen). Skizze freigegeben, ADR 0128. In `todo/` liegt nur
+die erste, die anderen beiden sind verfeinert und werden nach ihrem Vorgänger promotet. Erst nach allen drei deployen. Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-erwartete-einnahmen` nach
 `/home/roman/budgetbuddy-backups/20270101-192338-vor-erwartete-einnahmen.db`): budgeting-sctz7 und budgeting-wht0m samt Review-Fixes, neue Tabelle
 `budget_expected_incomes`. Messzeilen gesichert (17 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1928.log`), alle Container healthy, Egress des Sidecars genau die zwei

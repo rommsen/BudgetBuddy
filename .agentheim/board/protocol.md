@@ -5,11 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 11:44 -- Modeling / Promoted: categorization-a008q - "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
+
+**Type:** Modeling / Promote
+**BC:** categorization
+**From → To:** backlog → todo
+
+---
+
 ## 2027-01-02 11:43 -- Modeling / Refined: categorization-k57rh - Regeln nach Kategorie mit Vorrang und Betrag
 
 **Type:** Modeling / Refine
 **BC:** categorization
-**Status after:** todo
+**Status after:** backlog (wartet auf categorization-a008q)
 **Summary:** Skizze samt Betrag von Roman freigegeben. Kriterien je Ansicht geschrieben, Server und Durchgehen als eigene Tasks abgetrennt.
 **Split into:** categorization-a008q, categorization-gkrpn
 **ADRs written:** 0128
