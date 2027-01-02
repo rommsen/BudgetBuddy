@@ -307,7 +307,7 @@ let clientTests =
             for account, change in [ depot, 0; giro, 1 ] do
                 let card = { entryOn account with NeedsReview = true }
                 let opened, _ = send ReviewOpened { shown AllAccounts with QuestionCounts = countsOf [ lenaUser.Id, 2 ]; Users = withLena }
-                let walking, _ = send (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ card ])) opened
+                let walking, _ = send (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ card ])) opened
                 let flagged, _ = send (QuestionAnswered (card.Id, AskUser lenaUser, Ok (lenaAsked card.Id))) walking
                 Expect.equal flagged.QuestionCounts (countsOf [ lenaUser.Id, 2 + change ]) $"gefragt, {card.AccountId}"
                 let withdrawn = questionOutcome card.Id (Some (toLena card.Id)) None

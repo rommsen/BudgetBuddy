@@ -850,7 +850,7 @@ let entryFormTests =
             let opened = ledgerStep Components.Ledger.Types.ReviewOpened (fst (Components.Ledger.State.init ()))
             let onSecondCard =
                 opened
-                |> ledgerStep (Components.Ledger.Types.ReviewQueueLoaded (opened.ReviewGeneration, Ok [ entryOf 1; entryOf 2; entryOf 3 ]))
+                |> ledgerStep (Components.Ledger.Types.ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ entryOf 1; entryOf 2; entryOf 3 ]))
                 |> ledgerStep Components.Ledger.Types.ReviewSkip
             let card = Components.Ledger.Types.reviewCardOf onSecondCard |> Option.get
             Expect.equal card.Id (entryOf 2).Id "zweite Karte"

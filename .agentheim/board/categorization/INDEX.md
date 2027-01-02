@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 16
+- **Doing:** 0
+- **Done:** 17
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **categorization-gkrpn** — "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen" (feature) — `doing/categorization-gkrpn-regelkonflikt-und-neuer-preis-im-durchgehen.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **categorization-gkrpn** — "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen" (feature) — `done/categorization-gkrpn-regelkonflikt-und-neuer-preis-im-durchgehen.md`
 - **categorization-k57rh** — "Regeln nach Kategorie: eine Zeile je Kategorie mit Mustern, letztem Treffer und Anzahl, Suche nach Händler, Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen, genauer Betrag als Zusatzbedingung" (feature) — `done/categorization-k57rh-regeln-nach-kategorie-mit-vorrang.md`
 - **categorization-a008q** — "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen" (feature) — `done/categorization-a008q-vorrang-und-betrag-auf-dem-server.md`
 - **categorization-sr0zs** — "Regeln prüfen beim Abruf einen anderen Text, als BB anzeigt: aus dem Memo kopierte Muster greifen nie, das Formular sagt trotzdem „Greift auf diese Buchung“" (bug) — `done/categorization-sr0zs-regeln-pruefen-denselben-text-wie-die-anzeige.md`

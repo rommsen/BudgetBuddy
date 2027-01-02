@@ -156,6 +156,13 @@ let focusField (fieldSelector: string) =
 let focusFieldNextFrame (fieldSelector: string) =
     window.requestAnimationFrame (fun _ -> focusField fieldSelector) |> ignore
 
+/// Steht der Fokus der Tastatur in `block`, geht er nach dem nächsten Bild an `fieldSelector`: für einen Block, den React gerade
+/// entfernt. Sonst landet er auf der Seite, und ein zweites Enter (im Durchgehen „Passt, weiter“) trifft sie. Nach einem Klick oder
+/// Tipp (`:focus-visible` gilt dann nicht) bleibt alles wie an jedem anderen Knopf, sonst trüge das Feld einen Fokusrand.
+let handOverFocus (block: HTMLElement) (fieldSelector: string) =
+    let active = document.activeElement
+    if block.contains (active :?> Node) && (active?matches ":focus-visible": bool) then focusFieldNextFrame fieldSelector
+
 let mutable private lockCount = 0
 let mutable private savedScrollY = 0.0
 let mutable private whenUnlocked : (unit -> unit) list = []

@@ -3676,6 +3676,15 @@ let private FilterPopoverMenuDemo () =
         ]
     ]
 
+/// Ein Angebot mit „Angebot ausblenden“ (`Feedback.Offer`), für Detail und ReviewCard.
+let private demoOffer (tone: Feedback.Tone) (text: string) (accept: string option) (running: bool) : Feedback.Offer =
+    { Tone = tone
+      Text = text
+      Accept = accept |> Option.map (fun label -> { Label = label; OnClick = ignore })
+      Running = running
+      DismissLabel = "Angebot ausblenden"
+      OnDismiss = ignore }
+
 /// Buchungs-Detail (ledger-q1hw2, ADR 0053, geordnet nach Prototyp Version 17 in ledger-zfj78): die Bausteine des
 /// Panels und des Sheets im Kassenbuch. Prüf-Knopf und Historie haben lokalen Zustand.
 [<ReactComponent>]
@@ -3843,7 +3852,7 @@ let private DetailDemo () =
                 (Html.span [ prop.className $"{Tokens.Fonts.mono} {Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"; prop.text "98,46 €" ])
                 (Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text "18.12. 17:30" ])
             // Angebot unter der Kategorie nach einer Änderung (ledger-hg5m5): annehmen oder ausblenden.
-            Detail.offerRow "styleguide-detail-offer" "Regel für „REWE Mitte“ anlegen?" "Anlegen" ignore "Angebot ausblenden" ignore
+            Detail.offerRow "styleguide-detail-offer" (demoOffer Feedback.Tone.Info "Regel für „REWE Mitte“ anlegen?" (Some "Anlegen") false)
             // Memo als Block (design-system-x045q, Skizze ledger-vf5h6 Bild 11): ohne Memo nur die Kopfzeile, mit
             // langem Memo der ganze Text über die volle Breite, gesperrt mit dem Grund darunter.
             Detail.fieldBlock
@@ -4526,6 +4535,41 @@ let private reviewCardSection =
                 ReviewCard.card false [] [
                     ReviewCard.fieldIn ReviewCard.FieldRest "demo-review-takeover-field" "Kategorie" (Some "→ Tagesgeld") "Kategorie wählen" false (Some ignore)
                     ReviewCard.stateNote "demo-review-takeover" "Ersetzt die Gegenbuchung vom 09.12." { Label = "Rückgängig"; OnClick = ignore } false
+                ]
+            ]
+        ]
+        subTitle "ReviewCard.conflict und Feedback.outcomeNote (mehrere Regeln passen)"
+        note "Passen auf eine Buchung ohne Kategorie mehrere Regeln, steht im Feld „Zwei Regeln passen“ in Gelb und darunter die Frage (categorization-gkrpn, ADR 0128): je Regel ein Knopf ohne Kreis (conflictOption, 56 px am Handy, 48 px ab md), oben die Kategorie, darunter die Regel, lange Namen mit „…“ und title. Ein Tipp wirkt sofort. Solange er läuft, sind alle Knöpfe gedämpft (aria-disabled, der Fokus bleibt). Danach steht dort outcomeNote: „„Baumarkt“ gewinnt ab jetzt gegen „Markt“.“ mit „Rückgängig“, nach einer Ablehnung rot, bei unklarem Ausgang gelb, beide mit „!“, Grund und „Erneut“. Verschwindet der Block mit dem Fokus der Tastatur darin, geht der Fokus ans Feld „Kategorie“ (Feedback.KeepFocus)."
+        Html.div [
+            prop.className "max-w-md flex flex-col gap-3"
+            prop.children [
+                let options : ReviewCard.ConflictOption list =
+                    [ { Title = "Haus & Garten"; Detail = "Regel „Baumarkt“"; OnChoose = ignore }
+                      { Title = "Essen/Einkaufen"; Detail = "Regel „Markt“"; OnChoose = ignore } ]
+                for locked in [ false; true ] do
+                    ReviewCard.card false [] [
+                        ReviewCard.field $"demo-review-conflict-field-{locked}" "Kategorie" None "Zwei Regeln passen" false (Some ignore)
+                        ReviewCard.conflict "Welche Regel gewinnt? BB merkt es sich für diese zwei." options "Nur diese Buchung: Kategorie oben wählen." locked
+                    ]
+                ReviewCard.card false [] [
+                    ReviewCard.field "demo-review-conflict-done-field" "Kategorie" (Some "Haus & Garten") "" false (Some ignore)
+                    Feedback.outcomeNote Feedback.Tone.Info "demo-review-conflict-done" "demo-review-conflict-undo" "„Baumarkt“ gewinnt ab jetzt gegen „Markt“." { Label = "Rückgängig"; OnClick = ignore } false
+                    Feedback.outcomeNote Feedback.Tone.Warning "demo-review-conflict-unclear" "demo-review-conflict-retry" "Ob der Vorrang gespeichert ist, ist unklar: keine Verbindung zum Server." { Label = "Erneut"; OnClick = ignore } false
+                    Feedback.outcomeNote Feedback.Tone.Error "demo-review-conflict-failed" "demo-review-conflict-again" "Vorrang nicht gespeichert: BB konnte die Regeln nicht speichern." { Label = "Erneut"; OnClick = ignore } false
+                ]
+            ]
+        ]
+        subTitle "ReviewCard.offerRow (neuer Preis)"
+        note "Weicht nach der Wahl einer Kategorie nur der Betrag einer Regel ab, bietet BB an, ihn zu ändern (categorization-gkrpn): Satz 14 px gedämpft, „Ändern“ als kleiner Zweitknopf und ×, ohne Linie und Einzug; im Detail trägt Detail.offerRow beides. „Ändern“ dreht, solange es läuft, das × ist dann gesperrt. Ein Fehler steht an derselben Stelle, rot oder gelb mit „Erneut“; hülfe ein zweiter Versuch nicht (offener Konflikt), bleibt nur das ×. Danach steht dort outcomeNote."
+        Html.div [
+            prop.className "max-w-md flex flex-col gap-3"
+            prop.children [
+                ReviewCard.card false [] [
+                    ReviewCard.offerRow "demo-review-offer" (demoOffer Feedback.Tone.Info "„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?" (Some "Ändern") false)
+                    ReviewCard.offerRow "demo-review-offer-running" (demoOffer Feedback.Tone.Info "„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?" (Some "Ändern") true)
+                    ReviewCard.offerRow "demo-review-offer-unclear" (demoOffer Feedback.Tone.Warning "Ob der Betrag geändert ist, ist unklar: keine Verbindung zum Server." (Some "Erneut") false)
+                    ReviewCard.offerRow "demo-review-offer-undecided" (demoOffer Feedback.Tone.Error "Noch offen, welche Regel gewinnt: „Musikabo“ (Hobby) passt auch auf 2 Buchungen." None false)
+                    Feedback.outcomeNote Feedback.Tone.Info "demo-review-offer-done" "demo-review-offer-undo" "„Videoabo“ gilt jetzt bei 9,99 €." { Label = "Rückgängig"; OnClick = ignore } false
                 ]
             ]
         ]

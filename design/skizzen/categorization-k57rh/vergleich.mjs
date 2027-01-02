@@ -1,7 +1,7 @@
 // Zustände zum Vergleich Skizze gegen BB (infrastructure-xwkss): npm run skizze:vergleich -- categorization-k57rh <ansicht>
 //
-// Sieben Ansichten der Seite „Regeln“ und des Regel-Formulars, mit den erfundenen Daten der Skizze. `durchgehen-konflikt`
-// und `durchgehen-preis` gehören zu categorization-gkrpn und haben hier noch keinen Zustand.
+// Sieben Ansichten der Seite „Regeln“ und des Regel-Formulars (categorization-k57rh) und zwei der Karte im Durchgehen
+// (categorization-gkrpn), mit den erfundenen Daten der Skizze.
 //
 // Die Skizze trägt nur an den Stellen der Task `data-testid`, der Rest ist die heutige Seite. In BB verliert deshalb vor dem
 // Messen jede andere Kennung ihr Attribut. `Button.view` trägt immer die Klassen für gesperrt und beschäftigt und bei voller
@@ -9,7 +9,7 @@
 
 import { mockReview, REVIEW_QUEUE, stateNamed } from "../../../scripts/layout-states.mjs";
 import {
-  mockRulesPage, openRuleCategory, openRuleForm, ruleCategory, ruleCollision, ruleFixture, ruleHit, ruleHitSummary, rulePrecedence, rulesUndecided,
+  mockRulesPage, openRuleCategory, openRuleForm, ruleCategory, ruleCollision, ruleConflict, ruleNewAmount, ruleFixture, ruleGuid, ruleHit, ruleHitSummary, rulePrecedence, rulesUndecided,
 } from "../../../scripts/rule-fixture.mjs";
 
 const GROUPS = [
@@ -88,6 +88,7 @@ const SKETCHED = [
   "rule-form", "rule-summary", "rule-pattern-type", "rule-target-field", "rule-condition", "rule-amount", "rule-amount-hint", "rule-amount-take",
   "rule-category", "rule-precedence", "rule-precedence-swap", "rule-enabled", "rule-hits", "rule-test-result", "rule-submit", "rule-conflict",
   "rule-conflict-option", "rule-entry-check", "rule-form-hint",
+  "review-category", "review-split", "review-conflict", "review-conflict-option", "review-rule-amount",
 ];
 
 /// Nimmt BB, was die Skizze nicht trägt: fremde Kennungen und die Klassen von `Button.view` außerhalb des Ruhezustands.
@@ -124,7 +125,48 @@ const editing = (category, name) => async (page) => {
 
 const APPSHOP = { ...REVIEW_QUEUE.plain, Payee: "Appshop Zahlung", Memo: "Monatsabo", Amount: { Amount: -8.99, Currency: "EUR" } };
 
+/// Eine Karte ohne Kategorie und ohne Vorschläge, wie die Skizze sie zeigt.
+const OPEN_CARD = { CategoryId: null, CategoryName: null, CategoryGroupName: null };
+
+/// Eine Karte im Durchgehen mit den Kategorien der Skizze. `rulesApi`: die Antworten der Regeln je Endpunkt.
+const reviewView = (entry, rulesApi, open) => ({
+  route: "/review",
+  mock: async (page) => {
+    await mockReview(page, [entry], { categoryNames: Object.fromEntries(NAMES.map((name) => [ruleGuid(no(name)), name])) });
+    await mockRulesPage(page, { categories: CATEGORIES, rules: [] });
+    await page.route("**/api/LedgerApi/getPayeeCategorySuggestions", (r) => r.fulfill({ contentType: "application/json", body: "[]" }));
+    for (const [endpoint, answer] of Object.entries(rulesApi)) {
+      await page.route(`**/api/RulesApi/${endpoint}`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(answer) }));
+    }
+  },
+  open: async (page, size) => {
+    await page.locator('[data-testid="review-card"]').first().waitFor();
+    await open(page, size);
+    await likeSketch(page, { drop: ["page-top", "page-back"] });
+  },
+});
+
+const BAUMARKT = { ...REVIEW_QUEUE.open, Payee: "Baumarkt Nord", Amount: { Amount: -37.9, Currency: "EUR" } };
+const VIDEOABO = { ...APPSHOP, ...OPEN_CARD, Amount: { Amount: -9.99, Currency: "EUR" } };
+
 export default {
+  "durchgehen-konflikt": reviewView(
+    BAUMARKT,
+    { getRuleConflicts: [ruleConflict(BAUMARKT.Id, [[ruleNo("Baumarkt"), "Baumarkt", at("Haus & Garten")], [ruleNo("Markt"), "Markt", at("Essen/Einkaufen")]])] },
+    (page) => page.locator('[data-testid="review-conflict"]').waitFor()
+  ),
+  "durchgehen-preis": reviewView(
+    VIDEOABO,
+    { ruleVerdictFor: ruleNewAmount(ruleNo("Videoabo"), "Videoabo", 8.99, 9.99) },
+    async (page) => {
+      await page.locator('[data-testid="review-category"]').click();
+      await page.getByRole("option", { name: /Streaming/ }).first().click();
+      await page.locator('[data-testid="review-rule-amount"]').waitFor();
+      // Das Feld leuchtet nach der Wahl noch kurz.
+      await page.locator('[data-testid="review-category"].feedback-flash').waitFor({ state: "detached" });
+      await page.evaluate(() => document.activeElement?.blur());
+    }
+  ),
   uebersicht: rulesView(async () => {}),
   "uebersicht-offen": rulesView((page) => openRuleCategory(page, "Essen/Einkaufen")),
   "uebersicht-suche": rulesView(async (page) => {
@@ -167,7 +209,7 @@ export default {
       await page.locator('[data-testid="review-rule"]').first().click();
       await page.locator('[data-testid="rule-entry-check"]').getByText("Greift auf diese Buchung", { exact: true }).waitFor();
       // Hier trägt die Skizze an den Knöpfen und an der Seite dahinter keine Kennung.
-      await likeSketch(page, { drop: ["rule-submit", "page-top", "page-back"] });
+      await likeSketch(page, { drop: ["rule-submit", "page-top", "page-back", "review-category", "review-split"] });
     },
   },
 };

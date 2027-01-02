@@ -206,6 +206,7 @@
     <Compile Include="LedgerRecentCategoriesTests.fs" />
     <Compile Include="LedgerCategoryChangeClientTests.fs" />
     <Compile Include="LedgerRuleOfferClientTests.fs" />
+    <Compile Include="LedgerRuleChoiceClientTests.fs" />
     <Compile Include="RulesCategoriesReloadTests.fs" />
     <Compile Include="LedgerSplitEditorClientTests.fs" />
     <Compile Include="LedgerWithoutCategoryTests.fs" />

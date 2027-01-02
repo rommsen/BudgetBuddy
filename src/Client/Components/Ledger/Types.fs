@@ -1284,21 +1284,25 @@ let categoryCardDurationMs = 6000
 // Regel aus der Buchung (ledger-hg5m5)
 // ============================================
 
-/// Das Angebot „Regel für „<Payee>“ anlegen?“ im Detail nach einer Kategorie-Änderung. Erst fragt der Server, ob
-/// die Regeln die neue Kategorie schon geben (`Checking`); nur wenn nicht, steht das Angebot da (`Offered`). Beides
-/// gehört zur Buchung im offenen Detail und zu genau dieser Kategorie.
+/// Was BB nach einer Kategorie-Änderung zu den Regeln anbietet. Erst fragt der Server nach dem Urteil (`RuleOfferChecking`, zur
+/// Buchung, wie sie dabei war). Gibt keine Regel die Kategorie, steht im Detail „Regel für „<Payee>“ anlegen?“
+/// (`RuleOfferShown`); weicht nur der Betrag einer Regel ab, im Detail oder auf der Karte „Auf 9,99 € ändern?“
+/// (`RuleAmountShown`). Alles gehört zu genau dieser Buchung und Kategorie, und es steht nie beides da.
 type RuleOffer =
-    | RuleOfferChecking of entryId: Guid * categoryId: YnabCategoryId
+    | RuleOfferChecking of entryId: Guid * categoryId: YnabCategoryId * subject: RuleSubject
     | RuleOfferShown of entryId: Guid * categoryId: YnabCategoryId
+    | RuleAmountShown of EntryRules.RuleAmountOffer
 
 module RuleOffer =
     let entryId (offer: RuleOffer) =
         match offer with
-        | RuleOfferChecking (id, _) | RuleOfferShown (id, _) -> id
+        | RuleOfferChecking (id, _, _) | RuleOfferShown (id, _) -> id
+        | RuleAmountShown amount -> amount.EntryId
 
     let categoryId (offer: RuleOffer) =
         match offer with
-        | RuleOfferChecking (_, c) | RuleOfferShown (_, c) -> c
+        | RuleOfferChecking (_, c, _) | RuleOfferShown (_, c) -> c
+        | RuleAmountShown amount -> amount.CategoryId
 
 /// Der Payee einer Buchung für eine Regel, ohne Payee keiner.
 let rulePayeeOf (entry: LedgerEntryView) : string option =
@@ -1315,6 +1319,10 @@ type ExpectedRow = { Label: string; Flashing: bool }
 /// Was die Buchung den Regeln zeigt, mit ihrem getrimmten Payee (`rulePayeeOf`).
 let ruleSubjectOf (payee: string) (entry: LedgerEntryView) : RuleSubject =
     { Payee = payee; Memo = entry.Memo |> Option.defaultValue ""; Amount = entry.Amount }
+
+/// Dasselbe, auch ohne Payee: eine Regel kann auf das Memo passen.
+let entrySubject (entry: LedgerEntryView) : RuleSubject =
+    ruleSubjectOf (rulePayeeOf entry |> Option.defaultValue "") entry
 
 /// Payee und Kategorie, mit denen das Regel-Formular aus dieser Buchung vorbelegt wird. Ohne Payee gibt es keinen
 /// Eintrag „Regel anlegen“.
@@ -1479,6 +1487,8 @@ type ReviewRetry =
     | RetryFieldUndo of ToastActionKind
     /// „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ (ledger-xbgv2): dieselbe Rücknahme noch einmal.
     | RetryRevokeTakeover of Guid
+    /// Die Wahl einer Regel, deren Kategorie scheiterte: die ganze Wahl noch einmal, samt Vorrang.
+    | RetryRuleChoice of EntryRules.RuleChoice
 
 /// Der Knopf der Zeile.
 type ReviewLastAct =
@@ -1505,6 +1515,8 @@ type ReviewLastKind =
     /// Eine Bestätigung aus „Details“ (Kategorie, Memo, Betrag, Payee, Rückfrage, Aufteilung), die beim Schließen in die Zeile
     /// kam: Aktion und zweiter Teil wie in der Leiste (`detailNoteBar`), immer ein Erfolg (Fehler wandern nicht mit).
     | LastFromDetail of action: string * detail: string
+    /// Nur als Fehler: eine Änderung an den Regeln scheiterte, als ihre Karte schon weg war („Vorrang nicht gespeichert“).
+    | LastRuleFailed of title: string
 
 /// Wie die Aktion ausging: erledigt, abgelehnt (rot, mit Grund) oder abgebrochen (gelb, der Ausgang ist offen, mit eigenem
 /// Satz).
@@ -1607,6 +1619,12 @@ type ReviewSession = {
     Clock: int
     /// Die Nummer der jetzigen Zeile der letzten Aktion (`Last`).
     LastStamp: int
+    /// Buchungen der Schlange, auf die Regeln mit verschiedenen Kategorien passen (ADR 0128 Punkt 8), geladen mit der Schlange.
+    Conflicts: Map<Guid, EntryRules.QueuedConflict>
+    /// Der Vorrang aus Wahlen seit dem Laden der Schlange: auf späteren Karten steht der Gewinner zuerst.
+    KnownPrecedences: RulePrecedence list
+    /// Der Konflikt der gezeigten Karte, in der Reihenfolge, in der sie aufging.
+    CardConflict: EntryRules.CardConflict option
 }
 
 /// Ein frisches Durchgehen: die Schlange lädt.
@@ -1627,7 +1645,10 @@ let reviewStarting : ReviewSession =
       ReturnFrom = None
       FieldNote = None
       Clock = 0
-      LastStamp = 0 }
+      LastStamp = 0
+      Conflicts = Map.empty
+      KnownPrecedences = []
+      CardConflict = None }
 
 /// Die Seite, auf der die Karte nach „Rückgängig“ wieder hereinkommt: „Passt“ ging nach rechts, alles andere nach links.
 let reviewReturnSideOf (undo: ReviewUndo) : ReviewReturnSide =
@@ -1679,6 +1700,7 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         | LastCategoryChanged -> "Kategorie geändert"
         | LastTransferSet -> "Übertrag gesetzt"
         | LastFromDetail (action, _) -> action
+        | LastRuleFailed title -> title
     let failedText =
         match last.Kind with
         | LastConfirmed -> "Nicht geprüft"
@@ -1691,6 +1713,7 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         | LastCategoryChanged -> "Kategorie nicht geändert"
         | LastTransferSet -> "Übertrag nicht gesetzt"
         | LastFromDetail (action, _) -> action
+        | LastRuleFailed title -> title
     let button =
         match last.Act with
         | Some (LastUndo _) | Some (LastFieldUndo _) -> Some "Rückgängig"
@@ -2423,8 +2446,12 @@ type Model = {
     CategoryCard: CategoryChangeCardState option
     CategoryCardVersion: int
 
-    /// Das Angebot „Regel anlegen?“ nach einer Kategorie-Änderung im Detail (ledger-hg5m5).
+    /// Das Angebot zu den Regeln nach einer Kategorie-Änderung (ledger-hg5m5, categorization-gkrpn).
     RuleOffer: RuleOffer option
+
+    /// Die Wahl einer Regel je Buchung. Am Modell und nicht in `ReviewSession`: verlässt Roman die Seite zwischen Kategorie und
+    /// Vorrang, geht der zweite Schritt trotzdem hinaus.
+    RuleChoices: Map<Guid, EntryRules.RuleChoice>
 
     /// Die eine Bestätigung am Feld im offenen Detail (ledger-p5y9s, R3 Platz 1).
     DetailNote: DetailNote option
@@ -2618,11 +2645,17 @@ let closeFieldEdits (model: Model) : Model =
 /// Verwirft jede offene Eingabe an der Buchung („Ansehen“ an der Meldung „Seite nicht gewechselt“). Rein.
 let dropEntryInput (model: Model) : Model = { closeFieldEdits model with SplitEditor = None }
 
+/// Läuft ein Aufruf der Gruppe Kategorie zur Buchung: Kategorie, Übertrag, Aufteilung oder die Wahl einer Regel samt ihrem
+/// Vorrang? Rein.
+let categoryBusy (model: Model) (entryId: Guid) : bool =
+    (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
+    || (model.RuleChoices |> Map.tryFind entryId |> Option.exists EntryRules.choiceRuns)
+
 /// Hält etwas die Karte dieser Buchung fest, sodass „Später“ und „Passt“ nichts tun? Eine offene Eingabe (am PC im Panel
 /// daneben, ledger-qbt3r) oder ein laufender Aufruf der Gruppe Kategorie zur Buchung: ein Kartenwechsel verwürfe den Entwurf
 /// bzw. die Antwort im Detail (ledger-cyd1t). Rein.
 let reviewCardHeld (model: Model) (entryId: Guid) : bool =
-    entryInputOpen model || (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
+    entryInputOpen model || categoryBusy model entryId
 
 /// Hält etwas „<Name> fragen“ an dieser Karte fest? Beim Durchgehen nur eine offene Eingabe, und „Frage zurücknehmen“ bleibt
 /// frei, weil die Karte dabei stehen bleibt; bei „Fragen an dich“ alles, was die Karte festhält. Rein.
@@ -2635,8 +2668,7 @@ let reviewAskHeld (model: Model) (entry: LedgerEntryView) : bool =
 
 /// Steht „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ laufend da (ledger-xbgv2)? Solange ein Aufruf der
 /// Gruppe Kategorie zur Buchung läuft, auch die Rücknahme selbst, schickt ein Tipp nichts. Rein.
-let counterpartTakeoverRunning (model: Model) (entryId: Guid) : bool =
-    (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
+let counterpartTakeoverRunning (model: Model) (entryId: Guid) : bool = categoryBusy model entryId
 
 /// Was die Fläche unter der Karte auf der Bühne zeigt: wie `reviewSwipeSurface`, aber bei festgehaltener Karte
 /// (`reviewCardHeld`) rastet sie nie ein. Sonst flöge die Karte hinaus und käme ohne Wirkung zurück (ledger-cyd1t). Rein.
@@ -2699,16 +2731,46 @@ let reviewEditorPlace (review: ReviewSession) : ReviewEditorPlace =
 let reviewDetailSheetOpen (card: LedgerEntryView option) (review: ReviewSession) : bool =
     card.IsSome && review.DetailShown
 
-/// Darf das Angebot „Regel anlegen?“ stehen bleiben (ledger-hg5m5)? Nur solange das Detail seiner Buchung offen ist
-/// und die Buchung noch einen Payee und genau die angebotene Kategorie hat (kein Rückgängig, keine Aufteilung, kein
-/// Übertrag dazwischen).
+/// Ist die Buchung dort zu sehen, wo ein Angebot zu den Regeln stehen kann: im offenen Detail oder auf der Karte im Durchgehen? Rein.
+let showsRuleOffers (model: Model) (entryId: Guid) : bool = detailShows model entryId || isReviewCard model entryId
+
+/// Darf das Angebot stehen bleiben (ledger-hg5m5, categorization-gkrpn)? Nur solange seine Buchung zu sehen ist und genau die
+/// angebotene Kategorie hat (kein Rückgängig, keine Aufteilung, kein Übertrag dazwischen). „Regel anlegen?“ braucht das offene
+/// Detail und einen Payee; die Frage an den Server und der neue Preis gelten nur, solange die Buchung für die Regeln dieselbe
+/// ist (Payee, Memo, Betrag).
 let ruleOfferStays (model: Model) (offer: RuleOffer) : bool =
     let entryId = RuleOffer.entryId offer
-    detailShows model entryId
-    && (match detailEntryOf model with
-        | Some entry when entry.Id = entryId ->
-            (rulePayeeOf entry).IsSome && ruleCategoryOf entry = Some (RuleOffer.categoryId offer)
-        | _ -> false)
+    match detailEntryOf model with
+    | Some entry when entry.Id = entryId && showsRuleOffers model entryId && ruleCategoryOf entry = Some (RuleOffer.categoryId offer) ->
+        match offer with
+        | RuleOfferChecking (_, _, subject) -> subject = entrySubject entry
+        | RuleOfferShown _ -> detailShows model entryId && (rulePayeeOf entry).IsSome
+        | RuleAmountShown amount -> amount.Subject = entrySubject entry
+    | _ -> false
+
+/// Der neue Preis an dieser Buchung, im Detail wie auf der Karte. Rein.
+let ruleAmountFor (model: Model) (entry: LedgerEntryView) : EntryRules.RuleAmountOffer option =
+    match model.RuleOffer with
+    | Some (RuleAmountShown amount as offer) when amount.EntryId = entry.Id && ruleOfferStays model offer -> Some amount
+    | _ -> None
+
+/// Ist das Ändern am Betrag der Regel die jüngste Aktion der Karte? Dann nimmt Z sie zurück. Rein.
+let ruleAmountUndoIsLatest (model: Model) : bool =
+    match model.Review, model.RuleOffer with
+    | Some review, Some (RuleAmountShown { Step = EntryRules.RuleAmountChanged stamp }) -> not review.DetailShown && stamp > review.LastStamp
+    | _ -> false
+
+/// Die Regeln, unter denen Roman auf dieser Karte wählt (ADR 0128 Punkt 2). Nur beim Durchgehen und nur, solange die Buchung
+/// eine Kategorie braucht und dieselbe ist wie beim Laden. Rein.
+let cardConflictFor (model: Model) (entry: LedgerEntryView) : ConflictingRule list option =
+    match model.Review with
+    | Some { Kind = ReviewWalk; CardConflict = Some conflict } when
+        conflict.EntryId = entry.Id
+        && conflict.Subject = entrySubject entry
+        && categoryLockFor entry = CategoryEditable
+        && not (reviewHasTarget (accountOnBudget model.Accounts) entry) ->
+        Some conflict.Rules
+    | _ -> None
 
 /// Das Angebot im Detail dieser Buchung: der Payee für „Regel für „<Payee>“ anlegen?“. Nur wenn der Server gesagt
 /// hat, dass keine Regel die Kategorie schon gibt.
@@ -3673,9 +3735,29 @@ type Msg =
     | ExpectFromEntryRequested of Guid
     /// Fragt den Server, ob die Regeln der Buchung schon diese Kategorie geben (`ruleVerdictFor`).
     | RunCheckRuleOffer of Guid * entry: RuleSubject * YnabCategoryId
-    | RuleOfferChecked of Guid * YnabCategoryId * Result<RuleVerdict, string>
+    | RuleOfferChecked of Guid * entry: RuleSubject * YnabCategoryId * Result<RuleVerdict, string>
     /// Das × am Angebot.
     | RuleOfferDismissed
+    /// „Ändern“ am neuen Preis, auch „Erneut“ (categorization-gkrpn).
+    | StartRuleAmountChange
+    /// „Rückgängig“ danach.
+    | StartUndoRuleAmount
+    /// Setzt den Betrag der Regel, hin wie zurück.
+    | RunSetRuleAmount of Guid * RuleId * Money
+    | RuleAmountSet of Guid * RuleId * Money * Result<unit, EntryRules.RuleAmountError>
+
+    // Wahl der Regel bei einem Konflikt (ADR 0128, categorization-gkrpn)
+    /// Eine Regel auf der Karte ist getippt: erst die Kategorie, dann der Vorrang.
+    | StartRuleChoice of EntryRules.RuleChoice
+    /// „Erneut“, wenn nur der Vorrang fehlt.
+    | RetryRulePrecedence of Guid
+    /// „Rückgängig“ an der Wahl: erst der Vorrang, dann die Kategorie.
+    | StartUndoRuleChoice of Guid
+    /// `before`: was vor dem ersten Versuch galt, falls schon bekannt.
+    | RunSetRulePrecedence of Guid * winner: RuleId * losers: RuleId list * before: RulePrecedence list option
+    | RulePrecedenceSet of Guid * before: RulePrecedence list option * Result<unit, CallFailure>
+    | RunUndoRulePrecedence of Guid * PrecedenceUndo
+    | RulePrecedenceUndone of Guid * Result<unit, CallFailure>
     /// Trefferzahl und Summe neu holen, solange die Reihenfolge veraltet ist.
     | RunRefreshTotals
     | TotalsRefreshed of generation: int * totals: int * Result<LedgerEntryPage, string>
@@ -3777,7 +3859,8 @@ type Msg =
     | ReviewLeft
     /// Lädt die Schlange; die Zahl ist die Generation des Öffnens (`ReviewGeneration`).
     | RunLoadReviewQueue of generation: int
-    | ReviewQueueLoaded of generation: int * Result<LedgerEntryView list, string>
+    /// Die Schlange mit den Konflikten der Regeln; lassen sich nur die nicht lesen, sind es keine.
+    | ReviewQueueLoaded of generation: int * EntryRuleConflict list * Result<LedgerEntryView list, string>
     /// Tipp auf eine Nachricht, während „Fragen an dich“ schon offen ist (ledger-fkbqw): neue Fragen kommen hinten dazu.
     | NewQuestionsNeeded
     | NewQuestionsLoaded of generation: int * basis: Map<Guid, Guid option> * Result<LedgerEntryView list, string>

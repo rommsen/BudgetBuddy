@@ -851,7 +851,7 @@ let afterChangeTests =
         testCase "im Durchgehen lädt die Karte mit „Details“ offen nach, ohne „Details“ nicht" <| fun () ->
             let model, _ = Components.Ledger.State.init ()
             let opened = { model with Entries = Success (rows 3); DetailForm = DetailSheet } |> step ReviewOpened
-            let reviewing = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ entry 1; entry 2 ]))
+            let reviewing = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ entry 1; entry 2 ]))
             let answer = EntryCategorySet (idOf 1, Some (YnabCategoryId (Guid.Parse "0195d8c0-0000-7000-8000-000000000001")), Ok categoryOk)
             Expect.isEmpty (historyLoads (sentBy answer reviewing)) "die Karte allein zeigt keine Historie"
             let details = reviewing |> step ReviewShowDetails

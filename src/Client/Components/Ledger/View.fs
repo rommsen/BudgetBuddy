@@ -1381,7 +1381,7 @@ let detailBackLabel = "Übersicht"
 let private detailTitleHead (today: DateTime) (model: Model) (entry: LedgerEntryView) (onClose: (unit -> unit) option) =
     Detail.titleHead (payeeLabel entry) (payeeMissing entry) (detailSubtitleFor today (accountNameOf model entry) entry) onClose
 
-/// Der Ton der Bestätigung am Feld im Design-System.
+/// Der Ton einer Rückmeldung im Design-System.
 let private noteTone (tone: FeedbackTone) : Feedback.Tone =
     match tone with
     | FeedbackOk -> Feedback.Tone.Ok
@@ -1928,15 +1928,84 @@ let private ruleFromEntryRow (dispatch: Msg -> unit) (entry: LedgerEntryView) : 
         Html.none
         (Some (Detail.forwardArrow "detail-rule-arrow" ruleFromEntryLabel None openForm))
 
+let private dismissOfferLabel = "Angebot ausblenden"
+
 /// Das Angebot unter der Kategorie nach einer Änderung: „Regel für „<Payee>“ anlegen?“ mit „Anlegen“ und ×.
 let private ruleOfferRow (dispatch: Msg -> unit) (entry: LedgerEntryView) (payee: string) : ReactElement =
     Detail.offerRow
         "rule-offer"
-        (ruleOfferText payee)
-        "Anlegen"
-        (fun () -> dispatch (RuleFromEntryRequested entry.Id))
-        "Angebot ausblenden"
-        (fun () -> dispatch RuleOfferDismissed)
+        { Tone = Feedback.Tone.Info
+          Text = ruleOfferText payee
+          Accept = Some { Label = "Anlegen"; OnClick = fun () -> dispatch (RuleFromEntryRequested entry.Id) }
+          Running = false
+          DismissLabel = dismissOfferLabel
+          OnDismiss = fun () -> dispatch RuleOfferDismissed }
+
+/// Die Hüllen für den neuen Preis im Detail oder auf der Karte und wohin der Fokus geht, wenn eine Stufe der nächsten weicht.
+type private RuleAmountShell = {
+    TestId: string
+    FocusHeir: string
+    Offer: string -> Feedback.Offer -> ReactElement
+    Note: string -> string -> string -> Feedback.Act -> bool -> ReactElement
+}
+
+/// „Auf 9,99 € ändern?“ und was daraus wurde (categorization-gkrpn): Angebot, Ergebnis mit „Rückgängig“ oder Fehler, alles an
+/// derselben Stelle.
+let private ruleAmountBlock (dispatch: Msg -> unit) (shell: RuleAmountShell) (amount: EntryRules.RuleAmountOffer) : ReactElement =
+    let offer tone text accept running : ReactElement =
+        shell.Offer
+            shell.TestId
+            { Tone = tone
+              Text = text
+              Accept = accept
+              Running = running
+              DismissLabel = dismissOfferLabel
+              OnDismiss = fun () -> dispatch RuleOfferDismissed }
+    let failed (failure: EntryRules.RuleAmountFailure) (again: Msg) =
+        offer (noteTone failure.Tone) failure.Text (if failure.CanRetry then Some { Label = "Erneut"; OnClick = fun () -> dispatch again } else None) false
+    let changed running =
+        shell.Note
+            $"{shell.TestId}-done"
+            $"{shell.TestId}-undo"
+            (EntryRules.ruleAmountDoneText amount)
+            { Label = undoToastLabel; OnClick = fun () -> dispatch StartUndoRuleAmount }
+            running
+    let testId, block =
+        match amount.Step with
+        | EntryRules.AmountOffered
+        | EntryRules.ChangingAmount ->
+            shell.TestId,
+            offer
+                Feedback.Tone.Info
+                (EntryRules.ruleAmountAskText amount)
+                (Some { Label = "Ändern"; OnClick = fun () -> dispatch StartRuleAmountChange })
+                (EntryRules.ruleAmountRuns amount)
+        | EntryRules.AmountChangeFailed failure -> shell.TestId, failed failure StartRuleAmountChange
+        | EntryRules.AmountUndoFailed failure -> shell.TestId, failed failure StartUndoRuleAmount
+        | EntryRules.RuleAmountChanged _
+        | EntryRules.UndoingAmount -> $"{shell.TestId}-done", changed (EntryRules.ruleAmountRuns amount)
+    React.KeyedFragment (testId, [ Feedback.KeepFocus $"[data-testid='{testId}']" shell.FocusHeir; block ])
+
+let private ruleAmountInDetail : RuleAmountShell =
+    { TestId = "detail-rule-amount"
+      FocusHeir = "[data-testid='detail-category-arrow']"
+      Offer = Detail.offerRow
+      Note =
+        fun testId undoId text act running ->
+            Html.div [
+                prop.className detailUnderFieldRow
+                prop.children [ Feedback.outcomeNote Feedback.Tone.Info testId undoId text act running ]
+            ] }
+
+/// Das Feld „Kategorie“ auf der Karte genau dieser Buchung: geht die Karte weiter, bekommt die nächste keinen Fokus, Enter heißt
+/// dort „Passt“. `ids`: „review“ oder „questions“, wie an den übrigen Teilen der Karte.
+let private cardFieldOf (ids: string) (entryId: Guid) : string = $"[data-entry='{entryId}'] [data-testid='{ids}-category']"
+
+let private ruleAmountOnCard (ids: string) (entryId: Guid) : RuleAmountShell =
+    { TestId = "review-rule-amount"
+      FocusHeir = cardFieldOf ids entryId
+      Offer = ReviewCard.offerRow
+      Note = Feedback.outcomeNote Feedback.Tone.Info }
 
 /// Der Kopf des Formulars im Panel, der Weg zurück zur Buchung und der Titel (§7.15).
 let private entryFormHead (form: EntryForm) : ReactElement =
@@ -2023,9 +2092,11 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 
               detailNoteView dispatch model entry AtSplits
 
-              match ruleOfferFor model entry with
-              | Some payee -> ruleOfferRow dispatch entry payee
-              | None -> ()
+              // Höchstens eins der beiden Angebote (`RuleOffer`).
+              match ruleAmountFor model entry, ruleOfferFor model entry with
+              | Some amount, _ -> ruleAmountBlock dispatch ruleAmountInDetail amount
+              | None, Some payee -> ruleOfferRow dispatch entry payee
+              | None, None -> Html.none
 
               // Memo und Payee leuchten nach einer Änderung, darunter steht die Bestätigung (ledger-enjex).
               Html.div [
@@ -6775,12 +6846,7 @@ let reviewNeedsTargetFootText = "Erst Kategorie wählen"
 
 /// Eine Zeile aus `reviewLastLine` als Meldung des DS (`Feedback.line`, ledger-pz5wv), ohne Knopf.
 let private reviewLineMessage (line: ReviewLastLine) : Feedback.Message =
-    { Tone =
-        (match line.Tone with
-         | FeedbackOk -> Feedback.Tone.Ok
-         | FeedbackWarning -> Feedback.Tone.Warning
-         | FeedbackError -> Feedback.Tone.Error
-         | FeedbackInfo -> Feedback.Tone.Info)
+    { Tone = noteTone line.Tone
       Action = line.Action
       Detail = Some line.Detail
       Act = None }
@@ -6952,6 +7018,11 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     // Die Bestätigung am Feld nach Kategorie oder Übertrag auf der Karte (ledger-mf2bg).
     let fieldNote = review.FieldNote |> Option.filter (fun n -> n.EntryId = entry.Id)
     let flashing = fieldNote |> Option.exists (fun n -> n.Flashing)
+    // Mehrere Regeln passen (ADR 0128): die Frage und, nach der Wahl, die Zeile dazu.
+    let conflict = cardConflictFor model entry
+    let choiceLine = model.RuleChoices |> Map.tryFind entry.Id |> Option.bind EntryRules.ruleChoiceLine
+    let keepingFocus (testId: string) (block: ReactElement) =
+        React.KeyedFragment (testId, [ Feedback.KeepFocus $"[data-testid='{testId}']" (cardFieldOf ids entry.Id); block ])
     // Der Link „Aufteilen“ unter dem Feld (ledger-cyd1t); ein Tipp auf „Aufgeteilt“ tut dasselbe, wenn er frei ist.
     // Am PC steht die offene Eingabe im Panel daneben, dann ist er gesperrt und nennt den Grund; am Handy deckt ihn das Sheet.
     let cardLink = reviewSplitLink (accountOnBudget model.Accounts) entry
@@ -6968,7 +7039,8 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                 if needsTarget && not hasTarget then ReviewCard.FieldNeed
                 elif flashing then ReviewCard.FieldFlash
                 else ReviewCard.FieldRest
-            ReviewCard.fieldIn state $"{ids}-category" "Kategorie" shown "Kategorie wählen" pickerOpen (Some (fun () -> dispatch ReviewOpenCategory))
+            let missing = conflict |> Option.map EntryRules.conflictFieldText |> Option.defaultValue "Kategorie wählen"
+            ReviewCard.fieldIn state $"{ids}-category" "Kategorie" shown missing pickerOpen (Some (fun () -> dispatch ReviewOpenCategory))
     // Am PC öffnet die Auswahl unter dem Feld. Die Karte „Fragen an dich“ füllt auch dort den Platz und scrollt selbst, das
     // Popover rückt sich darin ins Bild.
     let deskPicker = if questions then CategoryPicker.popoverRevealed else CategoryPicker.popoverWithWidth
@@ -6998,10 +7070,34 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             | SplitLinkFree -> ReviewCard.fieldLink $"{ids}-split" "Aufteilen" (ReviewCard.LinkFree openSplit)
             | SplitLinkLocked reason -> ReviewCard.fieldLink $"{ids}-split" "Aufteilen" (ReviewCard.LinkLocked reason)
             | SplitLinkHidden -> ()
-            match fieldNote with
-            | Some note ->
+            // Passen mehrere Regeln, wählt Roman hier (categorization-gkrpn); danach steht an derselben Stelle, wer gewinnt, statt der
+            // Bestätigung am Feld.
+            match conflict, choiceLine, fieldNote with
+            | Some rules, None, _ ->
+                let options : ReviewCard.ConflictOption list =
+                    EntryRules.conflictOptions (model.Categories |> RemoteData.toOption |> Option.defaultValue []) entry.Id rules
+                    |> List.map (fun (category, rule, choice) ->
+                        { Title = category; Detail = rule; OnChoose = fun () -> dispatch (StartRuleChoice choice) })
+                keepingFocus
+                    "review-conflict"
+                    (ReviewCard.conflict (EntryRules.conflictQuestionText rules) options EntryRules.conflictOnlyHereText (categoryBusy model entry.Id))
+            | _, Some line, _ ->
+                let act =
+                    match line.Act with
+                    | EntryRules.UndoChoice -> StartUndoRuleChoice entry.Id
+                    | EntryRules.RetryPrecedence -> RetryRulePrecedence entry.Id
+                keepingFocus
+                    "review-conflict-done"
+                    (Feedback.outcomeNote
+                        (noteTone line.Tone)
+                        "review-conflict-done"
+                        "review-conflict-undo"
+                        line.Text
+                        { Label = line.Label; OnClick = fun () -> dispatch act }
+                        line.Running)
+            | None, None, Some note ->
                 ReviewCard.fieldNote note.Text note.Available { Label = "Rückgängig"; OnClick = fun () -> dispatch ReviewUndoField }
-            | None -> ()
+            | None, None, None -> Html.none
             // ledger-xbgv2: der Abruf hat mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt; nach der
             // Bestätigung am Feld, wie im Detail.
             match counterpartTakeoverHint entry with
@@ -7012,6 +7108,10 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                     { Label = undoToastLabel; OnClick = fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id) }
                     (counterpartTakeoverRunning model entry.Id)
             | None -> ()
+            // Der neue Preis einer Regel (categorization-gkrpn). Mit offenen „Details“ steht er dort.
+            match ruleAmountFor model entry with
+            | Some amount when not review.DetailShown -> ruleAmountBlock dispatch (ruleAmountOnCard ids entry.Id) amount
+            | _ -> Html.none
             if reviewShowsOrderIdOrigin (accountOnBudget model.Accounts) entry then ReviewCard.caption "review-order-id" "aus Bestellnummer"
             match reviewSuggestionChips model entry with
             | [] -> ()
@@ -7076,7 +7176,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             else
                 ReviewCard.detailsLink ids (fun () -> dispatch ReviewShowDetails)
         ]
-    let cardProps = [ prop.custom ("data-testid", $"{ids}-card") ]
+    let cardProps = [ prop.custom ("data-testid", $"{ids}-card"); prop.custom ("data-entry", string entry.Id) ]
     React.Fragment [
         // Die Karte „Fragen an dich“ füllt auch am PC den Platz (Skizze ledger-g6jy5), gewischt wird nur am Handy.
         if desk && questions then

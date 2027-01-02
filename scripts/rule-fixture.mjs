@@ -1,7 +1,7 @@
 // scripts/rule-fixture.mjs
 //
 // Erfundene Regeln für Browser-Läufe (categorization-k57rh): Regeln, Vorrang und Treffer, wie `RulesApi` sie antwortet. Nutzer sind
-// der Layout-Sweep (`layout-states.mjs`), `regeln-tab.test.mjs` und der Vergleich mit der Skizze
+// der Layout-Sweep (`layout-states.mjs`), `regeln-tab.test.mjs`, `durchgehen.test.mjs` und der Vergleich mit der Skizze
 // (`design/skizzen/categorization-k57rh/vergleich.mjs`).
 
 const W = (c, v) => ({ [c]: v });
@@ -65,6 +65,21 @@ export const ruleCollision = (n, name, [category, categoryName], sharedEntries, 
   LatestPayee: latestPayee,
   LatestDate: `${latestDay}T00:00:00`,
 });
+
+/// Ein Konflikt der Schlange, wie `getRuleConflicts` ihn meldet: je Regel [Nummer, Name, [Kategorie, Name]], der Gewinner zuerst.
+export const ruleConflict = (entryId, rules, winner = null) => ({
+  EntryId: entryId,
+  Rules: rules.map(([n, name, [category, categoryName]]) => ({
+    RuleId: ruleId(n),
+    RuleName: name,
+    CategoryId: typeof category === "string" ? W("YnabCategoryId", category) : ruleCategoryId(category),
+    CategoryName: categoryName,
+  })),
+  Winner: winner === null ? null : ruleId(winner),
+});
+
+/// Das Urteil von `ruleVerdictFor`, wenn nur der Betrag der Regel abweicht.
+export const ruleNewAmount = (n, name, oldAmount, newAmount) => ({ AdjustAmount: [ruleId(n), name, eur(oldAmount), eur(newAmount)] });
 
 /// Die lesenden Aufrufe der Seite „Regeln“ samt Kategorienliste.
 export async function mockRulesPage(page, { categories, rules, precedences = [], hits = [], countedSince = "2026-10-20" }) {

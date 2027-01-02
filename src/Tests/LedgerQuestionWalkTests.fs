@@ -41,7 +41,7 @@ let private openedWith (users: QuestionUsers) (listed: RemoteData<LedgerEntryVie
     { model with Users = users; DetailForm = DetailSheet; Categories = Success []; Entries = listed } |> step QuestionsOpened
 
 let private answeredWith (answer: LedgerEntryView list) (opened: Model) : Model =
-    opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok answer))
+    opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok answer))
 
 /// „Fragen an dich“ mit der Antwort des Servers.
 let private walkingAs (users: QuestionUsers) (answer: LedgerEntryView list) : Model = openedWith users NotAsked |> answeredWith answer
@@ -318,7 +318,7 @@ let walkTests =
                   if (detailReviewButtonFor model entry).Primary then "Geprüft" ]
             let model, _ = Components.Ledger.State.init ()
             let opened = { model with Users = withLena; DetailForm = DetailPanel; Categories = Success [] } |> step ReviewOpened
-            let walk = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ card ])) |> step ReviewShowDetails
+            let walk = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ card ])) |> step ReviewShowDetails
             Expect.equal (cardId walk) (Some a.Id) "die Karte steht"
             Expect.isSome (detailResolveMsg walk card) "Erledigt"
             Expect.equal (filled walk card, filled walk gone) ([], []) "PC, mit Frage und nach Erledigt"
@@ -372,7 +372,7 @@ let walkTests =
 
         testCase "die Schlange trägt keine Frage ein, zu der gerade ein Befehl läuft, und liest geänderte Zähler neu" <| fun () ->
             let opened = openedOver (Success [ { a with OpenQuestion = None } ])
-            let answer = ReviewQueueLoaded (opened.ReviewGeneration, Ok [ a ])
+            let answer = ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ a ])
             let _, msgs, _ = run answer opened
             Expect.contains msgs RunRefreshTotals "Zähler neu"
             let sending = { opened with QuestionRows = Map.ofList [ a.Id, QuestionSending ] }
@@ -456,7 +456,7 @@ let walkTests =
         testCase "das normale Durchgehen erledigt mit dem Hauptknopf weiter den Prüfvermerk, auch bei einer Frage an dich" <| fun () ->
             let model, _ = Components.Ledger.State.init ()
             let opened = { model with Users = withLena } |> step ReviewOpened
-            let reviewing = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ a; questionEntry 2 ]))
+            let reviewing = opened |> step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ a; questionEntry 2 ]))
             Expect.equal (reviewQueueOf reviewing |> Option.map List.length) (Some 2) "alle zu prüfenden"
             let _, msgs, _ = run ReviewConfirm reviewing
             Expect.equal msgs [ RunReviewConfirm a.Id ] "Prüfvermerk"

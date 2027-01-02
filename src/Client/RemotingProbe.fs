@@ -174,6 +174,7 @@ let private probe () : obj =
         "getRuleHits" ==> Func<P>(fun () -> run (Api.rules.getRuleHits ()))
         // categorization-a008q: Tupel mit einer Liste von Einzelfall-Unions, Record mit zwei Listen, eine davon aus Records.
         "getRulePrecedences" ==> Func<P>(fun () -> run (Api.rules.getRulePrecedences ()))
+        "getRuleConflicts" ==> Func<P>(fun () -> run (Api.rules.getRuleConflicts ()))
         "setRulePrecedence" ==> Func<string, string[], P>(fun winner losers ->
             run (Api.rules.setRulePrecedence (ruleId winner, losers |> List.ofArray |> List.map ruleId)))
         "undoRulePrecedence" ==> Func<string, string, string, string, P>(fun winner loser previousWinner previousLoser ->

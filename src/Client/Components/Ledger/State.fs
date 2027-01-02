@@ -421,6 +421,7 @@ let init () : Model * Cmd<Msg> =
         CategoryCard = None
         CategoryCardVersion = 0
         RuleOffer = None
+        RuleChoices = Map.empty
         DetailNote = None
         DetailNoteVersion = 0
         FilteredOut = Set.empty
@@ -1117,13 +1118,83 @@ let private applyCategoryResult
             | CategoriesIdle -> Cmd.none
         finalModel, Cmd.batch [ timer; refresh; categories ]
 
-/// Nach einer gelungenen Kategorie-Änderung im Detail (ledger-hg5m5): die Buchung, wie die Regeln sie sehen, und die
-/// Kategorie für die Frage an den Server, ob die Regeln das schon so zuordnen. Nicht ohne Kategorie, ohne Payee, bei Aufteilung oder Übertrag und
-/// nicht auf der Karte des Durchgehens (dort steht kein Detail).
+// Die Aufrufe zu den Regeln (categorization-gkrpn). Der Server kommt als Funktion, damit Tests die echten Cmds laufen lassen.
+
+/// Setzt den Vorrang von `winner` gegen `losers`. Davor liest es, was zwischen ihnen gilt: geht die Antwort verloren, wüsste
+/// „Rückgängig“ sonst nicht, wohin. Lässt sich das nicht lesen, geht nichts hinaus. Ein zweiter Versuch bringt `before` mit.
+let setRulePrecedenceCmd
+    (read: unit -> Async<RulePrecedence list>)
+    (set: RuleId * RuleId list -> Async<RulesResult<RulePrecedence list>>)
+    (entryId: Guid, winner: RuleId, losers: RuleId list, before: RulePrecedence list option)
+    : Cmd<Msg> =
+    let call () =
+        async {
+            let! known =
+                match before with
+                | Some known -> async { return Ok known }
+                | None ->
+                    async {
+                        match! read () |> Async.Catch with
+                        | Choice1Of2 all -> return Ok (EntryRules.precedencesBetween winner losers all)
+                        | Choice2Of2 ex -> return Error ex
+                    }
+            match known with
+            // Gescheitert ist nur das Lesen, geschrieben ist nichts: rot wie eine Ablehnung.
+            | Error ex -> return None, Error (CallRefused $"der bisherige Vorrang ließ sich nicht lesen ({Retry.failureText ex})")
+            | Ok known ->
+                match! set (winner, losers) |> Async.Catch with
+                | Choice1Of2 (Ok previous) -> return Some (before |> Option.defaultValue previous), Ok ()
+                | Choice1Of2 (Error error) -> return Some known, Error (CallRefused (rulesErrorToString error))
+                | Choice2Of2 ex -> return Some known, Error (CallBroken (Retry.failureText ex))
+        }
+    Cmd.OfAsync.either
+        call
+        ()
+        (fun (before, result) -> RulePrecedenceSet (entryId, before, result))
+        (fun ex -> RulePrecedenceSet (entryId, before, Error (CallBroken (Retry.failureText ex))))
+
+let undoRulePrecedenceCmd (undo: PrecedenceUndo -> Async<RulesResult<unit>>) (entryId: Guid, request: PrecedenceUndo) : Cmd<Msg> =
+    let call request = async {
+        let! result = undo request
+        return result |> Result.mapError rulesErrorToString
+    }
+    Retry.sending call request (fun result -> RulePrecedenceUndone (entryId, result))
+
+/// Setzt den Betrag einer Regel (`EntryRules.ruleAmountChange`). Ein offener Konflikt kommt mit dem Satz des Servers zurück.
+let setRuleAmountCmd (update: RuleChange -> Async<RulesResult<Rule>>) (entryId: Guid, ruleId: RuleId, amount: Money) : Cmd<Msg> =
+    let errorOf (error: RulesError) =
+        match error with
+        | RulesError.PrecedenceUndecided _ -> EntryRules.AmountUndecided (rulesErrorToString error)
+        | _ -> EntryRules.AmountCallFailed (CallRefused (rulesErrorToString error))
+    Cmd.OfAsync.either
+        update
+        (EntryRules.ruleAmountChange ruleId amount)
+        (fun result -> RuleAmountSet (entryId, ruleId, amount, result |> Result.map ignore |> Result.mapError errorOf))
+        (fun ex -> RuleAmountSet (entryId, ruleId, amount, Error (EntryRules.AmountCallFailed (CallBroken (Retry.failureText ex)))))
+
+/// Liest die Schlange und die Konflikte der Regeln zusammen, damit die Karte nicht springt. Scheitern nur die Konflikte, gibt es
+/// keine.
+let reviewQueueCmd (readQueue: unit -> Async<LedgerEntryView list>) (readConflicts: unit -> Async<EntryRuleConflict list>) (generation: int) : Cmd<Msg> =
+    let readBoth () =
+        async {
+            let! conflictsRead = readConflicts () |> Async.Catch |> Async.StartChild
+            let! entries = readQueue ()
+            let! conflicts = conflictsRead
+            return entries, (match conflicts with Choice1Of2 found -> found | Choice2Of2 _ -> [])
+        }
+    Cmd.OfAsync.either
+        readBoth
+        ()
+        (fun (entries, conflicts) -> ReviewQueueLoaded (generation, conflicts, Ok entries))
+        (fun ex -> ReviewQueueLoaded (generation, [], Error (Retry.failureText ex)))
+
+/// Nach einer gelungenen Kategorie-Änderung im Detail oder auf der Karte des Durchgehens (ledger-hg5m5, categorization-gkrpn): die
+/// Buchung, wie die Regeln sie sehen, und die Kategorie für die Frage an den Server, ob die Regeln das schon so zuordnen. Nicht
+/// ohne Kategorie und nicht bei Aufteilung oder Übertrag.
 let ruleOfferCheckFor (model: Model) (entryId: Guid) (newId: YnabCategoryId option) : (RuleSubject * YnabCategoryId) option =
     match findEntry model entryId, newId with
-    | Some entry, Some categoryId when detailShows model entryId && ruleCategoryOf entry = Some categoryId ->
-        rulePayeeOf entry |> Option.map (fun payee -> ruleSubjectOf payee entry, categoryId)
+    | Some entry, Some categoryId when showsRuleOffers model entryId && ruleCategoryOf entry = Some categoryId ->
+        Some (entrySubject entry, categoryId)
     | _ -> None
 
 /// Nach dem Weg zurück vom Übertrag zur normalen Buchung (ledger-qvjvs): die Zeile ist lokal
@@ -1614,7 +1685,8 @@ let private applySplitResult
 /// Die Sperrgruppen je Buchung (ledger-smv1s): Befehle derselben Gruppe zur selben Buchung laufen nie
 /// gleichzeitig, sonst gewinnt die zuletzt eintreffende Antwort und die Zeile zeigt einen falschen Stand.
 type private RowLock =
-    /// Kategorie, Übertrag und Split teilen `CategoryRows` (ein Split ändert die Kategorie).
+    /// Kategorie, Übertrag und Split teilen `CategoryRows` (ein Split ändert die Kategorie), dazu die Wahl einer Regel
+    /// (`RuleChoices`) bis zum Ende ihres zweiten Schritts.
     | CategoryLock
     /// Prüfvermerk aus Liste, Detail und Wisch, dazu „Passt, weiter“ im Durchgehen.
     | ReviewMarkLock
@@ -1625,7 +1697,7 @@ type private RowLock =
 /// Läuft für die Buchung ein Aufruf ihrer Sperrgruppe?
 let private rowBusy (lock: RowLock) (model: Model) (entryId: Guid) : bool =
     match lock with
-    | CategoryLock -> (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
+    | CategoryLock -> categoryBusy model entryId
     | ReviewMarkLock ->
         (model.ReviewMarkRows |> Map.tryFind entryId) = Some ReviewMarkSending
         || model.Review |> Option.exists (fun r -> r.Confirming = Some entryId)
@@ -2380,6 +2452,15 @@ let private loadReviewSuggestions (entry: LedgerEntryView) : Cmd<Msg> =
     | Some payee when not (String.IsNullOrWhiteSpace payee) -> Cmd.ofMsg (RunReviewSuggestions (entry.Id, payee))
     | _ -> Cmd.none
 
+/// Der Konflikt der Karte, die jetzt aufgeht: der Gewinner zuerst, auch nach einer Wahl seit dem Laden der Schlange.
+let private cardConflictOf (review: ReviewSession) (entryId: Guid) : EntryRules.CardConflict option =
+    review.Conflicts
+    |> Map.tryFind entryId
+    |> Option.map (fun queued ->
+        { EntryRules.CardConflict.EntryId = entryId
+          Subject = queued.Subject
+          Rules = EntryRules.conflictRules review.KnownPrecedences queued.Conflict })
+
 /// Zeigt die Karte an der Stelle `index` der Schlange: die Buchung steht in `DetailFor` (der letzte
 /// bekannte Stand), sie wird neu gelesen, die Vorschläge zum Payee laden. Eine Buchung ohne bekannten
 /// Stand wird übersprungen wie eine unbekannte beim Neulesen (`reviewSkipsEntry`): ohne Stand gibt es
@@ -2402,7 +2483,17 @@ let rec private showReviewCardAt (index: int) (model: Model) : Model * Cmd<Msg> 
                 let shown =
                     { cleared with
                         DetailFor = Some entry
-                        Review = Some { review with Index = index; Suggestions = []; DetailShown = false; Confirming = None; Deciding = None; ReturnFrom = None; FieldNote = None } }
+                        Review =
+                            Some
+                                { review with
+                                    Index = index
+                                    Suggestions = []
+                                    DetailShown = false
+                                    Confirming = None
+                                    Deciding = None
+                                    ReturnFrom = None
+                                    FieldNote = None
+                                    CardConflict = cardConflictOf review id } }
                 let matchLoad =
                     match entry.PossibleDuplicate |> Option.bind (fun d -> d.MatchEntryId) with
                     | Some matchId when not (review.Matches.ContainsKey matchId) -> Cmd.ofMsg (RunReviewMatch matchId)
@@ -2631,6 +2722,87 @@ let private decisionFailed (entryId: Guid) (kind: ReviewLastKind) (retry: Review
         let arrived = if FailureLine.isUnclear line then None else findEntry model entryId |> Option.bind (fun entry -> arrivedLast entry failed)
         setReviewLast (arrived |> Option.orElse (Some failed)) model, Cmd.none, NoOp
     | None -> model, Cmd.none, failureToast line
+
+/// Eine Änderung an den Regeln scheiterte, als ihre Karte oder ihr Angebot schon weg war (categorization-gkrpn): im Durchgehen in
+/// der Zeile unter dem Knopf, sonst als Toast. Ohne „Erneut“, der nächste Anlass kommt mit der nächsten Buchung.
+let private ruleChangeFailedLate (entryId: Guid) (line: FailureLine) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    match model.Review with
+    | Some _ -> setReviewLast (Some (reviewLastFor model entryId (LastRuleFailed line.Title) (failedLastOutcome line) None)) model, Cmd.none, NoOp
+    | None -> model, Cmd.none, failureToast line
+
+let private withRuleChoice (choice: EntryRules.RuleChoice) (model: Model) : Model =
+    { model with RuleChoices = model.RuleChoices |> Map.add choice.EntryId choice }
+
+let private withoutRuleChoice (entryId: Guid) (model: Model) : Model =
+    { model with RuleChoices = model.RuleChoices |> Map.remove entryId }
+
+/// Die Wahl zu dieser Buchung in genau diesem Schritt.
+let private ruleChoiceIn (step: EntryRules.RuleChoiceStep) (entryId: Guid) (model: Model) : EntryRules.RuleChoice option =
+    model.RuleChoices |> Map.tryFind entryId |> Option.filter (fun choice -> choice.Step = step)
+
+/// Die Wahl scheiterte an einem späteren Schritt: auf ihrer Karte steht es in ihrer Zeile.
+let private ruleChoiceFailed
+    (choice: EntryRules.RuleChoice)
+    (step: FailureLine -> EntryRules.RuleChoiceStep)
+    (line: FailureLine)
+    (model: Model)
+    : Model * Cmd<Msg> * ExternalMsg =
+    if isReviewCard model choice.EntryId then
+        withRuleChoice { choice with Step = step line } model, Cmd.none, NoOp
+    else
+        ruleChangeFailedLate choice.EntryId line (withoutRuleChoice choice.EntryId model)
+
+/// Der zweite Schritt der Wahl, auch „Erneut“: der Vorrang.
+let private saveRulePrecedence (choice: EntryRules.RuleChoice) (model: Model) : Model * Cmd<Msg> =
+    withRuleChoice { choice with Step = EntryRules.SavingPrecedence } model,
+    Cmd.ofMsg (RunSetRulePrecedence (choice.EntryId, choice.Winner.RuleId, EntryRules.loserIds choice, choice.PrecedenceBefore))
+
+/// Der zweite Schritt von „Rückgängig“: wieder ohne Kategorie.
+let private undoChoiceCategory (choice: EntryRules.RuleChoice) (model: Model) : Model * Cmd<Msg> =
+    { withRuleChoice { choice with Step = EntryRules.UndoingCategory } model with
+        CategoryRows = model.CategoryRows |> Map.add choice.EntryId CategorySending },
+    Cmd.ofMsg (RunUndoCategory (choice.EntryId, None))
+
+/// Die Frage gehört nach „Rückgängig“ wieder zur Karte. Lud die Schlange zwischendurch neu, kennt sie den Konflikt nicht mehr:
+/// die Buchung hatte da schon eine Kategorie.
+let private askAgain (choice: EntryRules.RuleChoice) (model: Model) : Model =
+    match reviewCardOf model with
+    | Some card when card.Id = choice.EntryId ->
+        model |> editReview (fun r -> { r with CardConflict = Some { EntryId = card.Id; Subject = entrySubject card; Rules = choice.Rules } })
+    | _ -> model
+
+/// Merkt den Vorrang für die späteren Karten der Schlange.
+let private knowPrecedences (choice: EntryRules.RuleChoice) (next: RulePrecedence list) (model: Model) : Model =
+    editReview
+        (fun r -> { r with KnownPrecedences = r.KnownPrecedences |> EntryRules.replacePrecedences choice.Winner.RuleId (EntryRules.loserIds choice) next })
+        model
+
+/// Eine Wahl, deren Kategorie ein früherer, abgebrochener Versuch schon gesetzt (oder zurückgenommen) hat: der Server meldet „ohne
+/// Änderung“, die Karte kennt den Stand noch nicht. Sie trägt ihn ein wie nach einer Änderung.
+let private asChanged (outcome: CategoryChangeOutcome) : CategoryChangeOutcome =
+    if outcome.Change = CategoryUnchanged then { outcome with Change = CategoryChanged; Previous = None } else outcome
+
+/// Die Antwort auf die Kategorie einer Wahl, hin wie zurück: dieselben Nachrichten wie ohne Wahl, nur geht es danach mit ihr weiter.
+let private (|RuleCategorySet|_|) (model: Model) (msg: Msg) : (EntryRules.RuleChoice * CategoryChangeOutcome) option =
+    match msg with
+    | EntryCategorySet (entryId, _, Ok outcome) -> ruleChoiceIn EntryRules.SettingCategory entryId model |> Option.map (fun choice -> choice, outcome)
+    | _ -> None
+
+let private (|RuleCategoryUndone|_|) (model: Model) (msg: Msg) : (EntryRules.RuleChoice * Result<CategoryChangeOutcome, CallFailure>) option =
+    match msg with
+    | EntryCategoryRestored (entryId, _, result) -> ruleChoiceIn EntryRules.UndoingCategory entryId model |> Option.map (fun choice -> choice, result)
+    | _ -> None
+
+/// Was von einer Wahl nach jedem Schritt noch gilt: eine fertige oder gescheiterte gehört zu ihrer Karte und deren Kategorie, eine
+/// laufende bleibt, bis sie fertig ist.
+let private settleRuleChoices (model: Model) : Model =
+    if Map.isEmpty model.RuleChoices then model
+    else
+        let stays (entryId: Guid) (choice: EntryRules.RuleChoice) =
+            EntryRules.choiceRuns choice
+            || (reviewCardOf model
+                |> Option.exists (fun card -> card.Id = entryId && ruleCategoryOf card = Some choice.Winner.CategoryId))
+        { model with RuleChoices = model.RuleChoices |> Map.filter stays }
 
 /// Schreibt die Zeile nach einem Erfolg, wenn die Entscheidung hinter „Erneut“ an dieser Buchung schon ankam.
 let private takeArrivedLast (entry: LedgerEntryView) (model: Model) : Model =
@@ -4037,6 +4209,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     CategorySuggestions = []
                     CategoryCard = None
                     RuleOffer = None
+                    RuleChoices = model.RuleChoices |> Map.remove entryId
                     RecentCategories = rememberPickedCategory newId model.RecentCategories },
                 Cmd.batch [
                     Cmd.ofMsg (RunSetEntryCategory (entryId, newId))
@@ -4049,6 +4222,22 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cmd = Retry.sending (Api.ledger.setEntryCategory entryId) newId (fun result -> EntryCategorySet (entryId, newId, result))
         model, cmd, NoOp
 
+    // Die Wahl einer Regel (categorization-gkrpn): die Kategorie steht, jetzt der Vorrang. Die Meldung steht an der Karte, auch wenn
+    // daneben „Details“ offen sind; nach einer neuen Regel fragt BB nicht, diese hier gibt die Kategorie ja schon.
+    | RuleCategorySet model (choice, outcome) ->
+        let entryId, newId = choice.EntryId, Some choice.Winner.CategoryId
+        let changed = asChanged outcome
+        let model', cmd =
+            applyCategoryResult entryId newId None true changed model
+            |> afterTransferCleared entryId changed
+        // Ob ein früherer Versuch im Verfügbar schon steckt, weiß nur der Server.
+        let reload = if outcome.Change = CategoryUnchanged then Cmd.ofMsg LoadCategories else Cmd.none
+        // Für das Leuchten des Felds und Taste Z; zu lesen ist stattdessen die Zeile zur Wahl.
+        let name = categoryOfId model newId |> Option.map (fun c -> c.Name) |> Option.defaultValue choice.Winner.CategoryName
+        let noted, timer = postReviewFieldNote entryId (name, None) (UndoCategory (entryId, None)) model'
+        let saving, saveCmd = saveRulePrecedence choice noted
+        saving, Cmd.batch [ cmd; afterCategoryChange entryId changed model'; reload; timer; saveCmd ], NoOp
+
     | EntryCategorySet (entryId, newId, Ok outcome) ->
         let model', cmd =
             applyCategoryResult entryId newId None true outcome model
@@ -4057,7 +4246,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let model', cmd =
             match outcome.Change, ruleOfferCheckFor model' entryId newId with
             | CategoryChanged, Some (subject, categoryId) ->
-                { model' with RuleOffer = Some (RuleOfferChecking (entryId, categoryId)) },
+                { model' with RuleOffer = Some (RuleOfferChecking (entryId, categoryId, subject)) },
                 Cmd.batch [ cmd; Cmd.ofMsg (RunCheckRuleOffer (entryId, subject, categoryId)) ]
             | _ -> model', cmd
         let newName = categoryOfId model newId |> Option.map (fun c -> c.Name)
@@ -4078,13 +4267,18 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | _ -> reportDetailNote route (categoryChangedNote entryId payee newId.IsNone undo) NoOp (model', cmd)
 
     | EntryCategorySet (entryId, newId, Error failure) ->
+        // Scheitert die Kategorie einer Wahl, geht kein Vorrang hinaus; „Erneut“ holt die ganze Wahl nach.
+        let retry =
+            match ruleChoiceIn EntryRules.SettingCategory entryId model with
+            | Some choice -> RetryRuleChoice choice
+            | None -> RetryCategory (entryId, newId)
         categoryCommandFailed
             entryId
             AtCategory
             "Nicht geändert"
             (FailureLine.ofFailure "Kategorie nicht geändert" "die Kategorie geändert ist" failure)
-            (LastCategoryChanged, RetryCategory (entryId, newId))
-            model
+            (LastCategoryChanged, retry)
+            (withoutRuleChoice entryId model)
 
     | StartUndoCategory (entryId, previous) ->
         whenRowIdle CategoryLock entryId model (fun () ->
@@ -4096,6 +4290,23 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | RunUndoCategory (entryId, previous) ->
         let cmd = Retry.sending (Api.ledger.setEntryCategory entryId) (previous |> Option.map (fun p -> p.CategoryId)) (fun result -> EntryCategoryRestored (entryId, previous, result))
         model, cmd, NoOp
+
+    // „Rückgängig“ an der Wahl einer Regel ist durch: die Frage steht wieder da.
+    | RuleCategoryUndone model (choice, Ok outcome) ->
+        let entryId = choice.EntryId
+        let changed = asChanged outcome
+        let model', cmd =
+            applyCategoryResult entryId None None false changed (withoutRuleChoice entryId model)
+            |> afterTransferCleared entryId changed
+        let reload = if outcome.Change = CategoryUnchanged then Cmd.ofMsg LoadCategories else Cmd.none
+        clearReviewField entryId (askAgain choice model'), Cmd.batch [ cmd; afterCategoryChange entryId changed model'; reload ], NoOp
+
+    | RuleCategoryUndone model (choice, Error failure) ->
+        ruleChoiceFailed
+            choice
+            EntryRules.ChoiceUndoFailed
+            (FailureLine.ofFailure "Kategorie nicht zurückgesetzt" "die Kategorie zurückgesetzt ist" failure)
+            { model with CategoryRows = model.CategoryRows |> Map.remove choice.EntryId }
 
     | EntryCategoryRestored (entryId, previous, Ok outcome) ->
         // Ohne neue Karte, mit vertauschten Kategorien in Available. Im Detail steht danach die alte Kategorie im Feld,
@@ -5400,24 +5611,152 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             Cmd.OfAsync.either
                 (Retry.reading Api.rules.ruleVerdictFor)
                 (subject, categoryId)
-                (fun result -> RuleOfferChecked (entryId, categoryId, Ok result))
-                (fun ex -> RuleOfferChecked (entryId, categoryId, Error (Retry.failureText ex)))
+                (fun result -> RuleOfferChecked (entryId, subject, categoryId, Ok result))
+                (fun ex -> RuleOfferChecked (entryId, subject, categoryId, Error (Retry.failureText ex)))
         model, cmd, NoOp
 
     // Nur die Antwort auf die laufende Frage zählt. Gibt schon eine Regel die Kategorie, kein Angebot; ohne Urteil
     // (Netzfehler) auch keins: der feste Eintrag „Regel anlegen“ bleibt.
-    | RuleOfferChecked (entryId, categoryId, result) when model.RuleOffer = Some (RuleOfferChecking (entryId, categoryId)) ->
+    | RuleOfferChecked (entryId, subject, categoryId, result) when model.RuleOffer = Some (RuleOfferChecking (entryId, categoryId, subject)) ->
         let offer =
             match result with
             | Ok RuleVerdict.AlreadyFits -> None
-            // Den abweichenden Betrag bietet BB erst mit categorization-gkrpn zum Ändern an, bis dahin eine neue Regel.
-            | Ok (RuleVerdict.OfferNewRule | RuleVerdict.AdjustAmount _) -> Some (RuleOfferShown (entryId, categoryId))
+            // Ohne Payee oder auf der Karte ohne „Details“ nimmt `update` es gleich wieder weg (`ruleOfferStays`).
+            | Ok RuleVerdict.OfferNewRule -> Some (RuleOfferShown (entryId, categoryId))
+            | Ok (RuleVerdict.AdjustAmount (ruleId, ruleName, oldAmount, newAmount)) ->
+                Some
+                    (RuleAmountShown
+                        { EntryId = entryId
+                          CategoryId = categoryId
+                          Subject = subject
+                          RuleId = ruleId
+                          RuleName = ruleName
+                          OldAmount = oldAmount
+                          NewAmount = newAmount
+                          Step = EntryRules.AmountOffered })
             | Error _ -> None
         { model with RuleOffer = offer }, Cmd.none, NoOp
 
     | RuleOfferChecked _ -> model, Cmd.none, NoOp
 
-    | RuleOfferDismissed -> { model with RuleOffer = None }, Cmd.none, NoOp
+    | RuleOfferDismissed ->
+        match model.RuleOffer with
+        // Die Änderung läuft: wer das Angebot jetzt ausblendete, sähe weder Erfolg noch Fehler.
+        | Some (RuleAmountShown amount) when EntryRules.ruleAmountRuns amount -> model, Cmd.none, NoOp
+        | _ -> { model with RuleOffer = None }, Cmd.none, NoOp
+
+    | StartRuleAmountChange ->
+        match model.RuleOffer with
+        | Some (RuleAmountShown ({ Step = EntryRules.AmountOffered | EntryRules.AmountChangeFailed _ } as amount)) ->
+            { model with RuleOffer = Some (RuleAmountShown { amount with Step = EntryRules.ChangingAmount }) },
+            Cmd.ofMsg (RunSetRuleAmount (amount.EntryId, amount.RuleId, amount.NewAmount)),
+            NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | StartUndoRuleAmount ->
+        match model.RuleOffer with
+        | Some (RuleAmountShown ({ Step = EntryRules.RuleAmountChanged _ | EntryRules.AmountUndoFailed _ } as amount)) ->
+            { model with RuleOffer = Some (RuleAmountShown { amount with Step = EntryRules.UndoingAmount }) },
+            Cmd.ofMsg (RunSetRuleAmount (amount.EntryId, amount.RuleId, amount.OldAmount)),
+            NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | RunSetRuleAmount (entryId, ruleId, amount) -> model, setRuleAmountCmd Api.rules.updateRule (entryId, ruleId, amount), NoOp
+
+    | RuleAmountSet (entryId, ruleId, sent, result) ->
+        match model.RuleOffer with
+        | Some (RuleAmountShown ({ Step = EntryRules.ChangingAmount } as amount))
+            when amount.EntryId = entryId && amount.RuleId = ruleId && amount.NewAmount = sent ->
+            let model, step =
+                match result with
+                | Ok () ->
+                    let counted = editReview (fun r -> { r with Clock = r.Clock + 1 }) model
+                    counted, EntryRules.RuleAmountChanged (counted.Review |> Option.map (fun r -> r.Clock) |> Option.defaultValue 0)
+                | Error error -> model, EntryRules.AmountChangeFailed (EntryRules.ruleAmountFailure "Betrag nicht geändert" "der Betrag geändert ist" error)
+            { model with RuleOffer = Some (RuleAmountShown { amount with Step = step }) }, Cmd.none, NoOp
+        | Some (RuleAmountShown ({ Step = EntryRules.UndoingAmount } as amount))
+            when amount.EntryId = entryId && amount.RuleId = ruleId && amount.OldAmount = sent ->
+            let step =
+                match result with
+                | Ok () -> EntryRules.AmountOffered
+                | Error error -> EntryRules.AmountUndoFailed (EntryRules.ruleAmountFailure "Betrag nicht zurückgesetzt" "der Betrag zurückgesetzt ist" error)
+            { model with RuleOffer = Some (RuleAmountShown { amount with Step = step }) }, Cmd.none, NoOp
+        // Das Angebot ist schon weg (Karte oder Detail gewechselt).
+        | _ ->
+            match result with
+            | Ok () -> model, Cmd.none, NoOp
+            | Error error -> ruleChangeFailedLate entryId (EntryRules.ruleAmountLine "Betrag nicht geändert" "der Betrag geändert ist" error) model
+
+    // ============================================
+    // Wahl der Regel bei einem Konflikt (ADR 0128, categorization-gkrpn)
+    // ============================================
+
+    | StartRuleChoice choice ->
+        whenRowIdle CategoryLock choice.EntryId model (fun () ->
+            let started, cmd, external = updateCore (StartSetEntryCategory (choice.EntryId, Some choice.Winner.CategoryId)) model
+            if rowBusy CategoryLock started choice.EntryId then
+                withRuleChoice { choice with Step = EntryRules.SettingCategory; PrecedenceBefore = None } started, cmd, external
+            else
+                model, Cmd.none, NoOp)
+
+    | RunSetRulePrecedence (entryId, winner, losers, before) ->
+        model,
+        setRulePrecedenceCmd (Retry.reading Api.rules.getRulePrecedences) Api.rules.setRulePrecedence (entryId, winner, losers, before),
+        NoOp
+
+    | RulePrecedenceSet (entryId, before, result) ->
+        match ruleChoiceIn EntryRules.SavingPrecedence entryId model with
+        | None -> model, Cmd.none, NoOp
+        | Some choice ->
+            let choice = { choice with PrecedenceBefore = before }
+            match result with
+            | Ok () ->
+                let known = knowPrecedences choice (EntryRules.chosenPrecedences choice) model
+                withRuleChoice { choice with Step = EntryRules.ChoiceDone } known, Cmd.none, NoOp
+            | Error failure ->
+                ruleChoiceFailed
+                    choice
+                    EntryRules.PrecedenceFailed
+                    (FailureLine.ofFailure "Vorrang nicht gespeichert" "der Vorrang gespeichert ist" failure)
+                    model
+
+    | RetryRulePrecedence entryId ->
+        match model.RuleChoices |> Map.tryFind entryId with
+        | Some ({ Step = EntryRules.PrecedenceFailed _ } as choice) ->
+            let saving, cmd = saveRulePrecedence choice model
+            saving, cmd, NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    // Erst der Vorrang, dann die Kategorie: scheitert es dazwischen, bleibt an der Buchung, was Roman gewählt hat.
+    | StartUndoRuleChoice entryId ->
+        match model.RuleChoices |> Map.tryFind entryId with
+        | Some choice when not (rowBusy CategoryLock model entryId) ->
+            let model = askAgain choice model
+            match EntryRules.precedenceUndoOf choice with
+            | Some undo ->
+                withRuleChoice { choice with Step = EntryRules.UndoingPrecedence } model, Cmd.ofMsg (RunUndoRulePrecedence (entryId, undo)), NoOp
+            | None ->
+                let undoing, cmd = undoChoiceCategory choice model
+                undoing, cmd, NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | RunUndoRulePrecedence (entryId, undo) -> model, undoRulePrecedenceCmd Api.rules.undoRulePrecedence (entryId, undo), NoOp
+
+    | RulePrecedenceUndone (entryId, result) ->
+        match ruleChoiceIn EntryRules.UndoingPrecedence entryId model with
+        | None -> model, Cmd.none, NoOp
+        | Some choice ->
+            match result with
+            | Ok () ->
+                let known = knowPrecedences choice (choice.PrecedenceBefore |> Option.defaultValue []) model
+                let undoing, cmd = undoChoiceCategory choice known
+                undoing, cmd, NoOp
+            | Error failure ->
+                ruleChoiceFailed
+                    choice
+                    EntryRules.ChoiceUndoFailed
+                    (FailureLine.ofFailure "Vorrang nicht zurückgesetzt" "der Vorrang zurückgesetzt ist" failure)
+                    model
 
     | DetailNoteFlashEnded version ->
         match model.DetailNote with
@@ -5893,20 +6232,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         NoOp
 
     | RunLoadReviewQueue generation ->
-        let load () =
+        let cmd =
             match model.Review with
-            | Some { Kind = QuestionWalk } -> Retry.reading Api.ledger.getOpenQuestionEntries ()
-            | _ -> Retry.reading Api.ledger.getReviewQueue ()
-        model,
-        Cmd.OfAsync.either
-            load
-            ()
-            (fun entries -> ReviewQueueLoaded (generation, Ok entries))
-            (fun ex -> ReviewQueueLoaded (generation, Error (Retry.failureText ex))),
-        NoOp
+            // „Fragen an dich“ fragt nicht nach den Regeln, ihre Buchungen sind meist schon geprüft.
+            | Some { Kind = QuestionWalk } ->
+                reviewQueueCmd (Retry.reading Api.ledger.getOpenQuestionEntries) (fun () -> async { return [] }) generation
+            | _ -> reviewQueueCmd (Retry.reading Api.ledger.getReviewQueue) (Retry.reading Api.rules.getRuleConflicts) generation
+        model, cmd, NoOp
 
     // Nur die Antwort des jüngsten Öffnens: eine späte frühere setzt die laufende Sitzung nicht zurück.
-    | ReviewQueueLoaded (generation, Ok entries) when model.Review.IsSome && generation = model.ReviewGeneration ->
+    | ReviewQueueLoaded (generation, conflicts, Ok entries) when model.Review.IsSome && generation = model.ReviewGeneration ->
         // Der Server nennt die offenen Fragen aller Nutzer, die Schlange nur die an diesen (ledger-g6jy5).
         let entries =
             match model.Review with
@@ -5917,7 +6252,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             |> editReview (fun r ->
                 { r with
                     Queue = Success (entries |> List.map (fun e -> e.Id))
-                    Snapshots = entries |> List.map (fun e -> e.Id, e) |> Map.ofList })
+                    Snapshots = entries |> List.map (fun e -> e.Id, e) |> Map.ofList
+                    Conflicts =
+                        conflicts
+                        |> List.choose (fun conflict ->
+                            entries
+                            |> List.tryFind (fun e -> e.Id = conflict.EntryId)
+                            |> Option.map (fun e -> e.Id, ({ Subject = entrySubject e; Conflict = conflict }: EntryRules.QueuedConflict)))
+                        |> Map.ofList })
         // Die Karte zeigt eine geladene Zeile des Kassenbuchs vor der Antwort. Kennt die Zeile die Frage noch nicht, verdeckte
         // sie die Frage: „Erledigt“ schickte nichts, und das Ende sagte „Keine Frage mehr offen“. Läuft zu einer Buchung ein
         // Befehl, gilt dessen Antwort.
@@ -5931,7 +6273,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let model', cmd = showReviewCardAt 0 current
         model', Cmd.batch [ cmd; recountAfterReread loaded current ], NoOp
 
-    | ReviewQueueLoaded (generation, Error message) when model.Review.IsSome && generation = model.ReviewGeneration ->
+    | ReviewQueueLoaded (generation, _, Error message) when model.Review.IsSome && generation = model.ReviewGeneration ->
         editReview (fun r -> { r with Queue = Failure message }) model, Cmd.none, NoOp
 
     | ReviewQueueLoaded _ -> model, Cmd.none, NoOp
@@ -6393,7 +6735,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | KeyOpenCategory -> updateCore ReviewOpenCategory model
         | KeyOpenSplit -> updateCore ReviewOpenSplit model
         | KeyAsk -> updateCore ReviewAsk model
-        // Z nimmt die jüngste Aktion mit Rückgängig zurück: die Kategorie am Feld oder die Zeile (ledger-mf2bg).
+        // Z nimmt die jüngste Aktion mit Rückgängig zurück: den Betrag der Regel, die Kategorie am Feld (samt Vorrang) oder die
+        // Zeile (ledger-mf2bg, categorization-gkrpn).
+        | KeyUndo when ruleAmountUndoIsLatest model -> updateCore StartUndoRuleAmount model
         | KeyUndo ->
             match model.Review |> Option.bind reviewUndoTarget with
             | Some (UndoAtField _) -> updateCore ReviewUndoField model
@@ -6507,6 +6851,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | (UndoCategory (entryId, _) | UndoTransfer (entryId, _) | UndoSplit (entryId, _)), Some msg ->
                     onCard entryId msg (setReviewLast None model)
                 | _ -> model, Cmd.none, NoOp
+            | RetryRuleChoice choice -> onCard choice.EntryId (StartRuleChoice choice) (setReviewLast None model)
             | RetryRevokeTakeover entryId ->
                 unlessArrived entryId (fun () -> onCard entryId (StartRevokeCounterpartTakeover entryId) (setReviewLast None model))
             | RetryUndo undo ->
@@ -6519,6 +6864,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Die Bestätigung bleibt, bis die Antwort kommt; ein zweiter Tipp sendet nichts (`whenRowIdle`).
     | ReviewUndoField ->
         match model.Review |> Option.bind (fun r -> r.FieldNote) with
+        // Kam die Kategorie von der Wahl einer Regel, geht die ganze Wahl zurück.
+        | Some note when model.RuleChoices.ContainsKey note.EntryId -> updateCore (StartUndoRuleChoice note.EntryId) model
         | Some note when isReviewCard model note.EntryId ->
             match detailNoteUndoMsg note.Undo with
             | Some msg -> updateCore msg model
@@ -6772,7 +7119,8 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | _ -> model'
     // Picker und Karte gehören zur Buchung im offenen Detail: schließt das Detail oder wechselt
     // es auf eine andere Buchung (Klick, Pfeiltaste, Esc, Kontowechsel), enden beide.
-    // Das Angebot „Regel anlegen?“ gehört zum offenen Detail seiner Buchung und zu ihrer Kategorie (ledger-hg5m5).
+    // Die Angebote zu den Regeln gehören zu ihrer Buchung und deren Kategorie (ledger-hg5m5), ebenso die Wahl einer Regel.
+    let model' = settleRuleChoices model'
     let model' =
         match model'.RuleOffer with
         | Some offer when not (ruleOfferStays model' offer) -> { model' with RuleOffer = None }

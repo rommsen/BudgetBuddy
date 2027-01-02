@@ -226,7 +226,7 @@ module private Screen =
     /// Das Durchgehen mit `entry` als Karte.
     let review (onBudget: bool) (entry: LedgerEntryView) : Model =
         let opened, _, _ = run ReviewOpened { detail onBudget entry with DetailFor = None }
-        let loaded, _, _ = run (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ entry ])) opened
+        let loaded, _, _ = run (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ entry ])) opened
         loaded
 
 open Components.Ledger.Types

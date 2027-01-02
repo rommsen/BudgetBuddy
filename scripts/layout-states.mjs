@@ -24,7 +24,7 @@ import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositi
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, entriesPage, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
 import { expectedIncome, mockExpectedIncomes } from "./expected-income-fixture.mjs";
 import {
-  mockRulesPage, openAllRuleCategories, openRuleForm, ruleCategory, ruleCollision, ruleFixture, ruleHit, ruleHitSummary, rulePrecedence, rulesUndecided,
+  mockRulesPage, openAllRuleCategories, openRuleForm, ruleCategory, ruleCollision, ruleConflict, ruleFixture, ruleHit, ruleHitSummary, ruleNewAmount, rulePrecedence, rulesUndecided,
 } from "./rule-fixture.mjs";
 import { LENA_ID, MAX_ID, mockPush, mockUsers, notifications, openQuestion, rememberUser, user, USERS } from "./user-fixture.mjs";
 
@@ -1162,10 +1162,20 @@ export const REVIEW_QUEUE = (() => {
 })();
 
 /// Die Seite „Durchgehen“ mit dieser Schlange. Das Neulesen einer Karte liefert ihren Stand aus `state`, damit
-/// Befehle (Kategorie, Prüfvermerk, Verwerfen) ihn ändern können; `state.calls` sammelt die Befehle.
-export async function mockReview(page, queue) {
+/// Befehle (Kategorie, Prüfvermerk, Verwerfen) ihn ändern können; `state.calls` sammelt die Befehle. `conflicts` sind die
+/// Konflikte der Regeln (`ruleConflict`), `categoryNames` die Namen nach einer Wahl, ohne Eintrag „Lebensmittel“.
+export async function mockReview(page, queue, { conflicts = [], categoryNames = {} } = {}) {
   await mockApp(page);
   const state = { byId: new Map(queue.map((e) => [e.Id, { ...e }])), calls: [] };
+  const ruleCall = (endpoint, body) =>
+    page.route(`**/api/RulesApi/${endpoint}`, (r) => {
+      state.calls.push({ endpoint, args: r.request().postDataJSON() });
+      return json(r, body);
+    });
+  await page.route("**/api/RulesApi/getRuleConflicts", (r) => json(r, conflicts));
+  await page.route("**/api/RulesApi/getRulePrecedences", (r) => json(r, []));
+  await ruleCall("setRulePrecedence", { Ok: [] });
+  await ruleCall("undoRulePrecedence", { Ok: null });
   const answer = (r, body) => json(r, body);
   await page.route("**/api/LedgerApi/getReviewQueue", (r) => answer(r, queue.map((e) => state.byId.get(e.Id))));
   await page.route("**/api/LedgerApi/getLedgerEntry", (r) => {
@@ -1182,7 +1192,8 @@ export async function mockReview(page, queue) {
     state.calls.push({ endpoint: "setEntryCategory", id, category });
     const entry = state.byId.get(id);
     const categoryId = category && category.YnabCategoryId;
-    state.byId.set(id, { ...entry, CategoryId: categoryId, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" });
+    const named = categoryId ? { CategoryName: categoryNames[categoryId] ?? "Lebensmittel", CategoryGroupName: "Alltag" } : { CategoryName: null, CategoryGroupName: null };
+    state.byId.set(id, { ...entry, CategoryId: categoryId ?? null, ...named });
     return answer(r, { Ok: { Previous: null, Change: "CategoryChanged", PreviousTransferAccountId: null, LinkedCounterpartDate: null, ChangedEntries: null } });
   });
   await page.route("**/api/LedgerApi/setReviewMark", (r) => {
@@ -1359,6 +1370,67 @@ const checkUnclearDecisions = async (page) => {
   await page.unroute("**/api/LedgerApi/setReviewMark", serverError);
   await page.unroute("**/api/LedgerApi/confirmEntryIsNew", serverError);
   await page.unroute("**/api/LedgerApi/discardDuplicateEntry", serverError);
+};
+/// categorization-gkrpn: Karte, auf die drei Regeln passen, mit langen Namen, dazu alles, was eine Karte sonst noch trägt.
+const CONFLICT_CARD = {
+  ...REVIEW_QUEUE.open,
+  Payee: LONG_PAYEE,
+  Amount: eur(-123456.78),
+  ReplacedCounterpartDate: "2025-03-10T00:00:00.0000000",
+  OpenQuestion: openQuestion(guid(9504), USERS[0], USERS[1]),
+};
+const mockRuleConflict = (page) =>
+  mockReview(page, [CONFLICT_CARD], {
+    conflicts: [
+      ruleConflict(CONFLICT_CARD.Id, [
+        [2, LONG_RULE, [guid(2), LONG_CATEGORY]],
+        [1, "Regel eins", [CATEGORY_IDS.lebensmittel, "Lebensmittel"]],
+        [3, `${LONG_RULE} drei`, [CATEGORY_IDS.bahn, "Bahn"]],
+      ]),
+    ],
+  });
+/// Was nach einer Wahl auf der Karte steht, mit den längsten Texten und allen Invarianten für Karten: die Zeile „gewinnt ab jetzt
+/// gegen“, der unklare Vorrang, das Angebot „ändern?“, sein Konflikt und sein Ergebnis. Eigene Zustände lägen an derselben Stelle.
+const checkRuleBlocks = async (page, { width }) => {
+  const card = page.locator('[data-testid="review-card"]');
+  const check = async (testId, where) => {
+    await card.locator(`[data-testid="${testId}"]`).waitFor();
+    await settle(page, { where });
+    const found = await measure(page, { width, checks: [1, 2, 3, 4, 10, 11, 17] });
+    if (found.length > 0) throw new Error(`${where}: ${found.map((v) => `Invariante ${v.inv}, ${v.selector}: ${v.value}`).join("; ")}`);
+  };
+  const reopen = async () => {
+    await page.evaluate(() => (location.hash = "#/"));
+    await card.waitFor({ state: "detached" });
+    await page.evaluate(() => (location.hash = "#/review"));
+    await card.waitFor();
+  };
+  await mockRuleConflict(page);
+  await page.evaluate(() => (location.hash = "#/review"));
+  await card.locator('[data-testid="review-conflict-option"]').first().click();
+  await card.getByText(`„${LONG_RULE}“ gewinnt ab jetzt gegen „Regel eins“ und „${LONG_RULE} drei“.`).waitFor();
+  await check("review-conflict-done", "Wahl der Regel, fertig");
+  await mockRuleConflict(page);
+  await page.route("**/api/RulesApi/setRulePrecedence", serverError);
+  await reopen();
+  await card.locator('[data-testid="review-conflict-option"]').first().click();
+  await card.getByText("Ob der Vorrang gespeichert ist, ist unklar").waitFor();
+  await check("review-conflict-done", "Wahl der Regel, Vorrang unklar");
+
+  await mockReview(page, [{ ...CONFLICT_CARD, ReplacedCounterpartDate: null, OpenQuestion: null }]);
+  await page.route("**/api/RulesApi/ruleVerdictFor", (r) => json(r, ruleNewAmount(2, LONG_RULE, 123456.7, 123456.78)));
+  await page.route("**/api/RulesApi/updateRule", (r) => json(r, rulesUndecided(ruleCollision(2, LONG_RULE, [2, LONG_CATEGORY], 12116, LONG_PAYEE, "2026-12-30"))));
+  await reopen();
+  await card.locator('[data-testid="review-suggestions"] button').first().click();
+  await check("review-rule-amount", "Neuer Preis, Angebot");
+  await card.getByRole("button", { name: "Ändern", exact: true }).click();
+  await card.getByText("Noch offen, welche Regel gewinnt").waitFor();
+  await check("review-rule-amount", "Neuer Preis, offener Konflikt");
+  await page.route("**/api/RulesApi/updateRule", (r) => json(r, { Ok: ruleFixture(2, LONG_RULE, "muster", 2, { amount: 123456.78 }) }));
+  await reopen();
+  await card.locator('[data-testid="review-suggestions"] button').first().click();
+  await card.getByRole("button", { name: "Ändern", exact: true }).click();
+  await check("review-rule-amount-done", "Neuer Preis, geändert");
 };
 const reviewPrimary = (name) => (page) => page.getByRole("button", { name, exact: true }).locator("visible=true").first();
 
@@ -3067,20 +3139,23 @@ export const STATES = [
     route: "/fragen",
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: (page) => mockQuestions(page, [REVIEW_QUEUE.memoLong]),
-    open: async (page, { mobile }) => {
+    open: async (page, { width, mobile }) => {
       await checkQuestionsPage(page, { mobile });
       await checkUnclearDecisions(page);
+      await checkRuleBlocks(page, { width });
       // ledger-xbgv2: die Karte trägt dazu den Zustand „Ersetzt die Gegenbuchung vom … · Rückgängig“ unter dem Feld.
       // ledger-xh9mz: und den Kasten „Roman fragt dich“ mit dem Link „Erledigt“.
-      await mockReview(page, [
-        { ...REVIEW_QUEUE.plain, ReplacedCounterpartDate: "2025-03-10T00:00:00.0000000", OpenQuestion: openQuestion(guid(9504), USERS[0], USERS[1]) },
-      ]);
+      // categorization-gkrpn: auf die Buchung passen drei Regeln, die Karte fragt, welche gewinnt.
+      await page.evaluate(() => (location.hash = "#/"));
+      await page.locator('[data-testid="review-card"]').waitFor({ state: "detached" });
+      await mockRuleConflict(page);
       await page.evaluate(() => (location.hash = "#/review"));
       await reviewOpen("review-card")(page);
+      await page.locator('[data-testid="review-conflict-option"]').nth(2).waitFor();
       await page.locator('[data-testid="review-takeover"]').filter({ visible: true }).first().waitFor();
       await page.locator('[data-testid="review-question-note-act"]').filter({ visible: true }).first().waitFor();
     },
-    primary: reviewPrimary("Passt, weiter"),
+    primary: reviewPrimary("Erst Kategorie wählen"),
     reach: reviewFoot,
   },
   {

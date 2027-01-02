@@ -90,7 +90,7 @@ let private reviewing (rows: LedgerEntryView list) : Model =
             Users = withLena
             DetailForm = DetailSheet }
     let opened = step ReviewOpened model
-    step (ReviewQueueLoaded (opened.ReviewGeneration, Ok rows)) opened
+    step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok rows)) opened
 
 let private cardId (model: Model) = reviewCardOf model |> Option.map (fun e -> e.Id)
 let private indexOf (model: Model) = model.Review |> Option.map (fun r -> r.Index) |> Option.defaultValue -1

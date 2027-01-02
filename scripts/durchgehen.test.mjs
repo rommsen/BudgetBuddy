@@ -10,6 +10,7 @@
 //     weiter, Esc führt zurück zur Übersicht;
 //   * Taste A öffnet das Detail mit dem Split-Editor, Esc schließt je eine Stufe (ledger-cyd1t);
 //   * „Fragen an dich“ (ledger-g6jy5): der Happy Path am Handy, der Fokus im Memo;
+//   * der Fokus nach der Wahl einer Regel und nach „Ändern“ am Betrag einer Regel (categorization-gkrpn);
 //   * Datum und Betrag des Treffers auf der Duplikat-Karte im Fable-Kompilat (die Aussage aus dem in d0fey
 //     entfernten `scripts/import-pruefen-duplikat-details.test.mjs`).
 // Reihenfolge, Sperren, Toasts und die Folge der Karten prüfen die .NET-Tests (`LedgerReviewClientTests.fs`), das
@@ -22,6 +23,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { mockQuestions, mockReview, REVIEW_QUEUE, stateNamed, tapNotification } from "./layout-states.mjs";
+import { CATEGORY_IDS } from "./ledger-filter-bar.mjs";
+import { ruleConflict, ruleFixture, ruleNewAmount } from "./rule-fixture.mjs";
 import { settle } from "./layout-invariants.mjs";
 import { LENA_ID, rememberUser } from "./user-fixture.mjs";
 
@@ -312,6 +315,65 @@ test("[tastatur] Am PC öffnet A das Detail mit dem Split-Editor, Esc aus dem Ed
 
     await page.keyboard.press("Escape");
     await page.waitForURL(/#\/$/);
+  } finally {
+    await context.close();
+  }
+});
+
+// categorization-gkrpn: die Knöpfe verschwinden, sobald ihre Aktion gelingt. Fiele der Fokus dabei auf die Seite, hieße das nächste
+// Enter „Passt, weiter“. Was ein Knopf schickt und was danach dasteht, prüfen die .NET-Tests (`LedgerRuleChoiceClientTests.fs`,
+// `LedgerRuleOfferClientTests.fs`).
+test("[fokus] Am PC bleibt der Fokus nach der Wahl einer Regel, nach „Ändern“ und nach „Rückgängig“ auf der Karte, ein zweites Enter bestätigt nichts", async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await unmocked(page);
+    await stateNamed("uebersicht").mock(page);
+    const rules = [[1, "Regel eins", [CATEGORY_IDS.lebensmittel, "Lebensmittel"]], [2, "Regel zwei", [CATEGORY_IDS.bahn, "Bahn"]]];
+    const state = await mockReview(page, [REVIEW_QUEUE.open, REVIEW_QUEUE.plain], { conflicts: [ruleConflict(REVIEW_QUEUE.open.Id, rules)] });
+    await page.route("**/api/RulesApi/ruleVerdictFor", (r) => json(r, ruleNewAmount(1, "Regel eins", 8.99, 42.8)));
+    await page.route("**/api/RulesApi/updateRule", (r) => json(r, { Ok: ruleFixture(1, "Regel eins", "muster", 1, { amount: 42.8 }) }));
+    await page.goto(`http://127.0.0.1:${port}/#/review`, { waitUntil: "load" });
+    const card = page.locator('[data-testid="review-card"]');
+    const part = (testId) => card.locator(`[data-testid="${testId}"]`);
+    const fieldHasFocus = (when) =>
+      page
+        .waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "review-category", null, { timeout: 5000 })
+        .catch(async () => assert.fail(`${when}: der Fokus steht auf ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}`));
+    const press = async (locator) => {
+      await locator.focus();
+      await page.keyboard.press("Enter");
+    };
+
+    // Geht die Karte weiter, bekommt die nächste keinen Fokus: dort bestätigt Enter.
+    await part("review-conflict-option").first().focus();
+    await page.keyboard.press("s");
+    await part("review-conflict").waitFor({ state: "detached" });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, "nach „Später“ steht der Fokus auf der Seite");
+    await page.keyboard.press("z");
+
+    await press(part("review-conflict-option").first());
+    await part("review-conflict-done").waitFor();
+    await fieldHasFocus("nach der Wahl");
+    await press(part("review-conflict-undo"));
+    await part("review-conflict").waitFor();
+    await fieldHasFocus("nach Rückgängig an der Wahl");
+
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: /Lebensmittel/ }).first().click();
+    await part("review-rule-amount").waitFor();
+    await press(card.getByRole("button", { name: "Ändern", exact: true }));
+    await part("review-rule-amount-done").waitFor();
+    await fieldHasFocus("nach Ändern");
+    await press(part("review-rule-amount-undo"));
+    await part("review-rule-amount").waitFor();
+    await fieldHasFocus("nach Rückgängig am Betrag");
+    await press(card.getByRole("button", { name: "Angebot ausblenden" }));
+    await part("review-rule-amount").waitFor({ state: "detached" });
+    await fieldHasFocus("nach ×");
+    assert.equal(state.calls.filter((c) => c.endpoint === "setReviewMark").length, 0, "kein Enter hat bestätigt");
   } finally {
     await context.close();
   }

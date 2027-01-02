@@ -246,6 +246,65 @@ let fieldNote (text: string) (available: string option) (act: Feedback.Act) : Re
 let stateNote (testId: string) (text: string) (act: Feedback.Act) (running: bool) : ReactElement =
     Html.div [ prop.className "-my-3 lg:my-0"; prop.children [ Feedback.stateNote testId text act running ] ]
 
+/// Ein Angebot auf der Karte (Skizze categorization-k57rh, „„Videoabo“ gilt nur bei 8,99 €. Auf 9,99 € ändern?“): wie
+/// `Detail.offerRow`, ohne Linie und Einzug, die Karte trägt beides.
+let offerRow (testId: string) (offer: Feedback.Offer) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className "flex items-center gap-2"
+        prop.children [ Feedback.offerContent offer ]
+    ]
+
+/// Eine Antwort in `conflict`.
+type ConflictOption = {
+    Title: string
+    Detail: string
+    OnChoose: unit -> unit
+}
+
+/// Ein Knopf in `conflict`: zwei Zeilen, 56 px am Handy, 48 px am PC. Anders als `Form.conflictOption` ohne Kreis, ein Tipp wirkt
+/// sofort. Gesperrt gedämpft und mit `aria-disabled`, der Fokus bleibt.
+let conflictOption (locked: bool) (option: ConflictOption) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.key $"{option.Title} {option.Detail}"
+        prop.custom ("data-testid", "review-conflict-option")
+        if locked then
+            prop.ariaBusy true
+            prop.ariaDisabled true
+        prop.className (
+            "flex w-full items-center gap-3 min-h-[56px] md:min-h-12 px-4 rounded-lg border border-border-strong bg-surface-elevated "
+            + "text-left touch-manipulation"
+            + (if locked then " opacity-50 cursor-wait" else " hover:bg-surface-hover")
+        )
+        prop.onClick (fun _ -> if not locked then option.OnChoose ())
+        prop.children [
+            Html.span [
+                prop.className "flex min-w-0 flex-1 flex-col"
+                prop.children [
+                    Html.span [ prop.className $"truncate text-base md:text-sm font-medium {Colors.textPrimary}"; prop.title option.Title; prop.text option.Title ]
+                    Html.span [ prop.className $"truncate {FontSizes.xs} {Colors.textSecondary}"; prop.title option.Detail; prop.text option.Detail ]
+                ]
+            ]
+        ]
+    ]
+
+/// Die Frage auf der Karte, wenn mehrere Regeln passen (Skizze categorization-k57rh, ADR 0128): Frage, je Regel ein Knopf, darunter
+/// wie es nur für diese Buchung geht.
+let conflict (question: string) (options: ConflictOption list) (note: string) (locked: bool) : ReactElement =
+    let questionId = "review-conflict-question"
+    Html.div [
+        prop.custom ("data-testid", "review-conflict")
+        prop.role "group"
+        prop.ariaLabelledBy questionId
+        prop.className "flex flex-col gap-2"
+        prop.children [
+            Html.p [ prop.id questionId; prop.className $"{FontSizes.xs} {Colors.textSecondary}"; prop.text question ]
+            for option in options do conflictOption locked option
+            Html.p [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text note ]
+        ]
+    ]
+
 /// Wie der Textlink unter dem Feld steht: frei mit seiner Wirkung oder gesperrt mit Grund.
 type FieldLinkState =
     | LinkFree of onClick: (unit -> unit)

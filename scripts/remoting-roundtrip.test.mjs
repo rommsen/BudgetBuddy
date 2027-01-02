@@ -401,6 +401,16 @@ test("[fable] Anlegen und Ändern einer Regel mit Betrag und Vorrang, der offene
       .map(([winner]) => winner);
   assert.deepEqual(await winnerOfPair(), [first], "Loses: die andere gewinnt");
 
+  // categorization-gkrpn: der Konflikt einer Buchung in der Schlange, mit entschiedenem Vorrang der Gewinner zuerst.
+  const markForReview = (approved) => write((db) => db.prepare("UPDATE ledger_entries SET approved = ? WHERE id = ?").run(approved, IN_RANGE_ID));
+  markForReview(0);
+  const conflicts = await call("getRuleConflicts");
+  markForReview(1);
+  assert.deepEqual(
+    conflicts.map((c) => [c.EntryId, c.Winner?.fields[0], c.Rules.map((r) => [r.RuleId.fields[0], r.RuleName, r.CategoryId.fields[0], r.CategoryName])]),
+    [[IN_RANGE_ID, first, [[first, "Bäcker", CATEGORY_A, "Lebensmittel Probe"], [second, "Brötchen", CATEGORY_B, "Kino Probe"]]]],
+  );
+
   const set = await call("changeRuleAmount", second, "Set", "12.34", [[first, "Wins"]]);
   assert.equal(amountOf(set.fields[0]), "12.34", JSON.stringify(set));
   assert.deepEqual(await winnerOfPair(), [second], "Wins: umgekehrt");

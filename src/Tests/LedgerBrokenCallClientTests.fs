@@ -81,7 +81,7 @@ let private inDetail () : Model = { listed () with DetailFor = Some row }
 /// Die erste Buchung als Karte im Durchgehen.
 let private onCard () : Model =
     let opened = listed () |> step ReviewOpened
-    step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ row; other ])) opened
+    step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ row; other ])) opened
 
 // ============================================
 // Wo ein Fehler steht
@@ -765,7 +765,7 @@ let withdrawTests =
 /// Diese Buchungen als Karten im Durchgehen, dieselben in der Liste dahinter.
 let private walking (queue: LedgerEntryView list) : Model =
     let opened = { listed () with Entries = Success queue } |> step ReviewOpened
-    step (ReviewQueueLoaded (opened.ReviewGeneration, Ok queue)) opened
+    step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok queue)) opened
 
 let private cardOf (model: Model) = reviewCardOf model |> Option.map (fun card -> card.Id)
 let private lineButton (model: Model) = model.Review |> Option.bind (fun r -> r.Last) |> Option.bind (fun last -> (reviewLastLine last).Button)

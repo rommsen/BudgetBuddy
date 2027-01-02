@@ -83,7 +83,7 @@ let private ledgerWith (rows: LedgerEntryView list) : Model =
 let private reviewingBoth () : Model =
     let rows = [ entryOf 1; entryOf 2 ]
     let opened = ledgerWith rows |> step ReviewOpened
-    step (ReviewQueueLoaded (opened.ReviewGeneration, Ok rows)) opened
+    step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok rows)) opened
 
 let private cardOf (model: Model) : Guid option = reviewCardOf model |> Option.map (fun e -> e.Id)
 
@@ -216,7 +216,7 @@ let private categoryReviewGroup : LockGroup =
     let rows = [ split 1; entryOf 2 ]
     let opened = ledgerWith rows |> step ReviewOpened
     { Name = "Kategorie und Split im Durchgehen"
-      Base = step (ReviewQueueLoaded (opened.ReviewGeneration, Ok rows)) opened
+      Base = step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok rows)) opened
       Starts =
         [ openerOnCard "Aufteilen von der Karte" ReviewOpenSplit
           on a "Split speichern" StartSaveSplits

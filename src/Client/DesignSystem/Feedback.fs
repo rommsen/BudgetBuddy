@@ -571,7 +571,7 @@ let fieldNoteWith (tone: Tone) (text: string) (act: Act option) : ReactElement =
 /// („Bahn · 84,20 € verfügbar · Rückgängig“), ohne Zeichen. Der Knopf hat unter 1024 px 48 px Trefferfläche.
 let fieldNote (text: string) (act: Act option) : ReactElement = fieldNoteWith Tone.Info text act
 
-/// Der Knopf eines Zustands (`stateNote`, `ReviewCard.questionNote`): Textlink im Akzent, unter 1024 px 48 px hoch. Er nennt
+/// Der Knopf eines Zustands (`stateNote`, `ReviewCard.questionNote`): Textlink im Akzent, unter 1024 px 48 px hoch und breit. Er nennt
 /// den Satz mit der Id `textId` per `aria-describedby`, damit „Rückgängig“ vorgelesen sagt, was es zurücknimmt. `running`:
 /// die Aktion läuft, der Knopf steht gedämpft mit `aria-busy` und `aria-disabled` da, ein Tipp tut nichts.
 let stateAct (testId: string) (textId: string) (act: Act) (running: bool) : ReactElement =
@@ -584,12 +584,100 @@ let stateAct (testId: string) (textId: string) (act: Act) (running: bool) : Reac
             prop.custom ("aria-busy", true)
             prop.custom ("aria-disabled", true)
         prop.className (
-            $"inline-flex items-center {TouchTargets.sheetMinHeight} px-1 {FontSizes.xs} {FontWeights.semibold} "
+            $"inline-flex items-center {TouchTargets.sheetMinHeight} min-w-12 lg:min-w-0 px-1 {FontSizes.xs} {FontWeights.semibold} "
             + $"{Colors.accent} whitespace-nowrap touch-manipulation"
             + (if running then " opacity-60 cursor-wait" else "")
         )
         prop.onClick (fun _ -> if not running then act.OnClick ())
         prop.text act.Label
+    ]
+
+/// Das Ergebnis einer Aktion unter einem Feld, mit „Rückgängig“ oder „Erneut“ dahinter („„Baumarkt“ gewinnt ab jetzt gegen
+/// „Markt“.“, categorization-gkrpn). Anders als `stateNote` eine Meldung (`aria-live`, ein Fehler als `role="alert"`) und im
+/// Textfluss: bricht der Satz um, steht der Knopf hinter seinem letzten Wort. Nach einer Ablehnung rot, bei unklarem Ausgang gelb,
+/// beide mit „!“. `running`: der Knopf steht gedämpft und tut nichts.
+let outcomeNote (tone: Tone) (testId: string) (actTestId: string) (text: string) (act: Act) (running: bool) : ReactElement =
+    let textId = $"{testId}-text"
+    Html.div [
+        prop.custom ("data-testid", testId)
+        if tone = Tone.Error then prop.role "alert" else prop.custom ("aria-live", "polite")
+        // Die 48 px des Knopfs stehen als Innenabstand an der ganzen Meldung: bricht der Satz um, bleiben seine Zeilen gleich dicht.
+        prop.className $"py-4 lg:py-0 {FontSizes.xs} {fieldNoteColor tone}"
+        prop.children [
+            match tone with
+            | Tone.Warning | Tone.Error -> Html.span [ prop.className $"mr-1.5 {markColor tone}"; prop.ariaHidden true; prop.text "!" ]
+            | _ -> Html.none
+            Html.span [ prop.id textId; prop.className "break-words"; prop.text text ]
+            Html.text " "
+            Html.span [ prop.className "inline-flex -my-4 lg:my-0"; prop.children [ stateAct actTestId textId act running ] ]
+        ]
+    ]
+
+/// Gibt den Fokus der Tastatur an `heir` weiter, wenn der Block `block` (beides Selektoren) mit dem Fokus darin verschwindet
+/// (`Viewport.handOverFocus`). Zeigt selbst nichts und steht vor dem Block, in einem Fragment mit eigenem Key: React räumt die
+/// Geschwister der Reihe nach ab.
+[<ReactComponent>]
+let KeepFocus (block: string) (heir: string) =
+    React.useLayoutEffect (
+        (fun () ->
+            let element = Browser.Dom.document.querySelector block
+            FsReact.createDisposable (fun () ->
+                if not (isNull element) then Viewport.handOverFocus (element :?> Browser.Types.HTMLElement) heir)),
+        [||]
+    )
+    Html.none
+
+/// Ein Angebot nach einer Änderung (`Detail.offerRow`, `ReviewCard.offerRow`): eine Frage mit einem kleinen Zweitknopf und ×.
+type Offer = {
+    /// Ruhig gedämpft; nach einem gescheiterten Annehmen rot, bei unklarem Ausgang gelb.
+    Tone: Tone
+    Text: string
+    /// Der Knopf, der annimmt. `None`: ein zweiter Versuch hülfe nicht, es bleibt nur das ×.
+    Accept: Act option
+    /// Das Annehmen läuft: der Knopf dreht und behält den Fokus, das × ist gesperrt.
+    Running: bool
+    /// Benennt das ×, nicht „Schließen“: das Sheet hat schon einen Knopf so.
+    DismissLabel: string
+    OnDismiss: unit -> unit
+}
+
+/// Der Inhalt eines Angebots, ohne Hülle.
+let offerContent (offer: Offer) : ReactElement =
+    React.Fragment [
+        Html.p [
+            match offer.Tone with
+            | Tone.Error -> prop.role "alert"
+            | _ -> prop.custom ("aria-live", "polite")
+            prop.className (
+                $"min-w-0 flex-1 break-words {FontSizes.sm} "
+                + (match offer.Tone with
+                   | Tone.Warning -> Colors.attention
+                   | Tone.Error -> Colors.error
+                   | _ -> Colors.textSecondary)
+            )
+            prop.text offer.Text
+        ]
+        match offer.Accept with
+        | Some accept ->
+            Button.view {
+                Button.defaultProps with
+                    Text = accept.Label
+                    Variant = Button.Secondary
+                    Size = Button.Small
+                    IsBusy = offer.Running
+                    OnClick = accept.OnClick
+            }
+        | None -> Html.none
+        Button.view {
+            Button.defaultProps with
+                Icon = Some (Icons.x Icons.SM Icons.Default)
+                Variant = Button.Ghost
+                Size = Button.Small
+                IsDisabled = offer.Running
+                AriaLabel = Some offer.DismissLabel
+                Title = Some offer.DismissLabel
+                OnClick = offer.OnDismiss
+        }
     ]
 
 /// Ein Zustand der Buchung mit Aktion unter einem Feld (ledger-xbgv2, „Ersetzt die Gegenbuchung vom 09.12. · Rückgängig“):

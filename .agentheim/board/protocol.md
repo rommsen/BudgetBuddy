@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 16:30 -- Task verified and completed: categorization-gkrpn - "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
+
+**Type:** Work / Task completion
+**Task:** categorization-gkrpn - "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
+**Summary:** Passen im Durchgehen mehrere Regeln, wählt Roman auf der Karte, welche gewinnt, und BB merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn zu ändern
+**Duration:** 1h10m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 31
+**Tests added:** 44
+**ADRs written:** none
+
+---
+
 ## 2027-01-02 16:02 -- Brainstorm: Sparrate
 
 **Type:** Brainstorm

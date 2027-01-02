@@ -79,7 +79,7 @@ let private ledger () : Model =
 /// Das Durchgehen mit geladener Schlange.
 let private reviewing (queue: LedgerEntryView list) : Model =
     let opened = { ledger () with DetailFor = None; Entries = Success queue } |> step ReviewOpened
-    step (ReviewQueueLoaded (opened.ReviewGeneration, Ok queue)) opened
+    step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok queue)) opened
 
 /// Ein Server mit dem Stand `stored`: beantwortet jedes Neulesen einer Buchung aus `sent`.
 let private answerRereads (stored: LedgerEntryView) (sent: Msg list) (model: Model) : Model =
@@ -171,6 +171,10 @@ let private changeAnswers : (string * Msg * Follow * ReviewStand * MonthStand) l
       "Rückfrage Rückgängig", QuestionUndone (undoLenaAsked id, Ok (questionOutcome id (Some (toLena id)) None)), NoMoney, CountStays, OnlyOverview
       "Rückfrage für die Auswahl", QuestionBatchDone (BatchAsk lenaUser, Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, OnlyOverview
       "Rückfrage für die Auswahl Rückgängig", QuestionBatchUndone (Ok { Changed = []; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }), NoMoney, CountStays, OnlyOverview
+      // categorization-gkrpn: ändern eine Regel und keine Buchung.
+      "Vorrang", RulePrecedenceSet (id, None, Ok ()), NoMoney, CountStays, MonthStays
+      "Vorrang Rückgängig", RulePrecedenceUndone (id, Ok ()), NoMoney, CountStays, MonthStays
+      "Betrag einer Regel", RuleAmountSet (id, RuleId id, { Amount = 9.99m; Currency = "EUR" }, Ok ()), NoMoney, CountStays, MonthStays
       "Geprüft", ReviewMarkSet (id, Reviewed, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Geprüft per Wisch", SwipeReviewedDone (id, None, Ok markOutcome), NoMoney, CountsAgain, MonthStays
       "Geprüft Rückgängig", ReviewMarkRestored (id, markState, Ok markOutcome), NoMoney, CountsAgain, MonthStays

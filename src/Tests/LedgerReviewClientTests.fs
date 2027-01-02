@@ -84,7 +84,7 @@ let private reviewing (queue: LedgerEntryView list) : Model =
     let model, _ = Components.Ledger.State.init ()
     { model with Users = withLena; Categories = Success categories; DetailForm = DetailSheet }
     |> step ReviewOpened
-    |> fun opened -> step (ReviewQueueLoaded (opened.ReviewGeneration, Ok queue)) opened
+    |> fun opened -> step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok queue)) opened
 
 let private cardId (model: Model) = reviewCardOf model |> Option.map idOf
 let private indexOf (model: Model) = model.Review |> Option.map (fun r -> r.Index) |> Option.defaultValue -1
@@ -550,7 +550,7 @@ let caseTests =
             let model, _ = Components.Ledger.State.init ()
             let opened, msgs, _ = run ReviewOpened model
             Expect.contains msgs (RunLoadReviewQueue opened.ReviewGeneration) "Schlange laden"
-            let loaded, msgs, _ = run (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ cardA; cardB ])) opened
+            let loaded, msgs, _ = run (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ cardA; cardB ])) opened
             Expect.equal (cardId loaded) (Some (idOf cardA)) "erste Karte"
             Expect.contains msgs (RunReviewRefresh (idOf cardA)) "neu lesen"
             Expect.contains msgs (RunReviewSuggestions (idOf cardA, "Payee v6s7c 2")) "Vorschläge"
@@ -565,7 +565,7 @@ let caseTests =
                 |> step (SetCaptureAmount "12,50")
                 |> step (SetCaptureMemo "Brötchen")
             let opened = step ReviewOpened typing
-            let first = step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ cardA; cardB ])) opened
+            let first = step (ReviewQueueLoaded (opened.ReviewGeneration, [], Ok [ cardA; cardB ])) opened
             Expect.equal (cardId first) (Some (idOf cardA)) "erste Karte"
             let second = step (ReviewEntryRefreshed (idOf cardA, 0, first.DetailFor, Ok (Some { cardA with NeedsReview = false }))) first
             Expect.equal (cardId second) (Some (idOf cardB)) "zweite Karte"
@@ -631,17 +631,17 @@ let caseTests =
             let second = first |> step ReviewOpened
             let walking =
                 second
-                |> step (ReviewQueueLoaded (second.ReviewGeneration, Ok [ cardA; cardC ]))
+                |> step (ReviewQueueLoaded (second.ReviewGeneration, [], Ok [ cardA; cardC ]))
                 |> step ReviewSkip
             Expect.equal (cardId walking) (Some (idOf cardC)) "zweite Karte"
-            let late = walking |> step (ReviewQueueLoaded (first.ReviewGeneration, Ok [ cardB; cardA; cardC ]))
+            let late = walking |> step (ReviewQueueLoaded (first.ReviewGeneration, [], Ok [ cardB; cardA; cardC ]))
             Expect.equal (cardId late) (Some (idOf cardC)) "bleibt auf der zweiten Karte"
             Expect.equal (reviewQueueOf late) (Some [ idOf cardA; idOf cardC ]) "Schlange unverändert"
-            let failed = walking |> step (ReviewQueueLoaded (first.ReviewGeneration, Error "Netz"))
+            let failed = walking |> step (ReviewQueueLoaded (first.ReviewGeneration, [], Error "Netz"))
             Expect.equal (reviewQueueOf failed) (Some [ idOf cardA; idOf cardC ]) "ein später Fehler auch nicht"
             // Verlassen und neu öffnen: die Antwort der verlassenen Sitzung zählt ebenso nicht.
             let reopened = walking |> step ReviewLeft |> step ReviewOpened
-            let stale = reopened |> step (ReviewQueueLoaded (second.ReviewGeneration, Ok [ cardB ]))
+            let stale = reopened |> step (ReviewQueueLoaded (second.ReviewGeneration, [], Ok [ cardB ]))
             Expect.equal (stale.Review |> Option.map (fun r -> r.Queue)) (Some Loading) "lädt weiter"
 
         // Review-Fund zu ledger-v6s7c: fand `showReviewCardAt` keinen Stand der Buchung, blieb die Karte leer und der
@@ -733,7 +733,7 @@ let caseTests =
                 let reopened = left |> step ReviewOpened
                 let deciding =
                     reopened
-                    |> step (ReviewQueueLoaded (reopened.ReviewGeneration, Ok [ dupE ]))
+                    |> step (ReviewQueueLoaded (reopened.ReviewGeneration, [], Ok [ dupE ]))
                     |> step ReviewConfirmNew
                 let after = step answer deciding
                 Expect.equal (after.Review |> Option.bind (fun r -> r.Deciding)) (Some (idOf dupE, DecisionConfirmNew)) $"{answer}: Entscheidung läuft weiter"
