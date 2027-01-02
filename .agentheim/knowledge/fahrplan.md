@@ -4,16 +4,19 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2027-01-02 nachmittags (Seite „Regeln“ nach Kategorie fertig). Zuletzt deployt am 2027-01-02 gegen 11:05 auf Romans Auftrag (Stand 0b6ba228, direkt mit
+Zuletzt aktualisiert: 2027-01-02 abends (Regeln nach Kategorie, Vorrang und Betrag fertig). Zuletzt deployt am 2027-01-02 gegen 11:05 auf Romans Auftrag (Stand 0b6ba228, direkt mit
 `git push --force-with-lease deploy main`, weil die Git-Historie am selben Tag umgeschrieben wurde; der nächste Deploy läuft wieder normal über
 `scripts/deploy.sh`). Sweeps vorher 64/64 grün, Sicherung `20270102-105949-vor-regeltext.db` auf docker-host, Messzeilen gesichert (49 Zeilen), keine Schemaänderung:
 `categorization-sr0zs` (Regeln prüfen beim Abruf denselben Text, den BB anzeigt) samt Review-Fixes. Alle Container healthy, Egress des Sidecars genau die zwei
 Banken, BB über Tailscale erreichbar, `testRule` urteilt nach dem neuen Prüftext, danach nach GitHub gepusht. Die Gegenprobe der 98 Regeln gegen 541 Buchungen seit
 Oktober zeigt keine verlorene oder falsche Zuordnung. Die Regeln in der Produktion sind am 2027-01-02 von Hand bereinigt (Sicherung davor
 `20270102-091112-vor-regeln-bereinigen.db`). Alte Commit-Ids stehen mit ihren neuen in `~/my_apps/budgetbuddy-backups/commit-map-20270102.txt`.
-In Arbeit: drei Tasks nacheinander, Skizze freigegeben, ADR 0128. Fertig auf `main`, nicht deployt, je samt Review-Fixes, Gate und Sweeps grün:
-`categorization-a008q` (Server: Vorrang, Betrag, Treffer) und `categorization-k57rh` (Seite „Regeln“ nach Kategorie). Nächster Schritt:
-`categorization-gkrpn` (Konflikt und neuer Preis im Durchgehen) mit `/agentheim:work`. Erst nach allen drei deployen. Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
+Fertig auf `main`, nicht gepusht, nicht deployt: die drei Tasks zu den Regeln (ADR 0128), je samt Review-Fixes, auf dem Endstand b66df0f0 Gate und Sweeps
+64/64 grün: `categorization-a008q` (Server: Vorrang, Betrag, Treffer), `categorization-k57rh` (Seite „Regeln“ nach Kategorie) und
+`categorization-gkrpn` (Konflikt und neuer Preis im Durchgehen). Nächster Schritt: Deploy aller drei zusammen auf Romans Auftrag. Davor die Datenbank sichern
+und die alte gegen die neue Engine an einer Sicherung der Produktion vergleichen, nur lesend und nur nach Romans Zustimmung; Fälle mit gleicher Kategorie und
+anderem Payee-Override getrennt ausweisen. Beim ersten Start rechnet BB den Vorrang einmal aus den alten Prioritäten (Marke `rule-precedence-from-priority`).
+Danach offen: `categorization-xy7vk` („Regeln prüfen“) verfeinern. Davor zuletzt deployt am 2027-01-01 19:32 auf Romans Auftrag (Stand 3ec4656a, Code wie 27b676cb, über
 `scripts/deploy.sh`, Sweeps 64/64 grün, vorher `scripts/backup-db.sh backup vor-erwartete-einnahmen` nach
 `/home/roman/budgetbuddy-backups/20270101-192338-vor-erwartete-einnahmen.db`): budgeting-sctz7 und budgeting-wht0m samt Review-Fixes, neue Tabelle
 `budget_expected_incomes`. Messzeilen gesichert (17 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20270101-1928.log`), alle Container healthy, Egress des Sidecars genau die zwei
@@ -2465,7 +2468,7 @@ jede Arbeit bremst.
 ## Danach, bei Bedarf
 - Regeln (Roman, 2027-01-01, Vision „Regeln · Sehen, was sie tun“), nach `categorization-sr0zs` in dieser Reihenfolge:
   - Übersicht nach Kategorie mit letztem Treffer und Anzahl, dazu Vorrang für ein Paar statt der Prioritätenliste mit Pfeilen
-    und der Betrag als Zusatzbedingung (genauer Betrag), mit dem Angebot, ihn nach einer Preisänderung anzupassen: `categorization-a008q`, `categorization-k57rh`, `categorization-gkrpn` (verfeinert, ADR 0128).
+    und der Betrag als Zusatzbedingung (genauer Betrag), mit dem Angebot, ihn nach einer Preisänderung anzupassen: `categorization-a008q`, `categorization-k57rh`, `categorization-gkrpn` (fertig, nicht deployt, ADR 0128).
   - „Regeln prüfen“ wie „Targets prüfen“: neue Regeln vorschlagen, kaputte und oft korrigierte anpassen, doppelte und lange stille löschen.
     Gerechnet, kein LLM: `categorization-xy7vk`.
 - Steckbriefe (Roman, 2026-12-14, ADR 0116, Kontext `factsheets`): Übersicht aller Verträge und Finanzdinge an der

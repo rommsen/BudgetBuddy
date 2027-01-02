@@ -120,3 +120,12 @@ Beide Blöcke stehen nach der Skizze auf der Karte im Durchgehen, der neue Preis
 
 **Kann-Sammlung** (categorization)
 - Ist eine Regel zwischen Laden und Tipp gelöscht, nennt der Fehler ihre Id statt ihres Namens (`rulesErrorToString`, wie auf der Seite „Regeln“).
+
+**Nach dem Review (Conductor, b66df0f0)**
+- Solange der Betrag der Regel läuft, nimmt weder Z noch „Rückgängig“ am Feld die Kategorie zurück. Vorher ging die Kategorie zurück, und die
+  Regel galt still beim neuen Betrag.
+- Hat sich die Buchung nach der Wahl geändert, fragt die Karte nach „Rückgängig“ nicht wieder. Z gilt nach „Lena fragen“ der nächsten Karte.
+  „Erneut“ am Vorrang wartet auf einen laufenden Übertrag.
+- Bei einem offenen Konflikt steht „Betrag nicht geändert.“ vor dem Satz des Servers, und der Fokus geht ans Feld „Kategorie“.
+- Ein Betrag im Satz bricht nicht vor dem € um, zwischen den beiden „Rückgängig“ liegen 8 px.
+- Was die Karte von den Regeln zeigt, entscheidet `cardRulesFor`. Gegenprobe mit neun Mutanten, alle rot.

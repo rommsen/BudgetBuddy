@@ -5,6 +5,37 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 17:12 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 5h24m
+**Completed:** 3 (first-try PASS: 1, nach Nachbesserung durch den Conductor: 2, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** a008q: 1, k57rh: 1, gkrpn: 1
+**Commits:** 20
+**Reviews:** je Task ein Lauf. a008q und k57rh mit fünf Agents, gkrpn mit vier (ohne Backend). Ergebnisse in den drei Einträgen „Review-Lauf“, alle Funde behoben, begründet verworfen oder in der Kann-Sammlung categorization-fh9yx
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (3 tasks)
+**Carry-over:** none — working tree clean
+
+---
+
+## 2027-01-02 17:12 -- Review-Lauf: categorization-gkrpn
+
+**Type:** Review / Review-Lauf
+**Bereich:** 14c157fb..f33b8042 (categorization-gkrpn)
+**Agents:** review-frontend, review-design, review-tests, review-complexity (kein Backend: weder src/Server noch src/Shared geändert)
+**Funde:** behoben 25, verworfen 6, Rückfrage 0, Ticket 0, Kann-Sammlung 2, Prüfliste 2
+**Commits:** b66df0f0
+**Verworfen:** eigener Fehlerweg ohne „Erneut“ (ändert sichtbares Verhalten, das Kriterium will den Satz des Servers), zweizeilige Regelnamen (weicht von der Skizze ab), umbrechendes Angebot bei 320 px (nichts abgeschnitten), mehr Beispiele auf /styleguide (kein Fehler), Auswahl am Feld beim Speichern sperren (Muster gab es schon), zwei weitere Invarianten in den Zwischenständen des Sweeps (der Zustand selbst misst sie)
+**Verifikation:** VERIFY: PASS (dotnet 8461 grün, node 617 grün), Sweeps 64/64 grün, Skizzenvergleich ohne Unterschiede in neun Ansichten
+
+---
+
 ## 2027-01-02 16:30 -- Task verified and completed: categorization-gkrpn - "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
 
 **Type:** Work / Task completion
