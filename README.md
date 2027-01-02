@@ -152,7 +152,7 @@ dotnet fsi scripts/import-rules.fsx
 dotnet fsi scripts/import-rules.fsx --clear
 ```
 
-**Expected YAML format** (`rules.yml` in project root):
+**Expected YAML format** (`rules.yml` in project root, ignored by Git; copy `rules.example.yml` to start):
 ```yaml
 rules:
   - match: "REWE"

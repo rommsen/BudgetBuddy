@@ -11,6 +11,8 @@ data/
 *.user
 .DS_Store
 .env
+# Echte Regeln für scripts/import-rules.fsx, das Repo ist öffentlich. Vorlage: rules.example.yml
+/rules.yml
 
 # Auto Claude data directory
 .auto-claude/
