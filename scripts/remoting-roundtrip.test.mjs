@@ -432,6 +432,16 @@ test("[fable] Anlegen und Ändern einer Regel mit Betrag und Vorrang, der offene
     [OUT_OF_RANGE_ID, "Gehalt Probe", "50.05", { case: "NoCategory", fields: [] }, true, "2026-09-20"],
   );
   assert.deepEqual(summary.LatestPerCategory, []);
+  // Mit einer Kategorie an der Buchung kommt der Treffer auch je Kategorie an, samt Id und Name.
+  const categorize = (id, name) =>
+    write((db) => db.prepare("UPDATE ledger_entries SET category_id = ?, category_name = ? WHERE id = ?").run(id, name, OUT_OF_RANGE_ID));
+  categorize(CATEGORY_A, "Lebensmittel Probe");
+  const perCategory = (await call("getRuleHits")).Rules[0].LatestPerCategory;
+  categorize(null, null);
+  assert.deepEqual(
+    perCategory.map((h) => [h.EntryId, h.Category.case, h.Category.fields[0].fields[0], h.Category.fields[1], h.Changed]),
+    [[OUT_OF_RANGE_ID, "Category", CATEGORY_A, "Lebensmittel Probe", false]],
+  );
   assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
 

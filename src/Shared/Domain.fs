@@ -320,8 +320,8 @@ let ruleAmountProblem (amount: decimal) : string option =
     elif amount > MaxRuleAmount then Some "Der Betrag der Regel geht höchstens bis 1.000.000,00 €"
     else None
 
-/// Der Sortierschlüssel eines Namens auf Deutsch (DIN 5007-1): ohne Groß- und Kleinschreibung, Umlaute wie ihr
-/// Grundbuchstabe, „ß“ wie „ss“. „Ärzte“ steht damit vor „Zoo“, unter .NET wie im Browser.
+/// Der Sortierschlüssel eines Namens auf Deutsch: ohne Groß- und Kleinschreibung, Umlaute und die häufigsten Akzente wie ihr
+/// Grundbuchstabe, „ß“ wie „ss“. „Ärzte“ steht damit vor „Zoo“, unter .NET wie im Browser. Andere Zeichen („š“) stehen hinten.
 let germanSortKey (text: string) : string =
     let fold (c: char) =
         match c with

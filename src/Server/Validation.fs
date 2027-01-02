@@ -219,7 +219,7 @@ let validatePayeeOverride (payee: string option) : string option =
     | Some p -> validateLength "Payee-Override" 1 200 p
     | None -> None
 
-/// Obergrenze eines Betrags in Verschieben, Zuweisen und als Bedingung einer Regel. Liegt weit über jedem echten
+/// Obergrenze eines Betrags in Verschieben und Zuweisen. Liegt weit über jedem echten
 /// Betrag und weit unter dem, was beim Rechnen in Milliunits überliefe.
 [<Literal>]
 let MaxBudgetAmount = 1000000m

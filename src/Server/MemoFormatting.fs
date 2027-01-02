@@ -5,11 +5,10 @@
 /// Fehlerklasse, die ledger-jkb0f behob (zwei Kopien laufen auseinander).
 module Server.MemoFormatting
 
+open Shared.Domain
+
 /// BBs Grenze für ein Memo in Zeichen, aus der YNAB-Zeit übernommen.
 let memoLimit = 300
-
-/// Compresses multiple consecutive whitespace characters into a single space
-let compressWhitespace (text: string) : string = Shared.Domain.compressWhitespace text
 
 /// Simple truncation for split memos (no reference needed - parent has it)
 let truncateSplitMemo (memo: string) =
