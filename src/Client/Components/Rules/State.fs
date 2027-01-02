@@ -160,13 +160,13 @@ let listRows (rules: Rule list) (removed: RemovedRule option) : ListRow list =
 /// Der Fehler unter der Regel `ruleId`, falls er zu ihr gehört.
 let faultAt (fault: RuleFault option) (ruleId: RuleId) : string option =
     match fault with
-    | Some { RuleId = Some id; Text = text } when id = ruleId -> Some text
+    | Some { RuleId = id; Text = text } when id = ruleId -> Some text
     | _ -> None
 
 /// Der Fehler über der Liste: einer, dessen Regel nicht (mehr) in der Liste steht.
 let faultAboveList (rules: Rule list) (fault: RuleFault option) : string option =
     match fault with
-    | Some { RuleId = Some id } when rules |> List.exists (fun r -> r.Id = id) -> None
+    | Some { RuleId = id } when rules |> List.exists (fun r -> r.Id = id) -> None
     | Some { Text = text } -> Some text
     | None -> None
 
@@ -543,9 +543,8 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         | _ -> model, Cmd.none, NoOp
 
     | RuleCreated (shell, origin, request, result) ->
-        // Genau einmal: kam eine Ladeantwort nach dem Speichern auf
-        // dem Server, steht die Regel schon in der Liste. Eine neue Regel ohne offenes Formular hat keinen Platz in der
-        // Liste: der Fehler geht an die Seite.
+        // Genau einmal: kam eine Ladeantwort nach dem Speichern auf dem Server, steht die Regel schon in der Liste.
+        // Eine neue Regel ohne offenes Formular hat keinen Platz in der Liste: der Fehler geht an die Seite.
         saveAnswered
             model shell origin request result
             (fun rule rules -> (rules |> List.filter (fun r -> r.Id <> rule.Id)) @ [ rule ])
@@ -571,7 +570,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         saveAnswered
             model shell FromRulesPage request result
             (fun rule rules -> rules |> List.map (fun r -> if r.Id = rule.Id then rule else r))
-            (fun reason -> { model with Fault = Some { RuleId = Some ruleId; Text = $"Nicht gespeichert: {reason}" } }, NoOp)
+            (fun reason -> { model with Fault = Some { RuleId = ruleId; Text = $"Nicht gespeichert: {reason}" } }, NoOp)
 
     | FlashEnded ruleId when model.Flashed = Some ruleId -> { model with Flashed = None }, Cmd.none, NoOp
     | FlashEnded _ -> model, Cmd.none, NoOp
@@ -609,7 +608,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         let removed = model.Removed |> Option.filter (fun r -> r.Rule.Id <> rule.Id)
         { model' with
             Removed = removed
-            Fault = Some { RuleId = Some rule.Id; Text = $"Nicht gelöscht: {rulesErrorToString err}" } },
+            Fault = Some { RuleId = rule.Id; Text = $"Nicht gelöscht: {rulesErrorToString err}" } },
         Cmd.none,
         NoOp
 

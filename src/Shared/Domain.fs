@@ -1109,7 +1109,7 @@ let rulesErrorToString (error: RulesError) : string =
             let entries = if collision.SharedEntries = 1 then "1 Buchung" else $"{collision.SharedEntries} Buchungen"
             $"„{collision.RuleName}“ ({collision.CategoryName}) passt auch auf {entries}"
         let others = collisions |> List.map describe |> String.concat ", "
-        $"Andere Regeln geben eine andere Kategorie: {others}."
+        $"Noch offen, welche Regel gewinnt: {others}."
     // `message` ist schon der ganze Satz: vom Server ein fester, vom Client der Grund eines Abbruchs (infrastructure-wk8wp).
     | RulesError.DatabaseError (_, message) -> message
 

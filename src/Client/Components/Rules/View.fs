@@ -267,7 +267,7 @@ let private ruleCard (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
                                 prop.children [
                                     Html.button [
                                         prop.type' "button"
-                                        prop.className "flex flex-1 min-w-0 items-center gap-2.5 py-3 pl-4 pr-2 text-left touch-manipulation"
+                                        prop.className "flex flex-1 min-w-0 px-4 py-3 text-left touch-manipulation"
                                         prop.ariaLabel $"Regel bearbeiten: {rule.Name}"
                                         prop.onClick (fun _ -> dispatch (RuleChosen rule.Id))
                                         prop.children [
@@ -319,7 +319,7 @@ let private skeleton () =
         prop.role "status"
         prop.ariaLabel "Regeln werden geladen…"
         prop.children [
-            Html.div [ prop.className "hidden md:block lg:hidden xl:block"; prop.children [ Loading.tableSkeleton 6 5 ] ]
+            Html.div [ prop.className "hidden md:block lg:hidden xl:block"; prop.children [ Loading.tableSkeleton 5 5 ] ]
             Html.div [ prop.className "md:hidden lg:block xl:hidden"; prop.children [ Loading.cardListSkeleton 5 3 ] ]
         ]
     ]
@@ -809,7 +809,7 @@ let private content (model: Model) (dispatch: Msg -> unit) : ReactElement =
                                         }
                                     ))
                             | RemoteData.Success rules ->
-                                // Sieben Spalten brauchen 560 px Liste. Neben dem Panel (30 % des Fensters, design-system-gcpws)
+                                // Die Tabelle braucht 560 px Liste. Neben dem Panel (30 % des Fensters, design-system-gcpws)
                                 // bleiben bei 1024 px rund 340 px, dort steht die Karte wie am Handy; ab rund 1200 px Fenster
                                 // und von 768 bis 1023 px (ohne Panel) die Tabelle. Gemessen wird die Breite der Liste.
                                 Html.div [

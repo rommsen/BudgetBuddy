@@ -151,7 +151,7 @@ type RemovedRule = { Rule: Rule; Phase: RemovedPhase }
 
 /// Ein Fehler an einer Regel, rot unter ihr bis zur nächsten Aktion (etwa „Nicht gelöscht: …“). Steht die Regel nicht
 /// (mehr) in der Liste, steht der Satz über der Liste.
-type RuleFault = { RuleId: RuleId option; Text: string }
+type RuleFault = { RuleId: RuleId; Text: string }
 
 type Model = {
     Rules: RemoteData<Rule list>

@@ -224,6 +224,9 @@ let panelTests =
             Expect.equal (panelOf failed).Save (SaveFailed (PatternRejected "Klammer fehlt")) "am Muster"
             Expect.equal ext NoOp "kein Toast"
             Expect.equal (panelOf (step (PatternEntered "(a)") failed)).Save NotSaving "weg"
+        }
+        test "Ein offener Konflikt und ein Fehler der Kategorienliste stehen als Satz im Formular" {
+            let saving = steps [ RuleChosen r1.Id; ChangeRequested InPanel ] shown
             // categorization-a008q: beantworten lässt sich der Konflikt erst mit categorization-k57rh, bis dahin steht er als Satz da.
             let collision : RuleCollision =
                 { RuleId = r2.Id; RuleName = "Markt"; CategoryId = r2.CategoryId; CategoryName = "Lebensmittel"
@@ -231,7 +234,7 @@ let panelTests =
             let conflict = step (RuleChanged (InPanel, r1.Id, requestOf saving, Error (RulesError.PrecedenceUndecided [ collision ]))) saving
             Expect.equal
                 (panelOf conflict).Save
-                (SaveFailed (SaveRejected "Andere Regeln geben eine andere Kategorie: „Markt“ (Lebensmittel) passt auch auf 4 Buchungen."))
+                (SaveFailed (SaveRejected "Noch offen, welche Regel gewinnt: „Markt“ (Lebensmittel) passt auch auf 4 Buchungen."))
                 "Konflikt als Satz im Formular"
             let other = step (RuleChanged (InPanel, r1.Id, requestOf saving, Error (RulesError.CategoryLookupFailed "YNAB weg"))) saving
             Expect.equal (panelOf other).Save (SaveFailed (SaveRejected "Kategorie konnte nicht nachgeschlagen werden: YNAB weg")) "im Formular"
@@ -330,7 +333,7 @@ let deleteTests =
             let back, _, ext = update (RuleDeleted (r2, Error (RulesError.DatabaseError ("delete", "weg")))) deleted
             Expect.equal (ids back) [ r1.Id; r2.Id; r3.Id ] "zurück"
             Expect.isNone back.Removed "keine Zeile"
-            Expect.equal back.Fault (Some { RuleId = Some r2.Id; Text = "Nicht gelöscht: weg" }) "an der Regel"
+            Expect.equal back.Fault (Some { RuleId = r2.Id; Text = "Nicht gelöscht: weg" }) "an der Regel"
             Expect.equal ext NoOp "kein Toast"
         }
         // GIVEN eine gelöschte Regel an Stelle 3 WHEN Roman „Rückgängig“ wählt THEN steht sie wieder an Stelle 3,
@@ -367,7 +370,7 @@ let deleteTests =
         // beide weg; kein Zeitlimit, das Laden oder Schließen des Formulars ist keine Aktion.
         test "Jede nächste Aktion nimmt Zeile und Fehler weg, ein zweites Löschen ersetzt die Zeile" {
             let deleted = steps [ RuleChosen r3.Id; DeleteRequested; RuleDeleted (r3, Ok ()) ] shown
-            let withFault = { deleted with Fault = Some { RuleId = Some r1.Id; Text = "Nicht gespeichert: x" } }
+            let withFault = { deleted with Fault = Some { RuleId = r1.Id; Text = "Nicht gespeichert: x" } }
             let entryId = Guid.Parse "0195f700-0000-7000-8000-0000000000aa"
             for action in
                 [ RuleChosen r1.Id; NewRuleRequested; EntryRuleRequested (entryId, subject "Rewe" "", None); RulesLeft ] do
@@ -554,7 +557,7 @@ let private checkAnswer (walk: SaveWalk) (flight: Flight) (ok: bool) (before: Mo
         | false, true ->
             Expect.equal ext (ShowFeedback (FeedbackError, "Regel nicht angelegt", Some "Kategorie konnte nicht nachgeschlagen werden: weg")) "Meldungsplatz"
         | false, false ->
-            Expect.equal after.Fault (Some { RuleId = Some flight.Saved.Id; Text = "Nicht gespeichert: Kategorie konnte nicht nachgeschlagen werden: weg" }) "unter der Regel"
+            Expect.equal after.Fault (Some { RuleId = flight.Saved.Id; Text = "Nicht gespeichert: Kategorie konnte nicht nachgeschlagen werden: weg" }) "unter der Regel"
             Expect.equal ext NoOp "keine Meldung"
         rest
 
