@@ -189,7 +189,7 @@ let private waitingFor (answer: Msg) (model: Model) : Model =
         { RuleId = RuleId (Guid.Parse $"0195c4b0-0000-7000-8000-{n:D12}"); RuleName = $"Regel {n}"; CategoryId = category.CategoryId; CategoryName = category.CategoryName }
     let choosing step =
         let rules = [ rule 1 food; rule 2 home ]
-        let choice = { Components.Ledger.EntryRules.choiceOf id (entrySubject row) rules rules.Head with PrecedenceBefore = Some []; Step = step }
+        let choice = { Components.Ledger.EntryRules.choiceOf { EntryId = id; Subject = entrySubject row; Rules = rules; Standing = None } rules.Head with PrecedenceBefore = Some []; Step = step }
         { model with RuleChoices = Map.ofList [ id, choice ] }
     match answer with
     | RulePrecedenceSet _ -> choosing Components.Ledger.EntryRules.SavingPrecedence

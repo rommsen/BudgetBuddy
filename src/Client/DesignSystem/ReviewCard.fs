@@ -264,6 +264,8 @@ type ConflictOption = {
     Key: string
     Title: string
     Detail: string
+    /// Rechts im Knopf, 12 px („gewinnt zurzeit“).
+    Note: string option
     OnChoose: unit -> unit
 }
 
@@ -291,6 +293,9 @@ let conflictOption (locked: bool) (option: ConflictOption) : ReactElement =
                     Truncate.text $"{FontSizes.xs} {Colors.textSecondary}" option.Detail
                 ]
             ]
+            match option.Note with
+            | Some note -> Html.span [ prop.className $"flex-none whitespace-nowrap {FontSizes.xs} {Colors.textSecondary}"; prop.text note ]
+            | None -> Html.none
         ]
     ]
 

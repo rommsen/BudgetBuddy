@@ -2764,14 +2764,14 @@ let ruleAmountUndoIsLatest (model: Model) : bool =
 
 /// Die Regeln, unter denen Roman auf dieser Karte wählt (ADR 0128 Punkt 2). Nur beim Durchgehen und nur, solange die Buchung
 /// eine Kategorie braucht und dieselbe ist wie beim Laden. Rein.
-let cardConflictFor (model: Model) (entry: LedgerEntryView) : ConflictingRule list option =
+let cardConflictFor (model: Model) (entry: LedgerEntryView) : EntryRules.CardConflict option =
     match model.Review with
     | Some { Kind = ReviewWalk; CardConflict = Some conflict } when
         conflict.EntryId = entry.Id
         && conflict.Subject = entrySubject entry
         && categoryLockFor entry = CategoryEditable
         && not (reviewHasTarget (accountOnBudget model.Accounts) entry) ->
-        Some conflict.Rules
+        Some conflict
     | _ -> None
 
 /// Das Angebot im Detail dieser Buchung: der Payee für „Regel für „<Payee>“ anlegen?“. Nur wenn der Server gesagt
@@ -2783,7 +2783,7 @@ let ruleOfferFor (model: Model) (entry: LedgerEntryView) : string option =
 
 /// Was auf der Karte unter dem Feld „Kategorie“ steht, immer nur eins.
 type CardUnderField =
-    | RuleQuestion of ConflictingRule list
+    | RuleQuestion of EntryRules.CardConflict
     | RuleChoiceNote of EntryRules.RuleChoiceLine
     | CategoryNote of ReviewFieldNote
     | NothingUnderField
@@ -2804,10 +2804,10 @@ let cardRulesFor (model: Model) (entry: LedgerEntryView) : CardRules =
     let conflict = cardConflictFor model entry
     let choiceLine = model.RuleChoices |> Map.tryFind entry.Id |> Option.bind EntryRules.ruleChoiceLine
     let fieldNote = model.Review |> Option.bind (fun r -> r.FieldNote) |> Option.filter (fun n -> n.EntryId = entry.Id)
-    { MissingText = conflict |> Option.map EntryRules.conflictFieldText |> Option.defaultValue "Kategorie wählen"
+    { MissingText = conflict |> Option.map (fun c -> EntryRules.conflictFieldText c.Rules) |> Option.defaultValue "Kategorie wählen"
       UnderField =
         match conflict, choiceLine, fieldNote with
-        | Some rules, None, _ -> RuleQuestion rules
+        | Some asked, None, _ -> RuleQuestion asked
         | _, Some line, _ -> RuleChoiceNote line
         | None, None, Some note -> CategoryNote note
         | None, None, None -> NothingUnderField

@@ -1386,7 +1386,7 @@ const mockRuleConflict = (page) =>
         [2, LONG_RULE, [guid(2), LONG_CATEGORY]],
         [1, "Regel eins", [CATEGORY_IDS.lebensmittel, "Lebensmittel"]],
         [3, `${LONG_RULE} drei`, [CATEGORY_IDS.bahn, "Bahn"]],
-      ]),
+      ], 2),
     ],
   });
 /// Was nach einer Wahl auf der Karte steht, mit den längsten Texten und allen Invarianten für Karten: die Zeile „gewinnt ab jetzt

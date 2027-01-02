@@ -129,3 +129,7 @@ Beide Blöcke stehen nach der Skizze auf der Karte im Durchgehen, der neue Preis
 - Bei einem offenen Konflikt steht „Betrag nicht geändert.“ vor dem Satz des Servers, und der Fokus geht ans Feld „Kategorie“.
 - Ein Betrag im Satz bricht nicht vor dem € um, zwischen den beiden „Rückgängig“ liegen 8 px.
 - Was die Karte von den Regeln zeigt, entscheidet `cardRulesFor`. Gegenprobe mit neun Mutanten, alle rot.
+
+**Nachtrag (Roman, 2027-01-02)**
+- Gewinnt eine der gezeigten Regeln schon, steht an ihrem Knopf „gewinnt zurzeit“, damit ein Tipp auf die andere den Vorrang nicht aus
+  Versehen umdreht. Die Skizze zeigt das nicht, sie kennt nur den Fall ohne Vorrang.

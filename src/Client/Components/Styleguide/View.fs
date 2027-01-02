@@ -4544,8 +4544,8 @@ let private reviewCardSection =
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
                 let options : ReviewCard.ConflictOption list =
-                    [ { Key = "1"; Title = "Haus & Garten"; Detail = "Regel „Baumarkt“"; OnChoose = ignore }
-                      { Key = "2"; Title = "Essen/Einkaufen"; Detail = "Regel „Markt“"; OnChoose = ignore } ]
+                    [ { Key = "1"; Title = "Haus & Garten"; Detail = "Regel „Baumarkt“"; Note = Some "gewinnt zurzeit"; OnChoose = ignore }
+                      { Key = "2"; Title = "Essen/Einkaufen"; Detail = "Regel „Markt“"; Note = None; OnChoose = ignore } ]
                 for locked in [ false; true ] do
                     ReviewCard.card false [] [
                         ReviewCard.field $"demo-review-conflict-field-{locked}" "Kategorie" None "Zwei Regeln passen" false (Some ignore)

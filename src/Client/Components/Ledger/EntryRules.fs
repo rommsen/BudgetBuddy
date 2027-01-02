@@ -24,6 +24,8 @@ type CardConflict = {
     EntryId: Guid
     Subject: RuleSubject
     Rules: ConflictingRule list
+    /// Die Regel, die beim Zeigen schon gegen die anderen gewann („gewinnt zurzeit“).
+    Standing: RuleId option
 }
 
 /// Wie weit eine Wahl ist. Erst die Kategorie, dann der Vorrang; „Rückgängig“ geht umgekehrt.
@@ -45,6 +47,8 @@ type RuleChoice = {
     Subject: RuleSubject
     /// Alle gezeigten Regeln in ihrer Reihenfolge, damit die Frage nach „Rückgängig“ gleich wieder dasteht.
     Rules: ConflictingRule list
+    /// Wer vor der Wahl gewann, für dieselbe Frage nach „Rückgängig“.
+    Standing: RuleId option
     Winner: ConflictingRule
     /// Was vor dem ersten Speichern zwischen den Regeln galt. `None`: noch nichts hinausgegangen. Ein zweiter Versuch ändert
     /// das nicht, sonst hielte er die Wirkung des ersten für den Stand davor.
@@ -53,10 +57,11 @@ type RuleChoice = {
 }
 
 /// Die Wahl von `winner` unter den gezeigten Regeln.
-let choiceOf (entryId: Guid) (subject: RuleSubject) (rules: ConflictingRule list) (winner: ConflictingRule) : RuleChoice =
-    { EntryId = entryId
-      Subject = subject
-      Rules = rules
+let choiceOf (conflict: CardConflict) (winner: ConflictingRule) : RuleChoice =
+    { EntryId = conflict.EntryId
+      Subject = conflict.Subject
+      Rules = conflict.Rules
+      Standing = conflict.Standing
       Winner = winner
       PrecedenceBefore = None
       Step = SettingCategory }
@@ -125,18 +130,21 @@ let conflictQuestionText (rules: ConflictingRule list) : string =
     let many = match rules with [ _; _ ] -> "zwei" | _ -> string (List.length rules)
     $"Welche Regel gewinnt? BB merkt es sich für diese {many}."
 
+/// Am Knopf der Regel, die schon gewinnt: ein Tipp auf eine andere dreht den Vorrang um.
+let standingText = "gewinnt zurzeit"
+
 let conflictOnlyHereText = "Nur diese Buchung: Kategorie oben wählen."
 
 /// Die Knöpfe der Frage: Kategorie mit heutigem Namen, Regel und die Wahl, die ein Tipp auslöst.
-let conflictOptions (categories: YnabCategory list) (entryId: Guid) (subject: RuleSubject) (rules: ConflictingRule list) : (string * string * RuleChoice) list =
-    rules
+let conflictOptions (categories: YnabCategory list) (conflict: CardConflict) : (string * string * RuleChoice) list =
+    conflict.Rules
     |> List.map (fun rule ->
         let category =
             categories
             |> List.tryFind (fun category -> category.Id = rule.CategoryId)
             |> Option.map (fun category -> category.Name)
             |> Option.defaultValue rule.CategoryName
-        category, $"Regel „{rule.RuleName}“", choiceOf entryId subject rules rule)
+        category, $"Regel „{rule.RuleName}“", choiceOf conflict rule)
 
 /// „„Baumarkt“ gewinnt ab jetzt gegen „Markt“.“
 let choiceDoneText (choice: RuleChoice) : string =

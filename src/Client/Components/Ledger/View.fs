@@ -7077,13 +7077,14 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             match rules.UnderField with
             | RuleQuestion conflicting ->
                 let options : ReviewCard.ConflictOption list =
-                    EntryRules.conflictOptions (model.Categories |> RemoteData.toOption |> Option.defaultValue []) entry.Id (entrySubject entry) conflicting
+                    EntryRules.conflictOptions (model.Categories |> RemoteData.toOption |> Option.defaultValue []) conflicting
                     |> List.map (fun (category, rule, choice) ->
                         let (RuleId id) = choice.Winner.RuleId
-                        { Key = string id; Title = category; Detail = rule; OnChoose = fun () -> dispatch (StartRuleChoice choice) })
+                        let note = if conflicting.Standing = Some choice.Winner.RuleId then Some EntryRules.standingText else None
+                        { Key = string id; Title = category; Detail = rule; Note = note; OnChoose = fun () -> dispatch (StartRuleChoice choice) })
                 keepingFocus
                     "review-conflict"
-                    (ReviewCard.conflict "review-conflict" (EntryRules.conflictQuestionText conflicting) options EntryRules.conflictOnlyHereText rules.Locked)
+                    (ReviewCard.conflict "review-conflict" (EntryRules.conflictQuestionText conflicting.Rules) options EntryRules.conflictOnlyHereText rules.Locked)
             | RuleChoiceNote line ->
                 let act =
                     match line.Act with

@@ -2459,7 +2459,8 @@ let private cardConflictOf (review: ReviewSession) (entryId: Guid) : EntryRules.
     |> Option.map (fun queued ->
         { EntryRules.CardConflict.EntryId = entryId
           Subject = queued.Subject
-          Rules = EntryRules.conflictRules review.KnownPrecedences queued.Conflict })
+          Rules = EntryRules.conflictRules review.KnownPrecedences queued.Conflict
+          Standing = EntryRules.conflictWinner review.KnownPrecedences queued.Conflict })
 
 /// Zeigt die Karte an der Stelle `index` der Schlange: die Buchung steht in `DetailFor` (der letzte
 /// bekannte Stand), sie wird neu gelesen, die Vorschläge zum Payee laden. Eine Buchung ohne bekannten
@@ -2767,7 +2768,7 @@ let private undoChoiceCategory (choice: EntryRules.RuleChoice) (model: Model) : 
 /// die Buchung hatte da schon eine Kategorie. Hat sich die Buchung seit der Wahl geändert, fragt die Karte nicht (`cardConflictFor`).
 let private askAgain (choice: EntryRules.RuleChoice) (model: Model) : Model =
     if isReviewCard model choice.EntryId then
-        model |> editReview (fun r -> { r with CardConflict = Some { EntryId = choice.EntryId; Subject = choice.Subject; Rules = choice.Rules } })
+        model |> editReview (fun r -> { r with CardConflict = Some { EntryId = choice.EntryId; Subject = choice.Subject; Rules = choice.Rules; Standing = choice.Standing } })
     else model
 
 /// Merkt den Vorrang für die späteren Karten der Schlange.

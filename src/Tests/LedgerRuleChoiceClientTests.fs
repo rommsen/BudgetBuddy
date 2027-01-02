@@ -228,6 +228,9 @@ let private walking (queue: LedgerEntryView list) (conflicts: EntryRuleConflict 
     walk
 
 let private pair = [ diy; market ]
+/// Die Frage auf der ersten Karte, ohne gespeicherten Vorrang.
+let private cardOf (rules: ConflictingRule list) : CardConflict =
+    { EntryId = first.Id; Subject = entrySubject first; Rules = rules; Standing = None }
 let private marketWins = { Winner = market.RuleId; Loser = diy.RuleId }
 let private diyWins = { Winner = diy.RuleId; Loser = market.RuleId }
 
@@ -235,14 +238,22 @@ let private diyWins = { Winner = diy.RuleId; Loser = market.RuleId }
 let private asked (walk: Walk) : string list =
     reviewCardOf walk.Model
     |> Option.bind (cardConflictFor walk.Model)
+    |> Option.map (fun conflict -> conflict.Rules |> List.map (fun r -> r.RuleName))
     |> Option.defaultValue []
-    |> List.map (fun r -> r.RuleName)
+
+/// Welche Regel die Karte als „gewinnt zurzeit“ nennt.
+let private standing (walk: Walk) : string option =
+    reviewCardOf walk.Model
+    |> Option.bind (cardConflictFor walk.Model)
+    |> Option.bind (fun conflict -> conflict.Rules |> List.tryFind (fun r -> Some r.RuleId = conflict.Standing))
+    |> Option.map (fun r -> r.RuleName)
 
 /// Tippt auf die Regel dieses Namens, über die Knöpfe der Karte.
 let private tap (name: string) (walk: Walk) : Msg =
     let card = reviewCardOf walk.Model |> Option.get
-    let rules = cardConflictFor walk.Model card |> Option.defaultValue []
-    conflictOptions categories card.Id (entrySubject card) rules
+    cardConflictFor walk.Model card
+    |> Option.map (conflictOptions categories)
+    |> Option.defaultValue []
     |> List.pick (fun (_, detail, choice) -> if detail = $"Regel „{name}“" then Some (StartRuleChoice choice) else None)
 
 let private stepOf (walk: Walk) (entry: LedgerEntryView) : RuleChoiceStep option =
@@ -267,7 +278,7 @@ let textTests =
             Expect.equal (conflictQuestionText [ diy; market; sport ]) "Welche Regel gewinnt? BB merkt es sich für diese 3." "Frage zu drei"
         }
         test "Jeder Knopf nennt die Kategorie mit heutigem Namen und seine Regel und lässt genau sie gewinnen" {
-            let shown = conflictOptions categories first.Id (entrySubject first) [ diy; market; sport ]
+            let shown = conflictOptions categories (cardOf [ diy; market; sport ])
             Expect.equal
                 (shown |> List.map (fun (category, detail, _) -> category, detail))
                 [ "Haus & Garten", "Regel „Baumarkt“"; "Essen/Einkaufen", "Regel „Markt“"; "Freizeit", "Regel „Sport“" ]
@@ -278,15 +289,15 @@ let textTests =
             Expect.equal (shown |> List.map (fun (_, _, c) -> losersOf c |> List.map (fun r -> r.RuleName))) [ [ "Markt"; "Sport" ]; [ "Baumarkt"; "Sport" ]; [ "Baumarkt"; "Markt" ] ] "Verlierer"
         }
         test "Kennt die Kategorienliste die Kategorie nicht, steht der Name aus der Regel" {
-            Expect.equal (conflictOptions [] first.Id (entrySubject first) [ diy ] |> List.map (fun (c, _, _) -> c)) [ "Alter Name 1" ] "Name der Regel"
+            Expect.equal (conflictOptions [] (cardOf [ diy ]) |> List.map (fun (c, _, _) -> c)) [ "Alter Name 1" ] "Name der Regel"
         }
         test "Der Satz nach der Wahl nennt Gewinner und Verlierer" {
-            Expect.equal (choiceDoneText (choiceOf first.Id (entrySubject first) pair diy)) "„Baumarkt“ gewinnt ab jetzt gegen „Markt“." "einer"
-            Expect.equal (choiceDoneText (choiceOf first.Id (entrySubject first) pair market)) "„Markt“ gewinnt ab jetzt gegen „Baumarkt“." "andersherum"
-            Expect.equal (choiceDoneText (choiceOf first.Id (entrySubject first) [ diy; market; sport ] sport)) "„Sport“ gewinnt ab jetzt gegen „Baumarkt“ und „Markt“." "zwei"
+            Expect.equal (choiceDoneText (choiceOf (cardOf pair) diy)) "„Baumarkt“ gewinnt ab jetzt gegen „Markt“." "einer"
+            Expect.equal (choiceDoneText (choiceOf (cardOf pair) market)) "„Markt“ gewinnt ab jetzt gegen „Baumarkt“." "andersherum"
+            Expect.equal (choiceDoneText (choiceOf (cardOf [ diy; market; sport ]) sport)) "„Sport“ gewinnt ab jetzt gegen „Baumarkt“ und „Markt“." "zwei"
         }
         test "Die Zeile zeigt nur einen freien Knopf, wenn nichts läuft, und „Erneut“ nur nach einem Fehler" {
-            let line step = ruleChoiceLine { choiceOf first.Id (entrySubject first) pair diy with Step = step } |> Option.map (fun l -> l.Tone, l.Label, l.Act, l.Running)
+            let line step = ruleChoiceLine { choiceOf (cardOf pair) diy with Step = step } |> Option.map (fun l -> l.Tone, l.Label, l.Act, l.Running)
             let refused : FailureLine = { Tone = FeedbackError; Title = "Nicht gespeichert"; Reason = "Grund" }
             Expect.isNone (line SettingCategory) "solange die Kategorie läuft, steht die Frage da"
             Expect.equal (line SavingPrecedence) (Some (FeedbackInfo, "Rückgängig", UndoChoice, true)) "Vorrang läuft"
@@ -339,9 +350,9 @@ let cardTests =
         test "Die Karte zeigt erst die Frage, dann die Zeile zur Wahl, nie beides und nie daneben die Bestätigung am Feld" {
             let walk = walking [ first ] [ conflictOf pair None first ] []
             let shown () = cardRulesFor walk.Model (reviewCardOf walk.Model |> Option.get)
-            Expect.equal (shown ()) { MissingText = "Zwei Regeln passen"; UnderField = RuleQuestion pair; Locked = false; NewPrice = None } "die Frage"
+            Expect.equal (shown ()) { MissingText = "Zwei Regeln passen"; UnderField = RuleQuestion (cardOf pair); Locked = false; NewPrice = None } "die Frage"
             walk.Start (tap "Markt" walk)
-            Expect.equal (shown ()).UnderField (RuleQuestion pair) "solange die Kategorie läuft"
+            Expect.equal (shown ()).UnderField (RuleQuestion (cardOf pair)) "solange die Kategorie läuft"
             Expect.isTrue (shown ()).Locked "die Knöpfe sind gesperrt"
             walk.Settle ()
             match (shown ()).UnderField with
@@ -586,6 +597,21 @@ let choiceTests =
                 walk.Step (tap name walk)
                 walk.Step ReviewConfirm
             Expect.equal (asked walk) [ "Markt"; "Baumarkt" ] "der Gewinner der ersten Karte zuerst"
+        }
+        // Roman, 2027-01-02: ohne das Wort dreht ein Tipp den Vorrang aus Versehen um.
+        test "Gewinnt schon eine Regel, nennt die Karte sie, auch nach „Rückgängig“" {
+            let walk = walking [ first; second ] [ conflictOf pair None first; conflictOf pair None second ] []
+            Expect.isNone (standing walk) "noch nichts entschieden"
+            walk.Step (tap "Markt" walk)
+            walk.Step ReviewConfirm
+            Expect.equal (standing walk) (Some "Markt") "die Wahl der ersten Karte"
+            walk.Step (tap "Baumarkt" walk)
+            walk.Step (StartUndoRuleChoice second.Id)
+            Expect.equal (standing walk) (Some "Markt") "zurückgenommen gilt wieder die erste"
+            let stored = walking [ first ] [ conflictOf pair (Some diy.RuleId) first ] [ diyWins ]
+            Expect.equal (standing stored) (Some "Baumarkt") "der Vorrang vom Server"
+            let three = walking [ first ] [ conflictOf [ diy; market; sport ] None first ] [ diyWins ]
+            Expect.isNone (standing three) "gegen die dritte ist noch offen, wer gewinnt"
         }
         test "Nach Rückgängig steht das Paar auf der nächsten Karte wieder wie vorher" {
             let walk = walking [ first; second ] [ conflictOf pair None first; conflictOf pair None second ] []

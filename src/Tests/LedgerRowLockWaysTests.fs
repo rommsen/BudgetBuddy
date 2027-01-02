@@ -237,7 +237,7 @@ let private ruleChoiceGroup : LockGroup =
     { Name = "Wahl einer Regel"
       Base = step (ReviewQueueLoaded (opened.ReviewGeneration, [ { EntryId = a; Rules = rules; Winner = None } ], Ok rows)) opened
       Starts =
-        [ on a "Regel wählen" (StartRuleChoice (Components.Ledger.EntryRules.choiceOf a (entrySubject bare) rules rules.Head))
+        [ on a "Regel wählen" (StartRuleChoice (Components.Ledger.EntryRules.choiceOf { EntryId = a; Subject = entrySubject bare; Rules = rules; Standing = None } rules.Head))
           on a "Wahl zurück" (StartUndoRuleChoice a)
           on a "Vorrang erneut" (RetryRulePrecedence a)
           on a "Übertrag setzen" (StartSetEntryTransfer (a, LedgerAccountId (Guid.Parse "0195e8a0-0000-7000-8000-0000000000bb"), false))
