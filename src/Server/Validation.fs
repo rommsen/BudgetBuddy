@@ -219,24 +219,30 @@ let validatePayeeOverride (payee: string option) : string option =
     | Some p -> validateLength "Payee-Override" 1 200 p
     | None -> None
 
+/// Obergrenze eines Betrags in Verschieben, Zuweisen und als Bedingung einer Regel. Liegt weit über jedem echten
+/// Betrag und weit unter dem, was beim Rechnen in Milliunits überliefe.
+[<Literal>]
+let MaxBudgetAmount = 1000000m
+
 /// Der Betrag als Bedingung einer Regel (ADR 0128): in Euro, größer als 0 (BB vergleicht ohne Vorzeichen) und auf den Cent.
 let validateRuleAmount (amount: Money option) : string option =
     match amount with
     | None -> None
-    | Some money when money.Currency <> "EUR" -> Some "Der Betrag der Regel ist in Euro."
-    | Some money when money.Amount <= 0m -> Some "Der Betrag der Regel muss größer als 0 sein."
-    | Some money when Math.Round(money.Amount, 2) <> money.Amount -> Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen."
+    | Some money when money.Currency <> "EUR" -> Some "Der Betrag der Regel muss in Euro sein"
+    | Some money when money.Amount <= 0m -> Some "Der Betrag der Regel muss größer als 0 sein"
+    | Some money when money.Amount > MaxBudgetAmount -> Some "Der Betrag der Regel geht höchstens bis 1.000.000,00 €"
+    | Some money when not (Shared.Budgeting.isOnTenMilliunits money) -> Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen"
     | Some _ -> None
 
 /// Je anderer Regel höchstens eine Antwort, sonst wäre offen, welche gilt.
 let private validatePrecedenceAnswers (answers: PrecedenceAnswer list) : string option =
     let against = answers |> List.map (fun answer -> answer.Against)
-    if List.length (List.distinct against) < against.Length then Some "Je Regel ist nur eine Antwort zum Vorrang möglich." else None
+    if List.length (List.distinct against) < against.Length then Some "Je Regel ist nur eine Antwort zum Vorrang möglich" else None
 
 /// `setRulePrecedence`: mindestens eine andere Regel, und keine gewinnt gegen sich selbst.
 let validateRulePrecedence (winner: RuleId) (losers: RuleId list) : Result<unit, string list> =
-    if losers.IsEmpty then Error [ "Es fehlt die Regel, gegen die der Vorrang gilt." ]
-    elif losers |> List.contains winner then Error [ "Eine Regel kann nicht gegen sich selbst gewinnen." ]
+    if losers.IsEmpty then Error [ "Es fehlt die Regel, gegen die der Vorrang gilt" ]
+    elif losers |> List.contains winner then Error [ "Eine Regel kann nicht gegen sich selbst gewinnen" ]
     else Ok ()
 
 /// `undoRulePrecedence`: dieselben Prüfungen, und der frühere Stand nennt nur die Paare, um die es geht.
@@ -247,7 +253,7 @@ let validatePrecedenceUndo (undo: PrecedenceUndo) : Result<unit, string list> =
     validateRulePrecedence undo.Winner undo.Losers
     |> Result.bind (fun () ->
         if undo.Previous |> List.forall isOfThesePairs then Ok ()
-        else Error [ "Der frühere Vorrang gehört nicht zu diesen Regeln." ])
+        else Error [ "Der frühere Vorrang gehört nicht zu diesen Regeln" ])
 
 let validateNewRule (rule: NewRule) : Result<NewRule, string list> =
     let errors =
@@ -494,11 +500,6 @@ let validateSpendingTrendQuery (today: DateOnly) (query: Shared.Budgeting.Spendi
             Ok (first, last)
         else
             Error [ $"Vor {query.FirstMonth} gibt es keinen Zeitraum zum Vergleichen." ])
-
-/// Obergrenze eines Betrags in Verschieben und Zuweisen. Liegt weit über jedem echten Betrag und weit unter dem, was
-/// beim Rechnen in Milliunits überliefe.
-[<Literal>]
-let MaxBudgetAmount = 1000000m
 
 /// Prüft Monat und Auftrag an der Grenze, bevor YNAB gelesen oder etwas festgehalten wird. Alle
 /// Fehler werden gesammelt. Der Betrag wird beidseitig begrenzt: `planMove` rechnet mit ihm, bevor

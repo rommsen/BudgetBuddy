@@ -48,7 +48,7 @@ usage() {
     echo "       $0 --list"
     echo ""
     echo "Options:"
-    echo "  --clear         Delete all existing rules before import"
+    echo "  --clear         Delete all existing rules and their precedence before import"
     echo "  --list          List BB's categories"
     echo "  --help          Show this help message"
     echo ""

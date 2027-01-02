@@ -12,7 +12,7 @@
 // Usage:
 //   dotnet fsi scripts/import-rules.fsx                    # Import
 //   dotnet fsi scripts/import-rules.fsx --list             # Lists BB's categories
-//   dotnet fsi scripts/import-rules.fsx --clear            # Deletes all rules before import
+//   dotnet fsi scripts/import-rules.fsx --clear            # Deletes all rules and their precedence before import
 //
 // Any other argument ends the script with exit code 1 and the usage.
 //
@@ -128,8 +128,10 @@ let ruleExists (conn: SqliteConnection) (tx: SqliteTransaction) (pattern: string
     let count = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM rules WHERE pattern = @Pattern", {| Pattern = pattern |}, tx)
     count > 0
 
-let deleteAllRules (conn: SqliteConnection) (tx: SqliteTransaction) : int =
-    conn.Execute("DELETE FROM rules", transaction = tx)
+/// Deletes all rules and the precedence between them: imported rules get new ids, so the old rows would never apply again.
+let deleteAllRules (conn: SqliteConnection) (tx: SqliteTransaction) : int * int =
+    let precedences = conn.Execute("DELETE FROM rule_precedence", transaction = tx)
+    conn.Execute("DELETE FROM rules", transaction = tx), precedences
 
 let insertRule (conn: SqliteConnection) (tx: SqliteTransaction) (rule: Rule) : unit =
     let (RuleId ruleId) = rule.Id
@@ -225,8 +227,8 @@ printfn ""
 
 // 4. Clear existing rules if requested
 if clearFirst then
-    let deleted = deleteAllRules conn tx
-    printfn "Cleared %d existing rules from database" deleted
+    let deleted, precedences = deleteAllRules conn tx
+    printfn "Cleared %d existing rules and %d precedence decisions from database" deleted precedences
     printfn ""
 
 // 5. Import rules

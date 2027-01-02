@@ -389,8 +389,8 @@ let rulesValidationTests =
                         "Regelname ist erforderlich"
                         "Muster ist erforderlich"
                         "Payee-Override darf nicht leer sein"
-                        "Der Betrag der Regel muss größer als 0 sein."
-                        "Je Regel ist nur eine Antwort zum Vorrang möglich." ])
+                        "Der Betrag der Regel muss größer als 0 sein"
+                        "Je Regel ist nur eine Antwort zum Vorrang möglich" ])
                     "alle Fehler"
             }
 
@@ -400,12 +400,20 @@ let rulesValidationTests =
                 for amount in [ None; euro 0.01m; euro 8.99m; euro 8.990m ] do
                     Expect.isNone (validateRuleAmount amount) $"%A{amount} ist gültig"
                 for amount in [ euro 0m; euro -8.99m ] do
-                    Expect.equal (validateRuleAmount amount) (Some "Der Betrag der Regel muss größer als 0 sein.") $"%A{amount}"
-                Expect.equal (validateRuleAmount (euro 8.995m)) (Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen.") "drei Stellen"
+                    Expect.equal (validateRuleAmount amount) (Some "Der Betrag der Regel muss größer als 0 sein") $"%A{amount}"
+                Expect.equal (validateRuleAmount (euro 8.995m)) (Some "Der Betrag der Regel hat höchstens zwei Nachkommastellen") "drei Stellen"
                 Expect.equal
                     (validateRuleAmount (Some { Amount = 8.99m; Currency = "USD" }))
-                    (Some "Der Betrag der Regel ist in Euro.")
+                    (Some "Der Betrag der Regel muss in Euro sein")
                     "fremde Währung"
+            }
+
+            // Ohne Grenze lief ein sehr großer Betrag erst beim Umrechnen in Milliunits über und kam als Fehler der Datenbank an.
+            test "der Betrag einer Regel geht bis 1.000.000,00 €, darüber nennt die Meldung die Grenze" {
+                let euro amount : Money option = Some { Amount = amount; Currency = "EUR" }
+                Expect.isNone (validateRuleAmount (euro 1000000m)) "genau die Grenze"
+                for amount in [ euro 1000000.01m; euro 10000000000000000m ] do
+                    Expect.equal (validateRuleAmount amount) (Some "Der Betrag der Regel geht höchstens bis 1.000.000,00 €") $"%A{amount}"
             }
         ]
 
@@ -449,7 +457,7 @@ let rulesValidationTests =
             test "ein Betrag 0 wird abgelehnt" {
                 Expect.equal
                     (restore { validRule with Amount = Some { Amount = 0m; Currency = "EUR" } })
-                    (Error [ "Der Betrag der Regel muss größer als 0 sein." ])
+                    (Error [ "Der Betrag der Regel muss größer als 0 sein" ])
                     "Betrag"
             }
 
@@ -482,7 +490,7 @@ let rulesValidationTests =
                         "Regelname ist erforderlich"
                         "Muster ist erforderlich"
                         "Payee-Override darf nicht leer sein"
-                        "Der Betrag der Regel muss größer als 0 sein."
+                        "Der Betrag der Regel muss größer als 0 sein"
                         "Kategorie ist erforderlich"
                         "Kategoriename ist erforderlich" ])
                     "alle sechs Fehler"
@@ -509,7 +517,7 @@ let rulesValidationTests =
                     (Error [
                         "Regelname ist erforderlich"
                         "Payee-Override darf nicht leer sein"
-                        "Der Betrag der Regel hat höchstens zwei Nachkommastellen." ])
+                        "Der Betrag der Regel hat höchstens zwei Nachkommastellen" ])
                     "alle drei Fehler"
             }
 
@@ -589,6 +597,32 @@ let rulesValidationTests =
                 Expect.isError result "Should return Error when Pattern is Some empty"
             }
 
+            test "zwei Antworten zum Vorrang gegen dieselbe Regel werden auch beim Ändern abgelehnt" {
+                let other = RuleId (Guid.NewGuid())
+                let request = {
+                    Id = RuleId (Guid.NewGuid()); Name = None; Pattern = None; PatternType = None; TargetField = None; CategoryId = None
+                    PayeeOverride = PayeeOverrideChange.Keep; Amount = RuleAmountChange.Keep; Enabled = None
+                    Precedence =
+                        [ { Against = other; Outcome = PrecedenceOutcome.Wins }
+                          { Against = other; Outcome = PrecedenceOutcome.Loses } ]
+                }
+                Expect.equal
+                    (validateRuleChange request)
+                    (Error [ "Je Regel ist nur eine Antwort zum Vorrang möglich" ])
+                    "welche Antwort gilt, wäre offen"
+            }
+        ]
+
+        testList "validatePrecedenceUndo" [
+            test "der frühere Stand nennt nur die Paare, um die es geht" {
+                let a, b, c = RuleId (Guid.NewGuid()), RuleId (Guid.NewGuid()), RuleId (Guid.NewGuid())
+                let undo previous = validatePrecedenceUndo { Winner = a; Losers = [ b ]; Previous = previous }
+                Expect.isOk (undo [ { Winner = b; Loser = a } ]) "das Paar selbst"
+                Expect.equal
+                    (undo [ { Winner = b; Loser = a }; { Winner = c; Loser = a } ])
+                    (Error [ "Der frühere Vorrang gehört nicht zu diesen Regeln" ])
+                    "ein fremdes Paar dabei"
+            }
         ]
     ]
 
