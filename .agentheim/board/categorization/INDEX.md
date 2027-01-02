@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 14
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **categorization-a008q** — "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen" (feature) — `todo/categorization-a008q-vorrang-und-betrag-auf-dem-server.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **categorization-a008q** — "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen" (feature) — `doing/categorization-a008q-vorrang-und-betrag-auf-dem-server.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)

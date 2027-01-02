@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 11:49 -- Batch started: [categorization-a008q]
+
+**Type:** Work / Batch start
+**Tasks:** categorization-a008q - "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
+**Parallel:** scoped — builder named a008q, k57rh, gkrpn; die anderen beiden warten auf ihren Vorgänger
+
+---
+
 ## 2027-01-02 11:44 -- Modeling / Promoted: categorization-a008q - "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
 
 **Type:** Modeling / Promote

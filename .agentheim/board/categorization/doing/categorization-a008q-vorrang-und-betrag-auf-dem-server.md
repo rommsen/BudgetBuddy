@@ -1,7 +1,7 @@
 ---
 id: categorization-a008q
 title: "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
-status: todo
+status: doing
 type: feature
 context: categorization
 created: 2027-01-02
