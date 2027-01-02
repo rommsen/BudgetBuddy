@@ -184,12 +184,12 @@ Der Kommentar erklärt **warum** dieser Test existiert - nicht nur was er testet
 
 In der UI erschienen Memos wie:
 ```
-01REWE Jens Wechsler oHG//OSNABRUECK/DE
+01REWE Erika Beispiel oHG//MUSTERSTADT/DE
 ```
 
 Statt:
 ```
-REWE Jens Wechsler oHG//OSNABRUECK/DE
+REWE Erika Beispiel oHG//MUSTERSTADT/DE
 ```
 
 Die "01" am Anfang war ein Comdirect-spezifisches Format, das ich nie bemerkt hatte.
@@ -256,11 +256,11 @@ let lineNumberPrefixTests =
             let result = removeLineNumberPrefixes input
             Expect.equal result "Überweisung" "Should handle Ü"
 
-        testCase "real-world example: REWE payment" <| fun () ->
-            let input = "01REWE Jens Wechsler oHG//OSNABRUECK/DE"
+        testCase "Kartenzahlung mit Ort und Land hinter Schrägstrichen" <| fun () ->
+            let input = "01REWE Erika Beispiel oHG//MUSTERSTADT/DE"
             let result = removeLineNumberPrefixes input
-            Expect.equal result "REWE Jens Wechsler oHG//OSNABRUECK/DE"
-                "Should handle real REWE memo"
+            Expect.equal result "REWE Erika Beispiel oHG//MUSTERSTADT/DE"
+                "nur die Nummer fällt weg"
     ]
 ```
 

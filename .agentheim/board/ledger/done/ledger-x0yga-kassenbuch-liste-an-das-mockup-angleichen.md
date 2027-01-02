@@ -195,7 +195,7 @@ sechs Tests, 819 Tests grün, Bau grün, kein Scope-Verstoß.
 2. **AC8 verletzt für den Punkt „Spalten verschmolzen" aus `## What`.** Die dort genannten
    Beispiele (`04.09.2026GIRO`, Kopf `KONTOPAYEE`) sind weg, dieselbe Verschmelzung tritt
    im gebauten Bild aber zwischen Payee↔Kategorie und Memo↔Betrag auf, mit **0 px
-   Abstand**: „REWE Jens Wechsler…Essen/Einkaufen", „REWE Jens Wechsler…-34,23 €",
+   Abstand**: „REWE Erika Beispiel…Essen/Einkaufen", „REWE Erika Beispiel…-34,23 €",
    „PayPal (Europe) S.a r…Brettspiele". Im Mockup hat jede Spalte sichtbare Luft.
 
    **Wurzel (Vorbedingung, nicht vom Worker eingeführt):** `Table.view` stützt sich auf die

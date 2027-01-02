@@ -5496,10 +5496,10 @@ Fixed a follow-up bug in the Import ID duplicate detection where Comdirect trans
 **Root Cause:**
 In `Api.fs` line 958, when parsing YNAB's `duplicate_import_ids` response:
 ```fsharp
-let cleanId = txIdPart.Split('/') |> Array.head  // BUG: stripped "/33825" suffix
+let cleanId = txIdPart.Split('/') |> Array.head  // BUG: stripped "/12345" suffix
 ```
 
-This incorrectly split Comdirect IDs like `3I2C21XS1ZXDAP9P/33825` at the "/" and only kept `3I2C21XS1ZXDAP9P`. But the local transaction IDs still had the full ID with the "/33825" part, so they never matched.
+This incorrectly split Comdirect IDs like `ERF0000000000001/12345` at the "/" and only kept `ERF0000000000001`. But the local transaction IDs still had the full ID with the "/12345" part, so they never matched.
 
 **Symptoms:**
 - Import always showed "0 imported" even when transactions existed

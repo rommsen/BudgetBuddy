@@ -322,17 +322,17 @@ Dann fiel es mir wie Schuppen von den Augen: **Comdirect Transaktions-IDs enthal
 
 Eine typische Comdirect-ID sieht so aus:
 ```
-3I2C21XS1ZXDAP9P/33825
+ERF0000000000001/12345
 ```
 
 Der Slash ist Teil der ID, nicht ein Trennzeichen. Aber der Code `Split('/')` zerlegte diese ID in zwei Teile und behielt nur den ersten:
 ```
-Input:  "BB:3I2C21XS1ZXDAP9P/33825"
-Nach Split('/'):  ["BB:3I2C21XS1ZXDAP9P", "33825"]
-Array.head:  "BB:3I2C21XS1ZXDAP9P"  // FALSCH - Suffix fehlt!
+Input:  "BB:ERF0000000000001/12345"
+Nach Split('/'):  ["BB:ERF0000000000001", "12345"]
+Array.head:  "BB:ERF0000000000001"  // FALSCH - Suffix fehlt!
 ```
 
-Die lokalen Transaktionen hatten aber die vollständige ID `3I2C21XS1ZXDAP9P/33825`. Da YNAB die abgeschnittene Version zurückgab, fand das Mapping nie einen Match.
+Die lokalen Transaktionen hatten aber die vollständige ID `ERF0000000000001/12345`. Da YNAB die abgeschnittene Version zurückgab, fand das Mapping nie einen Match.
 
 ### Warum dieser Code überhaupt existierte
 
@@ -354,7 +354,7 @@ Und natürlich habe ich Regression-Tests hinzugefügt:
 
 ```fsharp
 testCase "handles Comdirect IDs with slashes" <| fun () ->
-    let txId = TransactionId "3I2C21XS1ZXDAP9P/33825"
+    let txId = TransactionId "ERF0000000000001/12345"
     let importId = generateImportId txId
 
     Expect.isTrue (matchesImportId txId importId) "Should match Comdirect ID with slash"
