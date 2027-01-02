@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 15:20 -- Modeling / Promoted: categorization-gkrpn - "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
+
+**Type:** Modeling / Promote
+**BC:** categorization
+**From → To:** backlog → todo
+
+---
+
 ## 2027-01-02 15:20 -- Review-Lauf: categorization-k57rh
 
 **Type:** Review / Review-Lauf
