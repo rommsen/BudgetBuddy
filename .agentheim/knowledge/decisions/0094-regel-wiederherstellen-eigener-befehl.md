@@ -7,7 +7,7 @@ date: 2026-11-13
 supersedes: []
 superseded_by: []
 related_tasks: [categorization-n3sxw]
-related_adrs: [0083, 0087]
+related_adrs: [0083, 0087, 0128]
 related_research: []
 ---
 
@@ -36,3 +36,6 @@ Zustand (ADR 0083).
 - Eine Regel, deren Id noch existiert, scheitert an der Eindeutigkeit (`DatabaseError restore_rule`), die Liste bleibt.
 - `createRule` bleibt schlicht (Priorität vorn, Kategorie aus YNAB); `exportRules` und `importRules` entfallen, der
   Befehl ersetzt den Import als einzigen Weg, eine vollständige Regel samt Priorität anzulegen.
+
+## Nachtrag 2027-01-02
+Mit ADR 0128 (Vorrang je Paar statt Priorität) entfällt `Position`: Ohne Reihenfolge hat eine Regel keine alte Stelle. Der Befehl selbst bleibt.

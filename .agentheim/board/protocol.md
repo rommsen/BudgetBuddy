@@ -5,6 +5,35 @@ Newest entries on top.
 
 ---
 
+## 2027-01-02 11:43 -- Modeling / Refined: categorization-k57rh - Regeln nach Kategorie mit Vorrang und Betrag
+
+**Type:** Modeling / Refine
+**BC:** categorization
+**Status after:** todo
+**Summary:** Skizze samt Betrag von Roman freigegeben. Kriterien je Ansicht geschrieben, Server und Durchgehen als eigene Tasks abgetrennt.
+**Split into:** categorization-a008q, categorization-gkrpn
+**ADRs written:** 0128
+
+---
+
+## 2027-01-02 11:43 -- Modeling / Captured: categorization-gkrpn - "Durchgehen zeigt zwei passende Regeln zur Wahl und merkt den Vorrang; weicht nur der Betrag einer Regel ab, bietet BB an, ihn anzupassen"
+
+**Type:** Modeling / Capture
+**BC:** categorization
+**Filed to:** backlog
+**Summary:** Konflikt zweier Regeln und neuer Preis auf der Karte im Durchgehen, nach der freigegebenen Skizze.
+
+---
+
+## 2027-01-02 11:43 -- Modeling / Captured: categorization-a008q - "Regeln auf dem Server: Vorrang je Paar statt Priorität, genauer Betrag als Bedingung, Treffer aus den Ereignissen, Umstieg der bestehenden Regeln; die Pfeile entfallen"
+
+**Type:** Modeling / Capture
+**BC:** categorization
+**Filed to:** backlog
+**Summary:** Server-Teil nach ADR 0128: Engine mit drei Ausgängen, Vorrang je Paar, Betrag, Treffer, Umstieg.
+
+---
+
 ## 2027-01-02 11:34 -- Modeling / Refined: categorization-k57rh - Regeln nach Kategorie mit Vorrang und Betrag
 
 **Type:** Modeling / Refine

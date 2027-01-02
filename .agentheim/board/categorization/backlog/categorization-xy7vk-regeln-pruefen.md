@@ -9,7 +9,7 @@ completed:
 depends_on: [design-system-001, categorization-k57rh]
 blocks: []
 tags: [frontend, regeln, skizze]
-related_adrs: [0082]
+related_adrs: [0082, 0128]
 related_research: []
 prior_art: []
 ---

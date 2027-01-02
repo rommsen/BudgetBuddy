@@ -6,10 +6,10 @@ type: feature
 context: categorization
 created: 2027-01-02
 completed:
-depends_on: [design-system-001]
-blocks: [categorization-xy7vk]
+depends_on: [design-system-001, categorization-a008q]
+blocks: [categorization-gkrpn, categorization-xy7vk]
 tags: [frontend, regeln, skizze, betrag]
-related_adrs: [0082, 0087, 0094]
+related_adrs: [0087, 0094, 0098, 0128]
 related_research: []
 prior_art: [categorization-n3sxw, categorization-eap1c, categorization-enp54, categorization-t6j00, categorization-m47g8]
 ---
@@ -19,12 +19,11 @@ Niemand sieht, welche Regeln es gibt, welche noch wirken und was auf einer Kateg
 Regeln nichts, echte Konflikte sind selten (Vision „Regeln · Sehen, was sie tun“, Punkte 2 und 3).
 
 ## What
-Die Seite „Regeln“ zeigt eine Zeile je Kategorie. Die Prioritätenliste entfällt, an ihre Stelle tritt der Vorrang für genau ein Paar. Eine
-Regel kann zusätzlich einen genauen Betrag verlangen. „Regeln prüfen“ ist eine eigene Task danach (`categorization-xy7vk`).
+Die Seite „Regeln“ nach der Skizze: eine Zeile je Kategorie, Suche, Formular mit Betrag, Vorrang und letzten Treffern, Frage beim Speichern.
+Der Server dafür ist `categorization-a008q`. Durchgehen und Kassenbuch-Detail folgen mit `categorization-gkrpn`, „Regeln prüfen“ mit `categorization-xy7vk`.
 
 ## Skizze
-`design/skizzen/categorization-k57rh/`. Übersicht, Vorrang und Konflikt hat Roman am 2027-01-02 freigegeben („Gefällt mir gut“). Die
-Freigabe für den Betrag (zweite Fassung) ist offen. Alle Daten erfunden.
+`design/skizzen/categorization-k57rh/`, freigegeben von Roman am 2027-01-02, samt Betrag. Alle Daten erfunden.
 
 | Ansicht | Zeigt |
 |---|---|
@@ -35,8 +34,8 @@ Freigabe für den Betrag (zweite Fassung) ist offen. Alle Daten erfunden.
 | `regel-betrag` | Regel mit Betrag, Vorrang „wegen Betrag“ ohne „Umkehren“ |
 | `regel-aus-buchung` | Formular aus einer Buchung, „Nur bei 8,99 €“ übernimmt ihren Betrag |
 | `vorrang` | Frage beim Anlegen |
-| `durchgehen-konflikt` | zwei Regeln passen auf eine neue Buchung |
-| `durchgehen-preis` | neuer Preis: BB bietet an, den Betrag der Regel zu ändern |
+| `durchgehen-konflikt` | zwei Regeln passen auf eine neue Buchung (`categorization-gkrpn`) |
+| `durchgehen-preis` | neuer Preis: BB bietet an, den Betrag der Regel zu ändern (`categorization-gkrpn`) |
 
 ## Entschieden (Roman, 2027-01-01 und 2027-01-02)
 - Hauptansicht ist die Kategorie, den Händler findet die Suche.
@@ -46,8 +45,6 @@ Freigabe für den Betrag (zweite Fassung) ist offen. Alle Daten erfunden.
   (seitdem gibt es `EntryCategorizedByRule` in der Produktion) und sagt das in einem Satz über der Liste.
 - Der Betrag gehört in diese Task. Er ist optional und immer genau. Eine Regel mit Betrag schlägt dasselbe Muster ohne Betrag, ohne
   Rückfrage. Ändert sich der Preis, bietet BB an, die Regel anzupassen.
-
-## Vom Conductor vorgeschlagen, mit der zweiten Fassung zur Freigabe
 - Das Feld hat kein Vorzeichen (Zifferntastatur am Handy), und BB vergleicht ohne Vorzeichen: eine Erstattung über denselben Betrag bekommt
   dieselbe Kategorie.
 - Das Angebot zum neuen Preis steht nur, wenn genau eine Regel mit anderem Betrag auf Muster und gewählte Kategorie passt. Im Detail des
@@ -61,23 +58,54 @@ Freigabe für den Betrag (zweite Fassung) ist offen. Alle Daten erfunden.
 - Anders: „inaktiv“ und eine Art, die von „Enthält“ in „Payee & Memo“ abweicht, stehen hinter dem Muster statt in eigenen Spalten.
 
 ## Acceptance criteria
-- [ ] Wird nach der Freigabe der Skizze verfeinert, mit jedem sichtbaren Element der Skizze als Kriterium.
-- [ ] `npm run skizze:vergleich -- categorization-k57rh` endet mit Exit 0, Abweichungen nur die genannten.
+Liste (`uebersicht`, `uebersicht-offen`)
+- [ ] Eine Zeile je Kategorie mit Regeln, in Gruppen und Reihenfolge des Budgets: Name, Muster mit Komma getrennt (mit Betrag dahinter, falls
+      die Regel einen hat), letzter Treffer, Summe der Treffer, Pfeil. Unter 560 px Liste zweizeilig. Kategorien ohne Regel fehlen.
+- [ ] Der Name kommt über die Id aus der Kategorienliste. Fehlt die Kategorie dort, steht der Name aus der Regel unter der Gruppe „Ohne Gruppe“
+      am Ende.
+- [ ] Beim Betreten sind alle zu, mehrere können offen sein.
+- [ ] Offen: je Regel Name, Muster, letzter Treffer, Anzahl, nach letztem Treffer absteigend, dann Name. Hinter dem Muster stehen nur
+      Abweichungen: „nur 8,99 €“, „nur Payee“, „nur Memo“, „Exakt“, „Regex“, „vor „X““, „nach „X““, „inaktiv“.
+- [ ] Ohne Treffer steht „keiner“ und 0. Gedämpft sind Regeln ohne Treffer und inaktive.
+- [ ] Darunter die letzten drei Buchungen über diese Regeln, die noch diese Kategorie tragen, und „Alle in <Kategorie> im Kassenbuch“ mit
+      gesetztem Filter. Ohne solche Buchung fehlt der Block.
+- [ ] Der Satz „Treffer zählen ab dem <Datum>.“ nimmt das Datum vom Server. Ohne ein einziges Ereignis fehlt er.
+- [ ] Scheitert nur das Lesen der Treffer, steht die Liste trotzdem, ohne Zahlen und mit dem Grund darüber.
 
-## Offen
-1. **Stille Regel:** ab wann eine Regel mit früheren Treffern gedämpft steht. Die Skizze dämpft nur Regeln ohne Treffer und inaktive.
+Suche (`uebersicht-suche`)
+- [ ] Sie findet Name und Muster der Regel und Name der Kategorie, ohne Groß- und Kleinschreibung. Treffer stehen offen, darüber „3 Regeln in 3
+      Kategorien“. Passt der Name der Kategorie, zeigt sie alle ihre Regeln.
+- [ ] Ohne Treffer der leere Zustand nach Styleguide §7.12 mit „Suche leeren“.
+
+Formular (`regel`, `regel-betrag`, `regel-aus-buchung`)
+- [ ] Felder und Reihenfolge wie in der Skizze, ab 1024 px Muster und Betrag nebeneinander.
+- [ ] Betrag: leer heißt jeder, Zifferntastatur, kein Vorzeichen. Ein ungültiger Wert steht als Fehler am Feld.
+- [ ] Aus einer Buchung setzt „Nur bei <Betrag>“ den Betrag ein und verschwindet, solange etwas im Feld steht. „Greift auf diese Buchung“ prüft
+      den Betrag mit und rechnet bei jeder Änderung neu.
+- [ ] Vorrang: je Gegenregel eine Zeile „Gewinnt gegen“ oder „Verliert gegen“ mit Name und Kategorie. „Umkehren“ ändert den Entwurf,
+      gespeichert wird mit „Speichern“. Entscheidet der Betrag, steht „wegen Betrag“ ohne „Umkehren“. Ohne Gegenregel fehlt der Abschnitt.
+- [ ] Oben „4 Treffer, zuletzt am 12.12. Einer davon geändert.“, unten die letzten fünf Treffer mit „geändert auf <Kategorie>“.
+
+Frage beim Speichern (`vorrang`)
+- [ ] GIVEN der Server meldet einen offenen Konflikt WHEN „Regel anlegen“ getippt wird THEN steht die Frage im Formular und im Bild, keine
+      Antwort ist vorgewählt, und der Hauptknopf ist gesperrt, bis jede Frage beantwortet ist. Das gilt auch für „Speichern“ und aus einer Buchung.
+- [ ] Bei mehreren Gegenregeln steht je Paar eine Frage untereinander.
+- [ ] Ändert sich danach Muster, Art, Suchen in, Betrag oder Kategorie, verschwinden Fragen und Antworten.
+
+Was bleibt
+- [ ] „gelöscht“ mit „Rückgängig“, Fehler an der Regel, „Regeln nicht neu geladen“, Platzhalter, leerer Zustand, „Regel wählen oder eine neue
+      anlegen.“ verhalten sich wie heute. Zeile und Fehler stehen in der Kategorie der Regel, ist sie zu, geht sie dafür auf.
+- [ ] Eine angelegte, gespeicherte oder wiederhergestellte Regel leuchtet in ihrer offenen Kategorie und rollt ins Bild.
+- [ ] ↑ ↓ gehen durch die Regeln der offenen Kategorien, Esc schließt das Panel. Sind alle zu, tun die Pfeile nichts.
+
+Rahmen
+- [ ] `npm run skizze:vergleich -- categorization-k57rh <ansicht>` endet für `uebersicht`, `uebersicht-offen`, `uebersicht-suche`, `regel`, `regel-betrag`,
+      `regel-aus-buchung` und `vorrang` mit Exit 0, Abweichungen nur die genannten.
+- [ ] Neue DS-Varianten aus der Skizze (`data-ds="neu: …"`) stehen im Styleguide.
+- [ ] Die Zustände `regeln*` im Layout-Sweep sind auf die neue Liste umgestellt, kein zusätzlicher Zustand. `npm run test:sweeps` ist grün.
+- [ ] README von `categorization` nachgezogen, `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-- Regeln speichern den Kategorienamen. Die Übersicht nimmt den Namen aus der Kategorienliste über die Id, sonst steht nach einer
-  Umbenennung der alte da.
-- Ob zwei Regeln kollidieren, sagt nur ein Abgleich an Buchungen. Trifft heute keine Buchung beide, fragt BB beim Anlegen nicht.
-- Für bestehende Regeln gibt es noch keinen Vorrang. Beim Umbau braucht es eine Antwort für Paare, die heute schon dieselben Buchungen
-  treffen (die heutige Reihenfolge übernehmen).
-- Die Sperre „Erst Kategorie wählen“ im Durchgehen gilt auch bei einem Konflikt.
-- Rückt eine Regel in eine andere Kategorie oder bekommt ein neues Muster, stellt sich dieselbe Frage wie beim Anlegen.
-- „Greift auf diese Buchung“ prüft mit Betrag auch den Betrag. „Muster testen“ prüft weiter nur den Text.
-- Zwei Regeln mit verschiedenen Beträgen kollidieren nie. Zwei mit gleichem Betrag und verschiedener Kategorie sind ein Konflikt wie jeder
-  andere.
-- Ein leeres Betragsfeld heißt jeder Betrag, 0 und Text sind ungültig (Fehler am Feld).
-- Der Betrag steht im Modell als `Money`, in SQLite in Milliunits. `Rule` bekommt damit neue Felder: Fixtures in `scripts/*.test.mjs`
-  mitziehen.
+- „Muster testen“ prüft weiter nur den Text.
+- Zahlen und Listen je Kategorie einmal vor dem Rendern rechnen (CLAUDE.md, große Listen).
+- Der Zustand `regeln` misst das Leuchten an `rule-row`. In der neuen Liste muss dafür eine Kategorie offen sein (Bug design-system-ytgnc).
