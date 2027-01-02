@@ -44,6 +44,12 @@ let private requestOf (model: Model) =
     match (panelOf model).Save with
     | Saving request -> request
     | other -> failtest $"kein Speichern läuft: %A{other}"
+/// Die Zeilen „Vorrang“ im offenen Formular.
+let private linesOf (model: Model) =
+    precedenceLines model (panelOf model)
+    |> List.map (fun line ->
+        {| Against = line.Other.Id; RuleName = line.Other.Name; CategoryName = line.Other.CategoryName
+           Wins = (line.Outcome = PrecedenceOutcome.Wins); ByAmount = line.ByAmount |})
 let private undecided (others: Rule list) = Error (RulesError.PrecedenceUndecided (others |> List.map collision))
 let private wins (other: Rule) = { Against = other.Id; Outcome = PrecedenceOutcome.Wins }
 let private loses (other: Rule) = { Against = other.Id; Outcome = PrecedenceOutcome.Loses }
@@ -57,8 +63,10 @@ let private newDraft = [ NewRuleRequested; PatternEntered "baumarkt"; CategoryCh
 let private sentBy (msg: Msg) (model: Model) : Choice<NewRule, RuleChange> option =
     let sent = new System.Collections.Concurrent.BlockingCollection<Choice<NewRule, RuleChange>>()
     let answer = RulesError.DatabaseError ("test", "weg")
+    let mutable revealed = false
     let ports =
         { livePorts with
+            RevealField = fun _ _ -> revealed <- true
             Create = fun rule -> async { sent.Add (Choice1Of2 rule); return Error answer }
             Change = fun change -> async { sent.Add (Choice2Of2 change); return Error answer } }
     let _, cmd, _ = updateWith ports msg model
@@ -66,7 +74,10 @@ let private sentBy (msg: Msg) (model: Model) : Choice<NewRule, RuleChange> optio
     else
         cmd |> List.iter (fun effect -> effect ignore)
         let mutable found = Unchecked.defaultof<_>
-        if sent.TryTake(&found, 5000) then Some found else failtest "Aufruf fehlt"
+        // Ein abgelehntes Feld holt nur der Blick ins Bild, ein Aufruf geht nicht hinaus.
+        if revealed then None
+        elif sent.TryTake(&found, 5000) then Some found
+        else failtest "Aufruf fehlt"
 
 let private createdBy model =
     match sentBy (CreateRequested InPanel) model with
@@ -107,17 +118,32 @@ let amountTests =
                 Expect.equal (panelOf rejected).Save (SaveFailed (AmountRejected amountUnreadableText)) "am Feld"
                 Expect.equal (panelOf (step (AmountEntered "8") rejected)).Save NotSaving "weg"
         }
-        test "Der Betrag geht beim Anlegen mit, beim Ändern als behalten, gesetzt oder entfernt" {
+        // Review zu categorization-k57rh: Der Knopf liegt am Handy fest im Fuß, der Fehler am Feld stand außerhalb des Bilds.
+        test "Ein abgelehnter Betrag und ein abgelehntes Muster holen ihr Feld ins Bild, ein Fehler ohne Feld nicht" {
+            let revealedBy (msg: Msg) (model: Model) =
+                let mutable revealed = []
+                let _, cmd, _ = updateWith { livePorts with RevealField = fun _ errorId -> revealed <- errorId :: revealed } msg model
+                cmd |> List.iter (fun effect -> effect ignore)
+                revealed
+            Expect.equal (revealedBy (CreateRequested InSheet) (steps (newDraft @ [ AmountEntered "abc" ]) page)) [ "rule-amount-error" ] "Betrag"
+            let saving = step (CreateRequested InSheet) (steps newDraft page)
+            let answered error = RuleCreated (InSheet, FromRulesPage, requestOf saving, [], Error error)
+            Expect.equal (revealedBy (answered (RulesError.InvalidPattern ("(", "Klammer"))) saving) [ "rule-pattern-error" ] "Muster"
+            Expect.isEmpty (revealedBy (answered (RulesError.DatabaseError ("create", "weg"))) saving) "ohne Feld"
+        }
+        // GIVEN 8,99 € gespeichert WHEN Roman 9,49 speichert, die Antwort verloren geht und er auf 8,99 zurückgeht THEN geht 8,99
+        // hinaus: der Server kann inzwischen 9,49 haben (Review zu categorization-k57rh).
+        test "Der Betrag geht beim Anlegen mit, beim Ändern immer als gesetzt oder entfernt, auch unverändert" {
             Expect.equal (createdBy (steps (newDraft @ [ AmountEntered "8,99" ]) page)).Amount (Some (eur 8.99m)) "Anlegen"
             Expect.isNone (createdBy (steps newDraft page)).Amount "jeder"
             let paid = { garden with Amount = Some (eur 8.99m) }
             let editing (from: Rule) text = steps [ RuleChosen from.Id; AmountEntered text ] { page with Rules = Success [ from; market ] }
             Expect.equal (panelOf (step (RuleChosen paid.Id) { page with Rules = Success [ paid ] })).Draft.AmountText "8,99" "im Feld"
             for from, text, expected in
-                [ paid, "8,99", RuleAmountChange.Keep
+                [ paid, "8,99", RuleAmountChange.Set (eur 8.99m)
                   paid, "9,49", RuleAmountChange.Set (eur 9.49m)
                   paid, "", RuleAmountChange.Remove
-                  garden, "", RuleAmountChange.Keep
+                  garden, "", RuleAmountChange.Remove
                   garden, "9,49", RuleAmountChange.Set (eur 9.49m) ] do
                 Expect.equal (changedBy (editing from text)).Amount expected $"von %A{from.Amount} auf »{text}«"
         }
@@ -159,14 +185,13 @@ let entryAmountTests =
 [<Tests>]
 let precedenceTests =
     let withPairs pairs = { page with Precedences = pairs }
-    let linesOf (model: Model) = precedenceLines model (panelOf model)
     testList "Regeln: Vorrang im Formular" [
         test "Je Gegenregel eine Zeile, gewinnt oder verliert, mit dem heutigen Namen der Kategorie, deutsch sortiert" {
             let model = step (RuleChosen garden.Id) (withPairs [ { Winner = garden.Id; Loser = market.Id }; { Winner = cinema.Id; Loser = garden.Id } ])
             Expect.equal
                 (linesOf model)
-                [ { Against = cinema.Id; RuleName = "Ärzte am Markt"; CategoryName = "Kultur"; Wins = false; ByAmount = false }
-                  { Against = market.Id; RuleName = "Markt"; CategoryName = "Essen"; Wins = true; ByAmount = false } ]
+                [ {| Against = cinema.Id; RuleName = "Ärzte am Markt"; CategoryName = "Kultur"; Wins = false; ByAmount = false |}
+                  {| Against = market.Id; RuleName = "Markt"; CategoryName = "Essen"; Wins = true; ByAmount = false |} ]
                 "beide"
             Expect.isEmpty (linesOf (step (RuleChosen garden.Id) page)) "ohne Gegenregel keine"
             Expect.isEmpty (linesOf (steps newDraft model)) "eine neue Regel hat noch keinen Vorrang"
@@ -182,6 +207,11 @@ let precedenceTests =
             Expect.equal (linesOf other |> List.map (fun line -> line.Against, line.Wins, line.ByAmount)) [ paid.Id, false, true ] "verliert"
             Expect.isEmpty (linesOf (step (PatternEntered "bau") typed)) "anderes Muster"
             Expect.isEmpty (linesOf (step (CategoryChosen (Some same.CategoryId)) typed)) "gleiche Kategorie"
+            Expect.isEmpty (linesOf (step (PatternTypeChosen Exact) typed)) "andere Art"
+            Expect.isEmpty (linesOf (step (TargetFieldChosen Memo) typed)) "anderes Suchen in"
+            let saved = { garden with Amount = Some (eur 8.99m) }
+            let unreadable = steps [ RuleChosen saved.Id; AmountEntered "abc" ] { page with Rules = Success [ saved; same ] }
+            Expect.equal (linesOf unreadable |> List.map (fun line -> line.Wins, line.ByAmount)) [ true, true ] "ein ungültiger Betrag zählt wie der gespeicherte"
             Expect.equal (panelOf (step (PrecedenceReversed same.Id) typed)).Reversed [] "nichts umzukehren"
         }
         // GIVEN Baumarkt gewinnt gegen Markt WHEN Roman „Umkehren“ und „Speichern“ tippt THEN dreht sich erst der Entwurf, mit dem
@@ -194,12 +224,62 @@ let precedenceTests =
             Expect.equal (changedBy reversed).Precedence [ loses market ] "geht mit"
             let twice = step (PrecedenceReversed market.Id) reversed
             Expect.equal (linesOf twice |> List.map (fun line -> line.Wins)) [ true ] "zurück"
-            Expect.isEmpty (changedBy twice).Precedence "nichts zu speichern"
+            Expect.equal (changedBy twice).Precedence [ wins market ] "die gewünschte Richtung geht mit, auch wenn sie schon gilt"
             let saving = step (ChangeRequested InPanel) reversed
             let saved = step (RuleChanged (InPanel, garden.Id, requestOf saving, [ loses market ], Ok garden)) saving
             Expect.equal saved.Precedences [ { Winner = market.Id; Loser = garden.Id } ] "gilt, nur eine Richtung"
             Expect.equal (linesOf saved |> List.map (fun line -> line.Wins)) [ false ] "im Formular"
             Expect.isEmpty (linesOf (steps [ PanelClosed; RuleChosen garden.Id ] reversed) |> List.filter (fun line -> not line.Wins)) "Schließen verwirft"
+        }
+        // Bug (Review zu categorization-k57rh): Nach einer verlorenen Antwort galt auf dem Server schon das Umgekehrte. Das zweite
+        // „Umkehren“ schickte nichts mit, BB zeigte „Gewinnt gegen“, und in der Datenbank gewann weiter die andere.
+        test "Nach einer verlorenen Antwort geht beim Zurückdrehen die gewünschte Richtung mit" {
+            let reversed = steps [ RuleChosen garden.Id; PrecedenceReversed market.Id ] (withPairs [ { Winner = garden.Id; Loser = market.Id } ])
+            let saving = step (ChangeRequested InPanel) reversed
+            let lost = step (RuleChanged (InPanel, garden.Id, requestOf saving, [ loses market ], Error (RulesError.DatabaseError ("update", "keine Verbindung")))) saving
+            let back = step (PrecedenceReversed market.Id) lost
+            Expect.equal (linesOf back |> List.map (fun line -> line.Wins)) [ true ] "im Formular"
+            Expect.equal (changedBy back).Precedence [ wins market ] "und im Aufruf"
+        }
+        test "Umkehren und eine Antwort nehmen den Fehler des letzten Speicherns weg, die Auswahl der Kategorie nicht" {
+            let start = step (RuleChosen garden.Id) (withPairs [ { Winner = garden.Id; Loser = market.Id } ])
+            let question = { Collision = collision cinema; Answer = Some PrecedenceOutcome.Wins }
+            let failed = { start with Panel = Some { panelOf start with Save = SaveFailed (SaveRejected "weg"); Conflicts = [ question ] } }
+            for msg, left in
+                [ PrecedenceReversed market.Id, NotSaving
+                  ConflictAnswered (cinema.Id, PrecedenceOutcome.Loses), NotSaving
+                  CategoryPickerOpened, SaveFailed (SaveRejected "weg") ] do
+                Expect.equal (panelOf (step msg failed)).Save left $"%A{msg}"
+        }
+        test "Eine Zeile Vorrang sagt, wer gewinnt, und warum es nichts umzukehren gibt" {
+            for outcome, byAmount, expected in
+                [ PrecedenceOutcome.Wins, false, ("Gewinnt gegen", None)
+                  PrecedenceOutcome.Loses, false, ("Verliert gegen", None)
+                  PrecedenceOutcome.Loses, true, ("Verliert gegen", Some "wegen Betrag") ] do
+                Expect.equal (precedenceTexts { Other = market; Outcome = outcome; ByAmount = byAmount }) expected $"%A{outcome}"
+        }
+        // GIVEN Umkehren gegen Markt WHEN der Server beim Speichern Ärzte als offen meldet und Roman antwortet THEN gehen beide hinaus.
+        test "Umkehren überlebt eine Frage zu einer anderen Regel, beide Richtungen gehen mit" {
+            let reversed = steps [ RuleChosen garden.Id; PrecedenceReversed market.Id ] (withPairs [ { Winner = garden.Id; Loser = market.Id } ])
+            let saving = step (ChangeRequested InPanel) reversed
+            let asked = step (RuleChanged (InPanel, garden.Id, requestOf saving, [ loses market ], undecided [ cinema ])) saving
+            let answered = step (ConflictAnswered (cinema.Id, PrecedenceOutcome.Wins)) asked
+            Expect.equal (changedBy answered).Precedence [ wins cinema; loses market ] "Antwort und Umkehren"
+        }
+        // Die Antwort des Aufrufs läuft hier wirklich zurück ins `update`, mit den mitgeschickten Antworten.
+        test "Nach dem Speichern steht der mitgeschickte Vorrang im Modell, beim Anlegen und beim Ändern" {
+            let created = rule 9 "Neu" "baumarkt" 1
+            let ports = { livePorts with Create = (fun _ -> async { return Ok created }); Change = (fun _ -> async { return Ok garden }) }
+            let question = { Collision = collision market; Answer = Some PrecedenceOutcome.Loses }
+            for label, opening, save, saved in
+                [ "anlegen", newDraft, CreateRequested InPanel, created; "ändern", [ RuleChosen garden.Id ], ChangeRequested InPanel, garden ] do
+                let opened = steps opening page
+                let saving, cmd, _ = updateWith ports save { opened with Panel = Some { panelOf opened with Conflicts = [ question ] } }
+                let answered = new System.Collections.Concurrent.BlockingCollection<Msg>()
+                cmd |> List.iter (fun effect -> effect answered.Add)
+                let mutable answer = Unchecked.defaultof<Msg>
+                Expect.isTrue (answered.TryTake(&answer, 5000)) $"{label}: Antwort"
+                Expect.equal (step answer saving).Precedences [ { Winner = market.Id; Loser = saved.Id } ] label
         }
         // Was im Formular nicht mehr zu sehen ist, speichert es auch nicht.
         test "Umkehren geht nicht mit, wenn danach der Betrag entscheidet oder die Kategorie gleich ist" {
@@ -236,6 +316,14 @@ let hitTextTests =
                   1, 1, "1 Treffer, am 12.12. Geändert." ] do
                 Expect.equal (hitSummaryText (summary count changed)) expected $"{count}, {changed}"
             Expect.equal (hitSummaryText None) "Noch kein Treffer." "ohne"
+        }
+        test "Das Formular zeigt die letzten Treffer der Regel, nicht die je Kategorie" {
+            let hit n : RuleHit =
+                { EntryId = Guid.NewGuid(); Date = DateTime(2026, 12, n); Payee = None; Amount = eur -1m; Category = RuleHitCategory.NoCategory; Changed = false }
+            let latest, perCategory = [ hit 12; hit 11 ], [ hit 3 ]
+            let hits = summary 4 0 |> Option.map (fun s -> { s with Latest = latest; LatestPerCategory = perCategory }) |> Option.toList
+            let model = step (RuleChosen garden.Id) { page with Hits = Success { CountedSince = None; Rules = hits } }
+            Expect.equal (ruleHitsOf model (panelOf model)) (Some ("4 Treffer, zuletzt am 12.12.", latest)) "die letzten"
         }
         test "Ein geänderter Treffer nennt seine heutige Kategorie" {
             let hit changed category : RuleHit =
@@ -364,7 +452,15 @@ let conflictTests =
             let saved = step (RuleCreated (InPanel, FromRulesPage, requestOf saving, [ loses market ], Ok created)) saving
             Expect.isEmpty (conflictsOf saved) "keine Frage"
             Expect.equal saved.Precedences [ { Winner = market.Id; Loser = created.Id } ] "gespeichert"
-            Expect.equal (precedenceLines saved (panelOf saved) |> List.map (fun line -> line.RuleName, line.Wins)) [ "Markt", false ] "im Formular"
+            Expect.equal (linesOf saved |> List.map (fun line -> line.RuleName, line.Wins)) [ "Markt", false ] "im Formular"
+        }
+        test "Die erste Antwort steht für die Regel im Formular, die zweite für die andere, mit dem heutigen Namen der Kategorie" {
+            let asked = refused [ market ] (steps newDraft page)
+            let shown = shownConflicts asked (panelOf asked) |> List.map (fun question -> question.Collision)
+            Expect.equal
+                (shown |> List.collect (conflictAnswers "Haus & Garten" "„baumarkt“, die neue Regel"))
+                [ "Haus & Garten", "„baumarkt“, die neue Regel", PrecedenceOutcome.Wins; "Essen", "„Markt“", PrecedenceOutcome.Loses ]
+                "Titel, Regel und Ausgang"
         }
         test "Die Frage nennt die andere Regel, die gemeinsamen Buchungen und die jüngste" {
             let texts change = conflictTexts (change (collision market))
@@ -382,7 +478,7 @@ let conflictTests =
                 "ohne Payee"
         }
         // Alle Reihenfolgen bis Tiefe 6 durch das echte `update`, mit einem nachgebauten Server: er hält Markt und Ärzte für
-        // offen, bis beide Antworten in einer Anfrage stehen. Das Orakel führt die Antworten seit der letzten Änderung selbst.
+        // offen, bis beide Antworten in einer Anfrage stehen, und nennt je Runde nur ein Paar. Das Orakel führt die Antworten seit der letzten Änderung selbst.
         test "In jeder Reihenfolge geht ein Speichern nur ohne offene Frage hinaus, mit allen Antworten seit der letzten Änderung" {
             let rivals = [ market; cinema ]
             let mutable saves = 0
@@ -403,9 +499,9 @@ let conflictTests =
                         Expect.equal saving model "gesperrt"
                     else
                         saves <- saves + 1
-                        let sent = precedenceAnswers (panelOf model)
+                        let sent = (changedBy model).Precedence
                         Expect.equal (sent |> List.map (fun a -> a.Against, a.Outcome) |> Map.ofList) given "alle Antworten"
-                        let stillOpen = rivals |> List.filter (fun rival -> sent |> List.forall (fun a -> a.Against <> rival.Id))
+                        let stillOpen = rivals |> List.filter (fun rival -> sent |> List.forall (fun a -> a.Against <> rival.Id)) |> List.truncate 1
                         if stillOpen.IsEmpty then accepted <- accepted + 1
                         else
                             let answer = RuleChanged (InPanel, garden.Id, requestOf saving, sent, undecided stillOpen)

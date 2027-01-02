@@ -390,6 +390,20 @@ button.filter-chip:focus-visible {
   outline-offset: -2px;
 }
 
+/* Regeln nach Kategorie (Components/Rules/View.fs, categorization-k57rh): die Zeilen sind Knöpfe über die volle Breite der
+   Karte, die über `overflow-hidden` abschneidet. Der Ring liegt deshalb nach innen, wie oben. */
+[data-testid="rules-category-toggle"]:focus-visible,
+[data-testid="rule-row"]:focus-visible,
+[data-testid="styleguide-disclosure-table"]:focus-visible {
+  outline-offset: -2px;
+}
+
+/* „Alle in <Kategorie> im Kassenbuch“ bricht bei langem Namen um, die Karte schnitte ihn sonst ohne „…“ ab. */
+[data-testid="rules-recent-all"] {
+  white-space: normal;
+  text-align: left;
+}
+
 /* Monatsbalken (DesignSystem/Stats.fs, budgeting-v6m3z, budgeting-r3wq8): gewählt ist der Balken unter
    der Maus, sonst der mit Fokus (Tab-Taste oder Tipp) auf seinem inneren Element `.month-bar-target`.
    Ein vorgewählter Balken (`month-bar-chosen`, Styleguide) gilt, solange kein anderer Maus oder Fokus

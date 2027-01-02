@@ -1940,15 +1940,23 @@ let private FormDemo () =
                     prop.className "max-w-sm space-y-3"
                     prop.children [
                         Form.conflictQuestion
-                            { AriaLabel = "Zwei Regeln passen"
+                            { Key = "styleguide-market"
                               Title = "„Markt“ passt auch"
                               Text = "4 Buchungen passen auf beide Regeln, zuletzt Baumarkt Nord am 12.12. Welche Regel gewinnt?"
-                              Question = "Welche Regel gewinnt?"
                               Options =
                                 [ { Title = "Haus & Garten"; Detail = "„Baumarkt“, die neue Regel"; IsChosen = (conflictWins = Some true); OnChoose = fun () -> setConflictWins (Some true) }
                                   { Title = "Essen/Einkaufen"; Detail = "„Markt“"; IsChosen = (conflictWins = Some false); OnChoose = fun () -> setConflictWins (Some false) } ]
                               Note = "Gilt nur für diese zwei Regeln und neue Importe."
                               Locked = false }
+                        Form.conflictQuestion
+                            { Key = "styleguide-locked"
+                              Title = "„Kiosk“ passt auch (gesperrt, solange es speichert)"
+                              Text = "1 Buchung passt auf beide Regeln, Kiosk am Eck am 03.12. Welche Regel gewinnt?"
+                              Options =
+                                [ { Title = "Haus & Garten"; Detail = "„Baumarkt“, die neue Regel"; IsChosen = true; OnChoose = ignore }
+                                  { Title = "Essen auswärts"; Detail = "„Kiosk“"; IsChosen = false; OnChoose = ignore } ]
+                              Note = "Gilt nur für diese zwei Regeln und neue Importe."
+                              Locked = true }
                         Form.submitButtonBlock "styleguide-submit-locked" "Regel anlegen" ignore false conflictWins.IsNone []
                     ]
                 ]
@@ -3970,8 +3978,8 @@ let private DetailDemo () =
 
         card "components-detail-rule" "Detail: Regel" "Vorrang gegen eine andere Regel und die letzten Treffer im Regel-Formular (categorization-k57rh)" [
             Detail.precedenceRow
-                [ { Outcome = "Gewinnt gegen"; Name = "Markt"; Category = "Essen/Einkaufen"; Action = Detail.Reversible (ignore, false) }
-                  { Outcome = "Gewinnt gegen"; Name = "Appshop"; Category = "Spiele"; Action = Detail.Fixed "wegen Betrag" } ]
+                [ { Outcome = "Gewinnt gegen"; Key = "Markt"; Name = "Markt"; Category = "Essen/Einkaufen"; Action = Detail.Reversible (ignore, false) }
+                  { Outcome = "Gewinnt gegen"; Key = "Appshop"; Name = "Appshop"; Category = "Spiele"; Action = Detail.Fixed "wegen Betrag" } ]
             Detail.ruleHits
                 [ { Date = "12.12."; Payee = Some "Baumarkt Nord"; Note = None; Amount = -37.9m; Currency = "EUR" }
                   { Date = "21.11."; Payee = Some "Baumarkt Café"; Note = Some "geändert auf Essen auswärts"; Amount = -8.2m; Currency = "EUR" }

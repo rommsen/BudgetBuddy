@@ -172,11 +172,10 @@ type ConflictOption = {
 }
 
 type ConflictQuestionProps = {
-    AriaLabel: string
+    /// Eindeutig im Formular: React-Key und Teil der Ids, über die Karte und Auswahl nach `Title` heißen.
+    Key: string
     Title: string
     Text: string
-    /// Der Name der Auswahl für Vorleser.
-    Question: string
     Options: ConflictOption list
     /// Was die Antwort bewirkt, ein Satz unter den Antworten.
     Note: string
@@ -184,17 +183,23 @@ type ConflictQuestionProps = {
     Locked: bool
 }
 
-/// Eine Antwort in `conflictQuestion`: Kreis links, zwei Zeilen Text, mindestens 52 px. Gewählt mit Rand und Fläche im Akzent.
-let conflictOption (locked: bool) (option: ConflictOption) : ReactElement =
+/// Eine Antwort in `conflictQuestion`: Kreis links, zwei Zeilen Text, mindestens 52 px. Gewählt mit Rand und Fläche im Akzent,
+/// gesperrt gedämpft und ohne Hover. `isTabStop`: eine Auswahl ist ein Halt für die Tab-Taste, darin wählen die Pfeile.
+let conflictOption (locked: bool) (isTabStop: bool) (option: ConflictOption) : ReactElement =
     Html.button [
         prop.type' "button"
         prop.role "radio"
         prop.ariaChecked option.IsChosen
+        prop.key option.Title
+        prop.tabIndex (if isTabStop then 0 else -1)
         prop.custom ("data-testid", "rule-conflict-option")
         if locked then prop.ariaDisabled true
         prop.className (
-            "flex w-full items-center gap-3 min-h-[52px] px-3 rounded-lg border text-left cursor-pointer touch-manipulation hover:bg-surface-hover "
+            "flex w-full items-center gap-3 min-h-[52px] px-3 rounded-lg border text-left touch-manipulation "
             + (if option.IsChosen then "border-accent bg-accent/10" else "border-border-strong")
+            + (if locked then " opacity-50 cursor-not-allowed"
+               elif option.IsChosen then " cursor-pointer"
+               else " cursor-pointer hover:bg-surface-hover")
         )
         prop.onClick (fun _ -> if not locked then option.OnChoose ())
         prop.children [
@@ -239,22 +244,30 @@ let private moveChoice (e: Browser.Types.KeyboardEvent) =
 /// als Radio-Gruppe, keine vorgewählt. Der Absenden-Knopf bleibt gesperrt, bis sie beantwortet ist
 /// (`submitButtonBlock`).
 let conflictQuestion (props: ConflictQuestionProps) : ReactElement =
+    let titleId, textId = $"conflict-{props.Key}-title", $"conflict-{props.Key}-text"
+    let isAnswered = props.Options |> List.exists (fun option -> option.IsChosen)
     Html.section [
+        prop.key props.Key
         prop.custom ("data-testid", "rule-conflict")
-        prop.custom ("data-open", props.Options |> List.forall (fun option -> not option.IsChosen))
-        prop.ariaLabel props.AriaLabel
+        prop.custom ("data-open", not isAnswered)
+        prop.ariaLabelledBy titleId
         prop.className "flex flex-col gap-2.5 rounded-xl border border-attention/40 bg-attention/10 p-3"
         prop.children [
             Html.div [
-                Html.p [ prop.className $"{FontSizes.sm} font-semibold {Colors.attention}"; prop.text props.Title ]
-                Html.p [ prop.className $"mt-0.5 {FontSizes.xs} {Colors.textSecondary}"; prop.text props.Text ]
+                // `alert`: die Frage erscheint erst nach dem Speichern, sonst hörte sie am Handy niemand.
+                Html.p [ prop.id titleId; prop.role "alert"; prop.className $"{FontSizes.sm} font-semibold {Colors.attention}"; prop.text props.Title ]
+                Html.p [ prop.id textId; prop.className $"mt-0.5 {FontSizes.xs} {Colors.textSecondary}"; prop.text props.Text ]
             ]
             Html.div [
                 prop.role "radiogroup"
-                prop.ariaLabel props.Question
+                prop.ariaLabelledBy titleId
+                prop.ariaDescribedBy textId
                 prop.className "flex flex-col gap-2"
                 prop.onKeyDown moveChoice
-                prop.children [ for option in props.Options -> conflictOption props.Locked option ]
+                prop.children [
+                    for index, option in List.indexed props.Options ->
+                        conflictOption props.Locked (if isAnswered then option.IsChosen else index = 0) option
+                ]
             ]
             Html.p [ prop.className $"{FontSizes.xs} {Colors.textSecondary}"; prop.text props.Note ]
         ]

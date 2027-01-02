@@ -146,7 +146,7 @@ type Panel = {
     /// Die Fragen zum Vorrang, samt den schon gegebenen Antworten: der Server nennt nur die noch offenen Paare, das nächste
     /// Speichern schickt alle Antworten mit.
     Conflicts: ConflictQuestion list
-    /// Mit „Umkehren“ gedrehte Vorränge, Teil des Entwurfs. Wer zweimal dreht, steht nicht mehr darin.
+    /// Die mit „Umkehren“ angefassten Paare mit der gewünschten Richtung, Teil des Entwurfs.
     Reversed: PrecedenceAnswer list
     Origin: PanelOrigin
 }
@@ -163,8 +163,8 @@ type RemovedPhase =
 /// Aktion auf der Seite.
 type RemovedRule = { Rule: Rule; Phase: RemovedPhase }
 
-/// Ein Fehler an einer Regel, rot unter ihr bis zur nächsten Aktion (etwa „Nicht gelöscht: …“). Steht die Regel nicht
-/// (mehr) in der Liste, steht der Satz über der Liste.
+/// Ein Fehler an einer Regel, rot unter ihr bis zur nächsten Aktion (etwa „Nicht gelöscht: …“). Ist die Regel gerade
+/// nicht zu sehen, steht der Satz über der Liste.
 type RuleFault = { RuleId: RuleId; Text: string }
 
 type Model = {

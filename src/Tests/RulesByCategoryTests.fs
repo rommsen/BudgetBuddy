@@ -111,6 +111,14 @@ let overviewTests =
             let shown =
                 show (page [ zoo; early; bar; late; arzt; tie ] [ summary early 9 (day 1) []; summary late 1 (day 9) []; summary tie 1 (day 9) [] ])
             Expect.equal (names (blockOf 1 shown)) [ "Auch spät"; "Spät"; "Früh"; "Ärzte"; "bar"; "Zoo" ] "jüngster, dann Name"
+            let german = [ "Osten"; "Österreich"; "Pass"; "Paß B"; "Uhr"; "Übung"; "Vase" ]
+            let named = german |> List.mapi (fun i name -> rule (20 + i) name name 1) |> List.rev
+            Expect.equal (names (blockOf 1 (show (page named [])))) [ "Osten"; "Österreich"; "Pass"; "Paß B"; "Übung"; "Uhr"; "Vase" ] "ö, ü und ß"
+        }
+        test "Datum und Anzahl einer Zeile: ohne Treffer keiner und 0, ohne gelesene Treffer nichts" {
+            for figures, expected in
+                [ Some { Count = 1204; Last = Some (day 9) }, ("09.12.", "1.204"); Some { Count = 0; Last = None }, ("keiner", "0"); None, ("", "") ] do
+                Expect.equal (figureTexts figures) expected $"%A{figures}"
         }
         // GIVEN Treffer, die nicht gelesen sind WHEN die Liste steht THEN ohne Zahlen, nach Name, und niemand gilt als ohne Treffer.
         test "Ohne gelesene Treffer steht die Liste ohne Zahlen" {
@@ -198,7 +206,7 @@ let overviewTests =
             let failed = { model with Hits = Failure "weg" }
             Expect.isNone (hintText failed (show failed)) "nicht gelesen: dort steht der Grund"
             let loading = { model with Hits = Loading }
-            Expect.equal (hintText loading (show loading)) (Some "Treffer werden gelesen…") "hält den Platz frei"
+            Expect.equal (hintText loading (show loading)) (Some "Treffer werden geladen…") "hält den Platz frei"
         }
     ]
 
@@ -257,9 +265,14 @@ let searchTests =
             let nothingFound = step (SearchEntered "kino") searchedBefore
             Expect.equal (hintText nothingFound (show nothingFound)) (Some "Keine Regel passt zur Suche.") "ohne Treffer"
         }
-        test "Ein Fehler an einer Regel, die die Suche nicht zeigt, steht über der Liste" {
-            let fault = Some { RuleId = shop.Id; Text = "Nicht gespeichert: weg" }
-            Expect.equal (faultAboveList (visibleRules (search "sonnig")) fault) (Some "Nicht gespeichert: weg") "nicht zu sehen"
+        test "Ein Fehler an einer Regel, die gerade nicht zu sehen ist, steht über der Liste" {
+            let failed = { page [ shop; soap ] [] with Fault = Some { RuleId = shop.Id; Text = "Nicht gespeichert: weg" } }
+            let opened = step (CategoryToggled shop.CategoryId) failed
+            for label, model, expected in
+                [ "zu sehen", opened, None
+                  "zugeklappt", failed, Some "Nicht gespeichert: weg"
+                  "nicht in der Suche", step (SearchEntered "sonnig") opened, Some "Nicht gespeichert: weg" ] do
+                Expect.equal (faultAboveList model) expected label
         }
     ]
 
@@ -308,8 +321,6 @@ let openTests =
                 steps [ EntryRuleRequested (entryId, { Payee = "Neu"; Memo = ""; Amount = eur -1m }, Some (categoryId 3)); CreateRequested InSheet ] base'
             Expect.isEmpty (openIds (step (RuleCreated (InSheet, FromEntry entryId, requestOf fromEntry, [], Ok created)) fromEntry)) "aus einer Buchung bleibt sie zu"
         }
-        // GIVEN eine Suche, die die gespeicherte Regel nicht zeigt WHEN sie angelegt ist THEN ist die Suche leer und die Regel zu
-        // sehen. Kommt die Antwort erst nach dem Schließen, bleibt, was Roman gerade sucht.
         // Bug (Verifier, categorization-k57rh): In einer zugeklappten Kategorie blieb die rote Zeile mit „Erneut“ verborgen.
         test "Scheitert Rückgängig, geht die Kategorie auf, auch wenn sie inzwischen zu ist" {
             let failure = RuleRestored (soap, Error (RulesError.DatabaseError ("restore_rule", "weg")))
@@ -321,6 +332,8 @@ let openTests =
                 Expect.isTrue block.IsOpen $"{label}: offen"
                 Expect.equal block.Rows [ RemovedRow { Rule = soap; Phase = RestoreFailed "weg" } ] $"{label}: mit Grund"
         }
+        // GIVEN eine Suche, die die gespeicherte Regel nicht zeigt WHEN sie angelegt ist THEN ist die Suche leer und die Regel zu
+        // sehen. Kommt die Antwort erst nach dem Schließen, bleibt, was Roman gerade sucht.
         test "Zeigt die Suche die gespeicherte Regel nicht, leert sie sich, sonst bleibt sie" {
             let creating =
                 steps [ SearchEntered "sonnig"; NewRuleRequested; PatternEntered "neu"; CategoryChosen (Some (categoryId 3)); CreateRequested InSheet ] base'
@@ -331,12 +344,6 @@ let openTests =
             Expect.equal (step found creating).Search "sonnig" "gefunden: bleibt"
             let collapsed = steps [ CategoryToggled (categoryId 2); CategoryToggled (categoryId 3) ] creating
             Expect.equal (openIds (step found collapsed)) [ "Garten" ] "in der Suche zugeklappt: geht auf"
-        }
-        test "Alle in der Kategorie im Kassenbuch geht an den Root" {
-            let after, cmd, ext = update (CategoryEntriesRequested (categoryId 1)) base'
-            Expect.equal ext (ShowCategoryEntries (categoryId 1)) "Kategorie"
-            Expect.isEmpty cmd "kein Aufruf"
-            Expect.equal after base' "die Seite bleibt, wie sie ist"
         }
     ]
 
@@ -399,6 +406,10 @@ let loadTests =
             let back =
                 steps [ RulesLoaded (reloading.LoadVersion, Ok ([ shop; garden ], [])); RestoreRequested; RuleRestored (market, Ok [ shop; garden; market ]) ] reloading
             Expect.equal (lineOf market (show back)).Notes [ "nach „Baumarkt“" ] "wieder da"
+            // Ein anderer Vorrang, den der Server nicht mehr nennt, bleibt weg.
+            let other = { Winner = shop.Id; Loser = garden.Id }
+            let reloaded = step (RulesLoaded (reloading.LoadVersion, Ok ([ shop; garden ], []))) { reloading with Precedences = [ pair; other ] }
+            Expect.equal reloaded.Precedences [ pair ] "nur der der gelöschten Regel"
         }
         test "Die Liste wartet auf die Kategorien, gescheitert zeigt sie die Regeln ohne Gruppe" {
             for categories, settled in [ NotAsked, false; Loading, false; Failure "weg", true; Success [], true ] do

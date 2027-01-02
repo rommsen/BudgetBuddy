@@ -92,14 +92,9 @@ let buildNewRule (draft: RuleDraft) (categoryId: YnabCategoryId) (amount: Money 
     Precedence = answers
 }
 
-/// Was mit dem Betrag der Regel geschieht. Unverändert geht er als `Keep` hinaus.
-let private amountChange (before: Money option) (after: Money option) : RuleAmountChange =
-    match after with
-    | _ when after = before -> RuleAmountChange.Keep
-    | Some amount -> RuleAmountChange.Set amount
-    | None -> RuleAmountChange.Remove
-
-/// Die Änderung aus dem Formular. Der Payee-Override hat kein Feld in der Oberfläche: wer einen trägt, behält ihn (`Keep`).
+/// Die Änderung aus dem Formular. Alle Felder gehen mit ihrem Wert hinaus, auch der Betrag: nach einer verlorenen Antwort
+/// weiß das Formular nicht, was gespeichert ist. Der Payee-Override hat kein Feld in der Oberfläche: wer einen trägt, behält ihn
+/// (`Keep`).
 let buildRuleChange (rule: Rule) (draft: RuleDraft) (categoryId: YnabCategoryId) (amount: Money option) (answers: PrecedenceAnswer list) : RuleChange = {
     Id = rule.Id
     Name = Some (savedName draft)
@@ -108,7 +103,7 @@ let buildRuleChange (rule: Rule) (draft: RuleDraft) (categoryId: YnabCategoryId)
     TargetField = Some draft.TargetField
     CategoryId = Some categoryId
     PayeeOverride = PayeeOverrideChange.Keep
-    Amount = amountChange rule.Amount amount
+    Amount = (match amount with Some amount -> RuleAmountChange.Set amount | None -> RuleAmountChange.Remove)
     Enabled = Some draft.Enabled
     Precedence = answers
 }
@@ -182,21 +177,12 @@ let faultAt (fault: RuleFault option) (ruleId: RuleId) : string option =
     | Some { RuleId = id; Text = text } when id = ruleId -> Some text
     | _ -> None
 
-/// Der Fehler über der Liste: einer, dessen Regel nicht (mehr) in der Liste steht.
-let faultAboveList (rules: Rule list) (fault: RuleFault option) : string option =
-    match fault with
-    | Some { RuleId = id } when rules |> List.exists (fun r -> r.Id = id) -> None
+/// Der Fehler über der Liste: einer, dessen Regel gerade nicht zu sehen ist (fehlt, zugeklappt oder nicht in der Suche).
+let faultAboveList (model: Model) : string option =
+    match model.Fault with
+    | Some { RuleId = id } when visibleRules model |> List.exists (fun r -> r.Id = id) -> None
     | Some { Text = text } -> Some text
     | None -> None
-
-/// Eine Zeile „Vorrang“ im Formular: gegen wen die Regel gewinnt oder verliert, und ob der Betrag das entscheidet.
-type PrecedenceLine = {
-    Against: RuleId
-    RuleName: string
-    CategoryName: string
-    Wins: bool
-    ByAmount: bool
-}
 
 /// Der Vorrang, nachdem diese Antworten zur Regel `ruleId` gelten: je Paar genau eine Richtung.
 let private withAnswers (ruleId: RuleId) (answers: PrecedenceAnswer list) (precedences: RulePrecedence list) : RulePrecedence list =
@@ -221,30 +207,29 @@ let private draftedRule (rule: Rule) (draft: RuleDraft) : Rule =
         CategoryId = draft.CategoryId |> Option.defaultValue rule.CategoryId }
 
 /// Die Zeilen „Vorrang“ zum Entwurf einer bestehenden Regel: gespeicherter Vorrang samt „Umkehren“, und was der Betrag
-/// entscheidet. Eine neue Regel hat noch keinen; offene Paare fragt BB beim Speichern.
-let precedenceLines (model: Model) (panel: Panel) : PrecedenceLine list =
+/// entscheidet, mit dem heutigen Namen der Kategorie. Eine neue Regel hat noch keinen; offene Paare fragt BB beim Speichern.
+let precedenceLines (model: Model) (panel: Panel) : Relation list =
     match panel.Editor, model.Rules with
     | Editing rule, Success rules ->
         relations rules (withAnswers rule.Id panel.Reversed model.Precedences) (draftedRule rule panel.Draft)
         |> List.map (fun relation ->
-            { Against = relation.Other.Id
-              RuleName = relation.Other.Name
-              CategoryName = categoryNameOf model.Categories relation.Other.CategoryId relation.Other.CategoryName
-              Wins = (relation.Outcome = PrecedenceOutcome.Wins)
-              ByAmount = relation.ByAmount })
+            let other = relation.Other
+            { relation with Other = { other with CategoryName = categoryNameOf model.Categories other.CategoryId other.CategoryName } })
     | _ -> []
 
-/// „Umkehren“: dreht das Paar im Entwurf. Gilt danach wieder, was gespeichert ist, gibt es nichts zu speichern.
+/// Nach einer Eingabe gilt der Fehler des letzten Speicherns nicht mehr, er gehörte zum alten Stand.
+let private withoutFailure (panel: Panel) : Panel =
+    { panel with Save = (match panel.Save with SaveFailed _ -> NotSaving | other -> other) }
+
+/// „Umkehren“: dreht das Paar im Entwurf. Gemerkt wird die gewünschte Richtung, nicht die Abweichung vom gespeicherten Stand:
+/// nach einer verlorenen Antwort ist der nicht bekannt.
 let private reversePrecedence (model: Model) (against: RuleId) (panel: Panel) : Panel =
-    match precedenceLines model panel |> List.tryFind (fun line -> line.Against = against && not line.ByAmount) with
+    match precedenceLines model panel |> List.tryFind (fun line -> line.Other.Id = against && not line.ByAmount) with
     | None -> panel
     | Some line ->
+        let wanted = if line.Outcome = PrecedenceOutcome.Wins then PrecedenceOutcome.Loses else PrecedenceOutcome.Wins
         let others = panel.Reversed |> List.filter (fun answer -> answer.Against <> against)
-        if others.Length < panel.Reversed.Length then
-            { panel with Reversed = others }
-        else
-            let outcome = if line.Wins then PrecedenceOutcome.Loses else PrecedenceOutcome.Wins
-            { panel with Reversed = others @ [ { Against = against; Outcome = outcome } ] }
+        { withoutFailure panel with Reversed = others @ [ { Against = against; Outcome = wanted } ] }
 
 /// Ist zu einem gemeldeten Konflikt noch eine Antwort offen? Dann ist das Speichern gesperrt.
 let hasOpenConflict (panel: Panel) : bool = panel.Conflicts |> List.exists (fun question -> question.Answer.IsNone)
@@ -367,6 +352,8 @@ type RulesPorts = {
     Change: RuleChange -> Async<Result<Rule, RulesError>>
     Delete: RuleId -> Async<Result<unit, RulesError>>
     Restore: RuleRestore -> Async<Result<Rule list, RulesError>>
+    /// Gibt dem Feld (Selektor) den Fokus und holt seinen Fehler (Id) ins Bild.
+    RevealField: string -> string -> unit
 }
 
 let livePorts : RulesPorts = {
@@ -379,6 +366,7 @@ let livePorts : RulesPorts = {
     Change = fun change -> Api.rules.updateRule change
     Delete = fun id -> Api.rules.deleteRule id
     Restore = fun request -> Api.rules.restoreRule request
+    RevealField = Client.DesignSystem.Viewport.focusAndReveal
 }
 
 /// Regeln und Vorrang in einem Laden: ohne den Vorrang zeigte das Formular keine Gegenregel, obwohl es welche gibt.
@@ -493,32 +481,20 @@ let private reachOf (draft: RuleDraft) =
 /// gilt für den gesendeten Stand.
 let private editDraft (ports: RulesPorts) (model: Model) (change: RuleDraft -> RuleDraft) (affectsTest: bool) =
     withPanel model (fun panel ->
-        if SaveState.isSaving panel.Save then panel, Cmd.none
-        else
-        // Eine Eingabe nach einem Fehler: die Meldung gehörte zum alten Stand.
         let draft = change panel.Draft
+        // Der Text unter „Muster testen“ wird nicht gespeichert und bleibt auch währenddessen frei.
+        if SaveState.isSaving panel.Save && { draft with TestInput = panel.Draft.TestInput } <> panel.Draft then panel, Cmd.none
+        else
         // Eine inaktive Regel greift nirgends, auch dann gibt es nichts zu fragen.
         let conflicts = if reachOf draft = reachOf panel.Draft && (draft.Enabled || not panel.Draft.Enabled) then panel.Conflicts else []
         let panel' =
-            { panel with
-                Draft = draft
-                Save = (match panel.Save with SaveFailed _ -> NotSaving | other -> other)
-                Conflicts = conflicts }
+            { withoutFailure panel with Draft = draft; Conflicts = conflicts }
         if affectsTest then
             let tested, testCmd = retest ports panel'
             let checked, checkCmd = recheckEntry ports tested
             checked, Cmd.batch [ testCmd; checkCmd ]
         else
             panel', Cmd.none)
-
-/// Der Text unter „Muster testen“ wird nicht gespeichert und bleibt auch währenddessen frei. `recheckEntry` bleibt ohne
-/// Wirkung, die Anfrage an der Buchung ist dieselbe (außer nach einem Netz- oder Serverfehler, dann prüft sie neu).
-let private editTestInput (ports: RulesPorts) (model: Model) (value: string) =
-    withPanel model (fun panel ->
-        let save = match panel.Save with SaveFailed _ -> NotSaving | other -> other
-        let tested, testCmd = retest ports { panel with Draft = { panel.Draft with TestInput = value }; Save = save }
-        let checked, checkCmd = recheckEntry ports tested
-        checked, Cmd.batch [ testCmd; checkCmd ])
 
 /// Eine Änderung am Formular außerhalb des Entwurfs, ebenso gesperrt, solange es speichert.
 let private changePanel (model: Model) (change: Panel -> Panel) =
@@ -538,14 +514,21 @@ let private saveInput (panel: Panel) : Result<YnabCategoryId * Money option, Sav
 /// „Umkehren“ geht nur mit, solange die Zeile im Formular steht: entscheidet inzwischen der Betrag oder ist die Kategorie
 /// gleich, speicherte es sonst etwas, das niemand mehr sieht.
 let private withShownReversals (model: Model) (panel: Panel) : Panel =
-    let reversible = precedenceLines model panel |> List.filter (fun line -> not line.ByAmount) |> List.map (fun line -> line.Against)
+    let reversible = precedenceLines model panel |> List.filter (fun line -> not line.ByAmount) |> List.map (fun line -> line.Other.Id)
     { panel with Reversed = panel.Reversed |> List.filter (fun answer -> reversible |> List.contains answer.Against) }
 
+/// Holt ein abgelehntes Feld ins Bild: der Knopf liegt am Handy fest im Fuß, das Feld kann weit oben liegen.
+let private revealRejected (ports: RulesPorts) (failure: SaveFailure) : Cmd<Msg> =
+    match failure with
+    | AmountRejected _ -> Cmd.ofEffect (fun _ -> ports.RevealField "[data-testid='rule-amount'] input" "rule-amount-error")
+    | PatternRejected _ -> Cmd.ofEffect (fun _ -> ports.RevealField "[data-testid='rule-condition'] input" "rule-pattern-error")
+    | SaveRejected _ -> Cmd.none
+
 /// Startet das Speichern: `send` bekommt Nummer, Kategorie, Betrag und die Antworten zum Vorrang.
-let private startSave (model: Model) (panel: Panel) (send: int -> YnabCategoryId -> Money option -> PrecedenceAnswer list -> Cmd<Msg>) =
+let private startSave (ports: RulesPorts) (model: Model) (panel: Panel) (send: int -> YnabCategoryId -> Money option -> PrecedenceAnswer list -> Cmd<Msg>) =
     match saveInput panel with
     | None -> model, Cmd.none, NoOp
-    | Some (Error failure) -> { model with Panel = Some { panel with Save = SaveFailed failure } }, Cmd.none, NoOp
+    | Some (Error failure) -> { model with Panel = Some { panel with Save = SaveFailed failure } }, revealRejected ports failure, NoOp
     | Some (Ok (categoryId, amount)) ->
         let request = model.SaveRequests + 1
         { model with Panel = Some { panel with Save = Saving request }; SaveRequests = request },
@@ -571,23 +554,17 @@ let private savingPanel (model: Model) (request: int) : Panel option =
     model.Panel |> Option.filter (fun panel -> panel.Save = Saving request)
 
 /// Zeigt die Suche diese Regel nicht, leert sie sich: wer gerade gespeichert hat, sieht das Ergebnis in der Liste.
+/// Ihre Kategorie ist dann schon offen (`flash`).
 let private showInSearch (rule: Rule) (model: Model) : Model =
-    match model.Rules with
-    | Success rules when isSearching model ->
-        let found =
-            (overview model rules).Groups
-            |> List.exists (fun group ->
-                group.Categories
-                |> List.exists (fun category ->
-                    category.Rows |> List.exists (function RuleRow line -> line.Rule.Id = rule.Id | RemovedRow _ -> false)))
-        if found then model else { model with Search = ""; ClosedInSearch = Set.empty }
-    | _ -> model
+    if not (isSearching model) || visibleRules model |> List.exists (fun r -> r.Id = rule.Id) then model
+    else { model with Search = ""; ClosedInSearch = Set.empty }
 
 /// Die Antwort auf ein Speichern. `place` setzt die gespeicherte Regel in die Liste, die mitgeschickten `answers` gelten damit.
 /// Gelungen leuchtet die Regel in der Liste kurz (aus einer Buchung meldet es die Seite, dort ist die Regel nicht zu sehen).
 /// Gescheitert steht der Fehler im Formular, solange es offen ist, sonst an `failedElsewhere`; ein offener Konflikt wird im
 /// Formular zur Frage.
 let private saveAnswered
+    (ports: RulesPorts)
     (model: Model)
     (shell: Shell)
     (origin: PanelOrigin)
@@ -608,13 +585,13 @@ let private saveAnswered
         match origin with
         | FromEntry _ -> { model' with Panel = panel }, Cmd.none, ShowFeedback (FeedbackOk, "Regel angelegt", Some rule.Name)
         | FromRulesPage ->
-            let shown = if bound.IsSome then showInSearch rule model' else model'
-            let flashed, cmd = flash rule { shown with Panel = panel }
-            flashed, cmd, NoOp
+            let flashed, cmd = flash rule { model' with Panel = panel }
+            (if bound.IsSome then showInSearch rule flashed else flashed), cmd, NoOp
     | Error (RulesError.PrecedenceUndecided collisions), Some panel ->
         { model with Panel = Some { panel with Save = NotSaving; Conflicts = askAbout collisions panel.Conflicts } }, Cmd.none, NoOp
     | Error err, Some panel ->
-        { model with Panel = Some { panel with Save = SaveFailed (saveFailure err) } }, Cmd.none, NoOp
+        let failure = saveFailure err
+        { model with Panel = Some { panel with Save = SaveFailed failure } }, revealRejected ports failure, NoOp
     | Error err, None ->
         let model', ext = failedElsewhere (rulesErrorToString err)
         model', Cmd.none, ext
@@ -667,6 +644,11 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | RulesLoaded (version, _) when version <> model.LoadVersion -> model, Cmd.none, NoOp
 
     | RulesLoaded (_, Ok (rules, precedences)) ->
+        // Ein Laden, das noch vor dem Löschen las, nennt die Regel der Zeile „gelöscht“ noch.
+        let rules =
+            match model.Removed with
+            | Some { Rule = gone; Phase = (Removing | Removed) } -> rules |> List.filter (fun rule -> rule.Id <> gone.Id)
+            | _ -> rules
         { model with Rules = Success rules; Precedences = withPrecedenceOfRemoved model precedences; StaleLoad = None }, Cmd.none, NoOp
 
     // Ein Zustand der Seite, keine Meldung (R3): der Hinweis über der Liste bleibt, bis ein Laden klappt.
@@ -739,7 +721,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         match model.Panel |> Option.bind entryAmountOffer with
         | Some amount -> editDraft model (fun d -> { d with AmountText = formatAmountForInput amount.Amount }) true
         | None -> model, Cmd.none, NoOp
-    | TestInputEntered value -> editTestInput ports model value
+    | TestInputEntered value -> editDraft model (fun d -> { d with TestInput = value }) true
     | EnabledSwitched value -> editDraft model (fun d -> { d with Enabled = value }) false
 
     | CategoryPickerOpened -> changePanel model (fun p -> { p with PickerOpen = true })
@@ -753,7 +735,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     | ConflictAnswered (ruleId, outcome) ->
         changePanel model (fun panel ->
-            { panel with
+            { withoutFailure panel with
                 Conflicts =
                     panel.Conflicts
                     |> List.map (fun question ->
@@ -788,7 +770,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | CreateRequested shell ->
         match model.Panel with
         | Some ({ Editor = NewRule } as panel) ->
-            startSave model panel (fun request categoryId amount answers ->
+            startSave ports model panel (fun request categoryId amount answers ->
                 Cmd.OfAsync.either
                     ports.Create
                     (buildNewRule panel.Draft categoryId amount answers)
@@ -800,14 +782,14 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         // Genau einmal: kam eine Ladeantwort nach dem Speichern auf dem Server, steht die Regel schon in der Liste.
         // Eine neue Regel ohne offenes Formular hat keinen Platz in der Liste: der Fehler geht an die Seite.
         saveAnswered
-            model shell origin request answers result
+            ports model shell origin request answers result
             (fun rule rules -> (rules |> List.filter (fun r -> r.Id <> rule.Id)) @ [ rule ])
             (fun reason -> model, ShowFeedback (FeedbackError, "Regel nicht angelegt", Some reason))
 
     | ChangeRequested shell ->
         match model.Panel with
         | Some ({ Editor = Editing rule } as panel) ->
-            startSave model panel (fun request categoryId amount answers ->
+            startSave ports model panel (fun request categoryId amount answers ->
                 Cmd.OfAsync.either
                     ports.Change
                     (buildRuleChange rule panel.Draft categoryId amount answers)
@@ -817,7 +799,7 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     | RuleChanged (shell, ruleId, request, answers, result) ->
         saveAnswered
-            model shell FromRulesPage request answers result
+            ports model shell FromRulesPage request answers result
             (fun rule rules -> rules |> List.map (fun r -> if r.Id = rule.Id then rule else r))
             (fun reason -> withFault ruleId $"Nicht gespeichert: {reason}" model, NoOp)
 
@@ -844,7 +826,10 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
         match model.Removed with
         | Some ({ Phase = Removing } as removed) when removed.Rule.Id = rule.Id ->
             { model with Removed = Some { removed with Phase = Removed } }, Cmd.none, NoOp
-        | _ -> model, Cmd.none, NoOp
+        // Die Zeile ist schon weg, etwa nach „Zurück“ und wieder „Regeln“: ein Laden von vorher kann die Regel noch nennen.
+        | _ ->
+            let model', cmd = startLoad ports model
+            model', cmd, NoOp
 
     | RuleDeleted (rule, Error err) ->
         // Die Regel steht noch auf dem Server: sie kommt in die Liste zurück, darunter der Grund.

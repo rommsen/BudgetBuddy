@@ -29,6 +29,8 @@ let summaryText (rules: Rule list) =
         let noun = if total = 1 then "Regel" else "Regeln"
         $"{total} {noun}, {active} aktiv"
 
+let private hitsLoadingText = "Treffer werden geladen…"
+
 /// Der Satz über der Liste: seit wann die Treffer zählen, in der Suche, was sie gefunden hat. `None`: kein Satz.
 let hintText (model: Model) (shown: Overview) : string option =
     if isSearching model then
@@ -44,7 +46,7 @@ let hintText (model: Model) (shown: Overview) : string option =
         | RemoteData.Success { CountedSince = None } -> None
         // Hält den Platz frei, sonst rutschte die Liste, wenn die Treffer kommen.
         | RemoteData.NotAsked
-        | RemoteData.Loading -> Some "Treffer werden gelesen…"
+        | RemoteData.Loading -> Some hitsLoadingText
         // Der Grund steht als Hinweis über der Liste.
         | RemoteData.Failure _ -> None
 
@@ -79,6 +81,26 @@ let conflictTexts (collision: RuleCollision) : string * string =
         if collision.SharedEntries = 1 then $"1 Buchung passt auf beide Regeln, {latest}"
         else $"{Money.formatCount collision.SharedEntries} Buchungen passen auf beide Regeln, zuletzt {latest}"
     $"„{collision.RuleName}“ passt auch", $"{shared} Welche Regel gewinnt?"
+
+/// Die beiden Antworten auf „Welche Regel gewinnt?“: zuerst die Regel im Formular (`ownCategory`, `ownRule`), dann die andere.
+let conflictAnswers (ownCategory: string) (ownRule: string) (collision: RuleCollision) : (string * string * PrecedenceOutcome) list =
+    [ ownCategory, ownRule, PrecedenceOutcome.Wins
+      collision.CategoryName, $"„{collision.RuleName}“", PrecedenceOutcome.Loses ]
+
+/// Die Fragen, wie das Formular sie zeigt: mit dem heutigen Namen der Kategorie wie in der Liste, der Server nennt den aus der
+/// Regel.
+let shownConflicts (model: Model) (panel: Panel) : ConflictQuestion list =
+    panel.Conflicts
+    |> List.map (fun question ->
+        let other = question.Collision
+        { question with Collision = { other with CategoryName = categoryNameOf model.Categories other.CategoryId other.CategoryName } })
+
+/// Wie eine Zeile „Vorrang“ beginnt, und warum es nichts umzukehren gibt (`None`: „Umkehren“).
+let precedenceTexts (relation: Relation) : string * string option =
+    (match relation.Outcome with
+     | PrecedenceOutcome.Wins -> "Gewinnt gegen"
+     | PrecedenceOutcome.Loses -> "Verliert gegen"),
+    (if relation.ByAmount then Some "wegen Betrag" else None)
 
 let emptyPanelText = "Regel wählen oder eine neue anlegen."
 let testHintText = "Text eingeben, um das Muster zu prüfen."
@@ -202,13 +224,15 @@ let private faultLine (text: string) =
         prop.children [ ErrorDisplay.inline' text ]
     ]
 
-/// Die leuchtende Regel kommt ins Bild, falls sie außerhalb liegt.
+/// Die leuchtende Regel kommt ins Bild, falls sie außerhalb liegt. Am Handy schließt gerade das Sheet: gerollt wird, sobald
+/// die Seite wieder frei ist.
 let private scrollIntoViewIfFlashed (flashed: bool) : IReactProperty =
     prop.ref (fun (element: Browser.Types.Element) ->
-        if flashed && not (isNull element) then element?scrollIntoView (createObj [ "block" ==> "nearest" ]))
+        if flashed && not (isNull element) then
+            Viewport.whenBodyScrolls (fun () -> element?scrollIntoView (createObj [ "block" ==> "nearest" ])))
 
 /// Datum und Anzahl einer Zeile; ohne gelesene Treffer bleiben beide leer.
-let private figureTexts (figures: Figures option) : string * string =
+let figureTexts (figures: Figures option) : string * string =
     match figures with
     | None -> "", ""
     | Some { Count = count; Last = Some last } -> DateField.formatDayMonth last, Money.formatCount count
@@ -221,6 +245,7 @@ let private ruleRow (model: Model) (selected: RuleId option) (line: RuleLine) (d
     let flashed = model.Flashed = Some rule.Id
     let date, count = figureTexts line.Figures
     let notes = line.Notes |> List.map (fun note -> $"· {note}") |> String.concat " "
+    let cellId (cell: string) = $"rule-{ruleKey rule}-{cell}"
     Html.div [
         prop.key (ruleKey rule)
         prop.children [
@@ -228,6 +253,8 @@ let private ruleRow (model: Model) (selected: RuleId option) (line: RuleLine) (d
                 prop.type' "button"
                 prop.custom ("data-testid", "rule-row")
                 prop.ariaLabel $"Regel bearbeiten: {rule.Name}"
+                // Der Name verdeckt die Zellen, für Vorleser stehen sie als Beschreibung da.
+                prop.ariaDescribedBy [| cellId "detail"; cellId "date"; cellId "count" |]
                 if isSelected then prop.custom ("aria-current", "true")
                 scrollIntoViewIfFlashed flashed
                 prop.className (
@@ -243,6 +270,7 @@ let private ruleRow (model: Model) (selected: RuleId option) (line: RuleLine) (d
                         prop.text rule.Name
                     ]
                     Html.span [
+                        prop.id (cellId "detail")
                         prop.className (
                             DisclosureTable.detail + " pl-3 @min-[560px]:pl-0 " + (if line.IsMuted then Colors.textMuted else Colors.textSecondary)
                         )
@@ -254,8 +282,8 @@ let private ruleRow (model: Model) (selected: RuleId option) (line: RuleLine) (d
                                 Html.span [ prop.className Colors.textMuted; prop.text notes ]
                         ]
                     ]
-                    Html.span [ prop.className DisclosureTable.date; prop.text date ]
-                    Html.span [ prop.className DisclosureTable.count; prop.text count ]
+                    Html.span [ prop.id (cellId "date"); prop.className DisclosureTable.date; prop.text date ]
+                    Html.span [ prop.id (cellId "count"); prop.className DisclosureTable.count; prop.text count ]
                     Html.span [ prop.className DisclosureTable.trailing ]
                 ]
             ]
@@ -373,7 +401,7 @@ let private skeleton () =
         prop.ariaLabel "Regeln werden geladen…"
         prop.children [
             Html.div [ prop.className "hidden md:block lg:hidden xl:block"; prop.children [ Loading.tableSkeleton 5 5 ] ]
-            Html.div [ prop.className "md:hidden lg:block xl:hidden"; prop.children [ Loading.cardListSkeleton 5 3 ] ]
+            Html.div [ prop.className "md:hidden lg:block xl:hidden"; prop.children [ Loading.cardListSkeleton 5 2 ] ]
         ]
     ]
 
@@ -505,43 +533,50 @@ let private precedenceSection (model: Model) (panel: Panel) (saving: bool) (disp
     | lines ->
         Detail.precedenceRow
             [ for line in lines ->
-                  { Outcome = (if line.Wins then "Gewinnt gegen" else "Verliert gegen")
-                    Name = line.RuleName
-                    Category = line.CategoryName
+                  let outcome, fixedReason = precedenceTexts line
+                  { Outcome = outcome
+                    Key = (let (RuleId id) = line.Other.Id in string id)
+                    Name = line.Other.Name
+                    Category = line.Other.CategoryName
                     Action =
-                        (if line.ByAmount then Detail.Fixed "wegen Betrag"
-                         else Detail.Reversible ((fun () -> dispatch (PrecedenceReversed line.Against)), saving)) } ]
+                        (match fixedReason with
+                         | Some reason -> Detail.Fixed reason
+                         | None -> Detail.Reversible ((fun () -> dispatch (PrecedenceReversed line.Other.Id)), saving)) } ]
 
-/// Die offenen Fragen zum Vorrang am Ende des Formulars, untereinander. Kommen neue dazu, rollt die erste unbeantwortete ins
-/// Bild, der Knopf darunter ist bis zur letzten Antwort gesperrt.
+/// Die offenen Fragen zum Vorrang am Ende des Formulars, untereinander. Die erste unbeantwortete rollt ins Bild, der Knopf
+/// darunter ist bis zur letzten Antwort gesperrt. Am PC (`shell`) bekommt ihre erste Antwort den Fokus, ohne gewählt zu sein:
+/// der gesperrte Knopf verliert ihn, und die nächste Pfeiltaste öffnete sonst eine andere Regel.
 [<ReactComponent>]
-let private ConflictQuestions (questions: ConflictQuestion list) (ownCategory: string) (ownRule: string) (locked: bool) (dispatch: Msg -> unit) =
-    let asked = questions |> List.map (fun question -> string question.Collision.RuleId) |> String.concat ","
-    React.useEffect ((fun () -> Viewport.revealNearest "[data-testid='rule-conflict'][data-open='true']"), [| box asked |])
+let private ConflictQuestions (questions: ConflictQuestion list) (ownCategory: string) (ownRule: string) (shell: Shell) (locked: bool) (dispatch: Msg -> unit) =
+    let idOf (question: ConflictQuestion) = let (RuleId id) = question.Collision.RuleId in string id
+    let asked = questions |> List.map idOf |> String.concat ","
+    let firstOpen = questions |> List.tryFind (fun question -> question.Answer.IsNone) |> Option.map idOf |> Option.defaultValue ""
+    let openQuestion = "[data-testid='rule-conflict'][data-open='true']"
+    React.useEffect ((fun () -> if not locked && firstOpen <> "" then Viewport.revealNearest openQuestion), [| box firstOpen; box locked |])
+    React.useEffect ((fun () -> if not locked && shell = InPanel then Viewport.focusField $"{openQuestion} [role='radio']"), [| box asked; box locked |])
     Html.div [
         prop.className "flex flex-col gap-3"
         prop.children [
             for question in questions do
                 let other = question.Collision
                 let title, text = conflictTexts other
-                let answer outcome = fun () -> dispatch (ConflictAnswered (other.RuleId, outcome))
                 Form.conflictQuestion
-                    { AriaLabel = "Zwei Regeln passen"
+                    { Key = idOf question
                       Title = title
                       Text = text
-                      Question = "Welche Regel gewinnt?"
                       Options =
-                        [ { Title = ownCategory; Detail = ownRule
-                            IsChosen = (question.Answer = Some PrecedenceOutcome.Wins); OnChoose = answer PrecedenceOutcome.Wins }
-                          { Title = other.CategoryName; Detail = $"„{other.RuleName}“"
-                            IsChosen = (question.Answer = Some PrecedenceOutcome.Loses); OnChoose = answer PrecedenceOutcome.Loses } ]
+                        [ for title, detail, outcome in conflictAnswers ownCategory ownRule other ->
+                              { Title = title
+                                Detail = detail
+                                IsChosen = (question.Answer = Some outcome)
+                                OnChoose = fun () -> dispatch (ConflictAnswered (other.RuleId, outcome)) } ]
                       Note = "Gilt nur für diese zwei Regeln und neue Importe."
                       Locked = locked }
         ]
     ]
 
 /// Der Satz oben und die letzten Treffer einer bestehenden Regel, sobald die Treffer gelesen sind.
-let private ruleHitsOf (model: Model) (panel: Panel) : (string * RuleHit list) option =
+let ruleHitsOf (model: Model) (panel: Panel) : (string * RuleHit list) option =
     match panel.Editor, model.Hits with
     | Editing rule, RemoteData.Success hits ->
         let summary = hits.Rules |> List.tryFind (fun summary -> summary.RuleId = rule.Id)
@@ -568,7 +603,8 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                     prop.className $"{FontSizes.sm} {Colors.textSecondary}"
                     prop.text summary
                 ]
-            | None -> ()
+            // `Html.none` hält den Platz: kämen die Treffer sonst dazu, baute React die Felder neu und sie verlören den Fokus.
+            | None -> Html.none
             labelled "Name" (
                 Input.text {
                     Input.textInputDefaults with
@@ -666,7 +702,7 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
             ]
             match hits with
             | Some (_, (_ :: _ as latest)) -> Detail.ruleHits [ for hit in latest -> hitRow (changedText hit) hit ]
-            | _ -> ()
+            | _ -> Html.none
             Html.div [
                 prop.children [
                     labelled "Muster testen" (
@@ -689,20 +725,13 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                     prop.className $"text-sm {Colors.error}"
                     prop.text (ErrorDisplay.sentenceStart message)
                 ]
-            | _ -> ()
-            match panel.Conflicts with
-            | [] -> ()
+            | _ -> Html.none
+            match shownConflicts model panel with
+            | [] -> Html.none
             | questions ->
                 let ownCategory = categoryValue (loadedCategories model) panel |> Option.defaultValue ""
                 let which = match panel.Editor with NewRule -> "die neue Regel" | Editing _ -> "diese Regel"
-                // Der heutige Name der Kategorie, wie in der Liste; der Server nennt den aus der Regel.
-                let questions =
-                    questions
-                    |> List.map (fun question ->
-                        let other = question.Collision
-                        { question with
-                            Collision = { other with CategoryName = categoryNameOf model.Categories other.CategoryId other.CategoryName } })
-                ConflictQuestions questions ownCategory $"„{savedName draft}“, {which}" saving dispatch
+                ConflictQuestions questions ownCategory $"„{savedName draft}“, {which}" shell saving dispatch
             match panel.Editor with
             | Editing _ ->
                 Button.view {
@@ -937,24 +966,28 @@ let private yellowNotice (testId: string) (badge: string) (reason: string) (disp
         ]
     ]
 
-/// Die Suche, der Satz darunter und die Liste, oder was ohne Treffer der Suche steht.
-let private listWithSearch (model: Model) (rules: Rule list) (dispatch: Msg -> unit) =
-    let shown = overview model rules
+/// Die Suche, der Satz darunter und die Liste, oder was ohne Treffer der Suche steht. `rules` fehlt, solange die Liste lädt:
+/// Suche und Satz stehen dann schon da, damit sie nicht nach unten rutscht.
+let private listWithSearch (model: Model) (rules: Rule list option) (dispatch: Msg -> unit) =
+    let shown = rules |> Option.map (overview model)
     React.Fragment [
         Input.searchFieldClearable false "rules-search" "Regeln durchsuchen" "Händler oder Kategorie" model.Search
             (SearchEntered >> dispatch) (fun () -> dispatch (SearchEntered ""))
         match model.Hits with
-        | RemoteData.Failure reason -> yellowNotice "rules-hits-notice" hitsMissingBadge reason dispatch
+        | RemoteData.Failure reason -> yellowNotice "rules-hits-notice" hitsMissingBadge (ErrorDisplay.sentenceStart reason) dispatch
         | _ -> Html.none
-        match hintText model shown with
+        match shown |> Option.map (hintText model) |> Option.defaultValue (Some hitsLoadingText) with
         | Some text ->
             Html.p [
                 prop.custom ("data-testid", "rules-hint")
+                prop.custom ("aria-live", "polite")
                 prop.className $"{FontSizes.sm} {Colors.textSecondary}"
                 prop.text text
             ]
         | None -> Html.none
-        if shown.Groups.IsEmpty then
+        match shown with
+        | None -> skeleton ()
+        | Some shown when shown.Groups.IsEmpty ->
             Card.emptyState
                 (Icons.search XL Icons.Default)
                 "Kein Treffer"
@@ -967,9 +1000,8 @@ let private listWithSearch (model: Model) (rules: Rule list) (dispatch: Msg -> u
                             OnClick = fun () -> dispatch (SearchEntered "")
                     }
                 ))
-        else
-            ruleTable model shown dispatch
-        Primitives.Responsive.mobileOnly [ newRuleButton dispatch ]
+        | Some shown -> ruleTable model shown dispatch
+        if shown.IsSome then Primitives.Responsive.mobileOnly [ newRuleButton dispatch ]
     ]
 
 /// Hinweis, Liste, Panel bzw. Sheet, Tastatur.
@@ -995,14 +1027,14 @@ let private content (model: Model) (dispatch: Msg -> unit) : ReactElement =
                             | None -> Html.none
                             match model.Rules, model.Fault with
                             | RemoteData.Success _, Some _ ->
-                                match faultAboveList (visibleRules model) model.Fault with
+                                match faultAboveList model with
                                 | Some text ->
                                     Html.div [ prop.custom ("data-testid", "rules-fault"); prop.children [ ErrorDisplay.inline' text ] ]
                                 | None -> Html.none
                             | _ -> Html.none
                             match model.Rules with
                             | RemoteData.NotAsked
-                            | RemoteData.Loading -> skeleton ()
+                            | RemoteData.Loading -> listWithSearch model None dispatch
                             | RemoteData.Failure error ->
                                 ErrorDisplay.cardWithTitle "Regeln konnten nicht geladen werden" error (Some (fun () -> dispatch LoadRules))
                             // Wird die Liste durch das Löschen leer, steht die Zeile „gelöscht“ statt „Keine Regeln“.
@@ -1021,8 +1053,8 @@ let private content (model: Model) (dispatch: Msg -> unit) : ReactElement =
                                         }
                                     ))
                             // Ohne Kategorienliste stünden alle Regeln unter „Ohne Gruppe“ und sprängen danach um.
-                            | RemoteData.Success _ when not (categoriesSettled model) -> skeleton ()
-                            | RemoteData.Success rules -> listWithSearch model rules dispatch
+                            | RemoteData.Success _ when not (categoriesSettled model) -> listWithSearch model None dispatch
+                            | RemoteData.Success rules -> listWithSearch model (Some rules) dispatch
                         ]
                     ]
                     if isPanel then keyBar ()

@@ -88,6 +88,34 @@ test("[fokus] Am Handy bleibt der Fokus im Feld beim Tipp auf Wenn und Suchen in
   }
 });
 
+// Bug (Review zu categorization-k57rh): Kamen die Treffer erst bei offenem Formular an, baute React die Felder neu. Am Handy schloss
+// sich die Tastatur, am PC gingen die nächsten Zeichen in die Suche.
+test("[fokus] Kommen die Treffer beim Tippen an, bleibt der Fokus im Feld", async () => {
+  const { context, page } = await openLedger(1440, 900, false);
+  try {
+    let answer;
+    const held = new Promise((resolve) => (answer = resolve));
+    await page.route("**/api/RulesApi/getRuleHits", async (r) => {
+      await held;
+      await json(r, { CountedSince: "2026-10-20T00:00:00", Rules: [] });
+    });
+    await rulesButton(page).click();
+    await openRuleCategory(page, "Kategorie 1");
+    await openRuleForm(page, "Regel eins");
+    const form = page.locator('[data-testid="rule-form"]');
+    for (const label of ["Muster", "Muster testen"]) await form.getByLabel(label, { exact: true }).evaluate((el) => (el.dataset.before = "ja"));
+    await form.getByLabel("Muster", { exact: true }).focus();
+    answer();
+    await page.locator('[data-testid="rule-summary"]').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Muster");
+    for (const label of ["Muster", "Muster testen"]) {
+      assert.equal(await form.getByLabel(label, { exact: true }).getAttribute("data-before"), "ja", `${label}: dasselbe Feld`);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
 // GIVEN gescrollte Buchungen WHEN Roman „Regeln“ und dann „Zurück“ (oder Browser-Zurück) wählt THEN steht der Scrollstand
 // wie vorher. Der Klick läuft per Skript, sonst rollte Playwright den Knopf erst ins Bild.
 test("[scroll] Nach Regeln und zurück stehen die Buchungen am selben Scrollstand", async () => {
@@ -189,6 +217,7 @@ test("[scroll] Die Frage nach dem Vorrang rollt ins Bild, am Handy und am PC", a
       await page.locator('[data-testid="rule-submit"]').click();
       const question = page.locator('[data-testid="rule-conflict"]');
       await question.waitFor();
+      assert.ok(await page.locator('[data-testid="rule-submit"]').isDisabled(), "gesperrt bis zur Antwort");
       await settle(page);
       assert.ok(await fullyVisible(question), `${width} px: Frage im Bild`);
     } finally {
@@ -210,8 +239,10 @@ test("[tastatur] Die Pfeiltasten wählen in der Frage die Antwort und wechseln n
     await openRuleCategory(page, "Kategorie 2");
     await openRuleForm(page, "Regel eins");
     await page.locator('[data-testid="rule-submit"]').click();
+    // Der gesperrte Knopf verliert den Fokus. Lag er danach auf der Seite, öffnete die Pfeiltaste eine andere Regel.
     const options = page.locator('[data-testid="rule-conflict-option"]');
-    await options.first().focus();
+    await options.first().waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "rule-conflict-option");
     const chosen = () => options.evaluateAll((els) => els.map((el) => el.getAttribute("aria-checked")));
     assert.deepEqual(await chosen(), ["false", "false"], "nichts vorgewählt");
     await page.keyboard.press("ArrowDown");
@@ -224,7 +255,37 @@ test("[tastatur] Die Pfeiltasten wählen in der Frage die Antwort und wechseln n
   }
 });
 
-// GIVEN die Kategorie ganz unten ist zu WHEN dort eine Regel angelegt wird THEN geht sie auf und die neue Zeile steht im Bild.
+// Bug (Review zu categorization-k57rh): `html` rollt weich. Nach jedem Sheet sprang die Seite am Handy nach oben und fuhr von dort
+// an ihren alten Stand zurück (`Viewport.unlockBodyScroll`).
+test("[scroll] Schließt am Handy ein Sheet, steht die Seite sofort wieder da, wo sie war", async () => {
+  const rules = CATEGORIES.map((_, i) => ruleFixture(i + 1, `Regel ${i + 1}`, `muster${i + 1}`, i + 1));
+  const { context, page } = await openLedger(412, 915, true, { rules });
+  try {
+    await rulesButton(page).tap();
+    await page.locator('[data-testid="rule-new-block"]').scrollIntoViewIfNeeded();
+    await settle(page);
+    const before = await page.evaluate(() => window.scrollY);
+    assert.ok(before > 500, `die Seite ist gerollt: ${before}`);
+    await page.locator('[data-testid="rule-new-block"]').tap();
+    await settle(page);
+    await page.evaluate(() => {
+      window.__seen = [];
+      const watch = () => {
+        if (!document.body.style.position) window.__seen.push(Math.round(window.scrollY));
+        if (window.__seen.length < 20) requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await sheet(page).getByRole("button", { name: "Abbrechen" }).tap();
+    await page.waitForFunction(() => window.__seen.length >= 20);
+    assert.deepEqual(await page.evaluate(() => [...new Set(window.__seen)]), [Math.round(before)], "kein anderer Stand dazwischen");
+  } finally {
+    await context.close();
+  }
+});
+
+// GIVEN die Seite steht unten am Knopf „Neue Regel“ WHEN eine Regel in der obersten Kategorie angelegt wird THEN geht sie auf und die
+// neue Zeile steht im Bild. Bug (Review zu categorization-k57rh): Das Rollen lief, solange das Sheet die Seite festhielt, ins Leere.
 test("[scroll] Eine angelegte Regel steht in ihrer aufgeklappten Kategorie im Bild", async () => {
   const rules = CATEGORIES.map((_, i) => ruleFixture(i + 1, `Regel ${i + 1}`, `muster${i + 1}`, i + 1));
   const { context, page } = await openLedger(412, 915, true, { rules, precedences: [rulePrecedence(1, 2)] });
@@ -232,23 +293,22 @@ test("[scroll] Eine angelegte Regel steht in ihrer aufgeklappten Kategorie im Bi
     let created = 0;
     await page.route("**/api/RulesApi/createRule", (r) => {
       created += 1;
-      return json(r, { Ok: ruleFixture(99, "Ganz unten", "unten", 30) });
+      return json(r, { Ok: ruleFixture(99, "Ganz oben", "oben", 1) });
     });
     await rulesButton(page).tap();
     await page.locator('[data-testid="rules-category-toggle"]').first().waitFor();
     await page.locator('[data-testid="rule-new-block"]').tap();
     const form = sheet(page).locator('[data-testid="rule-form"]');
-    await form.getByLabel("Muster", { exact: true }).fill("unten");
+    await form.getByLabel("Muster", { exact: true }).fill("oben");
     await form.locator('[data-testid="rule-category"]').tap();
-    await sheet(page).getByRole("option", { name: "Kategorie 30" }).tap();
+    await sheet(page).getByRole("option", { name: "Kategorie 1", exact: true }).tap();
     await settle(page);
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     // Nach der Wahl schluckt das Sheet kurz den nachlaufenden Klick (`Viewport.swallowNextClick`), deshalb tippen, bis es speichert.
-    while (created === 0) {
+    for (let attempt = 0; attempt < 5 && created === 0; attempt += 1) {
       await sheet(page).locator('[data-testid="rule-submit"]').tap();
       await settle(page);
     }
-    const row = page.getByRole("button", { name: "Regel bearbeiten: Ganz unten", exact: true });
+    const row = page.getByRole("button", { name: "Regel bearbeiten: Ganz oben", exact: true });
     await row.waitFor();
     await page.locator(".bottom-sheet.active").waitFor({ state: "detached" });
     await settle(page);

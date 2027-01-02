@@ -1623,6 +1623,7 @@ type PrecedenceAction =
 type PrecedenceRow = {
     /// „Gewinnt gegen“ oder „Verliert gegen“.
     Outcome: string
+    Key: string
     Name: string
     Category: string
     Action: PrecedenceAction
@@ -1637,7 +1638,7 @@ let precedenceRow (rows: PrecedenceRow list) : ReactElement =
             Html.span [ prop.className $"mb-1 block {FontSizes.xs} {Colors.textSecondary}"; prop.text "Vorrang" ]
             for index, row in List.indexed rows do
                 Html.div [
-                    prop.key (string index)
+                    prop.key row.Key
                     prop.className (
                         $"flex items-center gap-2 rounded-lg border {Borders.default'} pl-4 pr-2 py-1.5 min-h-[48px] md:min-h-11"
                         + (if index > 0 then " mt-1.5" else "")

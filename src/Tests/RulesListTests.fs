@@ -132,15 +132,15 @@ let listTests =
             let failed = steps [ PanelClosed; answer ] saving
             Expect.equal (faultAt failed.Fault r2.Id) (Some "Nicht gespeichert: weg") "unter Regel 2"
             Expect.equal (faultAt failed.Fault r1.Id) None "nicht unter Regel 1"
-            Expect.equal (faultAboveList [ r1; r2; r3 ] failed.Fault) None "nicht über der Liste"
-            Expect.equal (faultAboveList [ r1; r3 ] failed.Fault) (Some "Nicht gespeichert: weg") "Regel fehlt: über der Liste"
+            Expect.equal (faultAboveList failed) None "nicht über der Liste"
+            Expect.equal (faultAboveList { failed with Rules = Success [ r1; r3 ] }) (Some "Nicht gespeichert: weg") "Regel fehlt: über der Liste"
             let reloaded = step (RulesLoaded (failed.LoadVersion, Ok ([ r1; r2; r3 ], []))) failed
             Expect.isSome reloaded.Fault "Laden ist keine Aktion"
             Expect.isNone (step (RuleChosen r1.Id) reloaded).Fault "nächste Aktion"
         }
         // GIVEN Roman hat eine Regel gelöscht WHEN eine ältere Ladeantwort danach ankommt THEN bleibt sie weg (Befund
-        // `State.fs:52` aus categorization-krscs, früher an der verschobenen Reihenfolge geprüft). Alle Reihenfolgen mit dem
-        // Orakel: zählt die Antwort, kam sie nach dem Löschen.
+        // `State.fs:52` aus categorization-krscs, früher an der verschobenen Reihenfolge geprüft). Auch ein Laden nach
+        // dem Löschen kann noch vor ihm gelesen haben: solange die Zeile „gelöscht“ dasteht, fehlt die Regel.
         test "Eine ältere Ladeantwort bringt eine gelöschte Regel nicht zurück" {
             let answer version = RulesLoaded (version, Ok ([ r1; r2; r3 ], []))
             let loaded = steps [ LoadRules; RuleChosen r2.Id ] shown
@@ -149,7 +149,7 @@ let listTests =
                 [ [ DeleteRequested; answer v ], [ r1.Id; r3.Id ]
                   [ answer v; DeleteRequested ], [ r1.Id; r3.Id ]
                   [ DeleteRequested; LoadRules; answer v ], [ r1.Id; r3.Id ]
-                  [ DeleteRequested; LoadRules; answer (v + 2) ], [ r1.Id; r2.Id; r3.Id ] ] do
+                  [ DeleteRequested; LoadRules; answer (v + 2) ], [ r1.Id; r3.Id ] ] do
                 Expect.equal (ids (steps order loaded)) expected $"%A{order}"
         }
     ]
@@ -335,6 +335,19 @@ let deleteTests =
             let retried, retryCmd, _ = update RestoreRequested failed
             Expect.equal (retried.Removed |> Option.map (fun r -> r.Phase)) (Some Restoring) "Erneut"
             Expect.isNonEmpty retryCmd "noch einmal restoreRule"
+        }
+        // Bug (Review zu categorization-k57rh): Löschen, sofort zurück und wieder „Regeln“. Das neue Laden las noch vor dem Löschen,
+        // und die Antwort auf das Löschen tat nichts mehr: die gelöschte Regel stand wieder da.
+        test "Eine überholte Ladeantwort bringt die gelöschte Regel nicht zurück" {
+            let deleting = steps [ RuleChosen r2.Id; DeleteRequested ] shown
+            let reloading = step LoadRules deleting
+            let late = step (RulesLoaded (reloading.LoadVersion, Ok ([ r1; r2; r3 ], []))) reloading
+            Expect.equal (ids late) [ r1.Id; r3.Id ] "solange die Zeile dasteht"
+            let returned = steps [ RulesLeft; RulesEntered ] deleting
+            let answered, cmd, _ = update (RuleDeleted (r2, Ok ())) returned
+            Expect.isNonEmpty cmd "lädt neu"
+            let stale = step (RulesLoaded (returned.LoadVersion, Ok ([ r1; r2; r3 ], []))) answered
+            Expect.equal (ids stale) [ r1.Id; r3.Id ] "das ältere Laden zählt nicht"
         }
         test "Solange das Löschen oder Wiederherstellen läuft, tut Rückgängig nichts" {
             let removing = steps [ RuleChosen r3.Id; DeleteRequested ] shown
@@ -668,9 +681,9 @@ let rootTests =
             Expect.contains (dispatched toRules) (State.RulesMsg RulesEntered) "Regeln laden"
             Expect.contains (dispatched toBookings) (State.RulesMsg RulesLeft) "Formular zu"
         }
-        // categorization-k57rh: „Alle in <Kategorie> im Kassenbuch“. Der Wechsel von „Regeln“ zu „Buchungen“ lädt eine geladene Liste
-        // sonst nicht neu, sie stünde unter dem neuen Filter mit den alten Buchungen da.
-        test "Alle in einer Kategorie zeigt das Kassenbuch mit genau dieser Kategorie, die Liste lädt neu" {
+        // categorization-k57rh: „Alle in <Kategorie> im Kassenbuch“. Der neue Filter nimmt die geladene Liste weg, der Seitenwechsel
+        // lädt sie dann genau einmal.
+        test "Alle in einer Kategorie zeigt das Kassenbuch mit genau dieser Kategorie, die Liste lädt einmal neu" {
             let (YnabCategoryId category) = r1.CategoryId
             let start = rootModel LedgerRules
             let loaded =
@@ -681,16 +694,17 @@ let rootTests =
                             Entries = Success []
                             SelectedFilter = Some (Components.Ledger.Types.OneAccount (Guid.NewGuid()))
                             Filters = { start.Ledger.Filters with Search = Some "rewe" } } }
-            for name, model, reloads in [ "geladen", loaded, true; "nicht geladen", start, false ] do
+            for name, model in [ "geladen", loaded; "nicht geladen", start ] do
                 let after, cmd = State.update (State.RulesMsg (CategoryEntriesRequested r1.CategoryId)) model
                 let sent = dispatched cmd
                 let filtered, _ = sent |> List.fold (fun (m, _) msg -> match msg with State.LedgerMsg (Components.Ledger.Types.PresetFilters _) -> State.update msg m | _ -> m, Elmish.Cmd.none) (after, Elmish.Cmd.none)
                 Expect.equal filtered.Ledger.Filters { Components.Ledger.Types.noFilters with CategoryIds = Set.singleton category } $"nur die Kategorie, {name}"
                 Expect.equal filtered.Ledger.SelectedFilter (Some Components.Ledger.Types.AllAccounts) $"alle Konten, {name}"
                 Expect.contains sent (State.NavigateTo Page.Ledger) $"zum Kassenbuch, {name}"
-                // Ungeladen lädt schon der Seitenwechsel.
-                Expect.equal (sent |> List.contains (State.LedgerMsg Components.Ledger.Types.LoadAccounts)) reloads $"lädt, {name}"
-                Expect.equal (sent |> List.contains (State.LedgerMsg Components.Ledger.Types.BookingsScrollDropped)) reloads $"oben, {name}"
+                Expect.contains sent (State.LedgerMsg Components.Ledger.Types.BookingsScrollDropped) $"oben, {name}"
+                let _, switched = State.update (State.UrlChanged [ "ledger" ]) filtered
+                let loads = sent @ dispatched switched |> List.filter ((=) (State.LedgerMsg Components.Ledger.Types.LoadAccounts))
+                Expect.hasLength loads 1 $"lädt einmal, {name}"
         }
         test "Ohne geladene Liste lädt der Wechsel zu Buchungen das Kassenbuch" {
             let _, cmd = State.update (State.UrlChanged [ "ledger" ]) (rootModel LedgerRules)

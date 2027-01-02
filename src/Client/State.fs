@@ -1248,14 +1248,12 @@ let rec private pagesUpdateWith (ports: UpdatePorts) (msg: Msg) (model: Model) :
                 | Components.Rules.Types.NoOp -> Cmd.none
                 | Components.Rules.Types.ShowFeedback (tone, action, detail) ->
                     Cmd.ofMsg (ShowFeedback (FeedbackSlot.message (Guid.NewGuid()) tone action detail))
-                // „Alle in <Kategorie> im Kassenbuch“ (categorization-k57rh), wie „Im Kassenbuch zeigen“ im Report. Von „Regeln“ lädt
-                // der Seitenwechsel eine geladene Liste nicht neu (`urlChangedPageCmd`), hier gilt ein neuer Filter.
+                // „Alle in <Kategorie> im Kassenbuch“ (categorization-k57rh), wie „Im Kassenbuch zeigen“ im Report. `PresetFilters`
+                // nimmt die geladene Liste weg, der Seitenwechsel lädt sie deshalb neu (`urlChangedPageCmd`).
                 | Components.Rules.Types.ShowCategoryEntries (YnabCategoryId categoryId) ->
                     Cmd.batch [
                         Cmd.ofMsg (LedgerMsg (Components.Ledger.Types.PresetFilters (categoryEntriesFilters categoryId)))
-                        if RemoteData.isSuccess model.Ledger.Accounts && RemoteData.isSuccess model.Ledger.Entries then
-                            Cmd.ofMsg (LedgerMsg Components.Ledger.Types.BookingsScrollDropped)
-                            pageLoadCmd Ledger
+                        Cmd.ofMsg (LedgerMsg Components.Ledger.Types.BookingsScrollDropped)
                         Cmd.ofMsg (NavigateTo Ledger)
                     ]
 
